@@ -5,8 +5,8 @@ use segel_model::{Failure, Limits, evaluate};
 fn execute(source: &str) -> Result<Value, Failure> {
     let module = check(source).unwrap();
     evaluate(
-        &module.program,
-        module.entry.unwrap(),
+        module.program(),
+        module.entry().unwrap(),
         &[],
         Limits::default(),
     )

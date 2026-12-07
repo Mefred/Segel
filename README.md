@@ -4,16 +4,17 @@ Segel is a native systems programming language designed to reduce the total time
 
 ## Project status
 
-The research baseline includes four complete workloads across Rust, Goose, C, C++, and Zig, with measured token counts from three tokenizers. Compiler development is in its early stages. See the [implementation log](PROGRESS.md) for supported features and validation evidence.
+The research baseline includes four complete workloads across Rust, Goose, C, C++, and Zig, with measured token counts from three tokenizers. The initial compiler checks and evaluates the single-module scalar profile and emits x86-64 Linux executables. See the [implementation log](PROGRESS.md) for supported features and validation evidence.
 
 ## Try the scalar profile
 
 ```sh
 cargo run --locked -p segel -- check examples/sum.sg
 cargo run --locked -p segel -- eval examples/sum.sg
+cargo run --locked -p segel -- build examples/sum.sg -o /tmp/segel-sum
 ```
 
-The example evaluates to 115. The reference evaluator runs checked scalar code in a bounded interpreter. Use `check --json file.sg` for byte-ranged diagnostics.
+The example evaluates to 115. On x86-64 Linux with a system C toolchain, the native build creates a static executable that returns status 115. The reference evaluator runs checked scalar code in a bounded interpreter. Use `check --json file.sg` for byte-ranged diagnostics.
 
 ## Development
 

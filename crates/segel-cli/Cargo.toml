@@ -8,4 +8,5 @@ rust-version.workspace = true
 segel-core.workspace = true
 segel-frontend.workspace = true
 segel-model.workspace = true
+segel-native.workspace = true
 serde_json.workspace = true

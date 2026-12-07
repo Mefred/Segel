@@ -1,0 +1,133 @@
+//! x86-64 Linux native lowering for checked scalar Segel modules.
+
+mod lower;
+
+use std::{error::Error, fs, path::Path, process::Command};
+
+use cranelift_codegen::{
+    Context,
+    ir::{AbiParam, Function, UserFuncName, types},
+    isa,
+    settings::{self, Configurable},
+};
+use cranelift_frontend::{FunctionBuilder, FunctionBuilderContext};
+use cranelift_module::{Linkage, Module};
+use cranelift_object::{ObjectBuilder, ObjectModule};
+use segel_frontend::Module as CheckedModule;
+
+use lower::{Lower, ir_type};
+
+type Result<T> = std::result::Result<T, Box<dyn Error + Send + Sync>>;
+
+#[derive(Clone, Copy, Debug, Default)]
+pub enum Optimization {
+    None,
+    #[default]
+    Speed,
+}
+
+pub fn object(checked: &CheckedModule, optimization: Optimization) -> Result<Vec<u8>> {
+    let entry = checked
+        .entry()
+        .ok_or("native build requires `pub fn main() -> i32`")?;
+    let program = checked.program();
+    let target: target_lexicon::Triple = "x86_64-unknown-linux-gnu"
+        .parse()
+        .map_err(|err| format!("invalid native target: {err}"))?;
+    let mut settings = settings::builder();
+    settings.set(
+        "opt_level",
+        match optimization {
+            Optimization::None => "none",
+            Optimization::Speed => "speed",
+        },
+    )?;
+    settings.set("enable_verifier", "true")?;
+    let isa = isa::lookup(target)?.finish(settings::Flags::new(settings))?;
+    let mut module = ObjectModule::new(ObjectBuilder::new(
+        isa,
+        b"segel".to_vec(),
+        cranelift_module::default_libcall_names(),
+    )?);
+    let mut trap_signature = module.make_signature();
+    trap_signature.params.extend([AbiParam::new(types::I32); 3]);
+    let trap = module.declare_function("__segel_trap", Linkage::Import, &trap_signature)?;
+
+    let mut signatures = Vec::with_capacity(program.functions.len());
+    let mut ids = Vec::with_capacity(program.functions.len());
+    for (index, function) in program.functions.iter().enumerate() {
+        let mut sig = module.make_signature();
+        sig.params.extend(
+            function
+                .parameters
+                .iter()
+                .copied()
+                .map(|ty| AbiParam::new(ir_type(ty))),
+        );
+        sig.returns.push(AbiParam::new(ir_type(function.result)));
+        let (name, linkage) = if index == entry {
+            ("segel_entry".to_owned(), Linkage::Export)
+        } else {
+            (format!("segel_fn_{index}"), Linkage::Local)
+        };
+        ids.push(module.declare_function(&name, linkage, &sig)?);
+        signatures.push(sig);
+    }
+
+    let mut builder_context = FunctionBuilderContext::new();
+    let mut context = Context::new();
+    for (index, ((function, signature), &id)) in program
+        .functions
+        .iter()
+        .zip(signatures)
+        .zip(&ids)
+        .enumerate()
+    {
+        context.func =
+            Function::with_name_signature(UserFuncName::user(0, index as u32), signature);
+        let builder = FunctionBuilder::new(&mut context.func, &mut builder_context);
+        let trap = module.declare_func_in_func(trap, builder.func);
+        Lower::function(builder, &mut module, program, &ids, trap, function);
+        module.define_function(id, &mut context)?;
+        module.clear_context(&mut context);
+    }
+    Ok(module.finish().emit()?)
+}
+
+pub fn executable(
+    checked: &CheckedModule,
+    optimization: Optimization,
+    output: &Path,
+) -> Result<()> {
+    if !cfg!(all(target_os = "linux", target_arch = "x86_64")) {
+        return Err("native executable linking requires an x86-64 Linux host".into());
+    }
+    let parent = output
+        .parent()
+        .filter(|p| !p.as_os_str().is_empty())
+        .unwrap_or(Path::new("."));
+    let staging = tempfile::Builder::new()
+        .prefix(".segel-link-")
+        .tempdir_in(parent)?;
+    let object_path = staging.path().join("program.o");
+    let startup = staging.path().join("startup.S");
+    let executable = staging.path().join("program");
+    fs::write(object_path.as_path(), object(checked, optimization)?)?;
+    fs::write(startup.as_path(), include_bytes!("startup.S"))?;
+    let result = Command::new("cc")
+        .args(["-nostdlib", "-static", "-Wl,--build-id=none", "-o"])
+        .arg(&executable)
+        .arg(&object_path)
+        .arg(&startup)
+        .output()?;
+    if !result.status.success() {
+        return Err(format!(
+            "linker exited with {}: {}",
+            result.status,
+            String::from_utf8_lossy(&result.stderr).trim()
+        )
+        .into());
+    }
+    fs::rename(executable, output)?;
+    Ok(())
+}

@@ -11,3 +11,4 @@ These records identify selected v0 decisions, staged alternatives, evidence and 
 | [005](005-incrementality-and-caches.md) | Immutable snapshots and honest invalidation |
 | [006](006-runtime-and-parallelism.md) | Freestanding core, explicit host adapters and staged parallelism |
 | [007](007-evidence-and-release-gates.md) | Safety-constrained end-to-end evaluation |
+| [008](008-initial-native-profile.md) | Initial native scalar profile |

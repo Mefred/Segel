@@ -1,0 +1,127 @@
+#![cfg(all(target_os = "linux", target_arch = "x86_64"))]
+
+use std::{fmt::Write, process::Command};
+
+use segel_core::Value;
+use segel_model::{Failure, Limits, evaluate};
+use segel_native::{Optimization, executable};
+
+fn compare(source: &str) {
+    let module =
+        segel_frontend::check(source).unwrap_or_else(|failure| panic!("{failure:?}\n{source}"));
+    let expected = evaluate(
+        module.program(),
+        module.entry().unwrap(),
+        &[],
+        Limits {
+            fuel: 2_000_000,
+            ..Limits::default()
+        },
+    );
+    let temp = tempfile::tempdir().unwrap();
+    let filename = temp.path().join("program");
+    for mode in [Optimization::None, Optimization::Speed] {
+        executable(&module, mode, &filename).unwrap();
+        let output = Command::new(&filename).output().unwrap();
+        match expected {
+            Ok(Value::Int(_, bits)) => {
+                assert_eq!(
+                    output.status.code(),
+                    Some(i32::from(bits as u8)),
+                    "{source}"
+                );
+                assert!(output.stderr.is_empty(), "{:?}", output.stderr);
+            }
+            Err(Failure::Trap { kind, span }) => {
+                assert_eq!(output.status.code(), Some(125), "{source}");
+                let mut expected = b"SGL1".to_vec();
+                expected.extend((kind as u32).to_le_bytes());
+                expected.extend(span.start.to_le_bytes());
+                expected.extend(span.end.to_le_bytes());
+                assert_eq!(output.stderr, expected, "{source}");
+            }
+            result => panic!("unexpected oracle result {result:?}"),
+        }
+    }
+}
+
+#[test]
+fn native_scalar_control_and_calls() {
+    compare(include_str!("../../../examples/sum.sg"));
+    compare(
+        r#"
+        fn f(a: i32) -> i32 {
+            if (a == 0) { return 1; } else { return a * f(a - 1); }
+        }
+        fn sink() -> () { let empty = (); }
+        fn check(t: bool) -> bool = t && 1 / 0 == 0;
+        pub fn main() -> i32 {
+            sink();
+            let n = f(4);
+            assert(!check(false));
+            assert(true || check(true));
+            return n;
+        }
+    "#,
+    );
+}
+
+#[test]
+fn first_trap_site_and_kind_match_the_model() {
+    let sources = [
+        "let v: i8 = 127; return (v + 1) as i32;",
+        "let v: i16 = -32768; return (v - 1) as i32;",
+        "let v: u8 = 255; return (v * 2) as i32;",
+        "let v: u64 = 18446744073709551615; return (v * v) as i32;",
+        "let v: i64 = -9223372036854775808; return (v % -1) as i32;",
+        "let v: i8 = -128; return (v / -1) as i32;",
+        "let v: u8 = 4; return (v / 0 + (v << 8)) as i32;",
+        "let v: u8 = 2; return (v << 8) as i32;",
+        "let v: isize = 2; return (v >> 64) as i32;",
+        "let v: i64 = -1; let a = v as u64; return a as i32;",
+        "let v: u64 = 18446744073709551615; let a = v as i64; return a as i32;",
+        "let v: u16 = 256; return (v as u8) as i32;",
+        "let v: i64 = -129; return (v as i8) as i32;",
+        "let v: i16 = 128; return (v as i8) as i32;",
+        "assert(false); return 0;",
+        "let a: u64 = 0; let b = -a; return b as i32;",
+    ];
+    for body in sources {
+        compare(&format!("pub fn main() -> i32 {{ {body} }}"));
+    }
+}
+
+#[test]
+fn seeded_valid_cases_cover_widths_wrapping_shifts_and_casts() {
+    let mut source = String::from("pub fn main() -> i32 {\n");
+    let mut state = 0x637e_94c9_2245_9ef1_u64;
+    for _ in 0..600 {
+        state ^= state << 13;
+        state ^= state >> 7;
+        state ^= state << 17;
+        let a = state as u8;
+        let b = (state >> 8) as u8;
+        let count = (state >> 16) & 7;
+        let value = a.wrapping_mul(b) ^ (a >> count);
+        let signed = (a as i8) >> count;
+        writeln!(source, "{{ let a: u8 = {a}, b: u8 = {b}; assert((core::wrapping_mul(a,b) ^ (a >> {count})) == {value}); }}").unwrap();
+        writeln!(
+            source,
+            "{{ let a: i8 = {}; let r = a >> {count}; assert((r as i64) == {signed}); }}",
+            a as i8
+        )
+        .unwrap();
+    }
+    source.push_str("return 0; }");
+    compare(&source);
+}
+
+#[test]
+fn resulting_elf_is_deterministic() {
+    let source = include_str!("../../../examples/sum.sg");
+    let checked = segel_frontend::check(source).unwrap();
+    assert_eq!(
+        segel_native::object(&checked, Optimization::Speed).unwrap(),
+        segel_native::object(&checked, Optimization::Speed).unwrap()
+    );
+}

@@ -3,8 +3,9 @@ use std::{env, fs, path::Path, process::ExitCode};
 use segel_core::Value;
 use segel_frontend::Diagnostic;
 use segel_model::{Failure, Limits};
+use segel_native::Optimization;
 
-const USAGE: &str = "Usage: segel check [--json] <file.sg>\n       segel eval <file.sg>";
+const USAGE: &str = "Usage: segel check [--json] <file.sg>\n       segel eval <file.sg>\n       segel build [--no-opt] <file.sg> -o <executable>";
 
 fn main() -> ExitCode {
     match run(env::args_os().skip(1).collect()) {
@@ -14,6 +15,11 @@ fn main() -> ExitCode {
 }
 
 fn run(args: Vec<std::ffi::OsString>) -> Result<(), u8> {
+    if let [command, arguments @ ..] = args.as_slice()
+        && command == "build"
+    {
+        return build(arguments);
+    }
     let (command, path, json) = match args.as_slice() {
         [flag] if flag == "--help" || flag == "-h" => {
             println!("{USAGE}");
@@ -27,14 +33,7 @@ fn run(args: Vec<std::ffi::OsString>) -> Result<(), u8> {
         }
     };
     let path = Path::new(path);
-    if path.extension().is_none_or(|ext| ext != "sg") {
-        eprintln!("{}: expected a .sg source file", path.display());
-        return Err(2);
-    }
-    let source = fs::read_to_string(path).map_err(|error| {
-        eprintln!("{}: {error}", path.display());
-        2
-    })?;
+    let source = read_source(path)?;
     let module = segel_frontend::check(&source).map_err(|diagnostic| {
         if json {
             eprintln!(
@@ -49,11 +48,11 @@ fn run(args: Vec<std::ffi::OsString>) -> Result<(), u8> {
     if command == "check" {
         return Ok(());
     }
-    let entry = module.entry.ok_or_else(|| {
+    let entry = module.entry().ok_or_else(|| {
         eprintln!("{}: expected `pub fn main() -> i32`", path.display());
         1
     })?;
-    match segel_model::evaluate(&module.program, entry, &[], Limits::default()) {
+    match segel_model::evaluate(module.program(), entry, &[], Limits::default()) {
         Ok(Value::Int(_, bits)) => {
             println!("{}", bits as i32);
             Ok(())
@@ -72,6 +71,48 @@ fn run(args: Vec<std::ffi::OsString>) -> Result<(), u8> {
             Err(1)
         }
     }
+}
+
+fn build(args: &[std::ffi::OsString]) -> Result<(), u8> {
+    let (args, optimization) = match args {
+        [flag, rest @ ..] if flag == "--no-opt" => (rest, Optimization::None),
+        _ => (args, Optimization::Speed),
+    };
+    let [input, flag, output] = args else {
+        eprintln!("{USAGE}");
+        return Err(2);
+    };
+    if flag != "-o" {
+        eprintln!("{USAGE}");
+        return Err(2);
+    }
+    let (input, output) = (Path::new(input), Path::new(output));
+    let source = read_source(input)?;
+    if let (Ok(input), Ok(output)) = (fs::canonicalize(input), fs::canonicalize(output))
+        && input == output
+    {
+        eprintln!("build output must differ from the source file");
+        return Err(2);
+    }
+    let module = segel_frontend::check(&source).map_err(|diagnostic| {
+        print_diagnostic(input, &source, &diagnostic);
+        1
+    })?;
+    segel_native::executable(&module, optimization, output).map_err(|failure| {
+        eprintln!("{}: {failure}", input.display());
+        1
+    })
+}
+
+fn read_source(path: &Path) -> Result<String, u8> {
+    if path.extension().is_none_or(|ext| ext != "sg") {
+        eprintln!("{}: expected a .sg source file", path.display());
+        return Err(2);
+    }
+    fs::read_to_string(path).map_err(|error| {
+        eprintln!("{}: {error}", path.display());
+        2
+    })
 }
 
 fn coordinates(source: &str, offset: u32) -> (usize, usize) {

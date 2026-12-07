@@ -27,8 +27,17 @@ impl Diagnostic {
 pub(crate) type Result<T> = std::result::Result<T, Diagnostic>;
 
 pub struct Module {
-    pub program: Program,
-    pub entry: Option<usize>,
+    program: Program,
+    entry: Option<usize>,
+}
+
+impl Module {
+    pub fn program(&self) -> &Program {
+        &self.program
+    }
+    pub fn entry(&self) -> Option<usize> {
+        self.entry
+    }
 }
 
 pub fn check(source: &str) -> Result<Module> {

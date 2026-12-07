@@ -1,0 +1,357 @@
+use cranelift_codegen::ir::{
+    self, Block, FuncRef, InstBuilder, TrapCode, Value as IrValue, condcodes::IntCC, types,
+};
+use cranelift_frontend::{FunctionBuilder, Variable};
+use cranelift_module::{FuncId, Module};
+use cranelift_object::ObjectModule;
+use segel_core::{
+    Binary, Expr, ExprKind, Function, Program, Span, Stmt, StmtKind, Trap, Type, Unary, Value,
+};
+
+pub(crate) struct Lower<'a, 'm> {
+    ir: FunctionBuilder<'a>,
+    module: &'m mut ObjectModule,
+    program: &'m Program,
+    ids: &'m [FuncId],
+    trap: FuncRef,
+    locals: Vec<(Variable, Type)>,
+    loop_head_exit: Option<(Block, Block)>,
+}
+
+impl<'a, 'm> Lower<'a, 'm> {
+    pub(crate) fn function(
+        ir: FunctionBuilder<'a>,
+        module: &'m mut ObjectModule,
+        program: &'m Program,
+        ids: &'m [FuncId],
+        trap: FuncRef,
+        function: &Function,
+    ) {
+        let mut this = Self {
+            ir,
+            module,
+            program,
+            ids,
+            trap,
+            locals: Vec::new(),
+            loop_head_exit: None,
+        };
+        let entry = this.ir.create_block();
+        this.ir.append_block_params_for_function_params(entry);
+        this.ir.switch_to_block(entry);
+        this.ir.seal_block(entry);
+        for &ty in &function.locals {
+            let var = this.ir.declare_var(ir_type(ty));
+            this.locals.push((var, ty));
+        }
+        for (index, value) in this.ir.block_params(entry).to_vec().into_iter().enumerate() {
+            this.ir.def_var(this.locals[index].0, value);
+        }
+        if this.statements(&function.body) {
+            let unit = this.ir.ins().iconst(types::I8, 0);
+            this.ir.ins().return_(&[unit]);
+        }
+        this.ir.seal_all_blocks();
+        this.ir.finalize(this.module.target_config());
+    }
+
+    fn statements(&mut self, statements: &[Stmt]) -> bool {
+        for stmt in statements {
+            match &stmt.kind {
+                StmtKind::Set { slot, value } => {
+                    let value = self.expr(value).0;
+                    self.ir.def_var(self.locals[*slot].0, value);
+                }
+                StmtKind::Return { value } => {
+                    let value = self.expr(value).0;
+                    self.ir.ins().return_(&[value]);
+                    return false;
+                }
+                StmtKind::Assert { condition } => {
+                    let value = self.expr(condition).0;
+                    let bad = self.ir.ins().icmp_imm_s(IntCC::Equal, value, 0);
+                    self.guard(bad, Trap::AssertionFalse, stmt.span);
+                }
+                StmtKind::Evaluate { value } => {
+                    self.expr(value);
+                }
+                StmtKind::If {
+                    condition,
+                    then_body,
+                    else_body,
+                } => {
+                    let value = self.expr(condition).0;
+                    let yes = self.ir.create_block();
+                    let no = self.ir.create_block();
+                    let join = self.ir.create_block();
+                    self.ir.ins().brif(value, yes, &[], no, &[]);
+                    self.ir.switch_to_block(yes);
+                    let yes_falls = self.statements(then_body);
+                    if yes_falls {
+                        self.ir.ins().jump(join, &[]);
+                    }
+                    self.ir.switch_to_block(no);
+                    let no_falls = self.statements(else_body);
+                    if no_falls {
+                        self.ir.ins().jump(join, &[]);
+                    }
+                    if !(yes_falls || no_falls) {
+                        return false;
+                    }
+                    self.ir.switch_to_block(join);
+                }
+                StmtKind::While { condition, body } => {
+                    let head = self.ir.create_block();
+                    let enter = self.ir.create_block();
+                    let exit = self.ir.create_block();
+                    self.ir.ins().jump(head, &[]);
+                    self.ir.switch_to_block(head);
+                    let keep_going = self.expr(condition).0;
+                    self.ir.ins().brif(keep_going, enter, &[], exit, &[]);
+                    self.ir.switch_to_block(enter);
+                    let outer = self.loop_head_exit.replace((head, exit));
+                    if self.statements(body) {
+                        self.ir.ins().jump(head, &[]);
+                    }
+                    self.loop_head_exit = outer;
+                    self.ir.switch_to_block(exit);
+                }
+                StmtKind::Break | StmtKind::Continue => {
+                    let (head, exit) = self.loop_head_exit.expect("checked loop control");
+                    let target = if matches!(stmt.kind, StmtKind::Break) {
+                        exit
+                    } else {
+                        head
+                    };
+                    self.ir.ins().jump(target, &[]);
+                    return false;
+                }
+            }
+        }
+        true
+    }
+
+    fn expr(&mut self, expression: &Expr) -> (IrValue, Type) {
+        let span = expression.span;
+        match &expression.kind {
+            ExprKind::Const { value } => {
+                let bits = match value {
+                    Value::Unit => 0,
+                    Value::Bool(x) => i64::from(*x),
+                    Value::Int(_, x) => *x as i64,
+                };
+                (self.ir.ins().iconst(ir_type(value.ty()), bits), value.ty())
+            }
+            ExprKind::Local { slot } => {
+                let (slot, ty) = self.locals[*slot];
+                (self.ir.use_var(slot), ty)
+            }
+            ExprKind::Call {
+                function,
+                arguments,
+            } => {
+                let args: Vec<_> = arguments.iter().map(|arg| self.expr(arg).0).collect();
+                let handle = self
+                    .module
+                    .declare_func_in_func(self.ids[*function], self.ir.func);
+                let call = self.ir.ins().call(handle, &args);
+                (
+                    self.ir.inst_results(call)[0],
+                    self.program.functions[*function].result,
+                )
+            }
+            ExprKind::Cast { target, input } => {
+                let (value, src) = self.expr(input);
+                (self.cast(value, src, *target, span), *target)
+            }
+            ExprKind::Unary { operator, input } => {
+                let (value, ty) = self.expr(input);
+                let result = match operator {
+                    Unary::Not => self.ir.ins().icmp_imm_s(IntCC::Equal, value, 0),
+                    Unary::BitNot => self.ir.ins().bnot(value),
+                    Unary::Neg => {
+                        let zero = self.ir.ins().iconst(ir_type(ty), 0);
+                        self.checked(Binary::Sub, zero, value, ty, span)
+                    }
+                };
+                (result, ty)
+            }
+            ExprKind::Binary {
+                operator,
+                left,
+                right,
+            } => {
+                let (a, ty) = self.expr(left);
+                if matches!(operator, Binary::And | Binary::Or) {
+                    return (self.lazy(*operator, a, right), Type::Bool);
+                }
+                let b = self.expr(right).0;
+                self.binary(*operator, a, b, ty, span)
+            }
+        }
+    }
+
+    fn lazy(&mut self, operator: Binary, left: IrValue, right: &Expr) -> IrValue {
+        let rhs = self.ir.create_block();
+        let join = self.ir.create_block();
+        let result = self.ir.append_block_param(join, types::I8);
+        let early = [left.into()];
+        if operator == Binary::And {
+            self.ir.ins().brif(left, rhs, &[], join, &early);
+        } else {
+            self.ir.ins().brif(left, join, &early, rhs, &[]);
+        }
+        self.ir.switch_to_block(rhs);
+        let right = self.expr(right).0;
+        self.ir.ins().jump(join, &[right.into()]);
+        self.ir.switch_to_block(join);
+        result
+    }
+
+    fn binary(
+        &mut self,
+        op: Binary,
+        a: IrValue,
+        b: IrValue,
+        ty: Type,
+        span: Span,
+    ) -> (IrValue, Type) {
+        use Binary::*;
+        let order = match op {
+            Eq => Some(IntCC::Equal),
+            Ne => Some(IntCC::NotEqual),
+            Lt if ty.signed() => Some(IntCC::SignedLessThan),
+            Le if ty.signed() => Some(IntCC::SignedLessThanOrEqual),
+            Gt if ty.signed() => Some(IntCC::SignedGreaterThan),
+            Ge if ty.signed() => Some(IntCC::SignedGreaterThanOrEqual),
+            Lt => Some(IntCC::UnsignedLessThan),
+            Le => Some(IntCC::UnsignedLessThanOrEqual),
+            Gt => Some(IntCC::UnsignedGreaterThan),
+            Ge => Some(IntCC::UnsignedGreaterThanOrEqual),
+            _ => None,
+        };
+        if let Some(condition) = order {
+            return (self.ir.ins().icmp(condition, a, b), Type::Bool);
+        }
+        let result = match op {
+            Add | Sub | Mul => self.checked(op, a, b, ty, span),
+            WrappingAdd => self.ir.ins().iadd(a, b),
+            WrappingSub => self.ir.ins().isub(a, b),
+            WrappingMul => self.ir.ins().imul(a, b),
+            BitAnd => self.ir.ins().band(a, b),
+            BitOr => self.ir.ins().bor(a, b),
+            BitXor => self.ir.ins().bxor(a, b),
+            Shl | Shr => {
+                let width = ty.width().expect("checked integer");
+                let bad = self.ir.ins().icmp_imm_u(
+                    IntCC::UnsignedGreaterThanOrEqual,
+                    b,
+                    i64::from(width),
+                );
+                self.guard(bad, Trap::ShiftOutOfRange, span);
+                let b = if width == 64 {
+                    b
+                } else {
+                    self.ir.ins().ireduce(ir_type(ty), b)
+                };
+                match op {
+                    Shl => self.ir.ins().ishl(a, b),
+                    _ if ty.signed() => self.ir.ins().sshr(a, b),
+                    _ => self.ir.ins().ushr(a, b),
+                }
+            }
+            Div | Rem => {
+                let zero = self.ir.ins().icmp_imm_s(IntCC::Equal, b, 0);
+                self.guard(zero, Trap::DivisionByZero, span);
+                if ty.signed() {
+                    let min = i64::MIN >> (64 - ty.width().expect("checked integer"));
+                    let at_min = self.ir.ins().icmp_imm_s(IntCC::Equal, a, min);
+                    let neg_one = self.ir.ins().icmp_imm_s(IntCC::Equal, b, -1);
+                    let bad = self.ir.ins().band(at_min, neg_one);
+                    self.guard(bad, Trap::ArithmeticOverflow, span);
+                }
+                match (op, ty.signed()) {
+                    (Div, true) => self.ir.ins().sdiv(a, b),
+                    (Div, false) => self.ir.ins().udiv(a, b),
+                    (_, true) => self.ir.ins().srem(a, b),
+                    _ => self.ir.ins().urem(a, b),
+                }
+            }
+            _ => unreachable!("operator lowered before native integer dispatch"),
+        };
+        (result, ty)
+    }
+
+    fn checked(&mut self, op: Binary, a: IrValue, b: IrValue, ty: Type, span: Span) -> IrValue {
+        let (value, overflow) = match (op, ty.signed()) {
+            (Binary::Add, true) => self.ir.ins().sadd_overflow(a, b),
+            (Binary::Add, false) => self.ir.ins().uadd_overflow(a, b),
+            (Binary::Sub, true) => self.ir.ins().ssub_overflow(a, b),
+            (Binary::Sub, false) => self.ir.ins().usub_overflow(a, b),
+            (Binary::Mul, true) => self.ir.ins().smul_overflow(a, b),
+            (Binary::Mul, false) => self.ir.ins().umul_overflow(a, b),
+            _ => unreachable!("checked arithmetic operator"),
+        };
+        self.guard(overflow, Trap::ArithmeticOverflow, span);
+        value
+    }
+
+    fn cast(&mut self, value: IrValue, src: Type, dst: Type, span: Span) -> IrValue {
+        let src_bits = src.width().expect("checked integer");
+        let dst_bits = dst.width().expect("checked integer");
+        let src_magnitude = src_bits - u32::from(src.signed());
+        let dst_magnitude = dst_bits - u32::from(dst.signed());
+        if src.signed() && (!dst.signed() || dst_bits < src_bits) {
+            let min = if dst.signed() {
+                i64::MIN >> (64 - dst_bits)
+            } else {
+                0
+            };
+            let under = self.ir.ins().icmp_imm_s(IntCC::SignedLessThan, value, min);
+            self.guard(under, Trap::ConversionOutOfRange, span);
+        }
+        if dst_magnitude < src_magnitude {
+            let max = (u64::MAX >> (64 - dst_magnitude)) as i64;
+            let cc = if src.signed() {
+                IntCC::SignedGreaterThan
+            } else {
+                IntCC::UnsignedGreaterThan
+            };
+            let over = self.ir.ins().icmp_imm_s(cc, value, max);
+            self.guard(over, Trap::ConversionOutOfRange, span);
+        }
+        if dst_bits < src_bits {
+            self.ir.ins().ireduce(ir_type(dst), value)
+        } else if dst_bits == src_bits {
+            value
+        } else if src.signed() {
+            self.ir.ins().sextend(ir_type(dst), value)
+        } else {
+            self.ir.ins().uextend(ir_type(dst), value)
+        }
+    }
+
+    fn guard(&mut self, condition: IrValue, kind: Trap, span: Span) {
+        let fail = self.ir.create_block();
+        let pass = self.ir.create_block();
+        self.ir.set_cold_block(fail);
+        self.ir.ins().brif(condition, fail, &[], pass, &[]);
+        self.ir.switch_to_block(fail);
+        let kind = self.ir.ins().iconst(types::I32, kind as i64);
+        let start = self.ir.ins().iconst(types::I32, i64::from(span.start));
+        let end = self.ir.ins().iconst(types::I32, i64::from(span.end));
+        self.ir.ins().call(self.trap, &[kind, start, end]);
+        self.ir.ins().trap(TrapCode::unwrap_user(1));
+        self.ir.switch_to_block(pass);
+    }
+}
+
+pub(crate) fn ir_type(ty: Type) -> ir::Type {
+    match ty.width().unwrap_or(8) {
+        8 => types::I8,
+        16 => types::I16,
+        32 => types::I32,
+        64 => types::I64,
+        _ => unreachable!("supported scalar width"),
+    }
+}

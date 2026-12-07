@@ -1,6 +1,6 @@
 # Implementation roadmap
 
-This roadmap is the handoff from design. All work below M0 is planned. No production compiler development is part of the initial design phase. Numeric thresholds are provisional engineering targets, to be calibrated on the pinned reference machine after the first baseline runs. Changes to safety or semantics require a decision record and updated conformance cases.
+The [implementation log](../PROGRESS.md) records checked-in coverage. M0 is complete. M1, M2 and M3a have a scalar vertical slice. Their full gates remain open, and the remaining milestones are planned. Numeric thresholds are provisional engineering targets, to be calibrated on the pinned reference machine after the first baseline runs. Changes to safety or semantics require a decision record and updated conformance cases.
 
 | Milestone | Dependency and deliverables | Gate |
 | --- | --- | --- |

@@ -1,15 +1,16 @@
 [workspace]
-members = ["crates/segel-core", "crates/segel-model", "crates/segel-frontend", "crates/segel-cli"]
+members = ["crates/segel-core", "crates/segel-model", "crates/segel-frontend", "crates/segel-cli", "crates/segel-native"]
 resolver = "3"
 
 [workspace.package]
 edition = "2024"
-rust-version = "1.90"
+rust-version = "1.97"
 version = "0.1.0"
 
 [workspace.dependencies]
 segel-core = { path = "crates/segel-core" }
 segel-frontend = { path = "crates/segel-frontend" }
 segel-model = { path = "crates/segel-model" }
+segel-native = { path = "crates/segel-native" }
 serde = { version = "1.0", features = ["derive"] }
 serde_json = "1.0"
