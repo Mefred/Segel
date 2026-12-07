@@ -17,7 +17,7 @@
           },
           {
             "type": "SYMBOL",
-            "name": "record_declaration"
+            "name": "struct_declaration"
           }
         ]
       }
@@ -284,7 +284,7 @@
         }
       ]
     },
-    "record_declaration": {
+    "struct_declaration": {
       "type": "SEQ",
       "members": [
         {
@@ -323,7 +323,7 @@
               "members": [
                 {
                   "type": "SYMBOL",
-                  "name": "record_field"
+                  "name": "struct_field"
                 },
                 {
                   "type": "REPEAT",
@@ -336,7 +336,7 @@
                       },
                       {
                         "type": "SYMBOL",
-                        "name": "record_field"
+                        "name": "struct_field"
                       }
                     ]
                   }
@@ -366,7 +366,7 @@
         }
       ]
     },
-    "record_field": {
+    "struct_field": {
       "type": "SEQ",
       "members": [
         {
@@ -2282,7 +2282,7 @@
         },
         {
           "type": "SYMBOL",
-          "name": "record_expression"
+          "name": "struct_expression"
         },
         {
           "type": "SYMBOL",
@@ -2485,7 +2485,7 @@
         }
       ]
     },
-    "record_expression": {
+    "struct_expression": {
       "type": "SEQ",
       "members": [
         {
@@ -2508,7 +2508,7 @@
               "members": [
                 {
                   "type": "SYMBOL",
-                  "name": "record_initializer"
+                  "name": "struct_initializer"
                 },
                 {
                   "type": "REPEAT",
@@ -2521,7 +2521,7 @@
                       },
                       {
                         "type": "SYMBOL",
-                        "name": "record_initializer"
+                        "name": "struct_initializer"
                       }
                     ]
                   }
@@ -2551,7 +2551,7 @@
         }
       ]
     },
-    "record_initializer": {
+    "struct_initializer": {
       "type": "SEQ",
       "members": [
         {

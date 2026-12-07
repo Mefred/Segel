@@ -65,6 +65,12 @@ try {
   assert.match(outline, /name, .*text: `DecodeError`/);
   assert.match(outline, /name, .*text: `classify`/);
   assert.doesNotMatch(outline, /name, .*text: `Truncated`/);
+  const structs = path.join(repo, 'examples/packet-table.sg');
+  const structOutline = success(['query', ...parser, path.join(root, 'queries/outline.scm'), structs]);
+  assert.match(structOutline, /name, .*text: `Address`/);
+  const names = success(['parse', ...parser, structs]);
+  assert.match(names, /struct_declaration/);
+  assert.match(names, /struct_expression/);
   const runnables = success(['query', ...parser, path.join(root, 'queries/runnables.scm'), sample]);
   assert.match(runnables, /run, .*text: `main`/);
   console.log(`Verified ${queries.length} queries and ${zed.length} Zed copies`);
