@@ -329,13 +329,6 @@ fn expand_enums(mut enums: Vec<EnumType>, applications: Applications<'_>) -> Res
 fn validate_enum_layouts(enums: &[EnumType]) -> Result<()> {
     for definition in enums {
         for variant in &definition.variants {
-            if matches!(variant.payload, Some(Type::Struct(_))) {
-                return Err(Diagnostic::new(
-                    "S0004",
-                    Span::default(),
-                    "struct enum payloads are outside this profile",
-                ));
-            }
             if let Some(Type::Enum(id)) = variant.payload
                 && enums[id as usize]
                     .variants

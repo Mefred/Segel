@@ -4,7 +4,7 @@
 
 This research prototype accepts one `.sg` module or a closed local project. It supports fixed-width integers, booleans, unit, checked arithmetic, bit operations, integer conversions, explicit function signatures, contracts, and ordinary control flow. Fixed arrays, byte strings, slice parameters and ranged argument borrows support caller-owned buffers and endian word access. Copyable nested structs support by-value calls, field mutation, arrays and slice parameters. Nominal enums support scalar and payloadless-enum payloads, exhaustive matches, the prelude `Option` and `Result`, and `?` propagation. The reference evaluator and the Cranelift x86-64 backend use the same checked core.
 
-The current slice does **not** implement external packages, stored or returned references, general lifetimes or generics, floats, Unicode text strings, general host capabilities or effects beyond manifest-granted standard streams, concurrency, user FFI, or user-defined destructors. Fallible owned byte buffers (`core::alloc`/`free`) and non-copyable aggregates (`struct noncopy`) are implemented. The design documents describe the larger target v0; see the [roadmap](design/roadmap.md) and [language specification](design/language-specification.md).
+The current slice does **not** implement external packages, stored or returned references, general lifetimes or generics, floats, Unicode text strings, general host capabilities or effects beyond manifest-granted standard streams, concurrency, user FFI, or user-defined destructors. Fallible owned byte buffers (`core::alloc`/`free`), non-copyable aggregates (`struct noncopy`), and aggregate enum payloads are implemented. The design documents describe the larger target v0; see the [roadmap](design/roadmap.md) and [language specification](design/language-specification.md).
 
 The workspace tests, formatting check and clippy check pass. The scalar checksum, packet-table, binary-parser, hosted-stream, byte-initializer, session and deterministic construction pilots were rerun at compiler `02d16d5f`; their current numbers are in the [benchmark directories](benchmarks) and supersede earlier pilots where the compiler changed. The authoring and whole-program token counts reproduced with the pinned vocabularies. The first local-model generation pilot ran six language lanes and produced no validated model candidate for its record-decoding task in two attempts. [Historical pilot](benchmarks/generation/README.md).
 
@@ -90,7 +90,7 @@ Postfix `?` unwraps a prelude `Result` on success and returns its error when the
 
 ## Snapshot verification
 
-- `cargo test --workspace --locked` passes 90 tests: 35 frontend, 31 native differential, 3 native stdio, 5 core-fixture, 2 model unit, 11 construction and 4 CLI tests.
+- `cargo test --workspace --locked` passes 91 tests: 35 frontend, 31 native differential, 3 native stdio, 5 core-fixture, 2 model unit, 11 construction and 4 CLI tests.
 - `cargo fmt --all --check` and `cargo clippy --workspace --all-targets --locked -- -D warnings` pass.
 - The scalar pilot was rerun at `02d16d5f` against GCC 16.2.1, Clang 23.1.3, Rust 1.99.0, Goose v2026.5, Zig 0.17.1 and QBE 1.3. The current table is in [benchmarks/scalar](benchmarks/scalar/README.md); the paired range-latch result is retained as a historical experiment.
 - The packet-table, two-module binary-parser, hosted-stream and byte-initializer pilots were rerun at `02d16d5f` with their independent oracles. Current raw files and commands are in [structs](benchmarks/structs/README.md), [binary](benchmarks/binary/README.md), [streams](benchmarks/streams/README.md) and [bytes](benchmarks/bytes/README.md).
@@ -140,6 +140,10 @@ Byte-string literals initialize fixed-size local arrays. Small literals use imme
 ## Non-copyable aggregates
 
 `struct noncopy Name { ... }` declares a struct that cannot be implicitly copied. Non-copyable structs can only be moved: assignment, argument passing, and return transfer ownership. The frontend statically tracks moved state and rejects use-after-move with diagnostic `S0115`. Copyable structs (the default) continue to support implicit copy. The `copyable` flag on `StructType` is part of core format 12. [Example](examples/noncopy.sg), [non-copyable structs](design/surface-specification.md#non-copyable-aggregates), [core format 12](design/language-specification.md#core-format-12).
+
+## Aggregate enum payloads
+
+Enum variants can now carry struct payloads in addition to scalar or payloadless-enum payloads. Variant payload types are resolved from the enum definition, and pattern matching binds the payload to a local variable. The `Value::Enum.payload` representation changed from `u64` to `Option<Box<Value>>` in core format 13 to accommodate struct payloads. [Aggregate enum payloads](design/surface-specification.md#aggregate-enum-payloads), [core format 13](design/language-specification.md#core-format-13).
 
 ## Explicit integer conversions
 

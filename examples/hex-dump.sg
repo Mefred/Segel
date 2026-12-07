@@ -1,0 +1,4 @@
+// Hex dump utility: reads from stdin, writes hex + ASCII to stdout.
+// Demonstrates hosted standard streams with binary data.
+
+project stream-project

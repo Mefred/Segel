@@ -61,7 +61,9 @@ pub enum Value {
     Enum {
         ty: u32,
         tag: u32,
-        payload: u64,
+        /// Payload bits for scalar payloads, or a boxed struct/value for aggregate payloads.
+        /// `None` for payloadless variants.
+        payload: Option<Box<Value>>,
     },
     #[serde(alias = "record")]
     Struct {

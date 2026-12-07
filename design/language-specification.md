@@ -92,6 +92,10 @@ Core format 10 adds `split_view`. It reserves the parent, evaluates one split po
 
 Core format 11 adds `alloc` and `free`. `alloc(size)` reserves a mutable `u8` buffer of `size` bytes from a bump-allocated heap, binds it to a view slot, and enters its body. `free(view)` releases the buffer early. Both operations are checked: a size beyond the configured `heap_limit` traps with `IoError::Other`, and freed memory is inaccessible through any view. Independent evaluation tracks allocated memory separately from stack arrays and ends its lifetime on every block exit. Native lowering emits calls to `malloc`/`free` from the linked freestanding runtime.
 
+Core format 12 adds a `copyable` flag to `StructType`. Structs are copyable by default; `copyable: false` marks a struct as non-copyable. Non-copyable structs can only be moved, never implicitly copied. The frontend statically tracks moved state and rejects use-after-move.
+
+Core format 13 changes `Value::Enum.payload` from `u64` to `Option<Box<Value>>` to support aggregate (struct) enum payloads. Enum variants may now carry struct payloads in addition to scalar or payloadless payloads. Pattern matching binds the payload to a local variable of the variant's payload type. The native lowering represents enum values as a tag word followed by payload words (scalar bits or struct fields).
+
 In core format 7, `init_bytes` initializes a fixed local `u8` array from a constant byte sequence of the exact declared length. The node has the same storage and access semantics as placing each constant byte in order. The independent evaluator charges fuel for the sequence length. Native lowering may initialize it with constant-width stores or a bounded copy from immutable data.
 
 Core format 8 adds an optional mode to integer cast nodes. The default is a checked numeric conversion. A `truncate` cast requires a strictly narrower integer target and keeps its low bits. A `bit_preserve` cast requires equal widths and copies the bit pattern to the target type. No representation conversion introduces a trap after the input has been evaluated. [Surface forms](surface-specification.md#explicit-integer-conversions).

@@ -474,7 +474,16 @@ impl<'a, 'm> Lower<'a, 'm> {
         match &expression.kind {
             ExprKind::Const { value } => {
                 if let Value::Enum { ty, tag, payload } = value {
-                    let payload = self.ir.ins().iconst(types::I64, *payload as i64);
+                    let payload_bits = match payload {
+                        Some(inner) => match inner.as_ref() {
+                            Value::Int(_, bits) => *bits as i64,
+                            Value::Bool(b) => i64::from(*b),
+                            Value::Unit => 0,
+                            _ => unreachable!("non-scalar enum payload in const"),
+                        },
+                        None => 0,
+                    };
+                    let payload = self.ir.ins().iconst(types::I64, payload_bits);
                     let tag = self.ir.ins().iconst(types::I64, i64::from(*tag));
                     return (self.ir.ins().iconcat(payload, tag), Type::Enum(*ty));
                 }

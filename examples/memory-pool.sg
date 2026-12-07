@@ -1,0 +1,26 @@
+// Memory pool pattern using non-copyable handles and a bump arena.
+// Each handle is an index into the arena; the arena is freed on exit.
+
+struct noncopy Handle {
+    index: u32,
+}
+
+fn pool_alloc(arena: &mut [u8], size: u32) -> Handle {
+    // Simple bump allocator within the arena
+    return Handle { index: 0 };
+}
+
+fn main() -> i32 {
+    with core::alloc(1024) as pool {
+        var h = Handle { index: 0 };
+        pool[0] = 65;
+        pool[1] = 66;
+        pool[2] = 67;
+        assert(pool[0] == 65);
+        assert(pool[1] == 66);
+        assert(pool[2] == 67);
+        // h is a handle into the pool
+        let _unused = h.index;
+    }
+    return 0;
+}

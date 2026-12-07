@@ -715,8 +715,29 @@ impl Evaluator<'_, '_> {
             }
         };
         let (tag, payload) = match transfer {
-            Ok(count) => (0, count as u64),
-            Err(error) => (1, error as u64),
+            Ok(count) => (0, Some(Box::new(Value::Int(Type::U64, count as u64)))),
+            Err(error) => {
+                // The Err payload of Result<T, E> is E. Look up E from the Result enum definition.
+                let io_error_ty = self
+                    .program
+                    .enums
+                    .get(result as usize)
+                    .and_then(|def| def.variants.get(1))
+                    .and_then(|v| v.payload)
+                    .unwrap_or(Type::Enum(0));
+                let io_error_id = match io_error_ty {
+                    Type::Enum(id) => id,
+                    _ => 0,
+                };
+                (
+                    1,
+                    Some(Box::new(Value::Enum {
+                        ty: io_error_id,
+                        tag: error as u32,
+                        payload: None,
+                    })),
+                )
+            }
         };
         Ok(Value::Enum {
             ty: result,
@@ -957,7 +978,13 @@ impl Evaluator<'_, '_> {
             } => match self.expr(input, frame)? {
                 Value::Enum {
                     tag: 0, payload, ..
-                } => Ok(payload_value(*success, payload)?),
+                } => {
+                    let value = match payload {
+                        Some(inner) => *inner,
+                        None => Value::Unit,
+                    };
+                    Ok(payload_value(*success, value)?)
+                }
                 Value::Enum {
                     tag: 1, payload, ..
                 } => Err(Stop::Return(Value::Enum {
@@ -974,23 +1001,13 @@ impl Evaluator<'_, '_> {
                     .get(*ty as usize)
                     .and_then(|definition| definition.variants.get(*tag as usize))
                     .ok_or(Failure::InvalidCore("unknown enum variant"))?;
-                let bits = match (variant.payload, payload) {
+                let payload_value = match (variant.payload, payload) {
                     (Some(expected), Some(input)) => {
                         let value = self.expr(input, frame)?;
                         validate(self.program, &value, expected, 0)?;
-                        match value {
-                            Value::Unit => 0,
-                            Value::Bool(x) => u64::from(x),
-                            Value::Int(_, bits) => bits,
-                            Value::Enum { tag, .. } => u64::from(tag),
-                            Value::Struct { .. } => {
-                                return Err(
-                                    Failure::InvalidCore("unexpected struct payload").into()
-                                );
-                            }
-                        }
+                        Some(Box::new(value))
                     }
-                    (None, None) => 0,
+                    (None, None) => None,
                     _ => {
                         return Err(Failure::InvalidCore(
                             "enum payload does not match its definition",
@@ -1001,7 +1018,7 @@ impl Evaluator<'_, '_> {
                 Ok(Value::Enum {
                     ty: *ty,
                     tag: *tag,
-                    payload: bits,
+                    payload: payload_value,
                 })
             }
             ExprKind::ArrayEqual { left, right } => self.array_equal(frame, *left, *right),
@@ -1084,24 +1101,27 @@ fn select_arm<'a, T>(
         if frame.types.get(slot) != Some(&ty) {
             return Err(Failure::InvalidCore("match binding type mismatch"));
         }
-        frame.locals[slot] = Some(payload_value(ty, payload)?);
+        let payload_value = match payload {
+            Some(inner) => payload_value(ty, *inner)?,
+            None => Value::Unit,
+        };
+        frame.locals[slot] = Some(payload_value);
     }
     Ok(&arm.body)
 }
 
-fn payload_value(ty: Type, payload: u64) -> Result<Value, Failure> {
-    let value = match ty {
-        Type::Unit => Value::Unit,
-        Type::Bool => Value::Bool(payload != 0),
-        Type::Enum(ty) => Value::Enum {
-            ty,
-            tag: payload as u32,
-            payload: 0,
-        },
-        ty => Value::Int(ty, payload),
-    };
-    validate_scalar(&value, ty)?;
-    Ok(value)
+fn payload_value(ty: Type, payload: Value) -> Result<Value, Failure> {
+    match (ty, payload) {
+        (Type::Unit, Value::Unit) => Ok(Value::Unit),
+        (Type::Bool, Value::Bool(b)) => Ok(Value::Bool(b)),
+        (ty, Value::Int(_, bits)) if ty.width().is_some() => Ok(Value::Int(ty, bits)),
+        (Type::Enum(et), Value::Enum { tag, .. }) => Ok(Value::Enum {
+            ty: et,
+            tag,
+            payload: None,
+        }),
+        _ => Err(Failure::InvalidCore("value has incorrect type")),
+    }
 }
 
 fn index_value(value: Value) -> Result<usize, Failure> {
