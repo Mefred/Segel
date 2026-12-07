@@ -1,59 +1,13 @@
 {
   "name": "tree-sitter-segel",
   "version": "0.1.0",
+  "private": true,
   "description": "Tree-sitter grammar for the Segel programming language",
-  "repository": {
-    "type": "git",
-    "url": "https://github.com/Mefred/Segel.git",
-    "directory": "tree-sitter-segel"
-  },
-  "license": "MIT OR Apache-2.0",
-  "main": "bindings/node",
-  "types": "bindings/node",
-  "keywords": [
-    "tree-sitter",
-    "parser",
-    "segel"
-  ],
-  "files": [
-    "grammar.js",
-    "tree-sitter.json",
-    "queries",
-    "src",
-    "bindings",
-    "package.json",
-    "README.md",
-    "LICENSE"
-  ],
-  "dependencies": {
-    "node-addon-api": "^8.0.0",
-    "node-gyp-build": "^4.8.0"
-  },
   "devDependencies": {
-    "tree-sitter-cli": "^0.26.0"
+    "tree-sitter-cli": "0.26.9"
   },
   "scripts": {
     "test": "node test/run.js",
     "generate": "tree-sitter generate"
-  },
-  "peerDependencies": {
-    "tree-sitter": "^0.25.0"
-  },
-  "peerDependenciesMeta": {
-    "tree-sitter": {
-      "optional": true
-    }
-  },
-  "tree-sitter": [
-    {
-      "scope": "source.segel",
-      "file-types": [
-        "sg"
-      ],
-      "highlights": "queries/highlights.scm",
-      "injections": "queries/injections.scm",
-      "locals": "queries/locals.scm",
-      "tags": "queries/tags.scm"
-    }
-  ]
+  }
 }

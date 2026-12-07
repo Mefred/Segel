@@ -22,10 +22,7 @@ including:
 - Unbraced single-transfer guards (`if (test) return value;`)
 - Checked casts (`as`) and compound assignment (`+=`, etc.)
 
-The grammar deliberately does **not** accept features the compiler does not
-implement yet (imports, records/structs, `use`, `struct`, effects clauses,
-etc.), so it stays in sync with the actual syntax without requiring parser
-changes to accommodate Tree-sitter.
+The editor parser recovers from incomplete code. The compiler is the authority for types, ownership, exhaustiveness, and accepted programs. The grammar corpus checks the syntax of examples and selected intentionally invalid inputs.
 
 ## Project layout
 
@@ -48,8 +45,8 @@ tree-sitter-segel/
 Requires [Node.js](https://nodejs.org/) and the Tree-sitter CLI:
 
 ```sh
-npm install
-npx tree-sitter generate
+npm ci
+npm run generate
 ```
 
 This writes a C parser into `src/` plus `grammar.json` and
@@ -63,18 +60,12 @@ Run from the `tree-sitter-segel` directory:
 npm test
 ```
 
-This parses every fixture in `test/corpus/` and asserts that valid files
-produce no `ERROR` nodes while invalid fixtures are rejected. It also
-cross-checks every `.sg` file in the Segel repository's `examples/` and
-`benchmarks/` directories.
+The tests parse the fixtures, examples, and the executable scalar and authoring
+benchmarks. They also compile the Tree-sitter queries and check that the shared
+Zed queries match the canonical files.
 
-## Publishing
+## Distribution
 
-The grammar lives in the Segel monorepo so it stays authoritative. If
-separate publication to npm is ever required, the `package.json` is already
-configured for `tree-sitter-segel`; publish from this directory without
-splitting the repository.
-
-## License
-
-MIT OR Apache-2.0
+Segel maintains a root-layout grammar snapshot on the `segel-grammar` branch.
+Zed pins a specific Git commit from that branch. The canonical grammar and its
+generated C parser live in the `tree-sitter-segel/` directory on `main`.

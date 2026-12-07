@@ -11,14 +11,13 @@
 ;;   - Punctuation (brackets, delimiters)
 ;;   - Contracts (requires, ensures)
 ;;   - Builtins (core::wrapping_*, core::len, etc.)
-;;   - Field access and method calls
+;;   - Field access and function calls
 ;;   - Comments
 ;; ============================================================================
 
 ;; ---------------------------------------------------------------------------
 ;; Reserved keywords (matched as string literals within grammar rules)
-;; Note: `use`, `struct`, `effects`, `result` are reserved by the lexer but
-;; rejected by the parser, so they don't appear as token types.
+;; The grammar has a separate node for the contract value `result`.
 ;; ---------------------------------------------------------------------------
 
 "fn" @keyword
@@ -45,10 +44,8 @@
 ;; Boolean literals
 ;; ---------------------------------------------------------------------------
 
-(boolean_literal) @constant.builtin [
-  "true"
-  "false"
-]
+(boolean_literal) @constant.builtin
+(result_expression) @variable.builtin
 
 ;; ---------------------------------------------------------------------------
 ;; Types (primitive type names are tokenized as Word nodes)
@@ -68,6 +65,10 @@
 ;; ---------------------------------------------------------------------------
 
 (identifier) @variable
+
+(named_type) @type
+(generic_type path: (type_path) @type)
+(call_expression function: (identifier) @function)
 
 ;; Function names
 (function_declaration
@@ -109,6 +110,8 @@
 
 "," @punctuation.delimiter
 ";" @punctuation.delimiter
+"::" @punctuation.delimiter
+"." @punctuation.delimiter
 ":" @punctuation.delimiter
 
 ;; ---------------------------------------------------------------------------
@@ -152,6 +155,10 @@
 "-" @operator
 "!" @operator
 "~" @operator
+"?" @operator
+".." @operator
+"=>" @operator
+"->" @operator
 
 ;; ---------------------------------------------------------------------------
 ;; Properties / field access

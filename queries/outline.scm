@@ -1,6 +1,2 @@
-;; Code outline for Segel: functions and enums.
-(function_declaration) @item
-    name: (identifier) @name
-
-(enum_declaration) @item
-    name: (identifier) @name
+(function_declaration "fn" @context name: (identifier) @name) @item
+(enum_declaration "enum" @context name: (identifier) @name) @item

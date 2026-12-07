@@ -1,20 +1,10 @@
-;; Local variable and symbol scope queries for Segel.
-;; These power symbol highlighting (e.g. distinguishing definitions from
-;; references) and rename/go-to-definition in editors that consume locals.
+;; Lexical editor hints. The compiler determines actual bindings and loans.
+(function_declaration) @local.scope
+(block) @local.scope
+(match_block_arm) @local.scope
+(match_value_arm) @local.scope
 
-;; Function names are definitions.
-(function_declaration.name) @scope.definition @local.definition.function
+(parameter name: (identifier) @local.definition)
+(binding name: (identifier) @local.definition)
 
-;; Parameter names.
-(parameter.name) @scope.definition @local.definition.parameter
-
-;; Let/var bindings.
-(binding.name) @scope.definition @local.definition.let
-
-;; All identifiers can be references; the editor resolves them.
-(identifier) @scope.reference @local.reference
-
-;; Variant names in patterns and constructors bind nothing themselves but
-;; are references to the enum variant.
-(variant_pattern.path) @scope.reference
-(contextual_variant_expression.variant) @scope.reference
+(identifier) @local.reference

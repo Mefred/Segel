@@ -1,7 +1,3 @@
-;; Text objects for Segel (used by Vim mode).
-(function_declaration) @function.around
-    (block) @function.inside
-
+(function_declaration body: (_) @function.inside) @function.around
 (enum_declaration) @class.around
-
 (line_comment) @comment.around

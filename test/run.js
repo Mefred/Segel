@@ -1,83 +1,73 @@
-#!/usr/bin/env node
-/**
- * Corpus validation for the Segel Tree-sitter grammar.
- *
- * Parses every fixture in test/corpus/valid/ and asserts that no ERROR
- * nodes are produced, then parses test/corpus/invalid/ and asserts that
- * each is rejected with at least one ERROR node. Also cross-checks every
- * .sg file in the Segel repository's examples/ and benchmarks/ directories.
- */
-
 'use strict';
 
-const { execFileSync } = require('child_process');
-const path = require('path');
-const fs = require('fs');
+const assert = require('node:assert/strict');
+const { spawnSync } = require('node:child_process');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
 
-const ROOT = path.resolve(__dirname, '..');
-const VALID_DIR = path.join(ROOT, 'test', 'corpus', 'valid');
-const INVALID_DIR = path.join(ROOT, 'test', 'corpus', 'invalid');
+const root = path.resolve(__dirname, '..');
+const repo = path.dirname(root);
+const temporary = fs.mkdtempSync(path.join(os.tmpdir(), 'segel-grammar-'));
 
-let failures = 0;
-
-function parse(sourceFile) {
-  let output;
-  try {
-    output = execFileSync('tree-sitter', ['parse', sourceFile], {
-      cwd: ROOT,
-      encoding: 'utf8',
-      maxBuffer: 50 * 1024 * 1024,
-    });
-  } catch (err) {
-    output = err.stdout || err.stderr || String(err);
-  }
-  return output;
+function cli(args) {
+  const result = spawnSync('tree-sitter', args, { cwd: root, encoding: 'utf8' });
+  if (result.error) throw result.error;
+  assert.notEqual(result.status, null, `tree-sitter terminated by ${result.signal}`);
+  return result;
 }
 
-function countErrors(output) {
-  return (output.match(/\(ERROR /g) || []).length;
+function success(args) {
+  const result = cli(args);
+  assert.equal(result.status, 0, result.stderr);
+  return result.stdout;
 }
 
-function check(dir, expectErrors, label) {
-  const files = fs
-    .readdirSync(dir)
-    .filter((f) => f.endsWith('.sg'))
-    .sort();
-  for (const file of files) {
-    const full = path.join(dir, file);
-    const output = parse(full);
-    const errors = countErrors(output);
-    const ok = expectErrors ? errors > 0 : errors === 0;
-    if (!ok) {
-      failures += 1;
-      console.error(
-        `FAIL ${label}/${file}: expected ${expectErrors ? '>0' : '0'} ` +
-          `ERROR nodes, got ${errors}`,
-      );
-    } else {
-      console.log(`ok   ${label}/${file} (errors=${errors})`);
+function files(directory, extension) {
+  if (!fs.existsSync(directory)) return [];
+  return fs.readdirSync(directory).filter(name => name.endsWith(extension))
+    .sort().map(name => path.join(directory, name));
+}
+
+try {
+  const library = path.join(temporary, 'segel.so');
+  success(['build', '-o', library]);
+  const parser = ['--lib-path', library, '--lang-name', 'segel'];
+  const valid = [
+    ...files(path.join(root, 'test/corpus/valid'), '.sg'),
+    ...['examples', 'benchmarks/scalar', 'benchmarks/authoring']
+      .flatMap(directory => files(path.join(repo, directory), '.sg')),
+  ];
+  const invalid = files(path.join(root, 'test/corpus/invalid'), '.sg');
+
+  for (const [paths, wanted] of [[valid, true], [invalid, false]]) {
+    assert.ok(paths.length > 0, 'missing grammar fixtures');
+    const result = cli(['parse', ...parser, '--quiet', '--json-summary', ...paths]);
+    assert.equal(result.status, wanted ? 0 : 1, result.stderr);
+    const summaryStart = result.stdout.indexOf('\n{') + 1;
+    const summaries = JSON.parse(result.stdout.slice(summaryStart)).parse_summaries;
+    assert.equal(summaries.length, paths.length);
+    for (const summary of summaries) {
+      assert.equal(summary.successful, wanted, summary.file);
     }
+    console.log(`Verified ${summaries.length} ${wanted ? 'valid' : 'invalid'} sources`);
   }
+
+  const sample = path.join(root, 'test/corpus/valid/frame.sg');
+  const queries = files(path.join(root, 'queries'), '.scm');
+  const zed = files(path.join(repo, 'editors/zed/languages/segel'), '.scm');
+  for (const file of queries) success(['query', ...parser, '--quiet', file, sample]);
+  for (const file of zed) {
+    const canonical = path.join(root, 'queries', path.basename(file));
+    assert.deepEqual(fs.readFileSync(file), fs.readFileSync(canonical), file);
+  }
+  const outline = success(['query', ...parser, path.join(root, 'queries/outline.scm'), sample]);
+  assert.match(outline, /name, .*text: `DecodeError`/);
+  assert.match(outline, /name, .*text: `classify`/);
+  assert.doesNotMatch(outline, /name, .*text: `Truncated`/);
+  const runnables = success(['query', ...parser, path.join(root, 'queries/runnables.scm'), sample]);
+  assert.match(runnables, /run, .*text: `main`/);
+  console.log(`Verified ${queries.length} queries and ${zed.length} Zed copies`);
+} finally {
+  fs.rmSync(temporary, { force: true, recursive: true });
 }
-
-// Cross-check every .sg file the compiler actually accepts.
-const segelRoot = path.resolve(ROOT, '..');
-const exampleGlobs = [
-  path.join(segelRoot, 'examples'),
-  path.join(segelRoot, 'benchmarks', 'scalar'),
-  path.join(segelRoot, 'benchmarks', 'authoring'),
-];
-for (const dir of exampleGlobs) {
-  if (!fs.existsSync(dir)) continue;
-  const files = fs
-    .readdirSync(dir)
-    .filter((f) => f.endsWith('.sg'))
-    .sort();
-  check(dir, false, `segel:${path.relative(segelRoot, dir)}`);
-}
-
-check(VALID_DIR, false, 'valid');
-check(INVALID_DIR, true, 'invalid');
-
-console.log(failures === 0 ? '\nALL CORPUS CHECKS PASSED' : `\n${failures} FAILURES`);
-process.exit(failures === 0 ? 0 : 1);
