@@ -5,7 +5,8 @@ use cranelift_frontend::{FunctionBuilder, Variable};
 use cranelift_module::{FuncId, Module};
 use cranelift_object::ObjectModule;
 use segel_core::{
-    Binary, Expr, ExprKind, Function, Program, Span, Stmt, StmtKind, Trap, Type, Unary, Value,
+    Argument, ArrayBase, Binary, Expr, ExprKind, Function, Parameter, Program, Span, Stmt,
+    StmtKind, Trap, Type, Unary, Value, ViewType,
 };
 
 pub(crate) struct Lower<'a, 'm> {
@@ -16,6 +17,7 @@ pub(crate) struct Lower<'a, 'm> {
     trap: FuncRef,
     locals: Vec<(Variable, Type)>,
     arrays: Vec<(ir::StackSlot, segel_core::ArrayType)>,
+    views: Vec<(IrValue, IrValue, ViewType)>,
     loop_head_exit: Option<(Block, Block)>,
 }
 
@@ -36,6 +38,7 @@ impl<'a, 'm> Lower<'a, 'm> {
             trap,
             locals: Vec::new(),
             arrays: Vec::new(),
+            views: Vec::new(),
             loop_head_exit: None,
         };
         let entry = this.ir.create_block();
@@ -55,8 +58,20 @@ impl<'a, 'm> Lower<'a, 'm> {
             ));
             this.arrays.push((slot, ty));
         }
-        for (index, value) in this.ir.block_params(entry).to_vec().into_iter().enumerate() {
-            this.ir.def_var(this.locals[index].0, value);
+        let mut args = this.ir.block_params(entry).to_vec().into_iter();
+        let mut scalar = 0;
+        for &ty in &function.parameters {
+            let first = args.next().expect("declared parameter");
+            match ty {
+                Parameter::Scalar(_) => {
+                    this.ir.def_var(this.locals[scalar].0, first);
+                    scalar += 1;
+                }
+                Parameter::View(ty) => {
+                    this.views
+                        .push((first, args.next().expect("slice length"), ty))
+                }
+            }
         }
         if this.statements(&function.body) {
             let unit = this.ir.ins().iconst(types::I8, 0);
@@ -207,11 +222,21 @@ impl<'a, 'm> Lower<'a, 'm> {
                     .load(ir_type(ty), ir::MemFlagsData::new(), address, 0);
                 (value, ty)
             }
+            ExprKind::ViewLength { view } => (self.views[*view].1, Type::Usize),
             ExprKind::Call {
                 function,
                 arguments,
             } => {
-                let args: Vec<_> = arguments.iter().map(|arg| self.expr(arg).0).collect();
+                let mut args = Vec::with_capacity(arguments.len());
+                for arg in arguments {
+                    match arg {
+                        Argument::Scalar(value) => args.push(self.expr(value).0),
+                        Argument::Borrow { borrow } => {
+                            let (base, length, _) = self.array_address(borrow.base);
+                            args.extend([base, length]);
+                        }
+                    }
+                }
                 let handle = self
                     .module
                     .declare_func_in_func(self.ids[*function], self.ir.func);
@@ -392,20 +417,31 @@ impl<'a, 'm> Lower<'a, 'm> {
         }
     }
 
-    fn element_address(&mut self, array: usize, index: IrValue, span: Span) -> (IrValue, Type) {
-        let (slot, ty) = self.arrays[array];
-        let outside = self.ir.ins().icmp_imm_u(
-            IntCC::UnsignedGreaterThanOrEqual,
-            index,
-            i64::from(ty.length),
-        );
-        self.guard(outside, Trap::IndexOutOfBounds, span);
-        let base = self.ir.ins().stack_addr(types::I64, slot, 0);
-        let offset = self
+    fn array_address(&mut self, array: ArrayBase) -> (IrValue, IrValue, Type) {
+        match array {
+            ArrayBase::Local(slot) => {
+                let (slot, ty) = self.arrays[slot];
+                let address = self.ir.ins().stack_addr(types::I64, slot, 0);
+                let length = self.ir.ins().iconst(types::I64, i64::from(ty.length));
+                (address, length, ty.element)
+            }
+            ArrayBase::View { slot } => {
+                let (address, length, ty) = self.views[slot];
+                (address, length, ty.element)
+            }
+        }
+    }
+
+    fn element_address(&mut self, array: ArrayBase, index: IrValue, span: Span) -> (IrValue, Type) {
+        let (base, length, element) = self.array_address(array);
+        let outside = self
             .ir
             .ins()
-            .imul_imm_u(index, i64::from(ty.element_bytes()));
-        (self.ir.ins().iadd(base, offset), ty.element)
+            .icmp(IntCC::UnsignedGreaterThanOrEqual, index, length);
+        self.guard(outside, Trap::IndexOutOfBounds, span);
+        let stride = i64::from(ir_type(element).bytes());
+        let offset = self.ir.ins().imul_imm_u(index, stride);
+        (self.ir.ins().iadd(base, offset), element)
     }
 
     fn guard(&mut self, condition: IrValue, kind: Trap, span: Span) {

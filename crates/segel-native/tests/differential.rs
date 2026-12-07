@@ -198,3 +198,32 @@ fn range_latch_is_in_bounds_even_at_integer_limits() {
     "#,
     );
 }
+
+#[test]
+fn fat_slice_arguments_keep_dynamic_bounds_and_writes() {
+    compare(include_str!(
+        "../../../design/experiments/surface-programs/mask-sum/core.sg"
+    ));
+    compare(
+        r#"
+        fn poke(data: &mut [i32], i: usize) -> () { data[i] += 3; }
+        fn forward(data: &mut [i32], i: usize) -> () { poke(data, i); }
+        fn get(data: &[i32], i: usize) -> i32 = data[i];
+        pub fn main() -> i32 {
+            var first = [7], next = [8, 9];
+            forward(&mut first, 0);
+            forward(&mut next, 1);
+            return get(&first, 0) + get(&next, 1);
+        }
+    "#,
+    );
+    compare(
+        r#"
+        fn load(data: &[i32], index: usize) -> i32 = data[index];
+        pub fn main() -> i32 {
+            let data: [i32; 0] = [];
+            return load(&data, 0);
+        }
+    "#,
+    );
+}

@@ -1,8 +1,10 @@
 //! Tree-walking reference evaluator for versioned, checked scalar core fixtures.
 
+use std::{cell::RefCell, rc::Rc};
+
 use segel_core::{
-    ArrayType, Binary, Expr, ExprKind, FORMAT_VERSION, Program, Span, Stmt, StmtKind, Trap, Type,
-    Unary, Value,
+    Argument, ArrayBase, ArrayType, Binary, Expr, ExprKind, FORMAT_VERSION, Parameter, Program,
+    Span, Stmt, StmtKind, Trap, Type, Unary, Value, ViewType,
 };
 
 mod integer;
@@ -62,7 +64,8 @@ pub fn evaluate(
         depth: limits.call_depth.min(128),
         nesting: 0,
     };
-    evaluator.call(entry, arguments)
+    let arguments: Vec<_> = arguments.iter().copied().map(RuntimeArg::Scalar).collect();
+    evaluator.call(entry, &arguments)
 }
 
 struct Evaluator<'p> {
@@ -79,10 +82,24 @@ enum Flow {
     Continue,
 }
 
+type Memory = Rc<RefCell<Vec<Value>>>;
+
+#[derive(Clone)]
+struct View {
+    memory: Memory,
+    ty: ViewType,
+}
+
+enum RuntimeArg {
+    Scalar(Value),
+    View(View),
+}
+
 struct Frame<'p> {
     locals: Vec<Option<Value>>,
     types: &'p [Type],
-    arrays: Vec<Option<Vec<Value>>>,
+    arrays: Vec<Option<Memory>>,
+    views: Vec<View>,
     array_types: &'p [ArrayType],
 }
 
@@ -92,29 +109,52 @@ impl Evaluator<'_> {
         Ok(())
     }
 
-    fn call(&mut self, id: usize, args: &[Value]) -> Result<Value, Failure> {
+    fn call(&mut self, id: usize, args: &[RuntimeArg]) -> Result<Value, Failure> {
         self.tick()?;
         let fun = self
             .program
             .functions
             .get(id)
             .ok_or(Failure::InvalidCore("unknown function index"))?;
-        if fun.parameters.len() != args.len() || !fun.locals.starts_with(&fun.parameters) {
-            return Err(Failure::InvalidCore(
-                "function parameters disagree with the frame",
-            ));
-        }
-        for (value, &ty) in args.iter().zip(&fun.parameters) {
-            validate(*value, ty)?;
+        if fun.parameters.len() != args.len() {
+            return Err(Failure::InvalidCore("wrong number of call arguments"));
         }
         let mut frame = Frame {
             locals: vec![None; fun.locals.len()],
             types: &fun.locals,
             arrays: vec![None; fun.arrays.len()],
             array_types: &fun.arrays,
+            views: Vec::new(),
         };
-        for (slot, &value) in frame.locals.iter_mut().zip(args) {
-            *slot = Some(value);
+        let mut scalar_slot = 0;
+        for (arg, parameter) in args.iter().zip(&fun.parameters) {
+            match (arg, *parameter) {
+                (RuntimeArg::Scalar(value), Parameter::Scalar(ty)) => {
+                    if frame.types.get(scalar_slot) != Some(&ty) {
+                        return Err(Failure::InvalidCore(
+                            "parameters disagree with the scalar frame",
+                        ));
+                    }
+                    validate(*value, ty)?;
+                    frame.locals[scalar_slot] = Some(*value);
+                    scalar_slot += 1;
+                }
+                (RuntimeArg::View(view), Parameter::View(ty)) if view.ty == ty => {
+                    if frame.views.iter().any(|other| {
+                        Rc::ptr_eq(&view.memory, &other.memory) && (ty.mutable || other.ty.mutable)
+                    }) {
+                        return Err(Failure::InvalidCore(
+                            "overlapping call views include an exclusive view",
+                        ));
+                    }
+                    frame.views.push(view.clone());
+                }
+                _ => {
+                    return Err(Failure::InvalidCore(
+                        "call arguments disagree with the signature",
+                    ));
+                }
+            }
         }
         self.depth = self
             .depth
@@ -184,7 +224,7 @@ impl Evaluator<'_> {
                         validate(value, ty.element)?;
                         values.push(value);
                     }
-                    frame.arrays[*array] = Some(values);
+                    frame.arrays[*array] = Some(Rc::new(RefCell::new(values)));
                 }
                 StmtKind::SetElement {
                     array,
@@ -201,10 +241,12 @@ impl Evaluator<'_> {
                     } else {
                         value
                     };
-                    validate(value, frame.array_types[*array].element)?;
-                    frame.arrays[*array]
-                        .as_mut()
-                        .expect("checked initialized array")[index] = value;
+                    let (array, ty) = array_memory(frame, *array)?;
+                    if !ty.mutable {
+                        return Err(Failure::InvalidCore("write through a shared view"));
+                    }
+                    validate(value, ty.element)?;
+                    array.borrow_mut()[index] = value;
                 }
                 StmtKind::Return { value } => return Ok(Flow::Return(self.expr(value, frame)?)),
                 StmtKind::Assert { condition } => {
@@ -286,6 +328,10 @@ impl Evaluator<'_> {
                 let index = index_value(self.expr(index, frame)?)?;
                 get_element(frame, *array, index, expr.span)
             }
+            ExprKind::ViewLength { view } => {
+                let (memory, _) = array_memory(frame, ArrayBase::View { slot: *view })?;
+                Ok(Value::Int(Type::Usize, memory.borrow().len() as u64))
+            }
             ExprKind::Unary { operator, input } => {
                 unary(*operator, self.expr(input, frame)?, expr.span)
             }
@@ -313,10 +359,28 @@ impl Evaluator<'_> {
                 function,
                 arguments,
             } => {
-                let args = arguments
-                    .iter()
-                    .map(|arg| self.expr(arg, frame))
-                    .collect::<Result<Vec<_>, _>>()?;
+                let mut args = Vec::with_capacity(arguments.len());
+                for arg in arguments {
+                    let value = match arg {
+                        Argument::Scalar(value) => RuntimeArg::Scalar(self.expr(value, frame)?),
+                        Argument::Borrow { borrow } => {
+                            let (memory, ty) = array_memory(frame, borrow.base)?;
+                            if borrow.mutable && !ty.mutable {
+                                return Err(Failure::InvalidCore(
+                                    "exclusive reborrow of a shared view",
+                                ));
+                            }
+                            RuntimeArg::View(View {
+                                memory: memory.clone(),
+                                ty: ViewType {
+                                    element: ty.element,
+                                    mutable: borrow.mutable,
+                                },
+                            })
+                        }
+                    };
+                    args.push(value);
+                }
                 self.call(*function, &args)
             }
         }
@@ -332,18 +396,43 @@ fn index_value(value: Value) -> Result<usize, Failure> {
     }
 }
 
+fn array_memory<'frame>(
+    frame: &'frame Frame<'_>,
+    base: ArrayBase,
+) -> Result<(&'frame Memory, ViewType), Failure> {
+    match base {
+        ArrayBase::Local(slot) => {
+            let memory = frame
+                .arrays
+                .get(slot)
+                .and_then(Option::as_ref)
+                .ok_or(Failure::InvalidCore("unknown or uninitialized array"))?;
+            Ok((
+                memory,
+                ViewType {
+                    element: frame.array_types[slot].element,
+                    mutable: true,
+                },
+            ))
+        }
+        ArrayBase::View { slot } => {
+            let view = frame
+                .views
+                .get(slot)
+                .ok_or(Failure::InvalidCore("unknown view slot"))?;
+            Ok((&view.memory, view.ty))
+        }
+    }
+}
+
 fn get_element(
     frame: &Frame<'_>,
-    array: usize,
+    base: ArrayBase,
     index: usize,
     span: Span,
 ) -> Result<Value, Failure> {
-    let array = frame
-        .arrays
-        .get(array)
-        .and_then(Option::as_ref)
-        .ok_or(Failure::InvalidCore("unknown or uninitialized array"))?;
-    array.get(index).copied().ok_or(Failure::Trap {
+    let (memory, _) = array_memory(frame, base)?;
+    memory.borrow().get(index).copied().ok_or(Failure::Trap {
         kind: Trap::IndexOutOfBounds,
         span,
     })

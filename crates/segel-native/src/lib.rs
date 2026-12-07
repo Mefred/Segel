@@ -57,13 +57,12 @@ pub fn object(checked: &CheckedModule, optimization: Optimization) -> Result<Vec
     let mut ids = Vec::with_capacity(program.functions.len());
     for (index, function) in program.functions.iter().enumerate() {
         let mut sig = module.make_signature();
-        sig.params.extend(
-            function
-                .parameters
-                .iter()
-                .copied()
-                .map(|ty| AbiParam::new(ir_type(ty))),
-        );
+        for parameter in &function.parameters {
+            match *parameter {
+                segel_core::Parameter::Scalar(ty) => sig.params.push(AbiParam::new(ir_type(ty))),
+                segel_core::Parameter::View(_) => sig.params.extend([AbiParam::new(types::I64); 2]),
+            }
+        }
         sig.returns.push(AbiParam::new(ir_type(function.result)));
         let (name, linkage) = if index == entry {
             ("segel_entry".to_owned(), Linkage::Export)

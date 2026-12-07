@@ -1,4 +1,4 @@
-//! Data-only interchange for the checked scalar core.
+//! Data-only interchange for the checked core.
 //!
 //! The evaluator and native lowering each implement the operations independently.
 
@@ -132,8 +132,11 @@ pub enum ExprKind {
         slot: usize,
     },
     Element {
-        array: usize,
+        array: ArrayBase,
         index: Box<Expr>,
+    },
+    ViewLength {
+        view: usize,
     },
     Unary {
         operator: Unary,
@@ -150,7 +153,7 @@ pub enum ExprKind {
     },
     Call {
         function: usize,
-        arguments: Vec<Expr>,
+        arguments: Vec<Argument>,
     },
 }
 
@@ -173,7 +176,7 @@ pub enum StmtKind {
         elements: Vec<Expr>,
     },
     SetElement {
-        array: usize,
+        array: ArrayBase,
         index: Expr,
         value: Expr,
         update: Option<Binary>,
@@ -206,6 +209,40 @@ pub enum StmtKind {
     Continue,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(untagged)]
+pub enum ArrayBase {
+    Local(usize),
+    View { slot: usize },
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ViewType {
+    pub element: Type,
+    pub mutable: bool,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(untagged)]
+pub enum Parameter {
+    Scalar(Type),
+    View(ViewType),
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(untagged)]
+pub enum Argument {
+    Borrow { borrow: Borrow },
+    Scalar(Expr),
+}
+
+#[derive(Clone, Copy, Debug, Serialize, Deserialize)]
+pub struct Borrow {
+    pub base: ArrayBase,
+    pub mutable: bool,
+    pub span: Span,
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ArrayType {
     pub element: Type,
@@ -221,9 +258,10 @@ impl ArrayType {
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct Function {
     pub name: String,
-    pub parameters: Vec<Type>,
+    pub parameters: Vec<Parameter>,
     pub result: Type,
-    /// Parameters occupy the first slots, followed by ordinary locals.
+    /// Scalar parameters occupy the initial slots in scalar declaration order.
+    /// View parameters have an independent slot sequence.
     pub locals: Vec<Type>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub arrays: Vec<ArrayType>,

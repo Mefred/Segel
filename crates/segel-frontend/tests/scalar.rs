@@ -80,7 +80,7 @@ fn stable_rejections_cover_names_types_and_flow() {
         ("fn f() -> () { { let x = 0; } x; }", "S0100"),
         ("pub fn main(a: i32) -> i32 = a;", "S0108"),
         ("fn f() -> bool = 1 < 2 < 3;", "S0002"),
-        ("fn f(a: &[u8]) -> () {}", "S0004"),
+        ("fn f(a: &u8) -> () {}", "S0004"),
         ("fn f() -> () { ☺; }", "S0001"),
     ];
     for (source, code) in negative {
@@ -230,4 +230,51 @@ fn unbraced_guards_reject_structural_errors_at_the_trigger() {
     }
     let missing_terminator = check("fn f() -> () { if (true) return }").err().unwrap();
     assert_eq!(missing_terminator.message, "expected `;`");
+}
+
+#[test]
+fn borrowed_views_survive_calls_and_forward_without_copying() {
+    let source = r#"
+        fn inspect(data: &[u32], same: &[u32]) -> u32 = data[0] + same[0];
+        fn bump(data: &mut [u32]) -> () {
+            let first = inspect(&*data, data);
+            data[data.len - 1] += first;
+        }
+        fn forward(data: &mut [u32]) -> () { bump(data); }
+        pub fn main() -> i32 {
+            var data: [u32; 2] = [2, 3];
+            forward(&mut data);
+            assert(data[1] == 7);
+            return 0;
+        }
+    "#;
+    assert_eq!(execute(source), Ok(Value::Int(Type::I32, 0)));
+}
+
+#[test]
+fn whole_view_loans_reject_overlaps_and_authority_escalation() {
+    let prefix = r#"
+        fn both(a: &mut [i32], b: &[i32]) -> i32 = a[0] + b[0];
+        fn read(a: &[i32]) -> i32 = a[0];
+        fn mutate(a: &mut [i32]) -> i32 {
+            a[0] += 1;
+            return a[0];
+        }
+    "#;
+    let cases = [
+        ("var a = [0]; return both(&mut a, &a);", "S0112"),
+        ("var a = [0]; return mutate(&mut a) + a[0];", "S0112"),
+        ("var a = [0]; return read(&a) + mutate(&mut a);", "S0112"),
+        ("var a = [0]; a[0] = mutate(&mut a); return a[0];", "S0112"),
+        ("let a = [0]; return mutate(&mut a);", "S0111"),
+        ("var a = [0]; return mutate(a);", "S0111"),
+        ("var a = [0]; let illegal = &a; return 0;", "S0111"),
+        ("let a: [u8; 1] = [0]; return read(&a);", "S0102"),
+    ];
+    for (body, code) in cases {
+        let source = format!("{prefix} pub fn main() -> i32 {{ {body} }}");
+        assert_eq!(check(&source).err().unwrap().code, code, "{body}");
+    }
+    let source = format!("{prefix} fn invalid(a: &[i32]) -> i32 = mutate(a);");
+    assert_eq!(check(&source).err().unwrap().code, "S0111");
 }

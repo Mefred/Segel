@@ -1,5 +1,6 @@
 //! Parser and type checker for the single-module Segel scalar profile.
 
+mod borrowck;
 mod check;
 mod lex;
 mod parse;

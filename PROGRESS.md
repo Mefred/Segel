@@ -39,3 +39,7 @@ An independent checksum oracle verified Segel, Rust, Goose, C, C++ and Zig execu
 ## Range latch proof
 
 A counted-loop latch increments only when its immutable index is below the cached, representable bound. The frontend now emits the equivalent nontrapping increment for that internal operation. Signed and unsigned endpoint fixtures match the model in both native modes. The checksum benchmark's entry function shrank from 132 to 88 bytes. Paired execution medians were effectively unchanged. [Range proof measurements](benchmarks/scalar/README.md#range-latch-follow-up).
+
+## Checked slice parameters
+
+Shared and mutable slice parameters now borrow fixed local arrays, with typed forwarding and explicit reborrows. The checker rejects incompatible temporary loans throughout the enclosing expression and checks both operand order and indexed destination reservations. Native calls pass a base and a length and check dynamic indices before constructing addresses. The original core-form mask-and-sum corpus program now passes the independent model and both native profiles. Stored or returned references, named local loans and host capabilities remain outside this implementation slice.

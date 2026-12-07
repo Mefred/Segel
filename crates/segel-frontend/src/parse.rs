@@ -1,4 +1,4 @@
-use segel_core::{ArrayType, Binary, Span, Type, Unary};
+use segel_core::{ArrayType, Binary, Parameter, Span, Type, Unary, ViewType};
 
 use crate::{
     Diagnostic, Result,
@@ -44,6 +44,11 @@ pub(crate) enum ExprKind<'s> {
     Array(Vec<Expr<'s>>),
     Index(&'s str, Box<Expr<'s>>),
     Length(&'s str),
+    Borrow {
+        name: &'s str,
+        mutable: bool,
+        reborrow: bool,
+    },
     Unary(Unary, Box<Expr<'s>>),
     Binary(Binary, Box<Expr<'s>>, Box<Expr<'s>>),
     Cast(Type, Box<Expr<'s>>),
@@ -54,6 +59,7 @@ pub(crate) enum ExprKind<'s> {
 pub(crate) enum LocalType {
     Scalar(Type),
     Array(ArrayType),
+    View(ViewType),
 }
 
 #[derive(Debug)]
@@ -90,7 +96,7 @@ pub(crate) struct Function<'s> {
     pub name: &'s str,
     pub span: Span,
     pub public: bool,
-    pub parameters: Vec<(&'s str, Span, Type)>,
+    pub parameters: Vec<(&'s str, Span, Parameter)>,
     pub result: Type,
     pub pre: Option<(Span, Expr<'s>)>,
     pub post: Option<(Span, Expr<'s>)>,
@@ -216,6 +222,19 @@ impl<'s> Parser<'_, 's> {
         }
     }
 
+    fn parameter_type(&mut self) -> Result<Parameter> {
+        if !self.take("&") {
+            return self.ty().map(Parameter::Scalar);
+        }
+        let mutable = self.take("mut");
+        if !self.take("[") {
+            return Err(self.unsupported("reference parameters currently require a slice type"));
+        }
+        let element = self.ty()?;
+        self.expect("]")?;
+        Ok(Parameter::View(ViewType { element, mutable }))
+    }
+
     fn function(&mut self) -> Result<Function<'s>> {
         let public = self.take("pub");
         if !self.at("fn") {
@@ -230,7 +249,7 @@ impl<'s> Parser<'_, 's> {
         while !self.at(")") {
             let (parameter, span) = self.ident()?;
             self.expect(":")?;
-            parameters.push((parameter, span, self.ty()?));
+            parameters.push((parameter, span, self.parameter_type()?));
             if !self.take(",") {
                 break;
             }
@@ -462,6 +481,19 @@ impl<'s> Parser<'_, 's> {
     }
     fn unary(&mut self) -> Result<Expr<'s>> {
         let token = self.current();
+        if self.take("&") {
+            let mutable = self.take("mut");
+            let reborrow = self.take("*");
+            let (name, _) = self.ident()?;
+            return Expr::new(
+                token.span,
+                ExprKind::Borrow {
+                    name,
+                    mutable,
+                    reborrow,
+                },
+            );
+        }
         let operator = match token.kind {
             Kind::Symbol("-") => Some(Unary::Neg),
             Kind::Symbol("!") => Some(Unary::Not),

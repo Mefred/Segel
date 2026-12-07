@@ -1,8 +1,8 @@
 use std::collections::HashMap;
 
 use segel_core::{
-    ArrayType, Binary, Expr, ExprKind, FORMAT_VERSION, Function, Program, Span, Stmt, StmtKind,
-    Type, Unary, Value,
+    Argument, ArrayBase, ArrayType, Binary, Borrow, Expr, ExprKind, FORMAT_VERSION, Function,
+    Parameter, Program, Span, Stmt, StmtKind, Type, Unary, Value, ViewType,
 };
 
 use crate::parse::LocalType;
@@ -10,7 +10,7 @@ use crate::{Diagnostic, Module, Result, parse};
 
 struct Signature {
     id: usize,
-    parameters: Vec<Type>,
+    parameters: Vec<Parameter>,
     result: Type,
 }
 
@@ -61,6 +61,13 @@ struct Binding {
     mutable: bool,
 }
 
+struct ArrayBinding {
+    base: ArrayBase,
+    element: Type,
+    length: Option<u32>,
+    mutable: bool,
+}
+
 #[derive(Clone, Copy)]
 enum Loop {
     While,
@@ -72,6 +79,7 @@ struct Body<'f, 's> {
     scopes: Vec<HashMap<&'s str, Binding>>,
     locals: Vec<Type>,
     arrays: Vec<ArrayType>,
+    view_count: usize,
     array_bytes: u32,
     loop_kind: Option<Loop>,
     post: Option<(usize, Stmt)>,
@@ -88,13 +96,18 @@ impl<'s> Body<'_, 's> {
             scopes: vec![HashMap::new()],
             locals: Vec::new(),
             arrays: Vec::new(),
+            view_count: 0,
             array_bytes: 0,
             loop_kind: None,
             post: None,
             result: function.result,
         };
         for &(name, span, ty) in &function.parameters {
-            this.bind(name, LocalType::Scalar(ty), false, span)?;
+            let binding = match ty {
+                Parameter::Scalar(ty) => LocalType::Scalar(ty),
+                Parameter::View(ty) => LocalType::View(ty),
+            };
+            this.bind(name, binding, false, span)?;
         }
         let mut body = Vec::new();
         if let Some((span, condition)) = function.pre {
@@ -136,6 +149,7 @@ impl<'s> Body<'_, 's> {
             );
             body.push(stmt(result, function.span));
         }
+        crate::borrowck::check(&body)?;
         Ok(Function {
             name: function.name.to_owned(),
             parameters: function
@@ -184,6 +198,11 @@ impl<'s> Body<'_, 's> {
         }
         let slot = match ty {
             LocalType::Scalar(ty) => self.slot(ty),
+            LocalType::View(_) => {
+                let slot = self.view_count;
+                self.view_count += 1;
+                slot
+            }
             LocalType::Array(ty) => {
                 self.array_bytes = ty
                     .length
@@ -205,16 +224,26 @@ impl<'s> Body<'_, 's> {
         Ok(slot)
     }
 
-    fn array(&self, name: &str, span: Span) -> Result<(Binding, ArrayType)> {
+    fn array(&self, name: &str, span: Span) -> Result<ArrayBinding> {
         let binding = self.lookup(name, span)?;
-        if let LocalType::Array(ty) = binding.ty {
-            Ok((binding, ty))
-        } else {
-            Err(error(
+        match binding.ty {
+            LocalType::Array(ty) => Ok(ArrayBinding {
+                base: ArrayBase::Local(binding.slot),
+                element: ty.element,
+                length: Some(ty.length),
+                mutable: binding.mutable,
+            }),
+            LocalType::View(ty) => Ok(ArrayBinding {
+                base: ArrayBase::View { slot: binding.slot },
+                element: ty.element,
+                length: None,
+                mutable: ty.mutable,
+            }),
+            LocalType::Scalar(_) => Err(error(
                 "S0102",
                 span,
-                format!("`{name}` is not a fixed array"),
-            ))
+                format!("`{name}` is not an array or slice view"),
+            )),
         }
     }
 
@@ -249,7 +278,7 @@ impl<'s> Body<'_, 's> {
                     if let parse::ExprKind::Array(elements) = &value.kind {
                         let array_type = match ty {
                             Some(LocalType::Array(ty)) => *ty,
-                            Some(LocalType::Scalar(_)) => {
+                            Some(LocalType::Scalar(_) | LocalType::View(_)) => {
                                 return Err(error(
                                     "S0102",
                                     span,
@@ -294,7 +323,7 @@ impl<'s> Body<'_, 's> {
                     } else {
                         let expected = match ty {
                             Some(LocalType::Scalar(ty)) => Some(*ty),
-                            Some(LocalType::Array(_)) => {
+                            Some(LocalType::Array(_) | LocalType::View(_)) => {
                                 return Err(error(
                                     "S0004",
                                     span,
@@ -331,12 +360,18 @@ impl<'s> Body<'_, 's> {
                         }
                     }
                     parse::ExprKind::Index(name, index) => {
-                        let (binding, ty) = self.array(name, place.span)?;
-                        writable(binding, name, place.span)?;
+                        let array = self.array(name, place.span)?;
+                        if !array.mutable {
+                            return Err(error(
+                                "S0104",
+                                place.span,
+                                format!("elements of `{name}` are immutable"),
+                            ));
+                        }
                         let (index, _) = self.expr(index, Some(Type::Usize))?;
-                        let value = self.assignment_value(value, *op, ty.element, span)?;
+                        let value = self.assignment_value(value, *op, array.element, span)?;
                         StmtKind::SetElement {
-                            array: binding.slot,
+                            array: array.base,
                             index,
                             value,
                             update: *op,
@@ -479,13 +514,10 @@ impl<'s> Body<'_, 's> {
             Int(_) => None,
             Name(name) => match self.lookup(name, expression.span).ok()?.ty {
                 LocalType::Scalar(ty) => Some(ty),
-                LocalType::Array(_) => None,
+                LocalType::Array(_) | LocalType::View(_) => None,
             },
-            Array(_) => None,
-            Index(name, _) => self
-                .array(name, expression.span)
-                .ok()
-                .map(|(_, ty)| ty.element),
+            Array(_) | Borrow { .. } => None,
+            Index(name, _) => self.array(name, expression.span).ok().map(|ty| ty.element),
             Length(_) | Call("len", true, _) => Some(Type::Usize),
             Unary(_, input) => self.hint(input),
             Binary(op, ..) if comparison(*op) || logical(*op) => Some(Type::Bool),
@@ -532,17 +564,24 @@ impl<'s> Body<'_, 's> {
                 ));
             }
             Ast::Index(name, index) => {
-                let (binding, ty) = self.array(name, span)?;
+                let array = self.array(name, span)?;
                 let (index, _) = self.expr(index, Some(Type::Usize))?;
                 (
                     ExprKind::Element {
-                        array: binding.slot,
+                        array: array.base,
                         index: Box::new(index),
                     },
-                    ty.element,
+                    array.element,
                 )
             }
             Ast::Length(name) => self.array_length(name, span)?,
+            Ast::Borrow { .. } => {
+                return Err(error(
+                    "S0111",
+                    span,
+                    "loans in this profile are direct call arguments",
+                ));
+            }
             Ast::Call("len", true, args) => {
                 let [
                     parse::Expr {
@@ -625,7 +664,12 @@ impl<'s> Body<'_, 's> {
                 let arguments = arguments
                     .iter()
                     .zip(&signature.parameters)
-                    .map(|(arg, &ty)| self.expr(arg, Some(ty)).map(|(expr, _)| expr))
+                    .map(|(arg, &ty)| match ty {
+                        Parameter::Scalar(ty) => self
+                            .expr(arg, Some(ty))
+                            .map(|(expr, _)| Argument::Scalar(expr)),
+                        Parameter::View(ty) => self.borrow_argument(arg, ty),
+                    })
                     .collect::<Result<_>>()?;
                 (
                     ExprKind::Call {
@@ -641,13 +685,58 @@ impl<'s> Body<'_, 's> {
     }
 
     fn array_length(&self, name: &str, span: Span) -> Result<(ExprKind, Type)> {
-        let (_, ty) = self.array(name, span)?;
-        Ok((
-            ExprKind::Const {
-                value: Value::Int(Type::Usize, u64::from(ty.length)),
+        let array = self.array(name, span)?;
+        let value = match (array.base, array.length) {
+            (ArrayBase::Local(_), Some(length)) => ExprKind::Const {
+                value: Value::Int(Type::Usize, u64::from(length)),
             },
-            Type::Usize,
-        ))
+            (ArrayBase::View { slot }, None) => ExprKind::ViewLength { view: slot },
+            _ => unreachable!("array binding shape"),
+        };
+        Ok((value, Type::Usize))
+    }
+
+    fn borrow_argument(&self, arg: &parse::Expr<'s>, view: ViewType) -> Result<Argument> {
+        let span = arg.span;
+        let (name, mutable, reborrow) = match arg.kind {
+            parse::ExprKind::Borrow {
+                name,
+                mutable,
+                reborrow,
+            } => (name, mutable, reborrow),
+            parse::ExprKind::Name(name) => (name, view.mutable, true),
+            _ => {
+                return Err(error(
+                    "S0111",
+                    span,
+                    "expected a named array borrow or slice reference",
+                ));
+            }
+        };
+        let array = self.array(name, span)?;
+        if matches!(array.base, ArrayBase::View { .. }) != reborrow {
+            let message = if reborrow {
+                "borrow an owned array explicitly with `&` or `&mut`"
+            } else {
+                "forward a slice reference by name or borrow through `*`"
+            };
+            return Err(error("S0111", span, message));
+        }
+        exact(array.element, Some(view.element), span)?;
+        if mutable != view.mutable || (mutable && !array.mutable) {
+            return Err(error(
+                "S0111",
+                span,
+                "the borrow does not grant the required slice permission",
+            ));
+        }
+        Ok(Argument::Borrow {
+            borrow: Borrow {
+                base: array.base,
+                mutable,
+                span,
+            },
+        })
     }
 
     fn operation(
