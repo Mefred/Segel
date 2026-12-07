@@ -112,6 +112,7 @@ pub enum Trap {
     AssertionFalse,
     PreconditionFalse,
     PostconditionFalse,
+    IndexOutOfBounds,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -129,6 +130,10 @@ pub enum ExprKind {
     },
     Local {
         slot: usize,
+    },
+    Element {
+        array: usize,
+        index: Box<Expr>,
     },
     Unary {
         operator: Unary,
@@ -163,6 +168,17 @@ pub enum StmtKind {
         slot: usize,
         value: Expr,
     },
+    InitArray {
+        array: usize,
+        elements: Vec<Expr>,
+    },
+    SetElement {
+        array: usize,
+        index: Expr,
+        value: Expr,
+        update: Option<Binary>,
+        place_span: Span,
+    },
     Return {
         value: Expr,
     },
@@ -190,6 +206,18 @@ pub enum StmtKind {
     Continue,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ArrayType {
+    pub element: Type,
+    pub length: u32,
+}
+
+impl ArrayType {
+    pub fn element_bytes(self) -> u32 {
+        self.element.width().unwrap_or(8) / 8
+    }
+}
+
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct Function {
     pub name: String,
@@ -197,6 +225,8 @@ pub struct Function {
     pub result: Type,
     /// Parameters occupy the first slots, followed by ordinary locals.
     pub locals: Vec<Type>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub arrays: Vec<ArrayType>,
     pub body: Vec<Stmt>,
 }
 

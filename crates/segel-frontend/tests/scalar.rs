@@ -133,9 +133,43 @@ fn contracts_keep_return_value_and_check_order() {
 #[test]
 fn model_limits_combined_expression_and_function_depth() {
     let inner = "1 + ".repeat(48);
-    let source = format!(
-        "fn recurse() -> i32 = {inner}(recurse(){inner}0); pub fn main() -> i32 = recurse();"
-    )
-    .replace("recurse()1", "recurse() + 1");
+    let source =
+        format!("fn recurse() -> i32 = recurse() + {inner}0; pub fn main() -> i32 = recurse();");
     assert_eq!(execute(&source), Err(Failure::EvaluationDepthExceeded));
+}
+
+#[test]
+fn fixed_arrays_support_indexed_updates_and_length() {
+    assert_eq!(
+        execute(include_str!("../../../examples/histogram.sg")),
+        Ok(Value::Int(Type::I32, 0))
+    );
+    let source =
+        "pub fn main() -> i32 { let data: [bool; 0] = []; return core::len(data) as i32; }";
+    assert_eq!(execute(source), Ok(Value::Int(Type::I32, 0)));
+    for (source, code) in [
+        ("fn f() -> () { let a: [u8; 2] = [1]; }", "S0110"),
+        ("fn f() -> () { let a = [1]; a[0] = 2; }", "S0104"),
+        ("fn f() -> () { let a = []; }", "S0102"),
+        ("fn f(i: i32) -> i32 { let a = [2]; return a[i]; }", "S0102"),
+    ] {
+        assert_eq!(check(source).err().unwrap().code, code, "{source}");
+    }
+}
+
+#[test]
+fn indexed_place_traps_before_rhs_and_index_is_evaluated_first() {
+    let source =
+        "fn zero() -> i32 = 0; pub fn main() -> i32 { var a = [0]; a[1] += 5 / zero(); return 0; }";
+    let start = source.find("a[").unwrap() as u32 + 1;
+    assert_eq!(
+        execute(source),
+        Err(Failure::Trap {
+            kind: Trap::IndexOutOfBounds,
+            span: Span {
+                start,
+                end: start + 1
+            }
+        }),
+    );
 }

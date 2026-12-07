@@ -1,7 +1,8 @@
 //! Tree-walking reference evaluator for versioned, checked scalar core fixtures.
 
 use segel_core::{
-    Binary, Expr, ExprKind, FORMAT_VERSION, Program, Span, Stmt, StmtKind, Trap, Type, Unary, Value,
+    ArrayType, Binary, Expr, ExprKind, FORMAT_VERSION, Program, Span, Stmt, StmtKind, Trap, Type,
+    Unary, Value,
 };
 
 mod integer;
@@ -81,6 +82,8 @@ enum Flow {
 struct Frame<'p> {
     locals: Vec<Option<Value>>,
     types: &'p [Type],
+    arrays: Vec<Option<Vec<Value>>>,
+    array_types: &'p [ArrayType],
 }
 
 impl Evaluator<'_> {
@@ -107,6 +110,8 @@ impl Evaluator<'_> {
         let mut frame = Frame {
             locals: vec![None; fun.locals.len()],
             types: &fun.locals,
+            arrays: vec![None; fun.arrays.len()],
+            array_types: &fun.arrays,
         };
         for (slot, &value) in frame.locals.iter_mut().zip(args) {
             *slot = Some(value);
@@ -162,6 +167,44 @@ impl Evaluator<'_> {
                     let value = self.expr(value, frame)?;
                     validate(value, ty)?;
                     frame.locals[*slot] = Some(value);
+                }
+                StmtKind::InitArray { array, elements } => {
+                    let ty = *frame
+                        .array_types
+                        .get(*array)
+                        .ok_or(Failure::InvalidCore("unknown array slot"))?;
+                    if elements.len() != ty.length as usize {
+                        return Err(Failure::InvalidCore(
+                            "array initializer length disagrees with its type",
+                        ));
+                    }
+                    let mut values = Vec::with_capacity(elements.len());
+                    for element in elements {
+                        let value = self.expr(element, frame)?;
+                        validate(value, ty.element)?;
+                        values.push(value);
+                    }
+                    frame.arrays[*array] = Some(values);
+                }
+                StmtKind::SetElement {
+                    array,
+                    index,
+                    value,
+                    update,
+                    place_span,
+                } => {
+                    let index = index_value(self.expr(index, frame)?)?;
+                    let old = get_element(frame, *array, index, *place_span)?;
+                    let value = self.expr(value, frame)?;
+                    let value = if let Some(op) = update {
+                        integer::binary(*op, old, value, stmt.span)?
+                    } else {
+                        value
+                    };
+                    validate(value, frame.array_types[*array].element)?;
+                    frame.arrays[*array]
+                        .as_mut()
+                        .expect("checked initialized array")[index] = value;
                 }
                 StmtKind::Return { value } => return Ok(Flow::Return(self.expr(value, frame)?)),
                 StmtKind::Assert { condition } => {
@@ -239,6 +282,10 @@ impl Evaluator<'_> {
                         "read of unknown or uninitialized local",
                     ))
             }
+            ExprKind::Element { array, index } => {
+                let index = index_value(self.expr(index, frame)?)?;
+                get_element(frame, *array, index, expr.span)
+            }
             ExprKind::Unary { operator, input } => {
                 unary(*operator, self.expr(input, frame)?, expr.span)
             }
@@ -274,6 +321,32 @@ impl Evaluator<'_> {
             }
         }
     }
+}
+
+fn index_value(value: Value) -> Result<usize, Failure> {
+    if let Value::Int(Type::Usize, index) = value {
+        usize::try_from(index)
+            .map_err(|_| Failure::InvalidCore("model host cannot represent the index"))
+    } else {
+        Err(Failure::InvalidCore("index must have type usize"))
+    }
+}
+
+fn get_element(
+    frame: &Frame<'_>,
+    array: usize,
+    index: usize,
+    span: Span,
+) -> Result<Value, Failure> {
+    let array = frame
+        .arrays
+        .get(array)
+        .and_then(Option::as_ref)
+        .ok_or(Failure::InvalidCore("unknown or uninitialized array"))?;
+    array.get(index).copied().ok_or(Failure::Trap {
+        kind: Trap::IndexOutOfBounds,
+        span,
+    })
 }
 
 fn boolean(value: Value) -> Result<bool, Failure> {

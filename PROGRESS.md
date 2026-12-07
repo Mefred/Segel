@@ -23,3 +23,7 @@ Validated both profiles against the reference model for scalar control flow, cal
 ## Scalar contracts and resource limits
 
 The checker accepts total scalar `requires` and `ensures` clauses. It evaluates preconditions on entry and postconditions on explicit and implicit normal returns. The model and optimized and unoptimized binaries agree on clause trap sites. Combined expression and function recursion in the bounded model now yields a resource diagnostic instead of consuming unbounded Rust stack.
+
+## Fixed local arrays
+
+The source frontend, reference evaluator and native backend support fixed local arrays of scalar elements, including empty arrays, checked indexing, statically known lengths and compound element assignment. The native backend bounds-checks before address calculation and before evaluating the right-hand side of a write. Array slots are stack-resident in native code, with a checked 64 KiB per-function array storage limit. Differential tests exercise empty bounds, overflowing updates and trap precedence. [Histogram example](examples/histogram.sg).

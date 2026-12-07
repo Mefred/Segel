@@ -1,4 +1,4 @@
-use segel_core::{Binary, Span, Type, Unary};
+use segel_core::{ArrayType, Binary, Span, Type, Unary};
 
 use crate::{
     Diagnostic, Result,
@@ -16,8 +16,10 @@ impl<'s> Expr<'s> {
     fn new(span: Span, kind: ExprKind<'s>) -> Result<Self> {
         let depth = 1 + match &kind {
             ExprKind::Binary(_, left, right) => left.depth.max(right.depth),
-            ExprKind::Unary(_, input) | ExprKind::Cast(_, input) => input.depth,
-            ExprKind::Call(_, _, arguments) => {
+            ExprKind::Unary(_, input) | ExprKind::Cast(_, input) | ExprKind::Index(_, input) => {
+                input.depth
+            }
+            ExprKind::Call(_, _, arguments) | ExprKind::Array(arguments) => {
                 arguments.iter().map(|arg| arg.depth).max().unwrap_or(0)
             }
             _ => 0,
@@ -39,10 +41,19 @@ pub(crate) enum ExprKind<'s> {
     Bool(bool),
     Int(u64),
     Name(&'s str),
+    Array(Vec<Expr<'s>>),
+    Index(&'s str, Box<Expr<'s>>),
+    Length(&'s str),
     Unary(Unary, Box<Expr<'s>>),
     Binary(Binary, Box<Expr<'s>>, Box<Expr<'s>>),
     Cast(Type, Box<Expr<'s>>),
     Call(&'s str, bool, Vec<Expr<'s>>),
+}
+
+#[derive(Clone, Copy, Debug)]
+pub(crate) enum LocalType {
+    Scalar(Type),
+    Array(ArrayType),
 }
 
 #[derive(Debug)]
@@ -56,11 +67,11 @@ pub(crate) enum StmtKind<'s> {
     Let {
         name: &'s str,
         mutable: bool,
-        ty: Option<Type>,
+        ty: Option<LocalType>,
         value: Expr<'s>,
     },
     Assign {
-        name: &'s str,
+        place: Expr<'s>,
         op: Option<Binary>,
         value: Expr<'s>,
     },
@@ -179,6 +190,32 @@ impl<'s> Parser<'_, 's> {
         Ok(ty)
     }
 
+    fn local_type(&mut self) -> Result<LocalType> {
+        if self.take("[") {
+            let element = self.ty()?;
+            self.expect(";")?;
+            let token = self.advance();
+            let Kind::Number(length) = token.kind else {
+                return Err(Diagnostic::new(
+                    "S0002",
+                    token.span,
+                    "expected a fixed array length",
+                ));
+            };
+            let length = length.parse().map_err(|_| {
+                Diagnostic::new(
+                    "S0003",
+                    token.span,
+                    "array length exceeds the profile limit",
+                )
+            })?;
+            self.expect("]")?;
+            Ok(LocalType::Array(ArrayType { element, length }))
+        } else {
+            self.ty().map(LocalType::Scalar)
+        }
+    }
+
     fn function(&mut self) -> Result<Function<'s>> {
         let public = self.take("pub");
         if !self.at("fn") {
@@ -275,7 +312,7 @@ impl<'s> Parser<'_, 's> {
             loop {
                 let (name, span) = self.ident()?;
                 let ty = if self.take(":") {
-                    Some(self.ty()?)
+                    Some(self.local_type()?)
                 } else {
                     None
                 };
@@ -348,25 +385,21 @@ impl<'s> Parser<'_, 's> {
             let expr = self.expr(0)?;
             let compound = assignment_operator(self.current().kind);
             if self.at("=") || compound.is_some() {
-                let ExprKind::Name(name) = expr.kind else {
-                    return Err(Diagnostic::new(
-                        "S0004",
-                        expr.span,
-                        "only local places are implemented",
-                    ));
-                };
-                self.advance();
+                let operator = self.advance().span;
                 let value = self.expr(0)?;
                 self.expect(";")?;
-                StmtKind::Assign {
-                    name,
-                    op: compound,
-                    value,
-                }
-            } else {
-                self.expect(";")?;
-                StmtKind::Evaluate(expr)
+                block.push(Stmt {
+                    span: operator,
+                    kind: StmtKind::Assign {
+                        place: expr,
+                        op: compound,
+                        value,
+                    },
+                });
+                return Ok(());
             }
+            self.expect(";")?;
+            StmtKind::Evaluate(expr)
         };
         block.push(Stmt { span: start, kind });
         Ok(())
@@ -424,6 +457,18 @@ impl<'s> Parser<'_, 's> {
                     Diagnostic::new("S0103", token.span, "integer literal exceeds 64 bits")
                 })?)
             }
+            Kind::Symbol("[") => {
+                self.advance();
+                let mut elements = Vec::new();
+                while !self.at("]") {
+                    elements.push(self.expr(0)?);
+                    if !self.take(",") {
+                        break;
+                    }
+                }
+                self.expect("]")?;
+                ExprKind::Array(elements)
+            }
             Kind::Symbol("(") => {
                 self.advance();
                 if self.take(")") {
@@ -431,7 +476,7 @@ impl<'s> Parser<'_, 's> {
                 } else {
                     let expr = self.expr(0)?;
                     self.expect(")")?;
-                    return Ok(expr);
+                    return self.postfix(expr);
                 }
             }
             Kind::Word("result") => {
@@ -477,7 +522,28 @@ impl<'s> Parser<'_, 's> {
             }
             _ => return Err(self.error("expected a scalar expression")),
         };
-        Expr::new(token.span, kind)
+        let atom = Expr::new(token.span, kind)?;
+        self.postfix(atom)
+    }
+
+    fn postfix(&mut self, atom: Expr<'s>) -> Result<Expr<'s>> {
+        if !self.at("[") && !self.at(".") {
+            return Ok(atom);
+        }
+        let ExprKind::Name(name) = atom.kind else {
+            return Err(
+                self.unsupported("this profile supports indexing and length on named fixed arrays")
+            );
+        };
+        let span = self.advance().span;
+        if self.tokens[self.cursor - 1].kind == Kind::Symbol("[") {
+            let index = self.expr(0)?;
+            self.expect("]")?;
+            Expr::new(span, ExprKind::Index(name, Box::new(index)))
+        } else {
+            self.expect("len")?;
+            Expr::new(span, ExprKind::Length(name))
+        }
     }
 }
 

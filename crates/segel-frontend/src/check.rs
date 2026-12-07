@@ -1,10 +1,11 @@
 use std::collections::HashMap;
 
 use segel_core::{
-    Binary, Expr, ExprKind, FORMAT_VERSION, Function, Program, Span, Stmt, StmtKind, Type, Unary,
-    Value,
+    ArrayType, Binary, Expr, ExprKind, FORMAT_VERSION, Function, Program, Span, Stmt, StmtKind,
+    Type, Unary, Value,
 };
 
+use crate::parse::LocalType;
 use crate::{Diagnostic, Module, Result, parse};
 
 struct Signature {
@@ -56,7 +57,7 @@ pub(crate) fn check(syntax: Vec<parse::Function<'_>>) -> Result<Module> {
 #[derive(Clone, Copy)]
 struct Binding {
     slot: usize,
-    ty: Type,
+    ty: LocalType,
     mutable: bool,
 }
 
@@ -70,6 +71,8 @@ struct Body<'f, 's> {
     signatures: &'f HashMap<&'s str, Signature>,
     scopes: Vec<HashMap<&'s str, Binding>>,
     locals: Vec<Type>,
+    arrays: Vec<ArrayType>,
+    array_bytes: u32,
     loop_kind: Option<Loop>,
     post: Option<(usize, Stmt)>,
     result: Type,
@@ -84,12 +87,14 @@ impl<'s> Body<'_, 's> {
             signatures,
             scopes: vec![HashMap::new()],
             locals: Vec::new(),
+            arrays: Vec::new(),
+            array_bytes: 0,
             loop_kind: None,
             post: None,
             result: function.result,
         };
         for &(name, span, ty) in &function.parameters {
-            this.bind(name, ty, false, span)?;
+            this.bind(name, LocalType::Scalar(ty), false, span)?;
         }
         let mut body = Vec::new();
         if let Some((span, condition)) = function.pre {
@@ -102,7 +107,7 @@ impl<'s> Body<'_, 's> {
                     "result",
                     Binding {
                         slot,
-                        ty: function.result,
+                        ty: LocalType::Scalar(function.result),
                         mutable: false,
                     },
                 );
@@ -140,6 +145,7 @@ impl<'s> Body<'_, 's> {
                 .collect(),
             result: function.result,
             locals: this.locals,
+            arrays: this.arrays,
             body,
         })
     }
@@ -168,7 +174,7 @@ impl<'s> Body<'_, 's> {
         n
     }
 
-    fn bind(&mut self, name: &'s str, ty: Type, mutable: bool, span: Span) -> Result<usize> {
+    fn bind(&mut self, name: &'s str, ty: LocalType, mutable: bool, span: Span) -> Result<usize> {
         if self.scopes.last().unwrap().contains_key(name) {
             return Err(error(
                 "S0101",
@@ -176,12 +182,40 @@ impl<'s> Body<'_, 's> {
                 format!("`{name}` is already declared in this scope"),
             ));
         }
-        let slot = self.slot(ty);
+        let slot = match ty {
+            LocalType::Scalar(ty) => self.slot(ty),
+            LocalType::Array(ty) => {
+                self.array_bytes = ty
+                    .length
+                    .checked_mul(ty.element_bytes())
+                    .and_then(|bytes| self.array_bytes.checked_add(bytes.max(1)))
+                    .filter(|&bytes| bytes <= 65_536)
+                    .ok_or_else(|| {
+                        error("S0003", span, "fixed arrays exceed 64 KiB per function")
+                    })?;
+                let slot = self.arrays.len();
+                self.arrays.push(ty);
+                slot
+            }
+        };
         self.scopes
             .last_mut()
             .unwrap()
             .insert(name, Binding { slot, ty, mutable });
         Ok(slot)
+    }
+
+    fn array(&self, name: &str, span: Span) -> Result<(Binding, ArrayType)> {
+        let binding = self.lookup(name, span)?;
+        if let LocalType::Array(ty) = binding.ty {
+            Ok((binding, ty))
+        } else {
+            Err(error(
+                "S0102",
+                span,
+                format!("`{name}` is not a fixed array"),
+            ))
+        }
     }
 
     fn lookup(&self, name: &str, span: Span) -> Result<Binding> {
@@ -212,32 +246,111 @@ impl<'s> Body<'_, 's> {
                     ty,
                     value,
                 } => {
-                    let (value, ty) = self.expr(value, *ty)?;
-                    let slot = self.bind(name, ty, *mutable, span)?;
-                    StmtKind::Set { slot, value }
-                }
-                Source::Assign { name, op, value } => {
-                    let binding = self.lookup(name, span)?;
-                    if !binding.mutable {
-                        return Err(error("S0104", span, format!("`{name}` is immutable")));
-                    }
-                    let value = if let Some(op) = op {
-                        inferred_operator_type(*op, binding.ty, span)?;
-                        let input = if is_shift(*op) {
-                            Type::Usize
-                        } else {
-                            binding.ty
+                    if let parse::ExprKind::Array(elements) = &value.kind {
+                        let array_type = match ty {
+                            Some(LocalType::Array(ty)) => *ty,
+                            Some(LocalType::Scalar(_)) => {
+                                return Err(error(
+                                    "S0102",
+                                    span,
+                                    "an array literal requires an array type",
+                                ));
+                            }
+                            None if elements.is_empty() => {
+                                return Err(error(
+                                    "S0102",
+                                    span,
+                                    "empty array needs an element type",
+                                ));
+                            }
+                            None => ArrayType {
+                                element: elements
+                                    .iter()
+                                    .find_map(|element| self.hint(element))
+                                    .unwrap_or(Type::I32),
+                                length: elements.len() as u32,
+                            },
                         };
-                        let (right, _) = self.expr(value, Some(input))?;
-                        binary(*op, local(binding.slot, span), right, span)
+                        if elements.len() != array_type.length as usize {
+                            return Err(error(
+                                "S0110",
+                                span,
+                                format!(
+                                    "expected {} array elements, found {}",
+                                    array_type.length,
+                                    elements.len()
+                                ),
+                            ));
+                        }
+                        let elements = elements
+                            .iter()
+                            .map(|element| {
+                                self.expr(element, Some(array_type.element)).map(|v| v.0)
+                            })
+                            .collect::<Result<_>>()?;
+                        let array =
+                            self.bind(name, LocalType::Array(array_type), *mutable, span)?;
+                        StmtKind::InitArray { array, elements }
                     } else {
-                        self.expr(value, Some(binding.ty))?.0
-                    };
-                    StmtKind::Set {
-                        slot: binding.slot,
-                        value,
+                        let expected = match ty {
+                            Some(LocalType::Scalar(ty)) => Some(*ty),
+                            Some(LocalType::Array(_)) => {
+                                return Err(error(
+                                    "S0004",
+                                    span,
+                                    "fixed array declarations require an array literal in this profile",
+                                ));
+                            }
+                            None => None,
+                        };
+                        let (value, ty) = self.expr(value, expected)?;
+                        let slot = self.bind(name, LocalType::Scalar(ty), *mutable, span)?;
+                        StmtKind::Set { slot, value }
                     }
                 }
+                Source::Assign { place, op, value } => match &place.kind {
+                    parse::ExprKind::Name(name) => {
+                        let binding = self.lookup(name, place.span)?;
+                        writable(binding, name, place.span)?;
+                        let LocalType::Scalar(ty) = binding.ty else {
+                            return Err(error(
+                                "S0004",
+                                place.span,
+                                "whole-array assignment is outside this profile",
+                            ));
+                        };
+                        let right = self.assignment_value(value, *op, ty, span)?;
+                        let value = if let Some(op) = op {
+                            binary(*op, local(binding.slot, place.span), right, span)
+                        } else {
+                            right
+                        };
+                        StmtKind::Set {
+                            slot: binding.slot,
+                            value,
+                        }
+                    }
+                    parse::ExprKind::Index(name, index) => {
+                        let (binding, ty) = self.array(name, place.span)?;
+                        writable(binding, name, place.span)?;
+                        let (index, _) = self.expr(index, Some(Type::Usize))?;
+                        let value = self.assignment_value(value, *op, ty.element, span)?;
+                        StmtKind::SetElement {
+                            array: binding.slot,
+                            index,
+                            value,
+                            update: *op,
+                            place_span: place.span,
+                        }
+                    }
+                    _ => {
+                        return Err(error(
+                            "S0104",
+                            place.span,
+                            "expected a writable local place",
+                        ));
+                    }
+                },
                 Source::Return(value) => {
                     let (value, _) = self.expr(value, Some(self.result))?;
                     falls_through = false;
@@ -286,7 +399,7 @@ impl<'s> Body<'_, 's> {
                     let (low, _) = self.expr(low, Some(ty))?;
                     let (high, _) = self.expr(high, Some(ty))?;
                     self.scopes.push(HashMap::new());
-                    let index = self.bind(name, ty, false, span)?;
+                    let index = self.bind(name, LocalType::Scalar(ty), false, span)?;
                     let bound = self.slot(ty);
                     body.push(stmt(
                         StmtKind::Set {
@@ -340,13 +453,40 @@ impl<'s> Body<'_, 's> {
         Ok((body, falls_through))
     }
 
+    fn assignment_value(
+        &self,
+        value: &parse::Expr<'s>,
+        op: Option<Binary>,
+        ty: Type,
+        span: Span,
+    ) -> Result<Expr> {
+        if let Some(op) = op {
+            inferred_operator_type(op, ty, span)?;
+        }
+        let expected = if op.is_some_and(is_shift) {
+            Type::Usize
+        } else {
+            ty
+        };
+        self.expr(value, Some(expected)).map(|v| v.0)
+    }
+
     fn hint(&self, expression: &parse::Expr<'s>) -> Option<Type> {
         use parse::ExprKind::*;
         match &expression.kind {
             Unit => Some(Type::Unit),
             Bool(_) | Unary(segel_core::Unary::Not, _) => Some(Type::Bool),
             Int(_) => None,
-            Name(name) => self.lookup(name, expression.span).ok().map(|b| b.ty),
+            Name(name) => match self.lookup(name, expression.span).ok()?.ty {
+                LocalType::Scalar(ty) => Some(ty),
+                LocalType::Array(_) => None,
+            },
+            Array(_) => None,
+            Index(name, _) => self
+                .array(name, expression.span)
+                .ok()
+                .map(|(_, ty)| ty.element),
+            Length(_) | Call("len", true, _) => Some(Type::Usize),
             Unary(_, input) => self.hint(input),
             Binary(op, ..) if comparison(*op) || logical(*op) => Some(Type::Bool),
             Binary(op, lhs, rhs) => self
@@ -375,7 +515,49 @@ impl<'s> Body<'_, 's> {
             }
             Ast::Name(name) => {
                 let binding = self.lookup(name, span)?;
-                (ExprKind::Local { slot: binding.slot }, binding.ty)
+                let LocalType::Scalar(ty) = binding.ty else {
+                    return Err(error(
+                        "S0004",
+                        span,
+                        "whole-array value expressions are outside this profile",
+                    ));
+                };
+                (ExprKind::Local { slot: binding.slot }, ty)
+            }
+            Ast::Array(_) => {
+                return Err(error(
+                    "S0004",
+                    span,
+                    "array literals currently initialize named locals",
+                ));
+            }
+            Ast::Index(name, index) => {
+                let (binding, ty) = self.array(name, span)?;
+                let (index, _) = self.expr(index, Some(Type::Usize))?;
+                (
+                    ExprKind::Element {
+                        array: binding.slot,
+                        index: Box::new(index),
+                    },
+                    ty.element,
+                )
+            }
+            Ast::Length(name) => self.array_length(name, span)?,
+            Ast::Call("len", true, args) => {
+                let [
+                    parse::Expr {
+                        kind: Ast::Name(name),
+                        ..
+                    },
+                ] = args.as_slice()
+                else {
+                    return Err(error(
+                        "S0105",
+                        span,
+                        "the length intrinsic expects a named array",
+                    ));
+                };
+                self.array_length(name, span)?
             }
             Ast::Unary(Unary::Neg, input) if matches!(input.kind, Ast::Int(_)) => {
                 let Ast::Int(bits) = input.kind else {
@@ -458,6 +640,16 @@ impl<'s> Body<'_, 's> {
         Ok((Expr { span, kind }, ty))
     }
 
+    fn array_length(&self, name: &str, span: Span) -> Result<(ExprKind, Type)> {
+        let (_, ty) = self.array(name, span)?;
+        Ok((
+            ExprKind::Const {
+                value: Value::Int(Type::Usize, u64::from(ty.length)),
+            },
+            Type::Usize,
+        ))
+    }
+
     fn operation(
         &self,
         op: Binary,
@@ -482,6 +674,14 @@ impl<'s> Body<'_, 's> {
         )?;
         exact(ty, expected, span)?;
         Ok((binary(op, left, right, span), ty))
+    }
+}
+
+fn writable(binding: Binding, name: &str, span: Span) -> Result<()> {
+    if binding.mutable {
+        Ok(())
+    } else {
+        Err(error("S0104", span, format!("`{name}` is immutable")))
     }
 }
 

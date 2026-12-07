@@ -134,3 +134,16 @@ fn native_contracts_use_original_clause_sites() {
         "fn f(a: i8) -> i8 requires(a > 0) ensures(result > a) = a + 1; pub fn main() -> i32 = f(1) as i32;",
     );
 }
+
+#[test]
+fn array_addresses_are_guarded_and_compound_traps_are_ordered() {
+    compare(include_str!("../../../examples/histogram.sg"));
+    compare(
+        "fn zero() -> i32 = 0; pub fn main() -> i32 { var a = [0]; a[1] += 5 / zero(); return 0; }",
+    );
+    compare("pub fn main() -> i32 { var data: [i8; 1] = [127]; data[0] += 1; return 0; }");
+    compare("pub fn main() -> i32 { let data: [u64; 0] = []; return data[0] as i32; }");
+    compare(
+        "pub fn main() -> i32 { var data: [u64; 3] = [1, 2, 3]; let n: usize = 2; data[n] <<= 3; return data[n] as i32; }",
+    );
+}

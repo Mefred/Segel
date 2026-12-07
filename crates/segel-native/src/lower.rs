@@ -15,6 +15,7 @@ pub(crate) struct Lower<'a, 'm> {
     ids: &'m [FuncId],
     trap: FuncRef,
     locals: Vec<(Variable, Type)>,
+    arrays: Vec<(ir::StackSlot, segel_core::ArrayType)>,
     loop_head_exit: Option<(Block, Block)>,
 }
 
@@ -34,6 +35,7 @@ impl<'a, 'm> Lower<'a, 'm> {
             ids,
             trap,
             locals: Vec::new(),
+            arrays: Vec::new(),
             loop_head_exit: None,
         };
         let entry = this.ir.create_block();
@@ -43,6 +45,15 @@ impl<'a, 'm> Lower<'a, 'm> {
         for &ty in &function.locals {
             let var = this.ir.declare_var(ir_type(ty));
             this.locals.push((var, ty));
+        }
+        for &ty in &function.arrays {
+            let size = (ty.length * ty.element_bytes()).max(1);
+            let slot = this.ir.create_sized_stack_slot(ir::StackSlotData::new(
+                ir::StackSlotKind::ExplicitSlot,
+                size,
+                ty.element_bytes().trailing_zeros() as u8,
+            ));
+            this.arrays.push((slot, ty));
         }
         for (index, value) in this.ir.block_params(entry).to_vec().into_iter().enumerate() {
             this.ir.def_var(this.locals[index].0, value);
@@ -61,6 +72,37 @@ impl<'a, 'm> Lower<'a, 'm> {
                 StmtKind::Set { slot, value } => {
                     let value = self.expr(value).0;
                     self.ir.def_var(self.locals[*slot].0, value);
+                }
+                StmtKind::InitArray { array, elements } => {
+                    let (slot, ty) = self.arrays[*array];
+                    for (index, element) in elements.iter().enumerate() {
+                        let value = self.expr(element).0;
+                        self.ir.ins().stack_store(
+                            types::I64,
+                            value,
+                            slot,
+                            index as i32 * ty.element_bytes() as i32,
+                        );
+                    }
+                }
+                StmtKind::SetElement {
+                    array,
+                    index,
+                    value,
+                    update,
+                    place_span,
+                } => {
+                    let index = self.expr(index).0;
+                    let (address, ty) = self.element_address(*array, index, *place_span);
+                    let flags = ir::MemFlagsData::new();
+                    let old = update.map(|_| self.ir.ins().load(ir_type(ty), flags, address, 0));
+                    let value = self.expr(value).0;
+                    let value = if let Some((op, old)) = update.zip(old) {
+                        self.binary(op, old, value, ty, stmt.span).0
+                    } else {
+                        value
+                    };
+                    self.ir.ins().store(flags, value, address, 0);
                 }
                 StmtKind::Return { value } => {
                     let value = self.expr(value).0;
@@ -155,6 +197,15 @@ impl<'a, 'm> Lower<'a, 'm> {
             ExprKind::Local { slot } => {
                 let (slot, ty) = self.locals[*slot];
                 (self.ir.use_var(slot), ty)
+            }
+            ExprKind::Element { array, index } => {
+                let index = self.expr(index).0;
+                let (address, ty) = self.element_address(*array, index, span);
+                let value = self
+                    .ir
+                    .ins()
+                    .load(ir_type(ty), ir::MemFlagsData::new(), address, 0);
+                (value, ty)
             }
             ExprKind::Call {
                 function,
@@ -339,6 +390,22 @@ impl<'a, 'm> Lower<'a, 'm> {
         } else {
             self.ir.ins().uextend(ir_type(dst), value)
         }
+    }
+
+    fn element_address(&mut self, array: usize, index: IrValue, span: Span) -> (IrValue, Type) {
+        let (slot, ty) = self.arrays[array];
+        let outside = self.ir.ins().icmp_imm_u(
+            IntCC::UnsignedGreaterThanOrEqual,
+            index,
+            i64::from(ty.length),
+        );
+        self.guard(outside, Trap::IndexOutOfBounds, span);
+        let base = self.ir.ins().stack_addr(types::I64, slot, 0);
+        let offset = self
+            .ir
+            .ins()
+            .imul_imm_u(index, i64::from(ty.element_bytes()));
+        (self.ir.ins().iadd(base, offset), ty.element)
     }
 
     fn guard(&mut self, condition: IrValue, kind: Trap, span: Span) {
