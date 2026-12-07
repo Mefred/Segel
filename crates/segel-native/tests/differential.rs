@@ -125,3 +125,12 @@ fn resulting_elf_is_deterministic() {
         segel_native::object(&checked, Optimization::Speed).unwrap()
     );
 }
+
+#[test]
+fn native_contracts_use_original_clause_sites() {
+    compare("fn f(a: i8) -> i8 ensures(result > a) = a; pub fn main() -> i32 = f(1) as i32;");
+    compare("fn f(a: i8) -> i8 requires(a != 0) = a; pub fn main() -> i32 = f(0) as i32;");
+    compare(
+        "fn f(a: i8) -> i8 requires(a > 0) ensures(result > a) = a + 1; pub fn main() -> i32 = f(1) as i32;",
+    );
+}

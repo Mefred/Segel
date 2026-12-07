@@ -169,6 +169,11 @@ pub enum StmtKind {
     Assert {
         condition: Expr,
     },
+    Contract {
+        condition: Expr,
+        /// True for a return contract and false for an entry contract.
+        post: bool,
+    },
     Evaluate {
         value: Expr,
     },

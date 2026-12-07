@@ -19,3 +19,7 @@ Six frontend tests cover positive programs, 13 rejection cases, trap attribution
 `segel build file.sg -o program` produces a static x86-64 Linux ELF through Cranelift 0.138.1 and the system C compiler driver as assembler/linker. `--no-opt` selects the control backend profile. Both profiles are checked before code generation and preserve trap kind and source byte span. The native adapter is private to this profile and a failed build leaves an existing destination in place.
 
 Validated both profiles against the reference model for scalar control flow, calls, first-trap behavior and 1,200 deterministic arithmetic cases. The example ELF has no dynamic section, an NX stack, and exits with status 115. This is a vertical slice of M3a. The 10,000-program gate and aggregate, ownership and package work are still open.
+
+## Scalar contracts and resource limits
+
+The checker accepts total scalar `requires` and `ensures` clauses. It evaluates preconditions on entry and postconditions on explicit and implicit normal returns. The model and optimized and unoptimized binaries agree on clause trap sites. Combined expression and function recursion in the bounded model now yields a resource diagnostic instead of consuming unbounded Rust stack.

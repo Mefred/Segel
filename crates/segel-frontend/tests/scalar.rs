@@ -94,3 +94,48 @@ fn bounds_flat_expression_depth_before_later_passes() {
     let source = format!("fn f() -> i32 = {}0;", "0 + ".repeat(5000));
     assert_eq!(check(&source).err().unwrap().code, "S0003");
 }
+
+#[test]
+fn contracts_keep_return_value_and_check_order() {
+    let ok = "fn clamp(a:i8) -> i8 requires(a >= -10) ensures(result >= a) = a + 1; pub fn main() -> i32 = clamp(2) as i32;";
+    assert_eq!(execute(ok), Ok(Value::Int(Type::I32, 3)));
+    let pre = "fn clamp(a:i8) -> i8 requires(a >= -10) = a + 1; pub fn main() -> i32 = clamp(-11) as i32;";
+    let post = "fn clamp(a:i8) -> i8 ensures(result > a) { if (a > 0) { return a; } return 0; } pub fn main() -> i32 = clamp(1) as i32;";
+    let unit = "fn f(a: bool) -> () ensures(a) {} pub fn main() -> i32 { f(false); return 0; }";
+    for (source, keyword, kind) in [
+        (pre, "requires", Trap::PreconditionFalse),
+        (post, "ensures", Trap::PostconditionFalse),
+        (unit, "ensures", Trap::PostconditionFalse),
+    ] {
+        let start = source.find(keyword).unwrap() as u32;
+        let end = start + keyword.len() as u32;
+        assert_eq!(
+            execute(source),
+            Err(Failure::Trap {
+                kind,
+                span: Span { start, end }
+            })
+        );
+    }
+    assert_eq!(
+        check("fn f(a: i32) -> i32 requires (a + 1 > 0) = a;")
+            .err()
+            .unwrap()
+            .code,
+        "S0109"
+    );
+    assert_eq!(
+        check("fn f() -> i32 = result;").err().unwrap().code,
+        "S0100"
+    );
+}
+
+#[test]
+fn model_limits_combined_expression_and_function_depth() {
+    let inner = "1 + ".repeat(48);
+    let source = format!(
+        "fn recurse() -> i32 = {inner}(recurse(){inner}0); pub fn main() -> i32 = recurse();"
+    )
+    .replace("recurse()1", "recurse() + 1");
+    assert_eq!(execute(&source), Err(Failure::EvaluationDepthExceeded));
+}

@@ -81,6 +81,8 @@ pub(crate) struct Function<'s> {
     pub public: bool,
     pub parameters: Vec<(&'s str, Span, Type)>,
     pub result: Type,
+    pub pre: Option<(Span, Expr<'s>)>,
+    pub post: Option<(Span, Expr<'s>)>,
     pub body: Vec<Stmt<'s>>,
 }
 
@@ -199,14 +201,11 @@ impl<'s> Parser<'_, 's> {
         self.expect(")")?;
         self.expect("->")?;
         let result = self.ty()?;
-        if ["requires", "ensures", "effects"]
-            .into_iter()
-            .any(|word| self.at(word))
-        {
-            return Err(self.unsupported(
-                "function contracts and external effects are not implemented in the scalar profile",
-            ));
+        if self.at("effects") {
+            return Err(self.unsupported("external effects are outside the scalar profile"));
         }
+        let pre = self.contract("requires")?;
+        let post = self.contract("ensures")?;
         let body = if self.take("=") {
             let value = self.expr(0)?;
             self.expect(";")?;
@@ -223,8 +222,18 @@ impl<'s> Parser<'_, 's> {
             public,
             parameters,
             result,
+            pre,
+            post,
             body,
         })
+    }
+
+    fn contract(&mut self, keyword: &str) -> Result<Option<(Span, Expr<'s>)>> {
+        if !self.at(keyword) {
+            return Ok(None);
+        }
+        let span = self.advance().span;
+        Ok(Some((span, self.condition()?)))
     }
 
     fn nested<T>(&mut self, run: impl FnOnce(&mut Self) -> Result<T>) -> Result<T> {
@@ -424,6 +433,10 @@ impl<'s> Parser<'_, 's> {
                     self.expect(")")?;
                     return Ok(expr);
                 }
+            }
+            Kind::Word("result") => {
+                self.advance();
+                ExprKind::Name("result")
             }
             Kind::Word(name) if !reserved(name) => {
                 self.advance();

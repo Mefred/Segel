@@ -26,6 +26,7 @@ pub enum Failure {
     Trap { kind: Trap, span: Span },
     FuelExhausted,
     CallDepthExceeded,
+    EvaluationDepthExceeded,
     UnsupportedVersion(u32),
     InvalidCore(&'static str),
 }
@@ -36,6 +37,7 @@ impl std::fmt::Display for Failure {
             Self::Trap { kind, span } => write!(out, "{kind:?} at {}..{}", span.start, span.end),
             Self::FuelExhausted => out.write_str("model fuel exhausted"),
             Self::CallDepthExceeded => out.write_str("model call depth exceeded"),
+            Self::EvaluationDepthExceeded => out.write_str("model evaluation stack limit exceeded"),
             Self::UnsupportedVersion(v) => write!(out, "unsupported core version {v}"),
             Self::InvalidCore(message) => write!(out, "invalid checked core: {message}"),
         }
@@ -57,6 +59,7 @@ pub fn evaluate(
         program,
         fuel: limits.fuel,
         depth: limits.call_depth.min(128),
+        nesting: 0,
     };
     evaluator.call(entry, arguments)
 }
@@ -65,6 +68,7 @@ struct Evaluator<'p> {
     program: &'p Program,
     fuel: u64,
     depth: u32,
+    nesting: u16,
 }
 
 enum Flow {
@@ -129,7 +133,24 @@ impl Evaluator<'_> {
         Ok(value)
     }
 
+    fn nested<T>(
+        &mut self,
+        evaluate: impl FnOnce(&mut Self) -> Result<T, Failure>,
+    ) -> Result<T, Failure> {
+        if self.nesting == 256 {
+            return Err(Failure::EvaluationDepthExceeded);
+        }
+        self.nesting += 1;
+        let result = evaluate(self);
+        self.nesting -= 1;
+        result
+    }
+
     fn block(&mut self, block: &[Stmt], frame: &mut Frame<'_>) -> Result<Flow, Failure> {
+        self.nested(|this| this.block_inner(block, frame))
+    }
+
+    fn block_inner(&mut self, block: &[Stmt], frame: &mut Frame<'_>) -> Result<Flow, Failure> {
         for stmt in block {
             self.tick()?;
             match &stmt.kind {
@@ -147,6 +168,19 @@ impl Evaluator<'_> {
                     if !boolean(self.expr(condition, frame)?)? {
                         return Err(Failure::Trap {
                             kind: Trap::AssertionFalse,
+                            span: stmt.span,
+                        });
+                    }
+                }
+                StmtKind::Contract { condition, post } => {
+                    if !boolean(self.expr(condition, frame)?)? {
+                        let kind = if *post {
+                            Trap::PostconditionFalse
+                        } else {
+                            Trap::PreconditionFalse
+                        };
+                        return Err(Failure::Trap {
+                            kind,
                             span: stmt.span,
                         });
                     }
@@ -186,6 +220,10 @@ impl Evaluator<'_> {
     }
 
     fn expr(&mut self, expr: &Expr, frame: &Frame<'_>) -> Result<Value, Failure> {
+        self.nested(|this| this.expr_inner(expr, frame))
+    }
+
+    fn expr_inner(&mut self, expr: &Expr, frame: &Frame<'_>) -> Result<Value, Failure> {
         self.tick()?;
         match &expr.kind {
             ExprKind::Const { value } => {

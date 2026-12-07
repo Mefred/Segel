@@ -71,6 +71,7 @@ struct Body<'f, 's> {
     scopes: Vec<HashMap<&'s str, Binding>>,
     locals: Vec<Type>,
     loop_kind: Option<Loop>,
+    post: Option<(usize, Stmt)>,
     result: Type,
 }
 
@@ -84,18 +85,51 @@ impl<'s> Body<'_, 's> {
             scopes: vec![HashMap::new()],
             locals: Vec::new(),
             loop_kind: None,
+            post: None,
             result: function.result,
         };
         for &(name, span, ty) in &function.parameters {
             this.bind(name, ty, false, span)?;
         }
-        let (body, falls_through) = this.statements(&function.body)?;
+        let mut body = Vec::new();
+        if let Some((span, condition)) = function.pre {
+            body.push(this.contract(span, &condition, false)?);
+        }
+        if let Some((span, condition)) = function.post {
+            let slot = this.slot(function.result);
+            if function.result != Type::Unit {
+                this.scopes[0].insert(
+                    "result",
+                    Binding {
+                        slot,
+                        ty: function.result,
+                        mutable: false,
+                    },
+                );
+            }
+            let contract = this.contract(span, &condition, true)?;
+            this.scopes[0].remove("result");
+            this.post = Some((slot, contract));
+        }
+        let (statements, falls_through) = this.statements(&function.body)?;
+        body.extend(statements);
         if falls_through && function.result != Type::Unit {
             return Err(error(
                 "S0107",
                 function.span,
                 "the function may end without returning a value",
             ));
+        }
+        if falls_through && this.post.is_some() {
+            let result = this.return_kind(
+                &mut body,
+                function.span,
+                Expr {
+                    span: function.span,
+                    kind: ExprKind::Const { value: Value::Unit },
+                },
+            );
+            body.push(stmt(result, function.span));
         }
         Ok(Function {
             name: function.name.to_owned(),
@@ -108,6 +142,24 @@ impl<'s> Body<'_, 's> {
             locals: this.locals,
             body,
         })
+    }
+
+    fn contract(&self, span: Span, source: &parse::Expr<'s>, post: bool) -> Result<Stmt> {
+        ensure_total_contract(source)?;
+        let (condition, _) = self.expr(source, Some(Type::Bool))?;
+        Ok(stmt(StmtKind::Contract { condition, post }, span))
+    }
+
+    fn return_kind(&self, body: &mut Vec<Stmt>, span: Span, value: Expr) -> StmtKind {
+        if let Some((slot, contract)) = &self.post {
+            body.push(stmt(StmtKind::Set { slot: *slot, value }, span));
+            body.push(contract.clone());
+            StmtKind::Return {
+                value: local(*slot, span),
+            }
+        } else {
+            StmtKind::Return { value }
+        }
     }
 
     fn slot(&mut self, ty: Type) -> usize {
@@ -189,7 +241,7 @@ impl<'s> Body<'_, 's> {
                 Source::Return(value) => {
                     let (value, _) = self.expr(value, Some(self.result))?;
                     falls_through = false;
-                    StmtKind::Return { value }
+                    self.return_kind(&mut body, span, value)
                 }
                 Source::Assert(condition) => {
                     let (condition, _) = self.expr(condition, Some(Type::Bool))?;
@@ -430,6 +482,24 @@ impl<'s> Body<'_, 's> {
         )?;
         exact(ty, expected, span)?;
         Ok((binary(op, left, right, span), ty))
+    }
+}
+
+fn ensure_total_contract(expr: &parse::Expr<'_>) -> Result<()> {
+    use parse::ExprKind::*;
+    match &expr.kind {
+        Bool(_) | Int(_) | Name(_) => Ok(()),
+        Unary(segel_core::Unary::Neg, operand) if matches!(operand.kind, Int(_)) => Ok(()),
+        Unary(segel_core::Unary::Not, operand) => ensure_total_contract(operand),
+        Binary(op, left, right) if comparison(*op) || logical(*op) => {
+            ensure_total_contract(left)?;
+            ensure_total_contract(right)
+        }
+        _ => Err(error(
+            "S0109",
+            expr.span,
+            "contracts require total boolean and comparison expressions",
+        )),
     }
 }
 

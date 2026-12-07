@@ -72,6 +72,16 @@ impl<'a, 'm> Lower<'a, 'm> {
                     let bad = self.ir.ins().icmp_imm_s(IntCC::Equal, value, 0);
                     self.guard(bad, Trap::AssertionFalse, stmt.span);
                 }
+                StmtKind::Contract { condition, post } => {
+                    let value = self.expr(condition).0;
+                    let bad = self.ir.ins().icmp_imm_s(IntCC::Equal, value, 0);
+                    let kind = if *post {
+                        Trap::PostconditionFalse
+                    } else {
+                        Trap::PreconditionFalse
+                    };
+                    self.guard(bad, kind, stmt.span);
+                }
                 StmtKind::Evaluate { value } => {
                     self.expr(value);
                 }
