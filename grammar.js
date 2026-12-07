@@ -18,6 +18,9 @@ function binary($, precedence, operators) {
   ));
 }
 
+const integer = /(?:0x[0-9a-fA-F](?:_?[0-9a-fA-F])*|[0-9](?:_?[0-9])*)/;
+const suffix = /(?:i8|i16|i32|i64|isize|u8|u16|u32|u64|usize)/;
+
 module.exports = grammar({
   name: 'segel',
 
@@ -190,17 +193,19 @@ module.exports = grammar({
     condition: $ => seq('(', field('value', $.expression), ')'),
 
     if_statement: $ => choice(
-      seq(
-        'if',
-        $.condition,
-        field('then', $.block),
-        optional(seq('else', field('else', $.block))),
-      ),
+      $._braced_if,
       seq(
         'if',
         $.condition,
         $._control_transfer,
       ),
+    ),
+
+    _braced_if: $ => seq(
+      'if',
+      $.condition,
+      field('then', $.block),
+      optional(seq('else', field('else', choice($.block, alias($._braced_if, $.if_statement))))),
     ),
 
     while_statement: $ => seq(
@@ -436,9 +441,9 @@ module.exports = grammar({
 
     boolean_literal: _ => choice('true', 'false'),
 
-    integer_literal: _ => /[0-9]+/,
+    integer_literal: _ => integer,
 
-    typed_integer_literal: _ => token(prec(1, /[0-9]+(i8|i16|i32|i64|isize|u8|u16|u32|u64|usize)/)),
+    typed_integer_literal: _ => token(prec(1, seq(integer, suffix))),
 
     unit_expression: _ => seq('(', ')'),
 

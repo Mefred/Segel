@@ -1,0 +1,10 @@
+pub fn main() -> i32 {
+    let bytes: [u8; 0x02] = [0xffu8; 0x2];
+    if (bytes[0] == 255) {
+        return 1_0;
+    } else if (bytes[1] == 0xA0) {
+        return 2;
+    } else {
+        return -0x80i32;
+    }
+}
