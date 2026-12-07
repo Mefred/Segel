@@ -24,6 +24,7 @@ pub(crate) struct Signature {
 }
 
 type SignatureLookup<'a> = dyn Fn(&str) -> Option<&'a Signature> + 'a;
+type TypeLookup<'a> = dyn Fn(&str) -> Option<Type> + 'a;
 
 pub(crate) fn validate_partial<'a>(
     function: parse::Function<'_>,
@@ -31,7 +32,7 @@ pub(crate) fn validate_partial<'a>(
     structs: &'a [StructType],
 ) -> Result<()> {
     // The probe can express unknown scalar values. Its temporary core is never published.
-    Body::lower(function, signature, &[], structs, true).map(drop)
+    Body::lower(function, signature, &[], structs, None, true).map(drop)
 }
 
 pub(crate) fn check(file: parse::File<'_>) -> Result<Module> {
@@ -39,9 +40,15 @@ pub(crate) fn check(file: parse::File<'_>) -> Result<Module> {
         functions: syntax,
         enums,
         mut structs,
+        namespaces,
+        root,
     } = file;
     structs::finish(&mut structs)?;
-    let mut signatures = HashMap::with_capacity(syntax.len());
+    let mut signatures = if namespaces.is_empty() {
+        vec![HashMap::with_capacity(syntax.len())]
+    } else {
+        (0..namespaces.len()).map(|_| HashMap::new()).collect()
+    };
     let mut entry = None;
     for (id, function) in syntax.iter().enumerate() {
         let signature = Signature {
@@ -49,14 +56,17 @@ pub(crate) fn check(file: parse::File<'_>) -> Result<Module> {
             parameters: function.parameters.iter().map(|&(_, _, ty)| ty).collect(),
             result: function.result,
         };
-        if signatures.insert(function.name, signature).is_some() {
+        if signatures[function.module]
+            .insert(function.name, signature)
+            .is_some()
+        {
             return Err(error(
                 "S0101",
                 function.span,
                 format!("duplicate function `{}`", function.name),
             ));
         }
-        if function.public && function.name == "main" {
+        if function.module == root && function.public && function.name == "main" {
             if !function.parameters.is_empty() || function.result != Type::I32 {
                 return Err(error(
                     "S0108",
@@ -70,21 +80,36 @@ pub(crate) fn check(file: parse::File<'_>) -> Result<Module> {
     let mut functions = Vec::with_capacity(syntax.len());
     let mut symbols = Vec::with_capacity(syntax.len());
     for function in syntax {
+        let module = function.module;
+        let namespace = namespaces.get(module);
+        let name = namespace.map(|ns| format!("{}::{}", ns.name, function.name));
         symbols.push(Symbol {
-            name: function.name.to_owned(),
+            name: name.clone().unwrap_or_else(|| function.name.to_owned()),
             name_span: function.span,
             body_span: function.body_span,
             parameters: function.parameters.iter().map(|&(_, _, ty)| ty).collect(),
             result: function.result,
             public: function.public,
         });
-        functions.push(Body::lower(
+        let signature = |name: &str| {
+            signatures[module].get(name).or_else(|| {
+                let origin = namespace?.call_imports.get(name)?;
+                signatures[*origin].get(name)
+            })
+        };
+        let lookup_type = |name: &str| namespace.and_then(|scope| scope.types.get(name)).copied();
+        let mut checked = Body::lower(
             function,
-            &|name| signatures.get(name),
+            &signature,
             &enums,
             &structs,
+            namespace.map(|_| &lookup_type as &TypeLookup<'_>),
             false,
-        )?);
+        )?;
+        if let Some(name) = name {
+            checked.name = name;
+        }
+        functions.push(checked);
     }
     Ok(Module {
         program: Program {
@@ -122,6 +147,7 @@ struct Body<'f, 's> {
     signature: &'f SignatureLookup<'f>,
     enums: &'f [EnumType],
     structs: &'f [StructType],
+    types: Option<&'f TypeLookup<'f>>,
     scopes: Vec<HashMap<&'s str, Binding>>,
     locals: Vec<Type>,
     arrays: Vec<ArrayType>,
@@ -139,12 +165,14 @@ impl<'f, 's> Body<'f, 's> {
         signature: &'f SignatureLookup<'f>,
         enums: &'f [EnumType],
         structs: &'f [StructType],
+        types: Option<&'f TypeLookup<'f>>,
         partial: bool,
     ) -> Result<Function> {
         let mut this = Body {
             signature,
             enums,
             structs,
+            types,
             scopes: vec![HashMap::new()],
             locals: Vec::new(),
             arrays: Vec::new(),
@@ -256,11 +284,15 @@ impl<'f, 's> Body<'f, 's> {
     }
 
     fn struct_type(&self, name: &str, span: Span) -> Result<Type> {
-        self.structs
-            .iter()
-            .position(|structure| structure.name == name)
-            .map(|id| Type::Struct(id as u32))
-            .ok_or_else(|| error("S0125", span, format!("unknown struct `{name}`")))
+        let found = if let Some(types) = self.types {
+            types(name).filter(|ty| matches!(ty, Type::Struct(_)))
+        } else {
+            self.structs
+                .iter()
+                .position(|structure| structure.name == name)
+                .map(|id| Type::Struct(id as u32))
+        };
+        found.ok_or_else(|| error("S0125", span, format!("unknown struct `{name}`")))
     }
 
     fn field(&self, ty: Type, name: &str, span: Span) -> Result<(usize, Type)> {
@@ -1387,6 +1419,12 @@ impl<'f, 's> Body<'f, 's> {
     }
 
     fn named_enum(&self, name: &str) -> Option<u32> {
+        if let Some(types) = self.types {
+            return match types(name)? {
+                Type::Enum(id) => Some(id),
+                _ => None,
+            };
+        }
         if matches!(name, "Option" | "Result") {
             return None;
         }

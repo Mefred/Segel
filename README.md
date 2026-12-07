@@ -4,7 +4,7 @@ Segel is a research programming language and compiler for LLM-generated native s
 
 The repository contains the language design, a Rust implementation of an initial checked subset, an independent reference evaluator, a native x86-64 backend, and reproducible benchmarks. Segel source files use the `.sg` extension.
 
-**Project status:** early research prototype, not production-ready. The compiler implements a single-module scalar and copyable-struct subset of the v0 design on x86-64 Linux. Packages, host capabilities, concurrency and several other specified features are not implemented yet. No end-to-end LLM-generation advantage has been measured. The [implementation log](PROGRESS.md) is the authoritative list of what works.
+**Project status:** early research prototype, not production-ready. The compiler implements a scalar and copyable-struct subset of the v0 design on x86-64 Linux. External packages, host capabilities, concurrency and several other specified features are not implemented yet. No end-to-end LLM-generation advantage has been measured. The [implementation log](PROGRESS.md) is the authoritative list of what works.
 
 The experimental construction interface lets a client declare and inspect typed holes, apply atomic semantic edits, and build a closed snapshot with `segel build-graph`. Ordinary Segel expressions can fill a hole directly. The research track compares that workflow with strong source controls before changing canonical project storage. [Protocol](design/construction-specification.md), [reassessment](design/llm-native-reassessment.md), [executable experiments](benchmarks/construction/README.md).
 
@@ -16,6 +16,16 @@ Segel separates a concise authoring surface from an explicit semantic core:
 - **One checked semantic representation.** The frontend elaborates surface forms into core operations with source spans, types, ownership facts, contracts and explicit trap sites. The reference evaluator and the native backend consume that same checked program; diagnostics are anchored to the same source spans.
 - **Correctness before optimization.** Checked arithmetic traps instead of silently wrapping. Array and slice indexing is bounds-checked. Contracts are checked. The evaluator is an independent implementation of the core and is used for differential testing.
 - **Measured claims only.** Design studies state their assumptions. Benchmark files record commands, toolchains, hardware, raw samples and limitations. A result on one kernel is not presented as a general language ranking.
+
+## Projects
+
+```sh
+target/release/segel check examples/packet-project/project.sgproject
+target/release/segel build examples/packet-project/project.sgproject -o /tmp/segel-packet-project
+/tmp/segel-packet-project
+```
+
+A `.sgproject` manifest lists local modules and the root module. A module imports a public declaration with `use module::name;` at the start of its source. Imports resolve before body checking. Only the root module supplies the executable entry. [Project format](design/language-specification.md#local-project-manifests), [packet project](examples/packet-project/project.sgproject).
 
 ## Quick start
 

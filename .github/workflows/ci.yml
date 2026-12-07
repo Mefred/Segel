@@ -61,3 +61,14 @@ jobs:
                   assert (result.returncode, result.stderr) == (expected, b""), (name, result)
                   print(f"ok   {name} (status {expected})")
           PYTEST
+
+      - name: Verify the multi-module packet-table application
+        run: |
+          set -e
+          manifest=examples/packet-project/project.sgproject
+          ./target/release/segel check "$manifest"
+          test "$(./target/release/segel eval "$manifest")" = 0
+          ./target/release/segel build "$manifest" -o /tmp/segel-packet-project
+          /tmp/segel-packet-project
+          ./target/release/segel build --no-opt "$manifest" -o /tmp/segel-packet-project-unoptimized
+          /tmp/segel-packet-project-unoptimized

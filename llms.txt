@@ -93,7 +93,7 @@ enough information to generate valid Segel programs with minimal context.
 
 ## Status
 
-Early research prototype, not production-ready. Packages/imports,
+Early research prototype, not production-ready. External packages,
 host capabilities, concurrency, floats, strings, stored/returned references,
 and general generics are not implemented. No end-to-end LLM advantage has been
 measured. The local-model generation lane has not been run.

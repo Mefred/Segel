@@ -9,6 +9,7 @@ These pilots are deliberately small and retain their raw samples. They support s
 | [`authoring`](authoring) | Authored source tokens for paired Segel forms across three tokenizers | Counts reproduced at this snapshot |
 | [`generation`](generation) | Local-model generation, build, validation and one repair on a single decode task | Measured pilot with Qwen2.5-Coder 1.5B |
 | [`construction`](construction) | Typed holes, scoped edit scaling, tokenizer costs, matched full-function and scaffolded model generation, and paired native runtime and RSS | Measured, with no successful model task in the pilot |
+| [`structs`](structs) | Native packet-table timing and memory across the six language baselines | Measured with checked nested structs |
 
 All timing results require the machine, toolchain versions, CPU affinity and recorded raw samples to be read together. The scalar and session results record the CPU governor and observed frequency because absolute latencies move with power management. The token counts use pinned tokenizer vocabularies and are sums of separately encoded complete files.
 

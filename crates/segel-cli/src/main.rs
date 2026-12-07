@@ -1,14 +1,15 @@
 mod construction;
+mod project;
 mod session;
 
 use std::{env, fs, path::Path, process::ExitCode};
 
-use segel_core::Value;
-use segel_frontend::Diagnostic;
+use segel_core::{Span, Value};
+use segel_frontend::{Diagnostic, Module};
 use segel_model::{Failure, Limits};
 use segel_native::Optimization;
 
-const USAGE: &str = "Usage: segel check [--json] <file.sg>\n       segel eval <file.sg>\n       segel build [--no-opt] <file.sg> -o <executable>\n       segel session\n       segel construct\n       segel build-graph [--no-opt] <snapshot.json> -o <executable>";
+const USAGE: &str = "Usage: segel check [--json] <file.sg|project.sgproject>\n       segel eval <file.sg|project.sgproject>\n       segel build [--no-opt] <file.sg|project.sgproject> -o <executable>\n       segel session\n       segel construct\n       segel build-graph [--no-opt] <snapshot.json> -o <executable>";
 
 fn main() -> ExitCode {
     match run(env::args_os().skip(1).collect()) {
@@ -51,18 +52,8 @@ fn run(args: Vec<std::ffi::OsString>) -> Result<(), u8> {
         }
     };
     let path = Path::new(path);
-    let source = read_source(path)?;
-    let module = segel_frontend::check(&source).map_err(|diagnostic| {
-        if json {
-            eprintln!(
-                "{}",
-                serde_json::json!({"file": path, "diagnostic": diagnostic})
-            );
-        } else {
-            print_diagnostic(path, &source, &diagnostic);
-        }
-        1
-    })?;
+    let source = Input::read(path)?;
+    let module = source.check(json)?;
     if command == "check" {
         return Ok(());
     }
@@ -80,8 +71,9 @@ fn run(args: Vec<std::ffi::OsString>) -> Result<(), u8> {
             Err(2)
         }
         Err(Failure::Trap { kind, span }) => {
-            let (line, column) = coordinates(&source, span.start);
-            eprintln!("{}:{line}:{column}: {kind:?}", path.display());
+            let (file, text, span) = source.location(span);
+            let (line, column) = coordinates(text, span.start);
+            eprintln!("{}:{line}:{column}: {kind:?}", file.display());
             Err(1)
         }
         Err(failure) => {
@@ -112,11 +104,12 @@ fn build(args: &[std::ffi::OsString], graph: bool) -> Result<(), u8> {
     let module = if graph {
         construction::load(input)?
     } else {
-        let source = read_source(input)?;
-        segel_frontend::check(&source).map_err(|diagnostic| {
-            print_diagnostic(input, &source, &diagnostic);
-            1
-        })?
+        let source = Input::read(input)?;
+        if matches!(&source, Input::Project(project) if project.includes(output)) {
+            eprintln!("build output must differ from project sources");
+            return Err(2);
+        }
+        source.check(false)?
     };
     segel_native::executable(&module, optimization, output).map_err(|failure| {
         eprintln!("{}: {failure}", input.display());
@@ -124,9 +117,58 @@ fn build(args: &[std::ffi::OsString], graph: bool) -> Result<(), u8> {
     })
 }
 
+enum Input<'path> {
+    Source(&'path Path, String),
+    Project(project::Project),
+}
+
+impl<'path> Input<'path> {
+    fn read(path: &'path Path) -> Result<Self, u8> {
+        if project::is_manifest(path) {
+            return project::Project::read(path)
+                .map(Self::Project)
+                .map_err(|error| {
+                    eprintln!("{}: {error}", path.display());
+                    2
+                });
+        }
+        Ok(Self::Source(path, read_source(path)?))
+    }
+
+    fn check(&self, json: bool) -> Result<Module, u8> {
+        let result = match self {
+            Self::Source(_, source) => segel_frontend::check(source),
+            Self::Project(project) => project.check(),
+        };
+        result.map_err(|mut diagnostic| {
+            let (path, source, span) = self.location(diagnostic.span);
+            diagnostic.span = span;
+            if json {
+                eprintln!(
+                    "{}",
+                    serde_json::json!({"file": path, "diagnostic": diagnostic})
+                );
+            } else {
+                print_diagnostic(path, source, &diagnostic);
+            }
+            1
+        })
+    }
+
+    fn location(&self, span: Span) -> (&Path, &str, Span) {
+        match self {
+            Self::Source(path, source) => (path, source, span),
+            Self::Project(project) => project.location(span),
+        }
+    }
+}
+
 fn read_source(path: &Path) -> Result<String, u8> {
     if path.extension().is_none_or(|ext| ext != "sg") {
-        eprintln!("{}: expected a .sg source file", path.display());
+        eprintln!(
+            "{}: expected a .sg source file or .sgproject manifest",
+            path.display()
+        );
         return Err(2);
     }
     fs::read_to_string(path).map_err(|error| {

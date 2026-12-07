@@ -1,4 +1,8 @@
+mod project;
+
 use std::collections::HashMap;
+
+pub(crate) use project::{Namespace, parse_project};
 
 use segel_core::{
     ArrayBase, ArrayType, Binary, EnumType, EnumVariant, Parameter, Span, StructField, StructType,
@@ -151,6 +155,7 @@ enum Arms<'s> {
 }
 
 pub(crate) struct Function<'s> {
+    pub module: usize,
     pub name: &'s str,
     pub span: Span,
     pub body_span: Span,
@@ -166,9 +171,20 @@ pub(crate) struct File<'s> {
     pub functions: Vec<Function<'s>>,
     pub enums: Vec<EnumType>,
     pub structs: Vec<StructType>,
+    pub namespaces: Vec<Namespace<'s>>,
+    pub root: usize,
 }
 
 pub(crate) fn parse<'s>(tokens: &[Token<'s>]) -> Result<File<'s>> {
+    if let Some(token) = tokens.first()
+        && token.kind == Kind::Word("use")
+    {
+        return Err(Diagnostic::new(
+            "S0130",
+            token.span,
+            "use declarations require a .sgproject manifest",
+        ));
+    }
     let mut names = HashMap::new();
     let mut structs = HashMap::new();
     let mut depth = 0usize;
@@ -203,6 +219,7 @@ pub(crate) fn parse<'s>(tokens: &[Token<'s>]) -> Result<File<'s>> {
             _ => {}
         }
     }
+    let named_enums = names.len();
     let mut parser = Parser {
         tokens,
         cursor: 0,
@@ -211,30 +228,29 @@ pub(crate) fn parse<'s>(tokens: &[Token<'s>]) -> Result<File<'s>> {
         structs,
         definitions: Vec::new(),
         struct_definitions: Vec::new(),
+        named_enums,
         applications: HashMap::new(),
     };
-    let mut functions = Vec::new();
-    while parser.current().kind != Kind::Eof {
-        if parser.at("enum")
-            || (parser.at("pub") && parser.tokens[parser.cursor + 1].kind == Kind::Word("enum"))
-        {
-            parser.enum_declaration()?;
-        } else if parser.at("struct")
-            || (parser.at("pub") && parser.tokens[parser.cursor + 1].kind == Kind::Word("struct"))
-        {
-            parser.struct_declaration()?;
-        } else {
-            functions.push(parser.function()?);
-        }
-    }
-    // Applications are assigned ids after the named declarations regardless of source order.
-    let mut enums = parser.definitions;
-    let count = enums.len() + parser.applications.len();
+    let functions = parser.declarations()?;
+    let enums = expand_enums(parser.definitions, parser.applications)?;
+    Ok(File {
+        functions,
+        enums,
+        structs: parser.struct_definitions,
+        namespaces: Vec::new(),
+        root: 0,
+    })
+}
+
+type Applications<'s> = HashMap<(&'s str, Type, Option<Type>), u32>;
+
+fn expand_enums(mut enums: Vec<EnumType>, applications: Applications<'_>) -> Result<Vec<EnumType>> {
+    let count = enums.len() + applications.len();
     enums.resize_with(count, || EnumType {
         name: String::new(),
         variants: Vec::new(),
     });
-    for ((name, first, second), index) in parser.applications {
+    for ((name, first, second), index) in applications {
         let pairs = if name == "Option" {
             [("Some", Some(first)), ("None", None)]
         } else {
@@ -252,11 +268,7 @@ pub(crate) fn parse<'s>(tokens: &[Token<'s>]) -> Result<File<'s>> {
         };
     }
     validate_enum_layouts(&enums)?;
-    Ok(File {
-        functions,
-        enums,
-        structs: parser.struct_definitions,
-    })
+    Ok(enums)
 }
 
 fn validate_enum_layouts(enums: &[EnumType]) -> Result<()> {
@@ -297,7 +309,8 @@ struct Parser<'t, 's> {
     structs: HashMap<&'s str, u32>,
     definitions: Vec<EnumType>,
     struct_definitions: Vec<StructType>,
-    applications: HashMap<(&'s str, Type, Option<Type>), u32>,
+    named_enums: usize,
+    applications: Applications<'s>,
 }
 
 pub(crate) fn scalar_fragment<'s>(tokens: &[Token<'s>]) -> Result<Expr<'s>> {
@@ -309,6 +322,7 @@ pub(crate) fn scalar_fragment<'s>(tokens: &[Token<'s>]) -> Result<Expr<'s>> {
         structs: HashMap::new(),
         definitions: Vec::new(),
         struct_definitions: Vec::new(),
+        named_enums: 0,
         applications: HashMap::new(),
     };
     let expression = parser.expr(0)?;
@@ -319,6 +333,24 @@ pub(crate) fn scalar_fragment<'s>(tokens: &[Token<'s>]) -> Result<Expr<'s>> {
 }
 
 impl<'s> Parser<'_, 's> {
+    fn declarations(&mut self) -> Result<Vec<Function<'s>>> {
+        let mut functions = Vec::new();
+        while self.current().kind != Kind::Eof {
+            if self.at("enum")
+                || (self.at("pub") && self.tokens[self.cursor + 1].kind == Kind::Word("enum"))
+            {
+                self.enum_declaration()?;
+            } else if self.at("struct")
+                || (self.at("pub") && self.tokens[self.cursor + 1].kind == Kind::Word("struct"))
+            {
+                self.struct_declaration()?;
+            } else {
+                functions.push(self.function()?);
+            }
+        }
+        Ok(functions)
+    }
+
     fn current(&self) -> Token<'s> {
         self.tokens[self.cursor]
     }
@@ -393,7 +425,7 @@ impl<'s> Parser<'_, 's> {
                 None
             };
             self.expect(">")?;
-            let next = (self.enums.len() + self.applications.len()) as u32;
+            let next = (self.named_enums + self.applications.len()) as u32;
             return Ok(Type::Enum(
                 *self
                     .applications
@@ -570,6 +602,7 @@ impl<'s> Parser<'_, 's> {
             self.block()?
         };
         Ok(Function {
+            module: 0,
             name,
             span,
             body_span: Span {

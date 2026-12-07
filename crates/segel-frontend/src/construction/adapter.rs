@@ -65,6 +65,7 @@ pub(super) fn function(function: &Function, structs: usize) -> Result<(parse::Fu
     lower.body(&function.body, &mut body, 0)?;
     Ok((
         parse::Function {
+            module: 0,
             name: &interface.id,
             span,
             body_span,

@@ -1,0 +1,42 @@
+struct Route { port: usize, priority: u16 }
+struct Update { route: Route, bytes: u16 }
+struct Counter { amount: u32, priority: u16, seen: bool }
+
+fn decode(word: u16) -> Update {
+    return Update {
+        route: Route {
+            port: core::extract_bits(word, 12, 4) as usize,
+            priority: core::extract_bits(word, 10, 2),
+        },
+        bytes: core::extract_bits(word, 0, 10),
+    };
+}
+
+fn run(table: &mut [Counter]) -> usize {
+    var word = 0u16;
+    var accepted = 0usize;
+    for (i in 0..2000000usize) {
+        word = core::wrapping_add(word, 73);
+        let update = decode(word);
+        let port = update.route.port;
+        if (port >= table.len) continue;
+        table[port].amount += update.bytes as u32;
+        table[port].priority = update.route.priority;
+        table[port].seen = true;
+        accepted += 1;
+    }
+    return accepted;
+}
+
+pub fn main() -> i32 {
+    var table: [Counter; 8] = [Counter { amount: 0, priority: 0, seen: false }; 8];
+    let accepted = run(&mut table);
+    let expected: [u32; 8] = [63943720, 63943052, 63949531, 63939662, 63949210, 63938317, 63946845, 63939016];
+    let priorities: [u16; 8] = [3, 3, 3, 3, 3, 3, 3, 3];
+    if (accepted != 1000092) return 1;
+    for (i in 0..8usize) {
+        let row = table[i];
+        if (!row.seen || row.amount != expected[i] || row.priority != priorities[i]) return 1;
+    }
+    return 0;
+}

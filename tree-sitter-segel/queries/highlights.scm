@@ -24,6 +24,7 @@
 "pub" @keyword
 "enum" @keyword
 "struct" @keyword
+"use" @keyword
 "let" @keyword
 "var" @keyword
 "if" @keyword

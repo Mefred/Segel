@@ -17,3 +17,4 @@ These records identify selected v0 decisions, staged alternatives, evidence and 
 | [011](011-nominal-enum-slice.md) | Nominal enum implementation slice |
 | [012](012-semantic-construction.md) | Semantic construction as a gated authoring experiment |
 | [013](013-copyable-structs.md) | Finite inline copyable structs |
+| [014](014-local-projects.md) | Explicit local projects and module imports |

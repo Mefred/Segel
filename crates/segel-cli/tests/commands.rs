@@ -70,3 +70,18 @@ fn session_caches_checks_and_commits_only_checked_edits() {
     assert_eq!(replies[9]["symbols"][0]["name"], "main");
     assert_eq!(replies[10]["code"], "unsupported_protocol");
 }
+
+#[test]
+fn checks_and_evaluates_the_packet_project() {
+    let manifest = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../examples/packet-project/project.sgproject");
+    for (command, expected) in [("check", b"".as_slice()), ("eval", b"0\n".as_slice())] {
+        let output = Command::new(env!("CARGO_BIN_EXE_segel"))
+            .arg(command)
+            .arg(&manifest)
+            .output()
+            .unwrap();
+        assert!(output.status.success(), "{:?}", output.stderr);
+        assert_eq!(output.stdout, expected);
+    }
+}

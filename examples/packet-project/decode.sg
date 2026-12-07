@@ -1,0 +1,12 @@
+pub struct Address { port: usize, priority: u16 }
+pub struct Update { route: Address, bytes: u16 }
+
+pub fn decode(word: u16) -> Update {
+    return Update {
+        route: Address {
+            port: core::extract_bits(word, 12, 4) as usize,
+            priority: core::extract_bits(word, 10, 2),
+        },
+        bytes: core::extract_bits(word, 0, 10),
+    };
+}

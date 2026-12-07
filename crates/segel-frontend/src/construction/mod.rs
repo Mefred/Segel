@@ -490,6 +490,8 @@ impl Workspace {
             functions,
             enums: Vec::new(),
             structs: self.types.clone(),
+            namespaces: Vec::new(),
+            root: 0,
         })
         .map_err(|diagnostic| Failure {
             diagnostic: Some(diagnostic),

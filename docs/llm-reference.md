@@ -6,7 +6,7 @@ are validated against `crates/segel-frontend` (the reference compiler) and the
 examples in `examples/`.
 
 Segel is an **early research prototype**: single `.sg` module, x86-64 Linux,
-fixed-width integers only (no floats/strings), no imports, no
+fixed-width integers only (no floats/strings), local module imports, no
 concurrency. `pub fn main() -> i32` is required. See `PROGRESS.md` for the
 exact implemented subset.
 
@@ -203,3 +203,7 @@ fn add(row: Counter, amount: u32) -> Counter {
 ```
 
 Provide every field once. Initializers run in written order. Copyable structs can contain nested structs, be passed by value and form array or slice element types. A projected write needs mutable storage. `data[index].amount` checks the index under the same rules as other array accesses.
+
+### Local projects
+
+For a multi-module program, create a `.sgproject` JSON manifest with format 1, a root module name, and module entries with logical names and relative `.sg` paths. Put `use decoder::decode;` before declarations and mark the function in the defining module `pub`. Import a public struct or enum by its name in the same way. Use `segel check`, `eval` or `build` on the manifest. [Packet project](../examples/packet-project/project.sgproject).

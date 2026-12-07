@@ -573,3 +573,75 @@ fn struct_rules_reject_partial_construction_cycles_and_conflicting_writes() {
     }
     assert_eq!(segel_frontend::check(&deep).err().unwrap().code, "S0125");
 }
+
+#[test]
+fn project_resolves_imports_and_interns_shared_enum_applications() {
+    use segel_frontend::{ProjectSource, check_project};
+    let units = [
+        ProjectSource {
+            module: "app",
+            source: r#"
+            use wire::Problem;
+            use wire::read;
+            fn echo() -> Result<u16, Problem> = read();
+            pub fn main() -> i32 = match (echo()) {
+                .Ok(value) => value as i32,
+                .Err(_) => 1,
+            };
+        "#,
+        },
+        ProjectSource {
+            module: "wire",
+            source: r#"
+            pub enum Problem { Truncated }
+            pub fn read() -> Result<u16, Problem> = .Ok(42);
+            pub fn main() -> u16 = 19;
+        "#,
+        },
+    ];
+    let module = check_project(&units, "app").unwrap();
+    assert_eq!(module.program().enums.len(), 2);
+    assert!(
+        module
+            .symbols()
+            .iter()
+            .any(|symbol| symbol.name == "wire::main")
+    );
+    assert_eq!(
+        evaluate(
+            module.program(),
+            module.entry().unwrap(),
+            &[],
+            Limits::default()
+        ),
+        Ok(Value::Int(Type::I32, 42))
+    );
+}
+
+#[test]
+fn project_rejects_private_unknown_and_conflicting_imports() {
+    use segel_frontend::{ProjectSource, check_project};
+    let provider = ProjectSource {
+        module: "wire",
+        source: "fn private() -> i32 = 1; pub fn read() -> i32 = 2;",
+    };
+    for consumer in [
+        "use wire::private; pub fn main() -> i32 = 0;",
+        "use absent::read; pub fn main() -> i32 = 0;",
+        "use wire::read; fn read() -> i32 = 3; pub fn main() -> i32 = read();",
+    ] {
+        let units = [
+            ProjectSource {
+                module: "wire",
+                source: provider.source,
+            },
+            ProjectSource {
+                module: "app",
+                source: consumer,
+            },
+        ];
+        let failure = check_project(&units, "app").err().unwrap();
+        assert_eq!(failure.code, "S0130");
+        assert!(failure.span.start > provider.source.len() as u32);
+    }
+}

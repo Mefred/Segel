@@ -6,7 +6,7 @@
  * a few spellings that the checker later rejects (for example chained
  * comparisons) so that editors can still build a
  * useful tree while the user is typing. It does not accept features the parser
- * does not implement yet, such as imports, `use` or effects
+ * does not implement yet, such as effects
  * clauses.
  */
 
@@ -33,11 +33,12 @@ module.exports = grammar({
   conflicts: $ => [[$.generic_type, $.named_type]],
 
   rules: {
-    source_file: $ => repeat(choice(
-      $.function_declaration,
-      $.enum_declaration,
-      $.struct_declaration,
-    )),
+    source_file: $ => seq(
+      repeat($.use_declaration),
+      repeat(choice($.function_declaration, $.enum_declaration, $.struct_declaration)),
+    ),
+
+    use_declaration: $ => seq('use', field('path', $.scoped_identifier), ';'),
 
     // ---------------------------------------------------------------- modules
 

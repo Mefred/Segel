@@ -18,7 +18,7 @@ The [implementation log](../PROGRESS.md) records checked-in coverage. M0 is comp
 
 Binary operations and the caller-buffer VM cover checked dispatch and typed failures. The nested value-struct slice covers nominal layout, arrays and slices of structs, by-value calls, mutation and equivalent graph construction. Its acceptance includes initialization order, copy-at-argument sequencing, proof of independent array updates, and matching results and trap sites in both native profiles.
 
-The next implementation dependencies are real module visibility and hosted byte streams. Explicit call-boundary capabilities and affine cleanup precede general owned buffers, arenas and returned borrows. Aggregate enum payloads share the finite checked layout and ABI machinery. Extend partial semantic obligations only after a concrete ownership or effect boundary has an accepted execution judgment.
+Local manifests and explicit public imports now build a multi-module native packet table. The next implementation dependency is hosted byte streams with explicit authority. Explicit call-boundary capabilities and affine cleanup precede general owned buffers, arenas and returned borrows. Aggregate enum payloads share the finite checked layout and ABI machinery. Extend partial semantic obligations only after a concrete ownership or effect boundary has an accepted execution judgment.
 
 ## Semantic construction research track
 
