@@ -5,13 +5,20 @@ schema_version = 1
 authors = ["Segel contributors"]
 description = "Language support for the Segel programming language: syntax highlighting, indentation, bracket matching, outlines, snippets, and more."
 repository = "https://github.com/Mefred/Segel"
+languages = ["languages/segel"]
+capabilities = []
+
+[lib]
+kind = "Rust"
+version = "0.7.0"
 
 [grammars.segel]
 # The grammar source lives in the Segel monorepo under tree-sitter-segel/ and
-# is the authoritative copy. During local development Zed builds it from this
-# path. When published separately, replace this with a git repository/rev.
-repository = "file://../tree-sitter-segel"
-rev = "0.1.0"
+# is the authoritative copy. A pre-built wasm is vendored under grammars/ so
+# Zed can load it locally. When published separately, replace this with a git
+# repository/rev.
+repository = "file:///home/fred/Segel/tree-sitter-segel"
+rev = "aed186efd0c056a357eae49f870895a042db165f"
 
 [language_servers.segel-lsp]
 name = "Segel Language Server"

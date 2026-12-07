@@ -1,3 +1,4 @@
 /target/
 /.segel/
 __pycache__/
+host/target/
