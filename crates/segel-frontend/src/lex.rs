@@ -7,6 +7,7 @@ pub(crate) enum Kind<'s> {
     Word(&'s str),
     Number(&'s str),
     TypedNumber(&'s str, segel_core::Type),
+    Byte(u8),
     ByteString(&'s str),
     Symbol(&'s str),
     Eof,
@@ -34,12 +35,13 @@ pub(crate) fn scan(source: &str) -> Result<Vec<Token<'_>>> {
                 }
                 continue;
             }
-            b'b' if bytes.get(cursor) == Some(&b'"') => {
+            b'b' if matches!(bytes.get(cursor), Some(b'"' | b'\'')) => {
+                let quote = bytes[cursor];
                 cursor += 1;
                 let contents = cursor;
                 let mut escaped = false;
                 while let Some(&byte) = bytes.get(cursor) {
-                    if byte == b'"' && !escaped {
+                    if byte == quote && !escaped {
                         break;
                     }
                     if !(b' '..=b'~').contains(&byte) {
@@ -47,7 +49,7 @@ pub(crate) fn scan(source: &str) -> Result<Vec<Token<'_>>> {
                         return Err(Diagnostic::new(
                             "S0001",
                             span(cursor, end),
-                            "byte strings use printable ASCII and byte escapes",
+                            "byte literals use printable ASCII and byte escapes",
                         ));
                     }
                     escaped = byte == b'\\' && !escaped;
@@ -57,11 +59,28 @@ pub(crate) fn scan(source: &str) -> Result<Vec<Token<'_>>> {
                     return Err(Diagnostic::new(
                         "S0001",
                         span(start, cursor),
-                        "unterminated byte string",
+                        "unterminated byte literal",
                     ));
                 }
                 cursor += 1;
-                Kind::ByteString(&source[contents..cursor - 1])
+                let contents = &source[contents..cursor - 1];
+                if quote == b'"' {
+                    Kind::ByteString(contents)
+                } else {
+                    let mut input = contents.bytes();
+                    let site = span(start, cursor);
+                    if let Some(value) = decoded_byte(&mut input, site, quote)?
+                        && input.next().is_none()
+                    {
+                        Kind::Byte(value)
+                    } else {
+                        return Err(Diagnostic::new(
+                            "S0001",
+                            site,
+                            "a byte literal must contain exactly one byte",
+                        ));
+                    }
+                }
             }
             b'A'..=b'Z' | b'a'..=b'z' | b'_' => {
                 while bytes
@@ -160,35 +179,41 @@ pub(crate) fn scan(source: &str) -> Result<Vec<Token<'_>>> {
 pub(crate) fn decode_byte_string(source: &str, span: Span) -> Result<Vec<u8>> {
     let mut input = source.bytes();
     let mut output = Vec::with_capacity(source.len());
-    while let Some(byte) = input.next() {
-        let value = if byte == b'\\' {
-            match input.next() {
-                Some(b'0') => 0,
-                Some(b'n') => b'\n',
-                Some(b'r') => b'\r',
-                Some(b't') => b'\t',
-                Some(b'\\') => b'\\',
-                Some(b'"') => b'"',
-                Some(b'x') => {
-                    let high = input.next().and_then(|byte| char::from(byte).to_digit(16));
-                    let low = input.next().and_then(|byte| char::from(byte).to_digit(16));
-                    let (Some(high), Some(low)) = (high, low) else {
-                        return Err(Diagnostic::new(
-                            "S0001",
-                            span,
-                            r"expected two hex digits after \x",
-                        ));
-                    };
-                    ((high << 4) | low) as u8
-                }
-                _ => return Err(Diagnostic::new("S0001", span, "unknown byte-string escape")),
-            }
-        } else {
-            byte
-        };
+    while let Some(value) = decoded_byte(&mut input, span, b'"')? {
         output.push(value);
     }
     Ok(output)
+}
+
+fn decoded_byte(input: &mut std::str::Bytes<'_>, span: Span, quote: u8) -> Result<Option<u8>> {
+    let Some(byte) = input.next() else {
+        return Ok(None);
+    };
+    if byte != b'\\' {
+        return Ok(Some(byte));
+    }
+    let value = match input.next() {
+        Some(b'0') => 0,
+        Some(b'n') => b'\n',
+        Some(b'r') => b'\r',
+        Some(b't') => b'\t',
+        Some(b'\\') => b'\\',
+        Some(byte) if byte == quote => byte,
+        Some(b'x') => {
+            let high = input.next().and_then(|byte| char::from(byte).to_digit(16));
+            let low = input.next().and_then(|byte| char::from(byte).to_digit(16));
+            let (Some(high), Some(low)) = (high, low) else {
+                return Err(Diagnostic::new(
+                    "S0001",
+                    span,
+                    r"expected two hex digits after \x",
+                ));
+            };
+            ((high << 4) | low) as u8
+        }
+        _ => return Err(Diagnostic::new("S0001", span, "unknown byte escape")),
+    };
+    Ok(Some(value))
 }
 
 fn span(start: usize, end: usize) -> Span {

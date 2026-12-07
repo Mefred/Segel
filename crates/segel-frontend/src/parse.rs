@@ -965,6 +965,10 @@ impl<'s> Parser<'_, 's> {
             return Expr::new(token.span, ExprKind::Unary(op, Box::new(input)));
         }
         let kind = match token.kind {
+            Kind::Byte(value) => {
+                self.advance();
+                ExprKind::Int(u64::from(value), Some(Type::U8))
+            }
             Kind::ByteString(contents) => {
                 self.advance();
                 ExprKind::ByteString(crate::lex::decode_byte_string(contents, token.span)?)

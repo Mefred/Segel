@@ -1267,6 +1267,10 @@
           "named": true
         },
         {
+          "type": "byte_literal",
+          "named": true
+        },
+        {
           "type": "byte_string_literal",
           "named": true
         },
@@ -1939,6 +1943,10 @@
   {
     "type": "break",
     "named": false
+  },
+  {
+    "type": "byte_literal",
+    "named": true
   },
   {
     "type": "byte_string_literal",

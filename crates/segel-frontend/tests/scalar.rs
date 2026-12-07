@@ -732,6 +732,20 @@ fn byte_strings_reject_invalid_bytes_escapes_types_and_lengths() {
 }
 
 #[test]
+fn a_byte_literal_produces_exactly_one_u8() {
+    for literal in [r"b''", r"b'aa'", r"b'\x1'", r"b'\q'", "b'é'", "b'\\"] {
+        let diagnostic = segel_frontend::check(&format!("fn f() -> u8 = {literal};"))
+            .err()
+            .unwrap();
+        assert_eq!(diagnostic.code, "S0001", "{literal}");
+    }
+    let diagnostic = segel_frontend::check("fn f() -> u16 = b'A';")
+        .err()
+        .unwrap();
+    assert_eq!(diagnostic.code, "S0102");
+}
+
+#[test]
 fn explicit_casts_check_integer_widths_at_the_conversion_site() {
     for (expression, code) in [
         ("core::trunc_cast::<u64>(1u32)", "S0132"),

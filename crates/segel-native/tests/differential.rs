@@ -906,3 +906,17 @@ fn explicit_integer_conversions_preserve_low_bits_and_operand_traps() {
     compare("pub fn main() -> i32 = core::bit_cast::<i32>(7u32 / 0);");
     compare("pub fn main() -> i32 = (0xffu8 as i8) as i32;");
 }
+
+#[test]
+fn byte_literals_preserve_the_escaped_bits() {
+    compare(
+        r#"
+        fn main() -> i32 {
+            assert(b'A' == 65 && b'\xFF' == 255 && b'\0' == 0);
+            assert(b'\'' == 39 && b'\\' == 92 && b'"' == 34);
+            assert(b'\t' == 9 && b'\n' == 10 && b'\r' == 13);
+            return 0;
+        }
+    "#,
+    );
+}

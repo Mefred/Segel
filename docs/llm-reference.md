@@ -109,6 +109,7 @@ Empty/reversed ranges do nothing. `break`/`continue` only in the innermost loop.
 ```segel
 let data: [u8; _] = [7, 52, 18];
 let header = b"SG\0\x01";    // inferred [u8; 4]
+let marker = b'#';          // a single u8, equal to 35u8
 data[0]                     // checked indexing
 data.len                    // static length
 &data                       // explicit borrow of named local array

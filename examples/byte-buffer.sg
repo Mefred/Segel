@@ -27,5 +27,6 @@ pub fn main() -> i32 {
     assert(core::load_le::<u64>(bytes, 8) == 0x8877665544332211);
     let sample = b"\x00\x80";
     assert(signed_sample(&sample) == -32768i16);
+    assert(sample[0] == b'\0' && sample[1] == b'\x80');
     return 0;
 }
