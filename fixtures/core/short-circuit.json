@@ -1,0 +1,226 @@
+{
+  "version": 1,
+  "functions": [
+    {
+      "name": "main",
+      "parameters": [],
+      "result": "i32",
+      "locals": [],
+      "body": [
+        {
+          "span": {
+            "start": 2,
+            "end": 3
+          },
+          "op": "assert",
+          "condition": {
+            "span": {
+              "start": 2,
+              "end": 3
+            },
+            "op": "binary",
+            "operator": "or",
+            "left": {
+              "span": {
+                "start": 2,
+                "end": 3
+              },
+              "op": "const",
+              "value": {
+                "kind": "bool",
+                "value": true
+              }
+            },
+            "right": {
+              "span": {
+                "start": 2,
+                "end": 3
+              },
+              "op": "binary",
+              "operator": "eq",
+              "left": {
+                "span": {
+                  "start": 2,
+                  "end": 3
+                },
+                "op": "binary",
+                "operator": "div",
+                "left": {
+                  "span": {
+                    "start": 2,
+                    "end": 3
+                  },
+                  "op": "const",
+                  "value": {
+                    "kind": "int",
+                    "value": [
+                      "i32",
+                      1
+                    ]
+                  }
+                },
+                "right": {
+                  "span": {
+                    "start": 2,
+                    "end": 3
+                  },
+                  "op": "const",
+                  "value": {
+                    "kind": "int",
+                    "value": [
+                      "i32",
+                      0
+                    ]
+                  }
+                }
+              },
+              "right": {
+                "span": {
+                  "start": 2,
+                  "end": 3
+                },
+                "op": "const",
+                "value": {
+                  "kind": "int",
+                  "value": [
+                    "i32",
+                    1
+                  ]
+                }
+              }
+            }
+          }
+        },
+        {
+          "span": {
+            "start": 2,
+            "end": 3
+          },
+          "op": "if",
+          "condition": {
+            "span": {
+              "start": 2,
+              "end": 3
+            },
+            "op": "binary",
+            "operator": "and",
+            "left": {
+              "span": {
+                "start": 2,
+                "end": 3
+              },
+              "op": "const",
+              "value": {
+                "kind": "bool",
+                "value": false
+              }
+            },
+            "right": {
+              "span": {
+                "start": 2,
+                "end": 3
+              },
+              "op": "binary",
+              "operator": "eq",
+              "left": {
+                "span": {
+                  "start": 2,
+                  "end": 3
+                },
+                "op": "binary",
+                "operator": "div",
+                "left": {
+                  "span": {
+                    "start": 2,
+                    "end": 3
+                  },
+                  "op": "const",
+                  "value": {
+                    "kind": "int",
+                    "value": [
+                      "i32",
+                      1
+                    ]
+                  }
+                },
+                "right": {
+                  "span": {
+                    "start": 2,
+                    "end": 3
+                  },
+                  "op": "const",
+                  "value": {
+                    "kind": "int",
+                    "value": [
+                      "i32",
+                      0
+                    ]
+                  }
+                }
+              },
+              "right": {
+                "span": {
+                  "start": 2,
+                  "end": 3
+                },
+                "op": "const",
+                "value": {
+                  "kind": "int",
+                  "value": [
+                    "i32",
+                    1
+                  ]
+                }
+              }
+            }
+          },
+          "then_body": [
+            {
+              "span": {
+                "start": 2,
+                "end": 3
+              },
+              "op": "return",
+              "value": {
+                "span": {
+                  "start": 2,
+                  "end": 3
+                },
+                "op": "const",
+                "value": {
+                  "kind": "int",
+                  "value": [
+                    "i32",
+                    1
+                  ]
+                }
+              }
+            }
+          ],
+          "else_body": []
+        },
+        {
+          "span": {
+            "start": 2,
+            "end": 3
+          },
+          "op": "return",
+          "value": {
+            "span": {
+              "start": 2,
+              "end": 3
+            },
+            "op": "const",
+            "value": {
+              "kind": "int",
+              "value": [
+                "i32",
+                0
+              ]
+            }
+          }
+        }
+      ]
+    }
+  ]
+}

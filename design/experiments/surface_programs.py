@@ -19,15 +19,15 @@ from count_tokens import QWEN_SHA256
 SUITE = Path(__file__).resolve().with_name("surface-programs")
 FIXTURES = ("mask-sum", "frame-decode", "borrow-update", "capability-relay")
 SOURCES = {
-    "segel-core": "core.segel", "segel-surface": "surface.segel", "rust": "main.rs",
+    "segel-core": "core.sg", "segel-surface": "surface.sg", "rust": "main.rs",
     "goose": "main.goose", "c": "main.c", "cpp": "main.cpp", "zig": "main.zig",
 }
 ALTERNATIVES = {
-    "mask-sum": {"surface-indexed": "surface-indexed.segel",
-                 "surface-two-pass": "surface-two-pass.segel"},
-    "borrow-update": {"surface-lexical": "surface-lexical.segel",
-                      "surface-explicit": "surface-explicit.segel",
-                      "surface-direct": "surface-direct.segel"},
+    "mask-sum": {"surface-indexed": "surface-indexed.sg",
+                 "surface-two-pass": "surface-two-pass.sg"},
+    "borrow-update": {"surface-lexical": "surface-lexical.sg",
+                      "surface-explicit": "surface-explicit.sg",
+                      "surface-direct": "surface-direct.sg"},
     "frame-decode": {"goose-nonlocal": "nonlocal.goose"},
 }
 

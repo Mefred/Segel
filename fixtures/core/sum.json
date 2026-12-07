@@ -1,0 +1,331 @@
+{
+  "version": 1,
+  "functions": [
+    {
+      "name": "main",
+      "parameters": [],
+      "result": "i32",
+      "locals": [
+        "i32",
+        "i32"
+      ],
+      "body": [
+        {
+          "span": {
+            "start": 2,
+            "end": 3
+          },
+          "op": "set",
+          "slot": 0,
+          "value": {
+            "span": {
+              "start": 2,
+              "end": 3
+            },
+            "op": "const",
+            "value": {
+              "kind": "int",
+              "value": [
+                "i32",
+                0
+              ]
+            }
+          }
+        },
+        {
+          "span": {
+            "start": 2,
+            "end": 3
+          },
+          "op": "set",
+          "slot": 1,
+          "value": {
+            "span": {
+              "start": 2,
+              "end": 3
+            },
+            "op": "const",
+            "value": {
+              "kind": "int",
+              "value": [
+                "i32",
+                0
+              ]
+            }
+          }
+        },
+        {
+          "span": {
+            "start": 2,
+            "end": 3
+          },
+          "op": "while",
+          "condition": {
+            "span": {
+              "start": 2,
+              "end": 3
+            },
+            "op": "binary",
+            "operator": "lt",
+            "left": {
+              "span": {
+                "start": 2,
+                "end": 3
+              },
+              "op": "local",
+              "slot": 0
+            },
+            "right": {
+              "span": {
+                "start": 2,
+                "end": 3
+              },
+              "op": "const",
+              "value": {
+                "kind": "int",
+                "value": [
+                  "i32",
+                  10
+                ]
+              }
+            }
+          },
+          "body": [
+            {
+              "span": {
+                "start": 2,
+                "end": 3
+              },
+              "op": "set",
+              "slot": 0,
+              "value": {
+                "span": {
+                  "start": 2,
+                  "end": 3
+                },
+                "op": "binary",
+                "operator": "add",
+                "left": {
+                  "span": {
+                    "start": 2,
+                    "end": 3
+                  },
+                  "op": "local",
+                  "slot": 0
+                },
+                "right": {
+                  "span": {
+                    "start": 2,
+                    "end": 3
+                  },
+                  "op": "const",
+                  "value": {
+                    "kind": "int",
+                    "value": [
+                      "i32",
+                      1
+                    ]
+                  }
+                }
+              }
+            },
+            {
+              "span": {
+                "start": 2,
+                "end": 3
+              },
+              "op": "if",
+              "condition": {
+                "span": {
+                  "start": 2,
+                  "end": 3
+                },
+                "op": "binary",
+                "operator": "eq",
+                "left": {
+                  "span": {
+                    "start": 2,
+                    "end": 3
+                  },
+                  "op": "local",
+                  "slot": 0
+                },
+                "right": {
+                  "span": {
+                    "start": 2,
+                    "end": 3
+                  },
+                  "op": "const",
+                  "value": {
+                    "kind": "int",
+                    "value": [
+                      "i32",
+                      5
+                    ]
+                  }
+                }
+              },
+              "then_body": [
+                {
+                  "span": {
+                    "start": 2,
+                    "end": 3
+                  },
+                  "op": "continue"
+                }
+              ],
+              "else_body": []
+            },
+            {
+              "span": {
+                "start": 2,
+                "end": 3
+              },
+              "op": "if",
+              "condition": {
+                "span": {
+                  "start": 2,
+                  "end": 3
+                },
+                "op": "binary",
+                "operator": "eq",
+                "left": {
+                  "span": {
+                    "start": 2,
+                    "end": 3
+                  },
+                  "op": "local",
+                  "slot": 0
+                },
+                "right": {
+                  "span": {
+                    "start": 2,
+                    "end": 3
+                  },
+                  "op": "const",
+                  "value": {
+                    "kind": "int",
+                    "value": [
+                      "i32",
+                      8
+                    ]
+                  }
+                }
+              },
+              "then_body": [
+                {
+                  "span": {
+                    "start": 2,
+                    "end": 3
+                  },
+                  "op": "break"
+                }
+              ],
+              "else_body": []
+            },
+            {
+              "span": {
+                "start": 2,
+                "end": 3
+              },
+              "op": "set",
+              "slot": 1,
+              "value": {
+                "span": {
+                  "start": 2,
+                  "end": 3
+                },
+                "op": "binary",
+                "operator": "add",
+                "left": {
+                  "span": {
+                    "start": 2,
+                    "end": 3
+                  },
+                  "op": "local",
+                  "slot": 1
+                },
+                "right": {
+                  "span": {
+                    "start": 2,
+                    "end": 3
+                  },
+                  "op": "call",
+                  "function": 1,
+                  "arguments": [
+                    {
+                      "span": {
+                        "start": 2,
+                        "end": 3
+                      },
+                      "op": "local",
+                      "slot": 0
+                    }
+                  ]
+                }
+              }
+            }
+          ]
+        },
+        {
+          "span": {
+            "start": 2,
+            "end": 3
+          },
+          "op": "return",
+          "value": {
+            "span": {
+              "start": 2,
+              "end": 3
+            },
+            "op": "local",
+            "slot": 1
+          }
+        }
+      ]
+    },
+    {
+      "name": "square",
+      "parameters": [
+        "i32"
+      ],
+      "result": "i32",
+      "locals": [
+        "i32"
+      ],
+      "body": [
+        {
+          "span": {
+            "start": 2,
+            "end": 3
+          },
+          "op": "return",
+          "value": {
+            "span": {
+              "start": 2,
+              "end": 3
+            },
+            "op": "binary",
+            "operator": "mul",
+            "left": {
+              "span": {
+                "start": 2,
+                "end": 3
+              },
+              "op": "local",
+              "slot": 0
+            },
+            "right": {
+              "span": {
+                "start": 2,
+                "end": 3
+              },
+              "op": "local",
+              "slot": 0
+            }
+          }
+        }
+      ]
+    }
+  ]
+}

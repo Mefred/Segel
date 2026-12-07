@@ -1,0 +1,241 @@
+use segel_core::{Binary, Span, Trap, Type, Value};
+
+use crate::Failure;
+
+pub(crate) const fn mask(width: u32) -> u64 {
+    u64::MAX >> (64 - width)
+}
+
+struct Integer {
+    ty: Type,
+    bits: u64,
+    width: u32,
+}
+
+impl Integer {
+    fn read(value: Value) -> Result<Self, Failure> {
+        let Value::Int(ty, bits) = value else {
+            return Err(Failure::InvalidCore("expected integer"));
+        };
+        let width = ty
+            .width()
+            .ok_or(Failure::InvalidCore("expected concrete integer type"))?;
+        Ok(Self { ty, bits, width })
+    }
+
+    fn number(&self) -> i128 {
+        let n = i128::from(self.bits);
+        if self.ty.signed() && self.bits & (1 << (self.width - 1)) != 0 {
+            n - (1_i128 << self.width)
+        } else {
+            n
+        }
+    }
+
+    fn with_bits(&self, bits: u64) -> Value {
+        Value::Int(self.ty, bits & mask(self.width))
+    }
+}
+
+fn checked(number: i128, ty: Type, kind: Trap, span: Span) -> Result<Value, Failure> {
+    let width = ty
+        .width()
+        .ok_or(Failure::InvalidCore("expected concrete integer type"))?;
+    let fits = if ty.signed() {
+        let limit = 1_i128 << (width - 1);
+        (-limit..limit).contains(&number)
+    } else {
+        (0..(1_i128 << width)).contains(&number)
+    };
+    if !fits {
+        return Err(Failure::Trap { kind, span });
+    }
+    Ok(Value::Int(ty, number as u64 & mask(width)))
+}
+
+pub(crate) fn bit_not(value: Value) -> Result<Value, Failure> {
+    let x = Integer::read(value)?;
+    Ok(x.with_bits(!x.bits))
+}
+
+pub(crate) fn negate(value: Value, span: Span) -> Result<Value, Failure> {
+    let x = Integer::read(value)?;
+    checked(-x.number(), x.ty, Trap::ArithmeticOverflow, span)
+}
+
+pub(crate) fn cast(value: Value, ty: Type, span: Span) -> Result<Value, Failure> {
+    checked(
+        Integer::read(value)?.number(),
+        ty,
+        Trap::ConversionOutOfRange,
+        span,
+    )
+}
+
+pub(crate) fn binary(op: Binary, a: Value, b: Value, span: Span) -> Result<Value, Failure> {
+    if let (Value::Bool(a), Value::Bool(b)) = (a, b) {
+        return match op {
+            Binary::Eq => Ok(Value::Bool(a == b)),
+            Binary::Ne => Ok(Value::Bool(a != b)),
+            _ => Err(Failure::InvalidCore("invalid boolean operator")),
+        };
+    }
+    let a = Integer::read(a)?;
+    let b = Integer::read(b)?;
+    if matches!(op, Binary::Shl | Binary::Shr) {
+        if b.ty != Type::Usize {
+            return Err(Failure::InvalidCore("expected usize shift count"));
+        }
+        if b.bits >= u64::from(a.width) {
+            return Err(Failure::Trap {
+                kind: Trap::ShiftOutOfRange,
+                span,
+            });
+        }
+        let count = b.bits as u32;
+        return Ok(match op {
+            Binary::Shl => a.with_bits(a.bits << count),
+            _ if a.ty.signed() => a.with_bits((a.number() >> count) as u64),
+            _ => a.with_bits(a.bits >> count),
+        });
+    }
+    if a.ty != b.ty {
+        return Err(Failure::InvalidCore("mixed integer types"));
+    }
+    let n = a.number();
+    let m = b.number();
+    let value = match op {
+        Binary::Eq => Value::Bool(n == m),
+        Binary::Ne => Value::Bool(n != m),
+        Binary::Lt => Value::Bool(n < m),
+        Binary::Le => Value::Bool(n <= m),
+        Binary::Gt => Value::Bool(n > m),
+        Binary::Ge => Value::Bool(n >= m),
+        Binary::BitAnd => a.with_bits(a.bits & b.bits),
+        Binary::BitOr => a.with_bits(a.bits | b.bits),
+        Binary::BitXor => a.with_bits(a.bits ^ b.bits),
+        Binary::WrappingAdd => a.with_bits(a.bits.wrapping_add(b.bits)),
+        Binary::WrappingSub => a.with_bits(a.bits.wrapping_sub(b.bits)),
+        Binary::WrappingMul => a.with_bits(a.bits.wrapping_mul(b.bits)),
+        Binary::Add => return checked(n + m, a.ty, Trap::ArithmeticOverflow, span),
+        Binary::Sub => return checked(n - m, a.ty, Trap::ArithmeticOverflow, span),
+        // The unsigned product can exceed i128 even though both operands fit.
+        Binary::Mul if !a.ty.signed() => {
+            let product = u128::from(a.bits) * u128::from(b.bits);
+            if product > u128::from(mask(a.width)) {
+                return Err(Failure::Trap {
+                    kind: Trap::ArithmeticOverflow,
+                    span,
+                });
+            }
+            a.with_bits(product as u64)
+        }
+        Binary::Mul => return checked(n * m, a.ty, Trap::ArithmeticOverflow, span),
+        Binary::Div | Binary::Rem => {
+            if m == 0 {
+                return Err(Failure::Trap {
+                    kind: Trap::DivisionByZero,
+                    span,
+                });
+            }
+            if a.ty.signed() && n == -(1_i128 << (a.width - 1)) && m == -1 {
+                return Err(Failure::Trap {
+                    kind: Trap::ArithmeticOverflow,
+                    span,
+                });
+            }
+            a.with_bits(if op == Binary::Div { n / m } else { n % m } as u64)
+        }
+        _ => return Err(Failure::InvalidCore("invalid integer operator")),
+    };
+    Ok(value)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn exhausts_signed_and_unsigned_checked_byte_operations() {
+        for a in 0..=u8::MAX {
+            for b in 0..=u8::MAX {
+                for ty in [Type::I8, Type::U8] {
+                    let span = Span::default();
+                    let args = (Value::Int(ty, a.into()), Value::Int(ty, b.into()));
+                    let signed = (a as i8, b as i8);
+                    let signed_results = [
+                        signed.0.checked_add(signed.1),
+                        signed.0.checked_sub(signed.1),
+                        signed.0.checked_mul(signed.1),
+                        signed.0.checked_div(signed.1),
+                        signed.0.checked_rem(signed.1),
+                    ];
+                    let unsigned_results = [
+                        a.checked_add(b),
+                        a.checked_sub(b),
+                        a.checked_mul(b),
+                        a.checked_div(b),
+                        a.checked_rem(b),
+                    ];
+                    let operations = [
+                        Binary::Add,
+                        Binary::Sub,
+                        Binary::Mul,
+                        Binary::Div,
+                        Binary::Rem,
+                    ];
+                    for ((op, signed), unsigned) in operations
+                        .into_iter()
+                        .zip(signed_results)
+                        .zip(unsigned_results)
+                    {
+                        let expected = if ty.signed() {
+                            signed.map(|x| x as u8)
+                        } else {
+                            unsigned
+                        };
+                        let got = binary(op, args.0, args.1, span);
+                        let fallback = if matches!(op, Binary::Div | Binary::Rem) && b == 0 {
+                            Trap::DivisionByZero
+                        } else {
+                            Trap::ArithmeticOverflow
+                        };
+                        assert_eq!(
+                            got,
+                            expected
+                                .map(|bits| Value::Int(ty, bits.into()))
+                                .ok_or(Failure::Trap {
+                                    kind: fallback,
+                                    span
+                                })
+                        );
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn handles_full_width_unsigned_products() {
+        let span = Span::default();
+        let high = Value::Int(Type::U64, u64::MAX);
+        assert_eq!(
+            binary(Binary::Mul, high, high, span),
+            Err(Failure::Trap {
+                kind: Trap::ArithmeticOverflow,
+                span
+            })
+        );
+        assert_eq!(
+            binary(Binary::WrappingMul, high, high, span),
+            Ok(Value::Int(Type::U64, 1))
+        );
+        assert_eq!(
+            cast(high, Type::I64, span),
+            Err(Failure::Trap {
+                kind: Trap::ConversionOutOfRange,
+                span
+            })
+        );
+    }
+}

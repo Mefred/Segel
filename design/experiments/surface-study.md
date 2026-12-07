@@ -32,7 +32,7 @@ The Segel surface cuts 32.2–33.7% of source tokens relative to the core. It is
 
 ### Reduction shorthand and runtime work
 
-The [two-pass library alternative](surface-programs/mask-sum/surface-two-pass.segel) consumes 161 / 161 / 185 tokens versus 176 / 176 / 200 for the fused surface kernel. The selected scoped mutable-element form uses 172 / 172 / 196 tokens and stays fused. The two-pass version meets the four-word task's bounded arithmetic and output contract by design. At larger sizes it rereads the transformed array and can change where an overflow is observed. Treat it as a token control, not as a general trace-equivalent rewrite or a runtime win. Keeping named reductions alongside fused loops lets an author express either without forcing a storage policy.
+The [two-pass library alternative](surface-programs/mask-sum/surface-two-pass.sg) consumes 161 / 161 / 185 tokens versus 176 / 176 / 200 for the fused surface kernel. The selected scoped mutable-element form uses 172 / 172 / 196 tokens and stays fused. The two-pass version meets the four-word task's bounded arithmetic and output contract by design. At larger sizes it rereads the transformed array and can change where an overflow is observed. Treat it as a token control, not as a general trace-equivalent rewrite or a runtime win. Keeping named reductions alongside fused loops lets an author express either without forcing a storage policy.
 
 ### Borrowing ablation
 

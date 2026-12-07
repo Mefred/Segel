@@ -1,0 +1,117 @@
+{
+  "version": 1,
+  "functions": [
+    {
+      "name": "main",
+      "parameters": [],
+      "result": "i32",
+      "locals": [],
+      "body": [
+        {
+          "span": {
+            "start": 2,
+            "end": 3
+          },
+          "op": "return",
+          "value": {
+            "span": {
+              "start": 2,
+              "end": 3
+            },
+            "op": "call",
+            "function": 1,
+            "arguments": [
+              {
+                "span": {
+                  "start": 10,
+                  "end": 11
+                },
+                "op": "binary",
+                "operator": "div",
+                "left": {
+                  "span": {
+                    "start": 2,
+                    "end": 3
+                  },
+                  "op": "const",
+                  "value": {
+                    "kind": "int",
+                    "value": [
+                      "i32",
+                      1
+                    ]
+                  }
+                },
+                "right": {
+                  "span": {
+                    "start": 2,
+                    "end": 3
+                  },
+                  "op": "const",
+                  "value": {
+                    "kind": "int",
+                    "value": [
+                      "i32",
+                      0
+                    ]
+                  }
+                }
+              },
+              {
+                "span": {
+                  "start": 20,
+                  "end": 21
+                },
+                "op": "cast",
+                "target": "u8",
+                "input": {
+                  "span": {
+                    "start": 2,
+                    "end": 3
+                  },
+                  "op": "const",
+                  "value": {
+                    "kind": "int",
+                    "value": [
+                      "i32",
+                      999
+                    ]
+                  }
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "first",
+      "parameters": [
+        "i32",
+        "u8"
+      ],
+      "result": "i32",
+      "locals": [
+        "i32",
+        "u8"
+      ],
+      "body": [
+        {
+          "span": {
+            "start": 2,
+            "end": 3
+          },
+          "op": "return",
+          "value": {
+            "span": {
+              "start": 2,
+              "end": 3
+            },
+            "op": "local",
+            "slot": 0
+          }
+        }
+      ]
+    }
+  ]
+}

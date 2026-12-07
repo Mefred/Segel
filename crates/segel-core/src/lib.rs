@@ -1,0 +1,202 @@
+//! Data-only interchange for the checked scalar core.
+//!
+//! The evaluator and native lowering each implement the operations independently.
+
+use serde::{Deserialize, Serialize};
+
+pub const FORMAT_VERSION: u32 = 1;
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Span {
+    pub start: u32,
+    pub end: u32,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Type {
+    Unit,
+    Bool,
+    I8,
+    I16,
+    I32,
+    I64,
+    Isize,
+    U8,
+    U16,
+    U32,
+    U64,
+    Usize,
+}
+
+impl Type {
+    pub const fn width(self) -> Option<u32> {
+        match self {
+            Self::I8 | Self::U8 => Some(8),
+            Self::I16 | Self::U16 => Some(16),
+            Self::I32 | Self::U32 => Some(32),
+            Self::I64 | Self::Isize | Self::U64 | Self::Usize => Some(64),
+            Self::Unit | Self::Bool => None,
+        }
+    }
+
+    pub const fn signed(self) -> bool {
+        matches!(
+            self,
+            Self::I8 | Self::I16 | Self::I32 | Self::I64 | Self::Isize
+        )
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "kind", content = "value", rename_all = "snake_case")]
+pub enum Value {
+    Unit,
+    Bool(bool),
+    /// The type and integer bit pattern, with unused upper bits zero.
+    Int(Type, u64),
+}
+
+impl Value {
+    pub const fn ty(self) -> Type {
+        match self {
+            Self::Unit => Type::Unit,
+            Self::Bool(_) => Type::Bool,
+            Self::Int(ty, _) => ty,
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Unary {
+    Neg,
+    Not,
+    BitNot,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Binary {
+    Add,
+    Sub,
+    Mul,
+    Div,
+    Rem,
+    WrappingAdd,
+    WrappingSub,
+    WrappingMul,
+    BitAnd,
+    BitOr,
+    BitXor,
+    Shl,
+    Shr,
+    Eq,
+    Ne,
+    Lt,
+    Le,
+    Gt,
+    Ge,
+    And,
+    Or,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+#[repr(u8)]
+pub enum Trap {
+    ArithmeticOverflow = 1,
+    DivisionByZero,
+    ConversionOutOfRange,
+    ShiftOutOfRange,
+    AssertionFalse,
+    PreconditionFalse,
+    PostconditionFalse,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct Expr {
+    pub span: Span,
+    #[serde(flatten)]
+    pub kind: ExprKind,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(tag = "op", rename_all = "snake_case")]
+pub enum ExprKind {
+    Const {
+        value: Value,
+    },
+    Local {
+        slot: usize,
+    },
+    Unary {
+        operator: Unary,
+        input: Box<Expr>,
+    },
+    Binary {
+        operator: Binary,
+        left: Box<Expr>,
+        right: Box<Expr>,
+    },
+    Cast {
+        target: Type,
+        input: Box<Expr>,
+    },
+    Call {
+        function: usize,
+        arguments: Vec<Expr>,
+    },
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct Stmt {
+    pub span: Span,
+    #[serde(flatten)]
+    pub kind: StmtKind,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(tag = "op", rename_all = "snake_case")]
+pub enum StmtKind {
+    Set {
+        slot: usize,
+        value: Expr,
+    },
+    Return {
+        value: Expr,
+    },
+    Assert {
+        condition: Expr,
+    },
+    Evaluate {
+        value: Expr,
+    },
+    If {
+        condition: Expr,
+        then_body: Vec<Stmt>,
+        else_body: Vec<Stmt>,
+    },
+    While {
+        condition: Expr,
+        body: Vec<Stmt>,
+    },
+    Break,
+    Continue,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct Function {
+    pub name: String,
+    pub parameters: Vec<Type>,
+    pub result: Type,
+    /// Parameters occupy the first slots, followed by ordinary locals.
+    pub locals: Vec<Type>,
+    pub body: Vec<Stmt>,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct Program {
+    pub version: u32,
+    pub functions: Vec<Function>,
+}

@@ -1,0 +1,29 @@
+{
+  "version": 1,
+  "functions": [
+    {
+      "name": "main",
+      "parameters": [],
+      "result": "i32",
+      "locals": [],
+      "body": [
+        {
+          "span": {
+            "start": 2,
+            "end": 3
+          },
+          "op": "return",
+          "value": {
+            "span": {
+              "start": 2,
+              "end": 3
+            },
+            "op": "call",
+            "function": 0,
+            "arguments": []
+          }
+        }
+      ]
+    }
+  ]
+}
