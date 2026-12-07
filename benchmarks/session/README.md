@@ -17,3 +17,20 @@ The hot path reads a cached check and includes the Python client and pipe. Edits
 cargo build --release --locked -p segel
 python3 benchmarks/session/run.py target/release/segel
 ```
+
+## Project context and transactions
+
+This companion generates closed projects with 2, 21, and 201 modules. The first request includes process startup, project loading, and the initial check. A focused request returns exactly two function bodies. The hot query uses an existing revision index. Each edit changes one integer literal in one module, checks the complete project, then measures the first lookup at the new revision. There are 21 edits per shape.
+
+| Modules | Functions | Cold open (ms) | Hot context median (µs) | Edit median (ms) | Edit p95 (ms) | Focused response bytes | Whole symbol response bytes |
+| ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 2 | 51 | 2.556 | 42.0 | 0.184 | 0.394 | 284 | 7,151 |
+| 21 | 1,001 | 3.897 | 18.5 | 1.009 | 1.314 | 284 | 144,954 |
+| 201 | 10,001 | 22.911 | 61.2 | 11.925 | 12.816 | 284 | 1,487,547 |
+
+The response sizes describe wire data. An agent can also retrieve a focused source slice without using this protocol. The 10,001-function shape took 1.174 ms for the first context query and a median 1.606 ms to query after an edit reset its index. These synthetic functions are small and have little cross-module fan-out. The measurements include Python and pipe round trips. [Project samples](project-results.json).
+
+```sh
+python3 benchmarks/session/project.py --segel target/release/segel \
+  --output /tmp/segel-project-session.json
+```

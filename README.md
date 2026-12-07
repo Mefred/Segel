@@ -294,7 +294,7 @@ The local-model generation tooling is retained in [`benchmarks/generation`](benc
 - **Execution profiles.** Fixed buffers and byte strings work in both profiles. Hosted console transfers require manifest grants and `effects(io)`. File open, an allocation service and Unicode strings remain open. `eval` supports the freestanding entry.
 - **Call-scoped ownership.** Current slice loans cover a named array or an incoming view. Stored references, returned references, disjoint simultaneous writers and user-defined destructors remain open.
 - **Stream authority.** The implemented effect is `io` and the only program-held capabilities are exclusive borrows of granted standard streams. General owned capabilities, concurrency and FFI remain open.
-- **Benchmark scope.** The scalar pilot is one small kernel. The session pilot is one generated module. The token studies count four hand-authored programs. None establishes a general performance or productivity advantage.
+- **Benchmark scope.** The pilots cover scalar work, packet tables, hosted streams, synthetic project edits and a small set of model repair tasks. Results document their workloads and guarantee differences. An end-to-end inference advantage remains unestablished.
 
 ## Development
 

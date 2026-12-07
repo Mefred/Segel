@@ -146,3 +146,7 @@ A hosted project revision can run in a bounded reference probe. A probe supplies
 The native speed profile reuses the continuing iteration guard for loads and stores over the same fixed array or borrowed view. Branches retain the proof only across valid continuing edges. Tests cover index mutation, different views and loop exits. The hosted stream pilot measured a median paired decrease of 0.889 ms over 25 builds and runs. [Paired bounds results](benchmarks/streams/README.md#loop-bounds-follow-up).
 
 Single-byte literals such as `b'A'` and `b'\xFF'` produce ordinary `u8` values in source and semantic fragments. The shared lexer validates escapes and exactly one decoded byte. [Byte literal semantics](design/surface-specification.md#fixed-byte-strings).
+
+## Hosted authoring and project measurements
+
+The paired model pilot compared focused source replacements with checked project transactions and reference probes. Two local model families solved three of four tasks per lane with the final expression prompt. Both lanes used the same model token counts. The initial whole-body runs completed zero tasks. A 201-module synthetic project returned two function bodies in 284 response bytes and checked a one-literal edit in 11.925 ms median. [Model trials](benchmarks/streams/authoring/README.md), [project measurements](benchmarks/session/README.md#project-context-and-transactions).
