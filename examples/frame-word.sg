@@ -8,7 +8,7 @@ fn decode(word: u32, length: u32) -> u32 {
     } else if ((word >> 24) != (tag ^ low ^ high)) {
         return 0x1_0002;
     }
-    return low | (high << 8);
+    return core::trunc_cast::<u16>(word >> 8) as u32;
 }
 
 pub fn main() -> i32 {

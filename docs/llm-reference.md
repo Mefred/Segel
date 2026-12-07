@@ -157,6 +157,8 @@ enclosing function (same error type). No error conversion or catch.
 
 ```segel
 bytes[index] as u32                 // checked cast
+core::trunc_cast::<u8>(wide)        // keep eight low bits of a wider integer
+core::bit_cast::<i16>(word)         // reinterpret the sixteen bits of a u16
 core::wrapping_add(hash, i)         // wrapping arithmetic intrinsic
 core::len(data)                   // length query
 ```

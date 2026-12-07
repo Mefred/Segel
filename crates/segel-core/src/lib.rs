@@ -4,7 +4,7 @@
 
 use serde::{Deserialize, Serialize};
 
-pub const FORMAT_VERSION: u32 = 7;
+pub const FORMAT_VERSION: u32 = 8;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Span {
@@ -149,6 +149,21 @@ pub struct Expr {
     pub kind: ExprKind,
 }
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum CastMode {
+    #[default]
+    Checked,
+    Truncate,
+    BitPreserve,
+}
+
+impl CastMode {
+    pub const fn is_checked(&self) -> bool {
+        matches!(self, Self::Checked)
+    }
+}
+
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(tag = "op", rename_all = "snake_case")]
 pub enum ExprKind {
@@ -211,6 +226,8 @@ pub enum ExprKind {
     Cast {
         target: Type,
         input: Box<Expr>,
+        #[serde(default, skip_serializing_if = "CastMode::is_checked")]
+        mode: CastMode,
     },
     Call {
         function: usize,

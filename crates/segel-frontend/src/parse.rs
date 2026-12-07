@@ -5,8 +5,8 @@ use std::collections::HashMap;
 pub(crate) use project::{Namespace, parse_project};
 
 use segel_core::{
-    ArrayBase, ArrayType, Binary, ByteOrder, EnumType, EnumVariant, Parameter, Span, StructField,
-    StructType, Type, Unary, ViewType,
+    ArrayBase, ArrayType, Binary, ByteOrder, CastMode, EnumType, EnumVariant, Parameter, Span,
+    StructField, StructType, Type, Unary, ViewType,
 };
 
 use crate::{
@@ -27,7 +27,7 @@ impl<'s> Expr<'s> {
             ExprKind::Binary(_, left, right) => left.depth.max(right.depth),
             ExprKind::Unary(_, input)
             | ExprKind::Ascribe(_, input)
-            | ExprKind::Cast(_, input)
+            | ExprKind::Cast(_, _, input)
             | ExprKind::Field(input, _)
             | ExprKind::Index(_, input)
             | ExprKind::Try(input)
@@ -101,7 +101,7 @@ pub(crate) enum ExprKind<'s> {
     },
     Unary(Unary, Box<Expr<'s>>),
     Binary(Binary, Box<Expr<'s>>, Box<Expr<'s>>),
-    Cast(Type, Box<Expr<'s>>),
+    Cast(Type, CastMode, Box<Expr<'s>>),
     Call(&'s str, bool, Vec<Expr<'s>>),
 }
 
@@ -865,7 +865,7 @@ impl<'s> Parser<'_, 's> {
         while self.take("as") {
             let span = self.tokens[self.cursor - 1].span;
             let ty = self.ty()?;
-            input = Expr::new(span, ExprKind::Cast(ty, Box::new(input)))?;
+            input = Expr::new(span, ExprKind::Cast(ty, CastMode::Checked, Box::new(input)))?;
         }
         Ok(input)
     }
@@ -1002,7 +1002,7 @@ impl<'s> Parser<'_, 's> {
                 } else {
                     (name, false)
                 };
-                if intrinsic && name == "checked_cast" {
+                if intrinsic && matches!(name, "checked_cast" | "trunc_cast" | "bit_cast") {
                     self.expect("::")?;
                     self.expect("<")?;
                     let target = self.ty()?;
@@ -1010,7 +1010,12 @@ impl<'s> Parser<'_, 's> {
                     self.expect("(")?;
                     let input = self.expr(0)?;
                     self.expect(")")?;
-                    ExprKind::Cast(target, Box::new(input))
+                    let mode = match name {
+                        "trunc_cast" => CastMode::Truncate,
+                        "bit_cast" => CastMode::BitPreserve,
+                        _ => CastMode::Checked,
+                    };
+                    ExprKind::Cast(target, mode, Box::new(input))
                 } else if intrinsic
                     && matches!(name, "load_le" | "load_be" | "store_le" | "store_be")
                 {

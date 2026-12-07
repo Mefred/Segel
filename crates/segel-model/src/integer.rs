@@ -1,4 +1,4 @@
-use segel_core::{Binary, Span, Trap, Type, Value};
+use segel_core::{Binary, CastMode, Span, Trap, Type, Value};
 
 use crate::Failure;
 
@@ -72,13 +72,19 @@ pub(crate) fn negate(value: Value, span: Span) -> Result<Value, Failure> {
     checked(-x.number(), x.ty, Trap::ArithmeticOverflow, span)
 }
 
-pub(crate) fn cast(value: Value, ty: Type, span: Span) -> Result<Value, Failure> {
-    checked(
-        Integer::read(&value)?.number(),
-        ty,
-        Trap::ConversionOutOfRange,
-        span,
-    )
+pub(crate) fn cast(value: Value, ty: Type, mode: CastMode, span: Span) -> Result<Value, Failure> {
+    let input = Integer::read(&value)?;
+    let width = ty
+        .width()
+        .ok_or(Failure::InvalidCore("expected concrete integer type"))?;
+    match mode {
+        CastMode::Checked => checked(input.number(), ty, Trap::ConversionOutOfRange, span),
+        CastMode::Truncate if width < input.width => Ok(Value::Int(ty, input.bits & mask(width))),
+        CastMode::BitPreserve if width == input.width => Ok(Value::Int(ty, input.bits)),
+        _ => Err(Failure::InvalidCore(
+            "integer cast widths disagree with the cast mode",
+        )),
+    }
 }
 
 pub(crate) fn binary(op: Binary, a: &Value, b: &Value, span: Span) -> Result<Value, Failure> {
@@ -276,7 +282,7 @@ mod tests {
             Ok(Value::Int(Type::U64, 1))
         );
         assert_eq!(
-            cast(high, Type::I64, span),
+            cast(high, Type::I64, CastMode::Checked, span),
             Err(Failure::Trap {
                 kind: Trap::ConversionOutOfRange,
                 span

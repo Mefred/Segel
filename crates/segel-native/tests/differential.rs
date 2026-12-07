@@ -439,6 +439,7 @@ fn constructed_bits_match_source_model_and_both_native_modes() {
 
     let value = |offset, width| Expr::Cast {
         ty: Type::I32,
+        mode: segel_core::CastMode::Checked,
         value: Box::new(Expr::ExtractBits {
             value: Box::new(Expr::Int { value: 0xABCD_EF01 }),
             offset,
@@ -840,4 +841,29 @@ fn byte_strings_lower_as_fixed_arrays_including_large_and_odd_sized_values() {
         }
     "#,
     );
+}
+
+#[test]
+fn explicit_integer_conversions_preserve_low_bits_and_operand_traps() {
+    compare(
+        r#"
+        fn low(word: u64) -> i8 = core::trunc_cast::<i8>(word);
+        fn signed(word: u32) -> i32 = core::bit_cast::<i32>(word);
+        pub fn main() -> i32 {
+            assert(low(0xffff_ffff_ffff_ff80) == -128i8);
+            assert(core::trunc_cast::<u8>(-257i16) == 255);
+            assert(core::trunc_cast::<u16>(0xabcd_e012u32) == 0xe012);
+            assert(core::trunc_cast::<i32>(0x0000_0000_ffff_ffffu64) == -1);
+            assert(core::bit_cast::<u8>(-1i8) == 255);
+            assert(core::bit_cast::<u16>(-1i16) == 65535);
+            assert(signed(0x8000_0000) == -0x80000000i32);
+            assert(core::bit_cast::<isize>(0xffff_ffff_ffff_ffffu64) == -1);
+            assert(core::checked_cast::<u8>(42u16) == 42);
+            return 0;
+        }
+    "#,
+    );
+    compare("pub fn main() -> i32 = core::trunc_cast::<i32>(7u64 / 0);");
+    compare("pub fn main() -> i32 = core::bit_cast::<i32>(7u32 / 0);");
+    compare("pub fn main() -> i32 = (0xffu8 as i8) as i32;");
 }

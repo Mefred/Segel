@@ -126,3 +126,7 @@ Callers can lend a checked half-open window of a fixed array or parameter view. 
 ## Fixed byte strings
 
 Byte-string literals initialize fixed-size local arrays. Small literals use immediate native stores. Large literals lower through immutable data and a bounded word-copy loop with an exact byte tail. The construction protocol accepts byte-array initializers and checks their lengths through the source checker. Tests cover escapes, embedded zeros, high bytes, empty literals and long odd-size inputs. [Initializer pilot](benchmarks/bytes/README.md), [fixed byte strings](design/surface-specification.md#fixed-byte-strings).
+
+## Explicit integer conversions
+
+Truncating and bit-preserving casts join checked numeric casts. The compiler validates widths and lowers the two representation casts to integer reduction or an unchanged machine value. Semantic fragments and structured snapshots carry the same conversion mode. Tests cover signed extrema, narrowing low bits, invalid widths and earlier operand traps. [Conversion semantics](design/surface-specification.md#explicit-integer-conversions).

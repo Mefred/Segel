@@ -56,7 +56,7 @@ pub fn evaluate(
     arguments: &[Value],
     limits: Limits,
 ) -> Result<Value, Failure> {
-    if !matches!(program.version, 1 | 2 | 3 | 4 | 5 | 6 | FORMAT_VERSION) {
+    if !(1..=FORMAT_VERSION).contains(&program.version) {
         return Err(Failure::UnsupportedVersion(program.version));
     }
     let mut evaluator = Evaluator {
@@ -776,9 +776,16 @@ impl Evaluator<'_> {
                 let b = self.expr(right, frame)?;
                 Ok(integer::binary(*operator, &a, &b, expr.span)?)
             }
-            ExprKind::Cast { target, input } => {
-                Ok(integer::cast(self.expr(input, frame)?, *target, expr.span)?)
-            }
+            ExprKind::Cast {
+                target,
+                input,
+                mode,
+            } => Ok(integer::cast(
+                self.expr(input, frame)?,
+                *target,
+                *mode,
+                expr.span,
+            )?),
             ExprKind::Call {
                 function,
                 arguments,

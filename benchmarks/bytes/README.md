@@ -17,3 +17,23 @@ The timing uses 21 shuffled pairs per fixture after one warm pair. Each build st
 cargo build --release --locked -p segel
 python3 benchmarks/bytes/run.py --segel target/release/segel --output /tmp/segel-byte-initializers.json
 ```
+
+## Explicit conversion spellings
+
+On the same three tokenizers, the signed word decoder in the byte-buffer example uses 35 / 35 / 38 tokens, compared with 67 / 67 / 77 for a checked arithmetic implementation of the same signed interpretation. Truncating a shifted `u32` to `u16` uses 25 / 25 / 28 tokens, compared with 26 / 26 / 29 for masking and then using a checked cast. These are counts of complete functions ending with a newline. [Signed word decoder](../../examples/byte-buffer.sg), [tokenizer setup](../construction/README.md#reproduction).
+
+```segel
+fn signed_sample(bytes: &[u8]) -> i16 {
+    let word = core::load_le::<u16>(bytes, 0) as i32;
+    if (word >= 0x8000) return (word - 0x10000) as i16;
+    return word as i16;
+}
+```
+
+```segel
+fn payload(word: u32) -> u16 = core::trunc_cast::<u16>(word >> 8);
+```
+
+```segel
+fn payload(word: u32) -> u16 = ((word >> 8) & 0xffff) as u16;
+```

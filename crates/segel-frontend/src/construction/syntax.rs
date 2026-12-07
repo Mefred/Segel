@@ -1,6 +1,6 @@
 //! The versioned authoring data, independent of the source parser and checked core.
 
-use segel_core::{Binary, ByteOrder, Type, Unary};
+use segel_core::{Binary, ByteOrder, CastMode, Type, Unary};
 use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Debug, Deserialize, Serialize)]
@@ -137,6 +137,8 @@ pub enum Expr {
     Cast {
         ty: Type,
         value: Box<Expr>,
+        #[serde(default, skip_serializing_if = "CastMode::is_checked")]
+        mode: CastMode,
     },
     Call {
         function: String,

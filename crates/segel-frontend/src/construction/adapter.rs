@@ -346,7 +346,7 @@ impl<'a> Adapter<'a> {
                 left,
                 right,
             } => ExprKind::Binary(*operator, child(left)?, child(right)?),
-            Expr::Cast { ty, value } => ExprKind::Cast(*ty, child(value)?),
+            Expr::Cast { ty, value, mode } => ExprKind::Cast(*ty, *mode, child(value)?),
             Expr::Call {
                 function,
                 arguments,

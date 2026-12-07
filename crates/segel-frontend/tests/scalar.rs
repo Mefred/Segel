@@ -729,3 +729,20 @@ fn byte_strings_reject_invalid_bytes_escapes_types_and_lengths() {
         );
     }
 }
+
+#[test]
+fn explicit_casts_check_integer_widths_at_the_conversion_site() {
+    for (expression, code) in [
+        ("core::trunc_cast::<u64>(1u32)", "S0132"),
+        ("core::trunc_cast::<u32>(-1i32)", "S0132"),
+        ("core::bit_cast::<u8>(-1i16)", "S0132"),
+        ("core::bit_cast::<usize>(1u8)", "S0132"),
+        ("core::bit_cast::<u8>(true)", "S0102"),
+        ("core::trunc_cast::<bool>(1u16)", "S0102"),
+    ] {
+        let source = format!("fn f() -> () {{ let value = {expression}; }}");
+        let diagnostic = segel_frontend::check(&source).err().unwrap();
+        assert_eq!(diagnostic.code, code, "{source}");
+        assert_eq!(diagnostic.span.start as usize, source.find("core").unwrap());
+    }
+}

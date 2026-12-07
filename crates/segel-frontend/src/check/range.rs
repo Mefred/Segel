@@ -141,7 +141,7 @@ impl<'s> Constraints<'_, '_, 's> {
                 }
             }
             ExprKind::Field(base, _) => self.expression(base, None)?,
-            ExprKind::Cast(_, inner) | ExprKind::Try(inner) => self.expression(inner, None)?,
+            ExprKind::Cast(_, _, inner) | ExprKind::Try(inner) => self.expression(inner, None)?,
             ExprKind::Ascribe(ty, inner) => self.expression(inner, Some(*ty))?,
             ExprKind::Unary(_, inner) => self.expression(inner, expected)?,
             ExprKind::Binary(op, a, b) => self.operands(*op, a, b, expected)?,

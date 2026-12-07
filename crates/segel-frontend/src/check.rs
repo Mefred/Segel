@@ -4,9 +4,9 @@ pub(crate) mod structs;
 use std::collections::HashMap;
 
 use segel_core::{
-    Argument, ArrayBase, ArrayType, Binary, Borrow, BorrowRange, EnumType, Expr, ExprKind,
-    FORMAT_VERSION, Function, MatchArm, Parameter, Postcondition, Program, Span, Stmt, StmtKind,
-    StructPlace, StructType, Type, Unary, Value, ViewType,
+    Argument, ArrayBase, ArrayType, Binary, Borrow, BorrowRange, CastMode, EnumType, Expr,
+    ExprKind, FORMAT_VERSION, Function, MatchArm, Parameter, Postcondition, Program, Span, Stmt,
+    StmtKind, StructPlace, StructType, Type, Unary, Value, ViewType,
 };
 
 use crate::parse::LocalType;
@@ -1021,7 +1021,7 @@ impl<'f, 's> Body<'f, 's> {
             Binary(op, lhs, rhs) => self
                 .hint(lhs)
                 .or_else(|| if is_shift(*op) { None } else { self.hint(rhs) }),
-            Cast(ty, _) => Some(*ty),
+            Cast(ty, _, _) => Some(*ty),
             Call(name, false, _) => (self.signature)(name).map(|signature| signature.result),
             Call(_, true, operands) => operands.first().and_then(|arg| self.hint(arg)),
         }
@@ -1341,14 +1341,32 @@ impl<'f, 's> Body<'f, 's> {
             Ast::Binary(operator, left, right) => {
                 return self.operation(*operator, left, right, expected, span);
             }
-            Ast::Cast(target, source) => {
+            Ast::Cast(target, mode, source) => {
                 let (source, ty) = self.expr(source, None)?;
-                integer(ty, span)?;
-                integer(*target, span)?;
+                let from = integer(ty, span)?;
+                let to = integer(*target, span)?;
+                match mode {
+                    CastMode::Truncate if to >= from => {
+                        return Err(error(
+                            "S0132",
+                            span,
+                            "truncating cast requires a narrower integer type",
+                        ));
+                    }
+                    CastMode::BitPreserve if to != from => {
+                        return Err(error(
+                            "S0132",
+                            span,
+                            "bit-preserving cast requires equal-width integer types",
+                        ));
+                    }
+                    _ => {}
+                }
                 (
                     ExprKind::Cast {
                         target: *target,
                         input: Box::new(source),
+                        mode: *mode,
                     },
                     *target,
                 )

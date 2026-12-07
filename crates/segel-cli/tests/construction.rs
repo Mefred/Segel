@@ -388,3 +388,35 @@ fn initialized_byte_buffers_share_source_length_checks_and_preserve_snapshots() 
         json!([42, 0])
     );
 }
+
+#[test]
+fn explicit_cast_modes_survive_conversion_from_source_fragments() {
+    let fill = |source| {
+        json!({"revision":1,"op":"apply","edits":[
+            {"op":"fill_source","function":"main","hole":"body","source":source}
+        ]})
+    };
+    let replies = exchange(vec![
+        json!({"revision":0,"op":"apply","edits":[
+            {"op":"declare","interface":{"id":"main","result":"i32","parameters":[]}}
+        ]}),
+        fill("core::bit_cast::<i32>(1u8)"),
+        fill("core::bit_cast::<i32>(core::trunc_cast::<u32>(0xffffffff_0000002au64))"),
+        json!({"revision":2,"op":"probe","function":"main","cases":[
+            {"arguments":[],"expected":{"kind":"int","value":["i32",42]}}
+        ]}),
+        json!({"revision":2,"op":"snapshot"}),
+    ]);
+    assert_eq!(replies[1]["error"]["diagnostic"]["code"], "S0132");
+    assert_eq!(replies[2]["result"]["ready_to_build"], true);
+    assert_eq!(replies[3]["result"]["assertions_passed"], 1);
+    let snapshot = &replies[4]["result"];
+    let value = &snapshot["functions"][0]["body"]["value"]["value"];
+    assert_eq!(value["mode"], "bit_preserve");
+    assert_eq!(value["value"]["mode"], "truncate");
+    let reopened = exchange(vec![
+        json!({"revision":0,"op":"open","snapshot":snapshot}),
+        json!({"revision":1,"op":"snapshot"}),
+    ]);
+    assert_eq!(reopened[1]["result"], *snapshot);
+}

@@ -5,8 +5,8 @@ use cranelift_frontend::{FunctionBuilder, Switch, Variable};
 use cranelift_module::{DataDescription, FuncId, Module};
 use cranelift_object::ObjectModule;
 use segel_core::{
-    Argument, ArrayBase, Binary, Borrow, ByteOrder, Expr, ExprKind, Function, MatchArm, Parameter,
-    Program, Span, Stmt, StmtKind, StructPlace, Trap, Type, Unary, Value, ViewType,
+    Argument, ArrayBase, Binary, Borrow, ByteOrder, CastMode, Expr, ExprKind, Function, MatchArm,
+    Parameter, Program, Span, Stmt, StmtKind, StructPlace, Trap, Type, Unary, Value, ViewType,
 };
 
 use crate::Optimization;
@@ -543,9 +543,18 @@ impl<'a, 'm> Lower<'a, 'm> {
                 };
                 (value, ty)
             }
-            ExprKind::Cast { target, input } => {
+            ExprKind::Cast {
+                target,
+                input,
+                mode,
+            } => {
                 let (value, src) = self.expr(input);
-                (self.cast(value, src, *target, span), *target)
+                let value = match mode {
+                    CastMode::Checked => self.cast(value, src, *target, span),
+                    CastMode::Truncate => self.ir.ins().ireduce(ir_type(*target), value),
+                    CastMode::BitPreserve => value,
+                };
+                (value, *target)
             }
             ExprKind::Unary { operator, input } => {
                 let (value, ty) = self.expr(input);

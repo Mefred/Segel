@@ -59,8 +59,9 @@ fn convert(syntax: parse::Expr<'_>) -> Result<Expr> {
             left: Box::new(convert(*left)?),
             right: Box::new(convert(*right)?),
         },
-        Ast::Cast(ty, value) => Expr::Cast {
+        Ast::Cast(ty, mode, value) => Expr::Cast {
             ty,
+            mode,
             value: Box::new(convert(*value)?),
         },
         Ast::Struct(name, fields) => Expr::Struct {
