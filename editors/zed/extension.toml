@@ -11,6 +11,7 @@ repository = "https://github.com/Mefred/Segel"
 # is the authoritative copy. During local development Zed builds it from this
 # path. When published separately, replace this with a git repository/rev.
 repository = "file://../tree-sitter-segel"
+rev = "0.1.0"
 
 [language_servers.segel-lsp]
 name = "Segel Language Server"
