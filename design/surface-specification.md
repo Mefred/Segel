@@ -1,6 +1,6 @@
 # Segel v0 surface grammar and elaboration
 
-This document is normative together with the [semantic core](language-specification.md). The core is the input model of the reference evaluator and the checked compiler representation. Authors can use the surface below. Elaboration is deterministic and hygienic, precedes optimization, and preserves ownership, effects, left-to-right evaluation, logical resource charges, and the first observable trap. Surface spans are the source sites for checks that elaboration creates. The elaborator does not evaluate arbitrary user code or relax the semantic core.
+This document is normative together with the [semantic core](language-specification.md). The core is the input model of the reference evaluator and the checked compiler representation. This is the target v0 surface; the current compiler implements a subset listed in [PROGRESS.md](../PROGRESS.md), not every production below. In particular, imports, records, host effects, temporary array-literal borrows and stored or returned references are specified but not implemented in the current slice. Elaboration is deterministic and hygienic, precedes optimization, and preserves ownership, effects, left-to-right evaluation, logical resource charges, and the first observable trap. Surface spans are the source sites for checks that elaboration creates. The elaborator does not evaluate arbitrary user code or relax the semantic core.
 
 ## Syntax extensions
 

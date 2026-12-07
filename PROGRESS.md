@@ -1,5 +1,13 @@
 # Segel implementation log
 
+## Verified snapshot
+
+This snapshot is an early research prototype, not a production compiler. The implemented vertical slice accepts one `.sg` module and supports fixed-width integers, booleans, unit, checked arithmetic, bit operations and checked casts; functions with explicit parameter and result types; `let`/`var`, grouped declarations, assignment and compound assignment; `if`/`else`, `while`, range `for`, shared and exclusive view iteration, `break` and `continue`; fixed local arrays up to 64 KiB per function, including inferred lengths, repeat initializers, indexing, structural equality and slice arguments; `requires`/`ensures`; nominal enums with scalar or payloadless-enum payloads, the prelude `Option`/`Result`, exhaustive statement and value matches, contextual constructors and `?` propagation. The reference evaluator and the Cranelift x86-64 backend run the same checked core.
+
+The current slice does **not** implement packages or imports, records/structs, stored or returned references, general lifetimes or generics, floats, strings or byte strings, host capabilities or effects, concurrency, user FFI, or user-defined destructors. The design documents describe the larger target v0; see the [roadmap](design/roadmap.md) and [language specification](design/language-specification.md).
+
+The workspace tests, formatting check and clippy check pass. The scalar checksum, session and authoring pilots were rerun for this snapshot; their current numbers are in the [benchmark directories](benchmarks) and supersede earlier pilots where the compiler changed. The local-model generation pilot has not been run because no reachable Ollama model was available; it is retained as experimental tooling without results.
+
 ## Design baseline
 
 The initial research and the surface revision are recorded in [the design review](design/review.md). The checked-in historical corpus retains its original contents and tokenizer counts. Its Segel sources now use `.sg` consistently.
@@ -12,7 +20,7 @@ The Rust workspace separates shared core data types from their independent evalu
 
 The compiler accepts one `.sg` module in the scalar profile. It checks fixed-width integers, booleans and unit, explicit signatures, recursive calls, typed local inference, casts, checked and wrapping arithmetic, lexical visibility, mutability and return paths. It elaborates expression bodies, grouped locals, compound assignments and range loops to the reference core. The CLI exposes checking and reference execution, including source-ranged JSON check diagnostics.
 
-Six frontend tests cover positive programs, 13 rejection cases, trap attribution and a bounded-depth regression. The full M1 and M2 gates remain open for aggregates, ownership, effects, contracts, package resolution and broader conformance.
+Twenty frontend integration tests cover positive programs, a 13-case stable-rejection table, trap attribution, contracts, arrays, slices, guards, view iteration, range inference, enums, matching, propagation and a bounded-depth regression. The full M1 and M2 gates remain open for packages, records, general ownership, effects, host capabilities and broader conformance.
 
 ## Native scalar path
 
@@ -34,7 +42,7 @@ The parser accepts one unbraced `return`, `continue`, or `break` after a parenth
 
 ## Scalar benchmark pilot
 
-An independent checksum oracle verified Segel, Rust, Goose, C, C++ and Zig executables plus handwritten LLVM and QBE controls. The initial Segel build median was 8.46 ms and executable median was 19.72 ms for this single workload. The linked binary exposed a redundant overflow guard on the range induction latch. The [pilot measurements](benchmarks/scalar/README.md) retain raw samples, commands, toolchains and comparison limits.
+An independent checksum oracle verified Segel, Rust, Goose, C, C++ and Zig executables plus handwritten LLVM and QBE controls. The first pilot at revision `3a7d351` measured a Segel build median of 8.46 ms and an executable median of 19.72 ms. A rerun at the current compiler measured 9.25 ms and 19.14 ms. The linked binary exposed a redundant overflow guard on the range induction latch. The [pilot measurements](benchmarks/scalar/README.md) retain current and initial raw samples, commands, toolchains, CPU state and comparison limits.
 
 ## Range latch proof
 
@@ -42,7 +50,7 @@ A counted-loop latch increments only when its immutable index is below the cache
 
 ## Checked slice parameters
 
-Shared and mutable slice parameters now borrow fixed local arrays, with typed forwarding and explicit reborrows. The checker rejects incompatible temporary loans throughout the enclosing expression and checks both operand order and indexed destination reservations. Native calls pass a base and a length and check dynamic indices before constructing addresses. The original core-form mask-and-sum corpus program now passes the independent model and both native profiles. Stored or returned references, named local loans and host capabilities remain outside this implementation slice.
+Shared and mutable slice parameters now borrow fixed local arrays, with typed forwarding and explicit reborrows. The checker rejects incompatible temporary loans throughout the enclosing expression and checks both operand order and indexed destination reservations. Native calls pass a base and a length and check dynamic indices before constructing addresses. The original core-form mask-and-sum corpus program now passes the independent model and both native profiles. Stored or returned references, split views and host capabilities remain outside this implementation slice.
 
 ## Bounded view iteration
 
@@ -50,7 +58,7 @@ The frontend lowers copy iteration and exclusive per-element iteration over slic
 
 ## Versioned compiler session
 
-`segel session` provides validated in-memory edit transactions, structured diagnostics and function symbols with UTF-8 byte ranges. It rejects stale revisions and malformed or mismatched ranges without changing the document. Hot checks reuse the validated snapshot. On the generated 1,001-function pilot, fresh checks took 1.515 ms median and cached checks took 0.027 ms median. Checked edits still rechecked the whole document and took 0.742 ms median. [Session protocol](design/llm-integration.md#implemented-local-session-protocol), [raw measurements](benchmarks/session/README.md).
+`segel session` provides validated in-memory edit transactions, structured diagnostics and function symbols with UTF-8 byte ranges. It rejects stale revisions and malformed or mismatched ranges without changing the document. Hot checks reuse the validated snapshot. On the current 1,001-function pilot, fresh checks took 2.93 ms median and cached checks took 0.054 ms median. Checked edits still rechecked the whole document and took 1.45 ms median; the initial open took 3.18 ms in the representative run. These numbers supersede the earlier smaller-checker pilot (1.515/0.027/0.742 ms). [Session protocol](design/llm-integration.md#implemented-local-session-protocol), [raw measurements](benchmarks/session/README.md).
 
 ## Fixed array authoring
 
@@ -71,3 +79,13 @@ Statement and value matches select one exhaustive enum arm and bind its scalar o
 ## Result propagation
 
 Postfix `?` unwraps a prelude `Result` on success and returns its error when the enclosing function has the same error type. Errors skip subsequent operands and go through the ordinary postcondition path. The [frame decoder](examples/frame.sg) passes the reference evaluator and both native profiles and uses 27.0–28.1% fewer source tokens than its explicit-match counterpart. The checked interchange advances to version 2 and the evaluator continues to read the original version 1 fixtures. [Implementation decision](design/decisions/011-nominal-enum-slice.md).
+
+## Snapshot verification
+
+- `cargo test --workspace --locked` passes 44 tests: 20 frontend, 15 native differential, 5 core-fixture, 2 model unit and 2 CLI tests.
+- `cargo fmt --all --check` and `cargo clippy --workspace --all-targets --locked -- -D warnings` pass.
+- The scalar pilot was rerun against GCC 16.2.1, Clang 23.1.3, Rust 1.99.0, Goose v2026.5, Zig 0.17.1 and QBE 1.3. The current table is in [benchmarks/scalar](benchmarks/scalar/README.md); the paired range-latch result is retained as a historical experiment.
+- The session pilot was rerun three times; the representative raw run is in [benchmarks/session/results.json](benchmarks/session/results.json).
+- The authoring and whole-program token counts reproduced the checked-in CSV files with tiktoken 0.12.0, tokenizers 0.22.1 and the pinned Qwen3-4B vocabulary.
+- The twenty comparator programs for the four whole-program fixtures build and pass their test cases. The Segel drafts in that study use records, imports, capabilities or temporary array-literal borrows and are not executable under the current slice.
+- The generation pilot's trusted control lane builds and validates all six languages, but the local-model lane was not run because no Ollama server/model was available. [Generation tooling](benchmarks/generation/README.md).

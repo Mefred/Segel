@@ -1,6 +1,6 @@
 # Segel v0 semantic core and execution specification
 
-Status: normative core of v0, pending implementation and conformance testing. The companion [surface specification](surface-specification.md) defines author-facing syntax, deterministic elaboration and local loan inference. The unit of specification is a closed package graph targeting 64-bit Linux on x86-64. Extensions to the core are listed at the end. A translation may reject an otherwise valid program when it exceeds a versioned implementation limit, with a resource diagnostic. Such rejection establishes neither a typing error nor a safety violation.
+Status: normative core of v0. The Rust implementation covers a checked single-module scalar subset of this specification; [PROGRESS.md](../PROGRESS.md) records the implemented subset and [the roadmap](roadmap.md) records the remaining conformance work. Full v0 conformance and the package, capability, ownership and concurrency surfaces remain open. The companion [surface specification](surface-specification.md) defines the target author-facing syntax, deterministic elaboration and local loan inference. The unit of specification is a closed package graph targeting 64-bit Linux on x86-64. Extensions to the core are listed at the end. A translation may reject an otherwise valid program when it exceeds a versioned implementation limit, with a resource diagnostic. Such rejection establishes neither a typing error nor a safety violation.
 
 ## 1. Source, parsing and namespaces
 

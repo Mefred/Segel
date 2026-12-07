@@ -22,6 +22,22 @@ def request(process, payload):
     return reply["version"]
 
 
+def cpu_state(cpu):
+    """Record the power-management state that can move absolute latencies."""
+    base = Path(f"/sys/devices/system/cpu/cpu{cpu}/cpufreq")
+    state = {}
+    for key, name in (("scaling_governor", "governor"),
+                      ("scaling_cur_freq", "current_khz"),
+                      ("scaling_min_freq", "min_khz"),
+                      ("scaling_max_freq", "max_khz")):
+        try:
+            value = (base / key).read_text().strip()
+            state[name] = int(value) if name != "governor" else value
+        except (OSError, ValueError):
+            pass
+    return state
+
+
 def timed(action):
     start = time.monotonic_ns()
     action()
@@ -80,7 +96,7 @@ def main():
                 samples[mode].append(timed(modes[mode]))
         process.stdin.close()
 
-    result = {"system": platform.platform(), "cpu": cpu,
+    result = {"system": platform.platform(), "cpu": cpu, "cpu_state": cpu_state(cpu),
               "compiler_sha256": hashlib.sha256(segel.read_bytes()).hexdigest(),
               "source_bytes": len(source.encode()), "functions": args.functions + 1,
               "first_open_ns": first, "samples_ns": samples,

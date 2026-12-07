@@ -1,6 +1,7 @@
 """Matched single-kernel pilot for compiler, backend and executable measurements."""
 
 import argparse
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -33,6 +34,22 @@ def invoke(command, env, log):
         raise RuntimeError(f"{command} exited with {code}: {log.read().decode(errors='replace')}")
     return {"wall_ns": elapsed, "cpu_seconds": usage.ru_utime + usage.ru_stime,
             "max_rss_kib": usage.ru_maxrss}
+
+
+def cpu_state(cpu):
+    """Record the power-management state that can move absolute latencies."""
+    base = Path(f"/sys/devices/system/cpu/cpu{cpu}/cpufreq")
+    state = {}
+    for key, name in (("scaling_governor", "governor"),
+                      ("scaling_cur_freq", "current_khz"),
+                      ("scaling_min_freq", "min_khz"),
+                      ("scaling_max_freq", "max_khz")):
+        try:
+            value = (base / key).read_text().strip()
+            state[name] = int(value) if name != "governor" else value
+        except (OSError, ValueError):
+            pass
+    return state
 
 
 def validate_digest():
@@ -116,8 +133,10 @@ def main():
         versions[name] = subprocess.check_output(command, text=True).splitlines()[0]
     with tempfile.TemporaryDirectory(prefix="segel-scalar-") as directory:
         results = run(args, directory)
-    print(json.dumps({"oracle": digest, "cpu": cpu, "system": platform.platform(),
-                      "toolchains": versions, "results": results}, indent=2))
+    print(json.dumps({"oracle": digest, "cpu": cpu, "cpu_state": cpu_state(cpu),
+                      "system": platform.platform(), "toolchains": versions,
+                      "segel_sha256": hashlib.sha256(args.segel.read_bytes()).hexdigest(),
+                      "results": results}, indent=2))
 
 
 if __name__ == "__main__":

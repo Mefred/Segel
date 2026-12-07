@@ -1,6 +1,6 @@
 # Benchmark methodology
 
-Status: initial protocol. The tokenizer pilot and isolated mechanism experiments are measurements. The full comparison requires runnable Segel and pinned baseline artifacts.
+Status: initial protocol. The tokenizer pilots, the scalar checksum pilot, the session pilot and the isolated mechanism experiments are measurements. The full cross-language runtime and model-generation comparison remains open: there is no runnable comparison for the higher-level surface features that the current compiler does not implement, and the local-model generation pilot has not been run.
 
 ## Primary endpoints
 
@@ -44,7 +44,7 @@ Publish guarantee gaps for each fixture, including unsafe operations, overflow p
 
 ## Whole-program authoring comparison
 
-The [surface study](experiments/surface-study.md) supplies four complete programs in the core and surface plus Rust, Goose, C, C++ and Zig, not just token-sized fragments. Preserve stock/library boundaries and count all authored adapters and capability, ownership, error and test code with at least two tokenizer families. Report per-task results, source size, equivalence domain and runtime guarantee differences. Run the comparator binaries before comparing counts. Segel ground truth becomes executable once the core evaluator and elaboration conformance are available. Repeat with held-out native workloads and multi-file edits, recording documentation, tool context, retries, first-pass validity, and first-wrong or stale-loan error categories.
+The [surface study](experiments/surface-study.md) supplies four complete programs in the core and surface plus Rust, Goose, C, C++ and Zig, not just token-sized fragments. Preserve stock/library boundaries and count all authored adapters and capability, ownership, error and test code with at least two tokenizer families. Report per-task results, source size, equivalence domain and runtime guarantee differences. The checked-in comparator binaries build and pass their fixture cases; the two Segel versions remain spec-reviewed drafts because the current compiler does not implement records, imports, host capabilities or temporary array-literal borrows. Make the Segel versions executable as those features land, then repeat with held-out native workloads and multi-file edits, recording documentation, tool context, retries, first-pass validity, and first-wrong or stale-loan error categories.
 
 ## Native measurement
 
@@ -61,4 +61,4 @@ Use at least 30 independent tasks per major lane for the variance pilot, spannin
 
 Archive raw attempt JSONL and native-run CSV with config, source, toolchain, fixture and command output hashes. Include run status, phase timestamps, process-tree memory, resource totals and method for missing data. Publish sensitivity across task categories and budgets. Display feasibility targets and measurements separately.
 
-The [tokenizer pilot](experiments/tokenizer-study.md), [execution probe](execution-performance.md), [memory model](memory-efficiency.md) and [runtime probe](runtime-and-standard-library.md) provide initial mechanism evidence. Full cross-language and end-to-end tables remain implementation milestones.
+The [tokenizer pilot](experiments/tokenizer-study.md), [execution probe](execution-performance.md), [memory model](memory-efficiency.md) and [runtime probe](runtime-and-standard-library.md) provide initial mechanism evidence. The [scalar](../benchmarks/scalar/README.md), [session](../benchmarks/session/README.md) and [authoring](../benchmarks/authoring/README.md) pilots now provide measured Segel data. Full cross-language, feature-complete and end-to-end model-task tables remain open.
