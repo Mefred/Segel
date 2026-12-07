@@ -139,22 +139,27 @@ Recommended next development priorities:
    each against `segel eval` and both native profiles; document any compiler
    limitation instead of working around it.
 
-3. **Benchmark infrastructure (task 8):** larger scalar workloads that exercise
-   more than the current checksum kernel; improve the runtime-memory harness
-   (currently hits the same 21 MiB floor for all lanes); add allocation-count
-   and code-size measurements where practical.
+3. **Benchmark infrastructure (task 8): completed since this handoff.** The
+   tree now includes scalar, packet-table, binary-parser, hosted-stream,
+   byte-initializer, session and project pilots, with independent oracles and
+   a `VmHWM` helper that resolves small executables below the old `wait4`
+   floor. See [`benchmarks/`](benchmarks/README.md).
 
 4. **Testing (task 10):** property-based/regression fixtures for edge cases
    (checked casts, trap ordering, borrow conflicts, range inference conflicts,
    enum match exhaustiveness); keep known-failing cases out of required CI.
 
-5. **LLM generation experiments (task 9):** blocked — no reachable Ollama
-   server/model. Trusted control lane builds; model lane not run. Do not
-   invent results or incur paid API costs.
+5. **LLM generation experiments (task 9): completed since this handoff.** The
+   six-lane pilot ran with Qwen2.5-Coder 1.5B and produced no validated
+   candidate within two attempts; the trusted controls passed. See
+   [`benchmarks/generation`](benchmarks/generation/README.md). New local-model
+   runs still require a reachable server and cached model; do not invent
+   results or incur paid API costs.
 
 Blockers:
-- No local LLM model/Ollama server: generation pilot cannot run (documented in
-  README "Not yet measured" and PROGRESS.md).
+- The current environment has no running local model server or cached model,
+  so no new generation run was added in this snapshot. Earlier pilot records
+  are retained with their provenance.
 - `wasm32-wasip2` Rust target is installed for Zed extension builds, but the
   Zed GUI could not be exercised headless in this environment; the extension
   manifest and queries follow Zed's documented format and TOML validates, but

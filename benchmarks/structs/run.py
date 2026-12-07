@@ -43,6 +43,8 @@ def commands(args):
         "rust": ["rustc", "--edition=2024", "-O", "-C", "overflow-checks=yes",
                  HERE / "main.rs", "-o", "rust"],
         "zig": [args.zig, "build-exe", "-O", "ReleaseSafe", HERE / "main.zig", "-femit-bin=zig"],
+        "zig_stripped": [args.zig, "build-exe", "-O", "ReleaseSafe", "-fstrip",
+                         HERE / "main.zig", "-femit-bin=zig_stripped"],
         "goose": [args.goose, "build", HERE / "main.goose", "--offline", "-o", "goose"],
     }
 

@@ -1,0 +1,1146 @@
+{
+  "platform": "Linux-7.2.11-arch1-1-x86_64-with-glibc2.44",
+  "compiler_sha256": "02d16d5f6b1559035625ace9825ae8781c234e75135d970be69e818b9188f346",
+  "profiles": [
+    {
+      "modules": 2,
+      "functions": 51,
+      "cold_open_ns": 1683189,
+      "initial_context": {
+        "wall_ns": 171613,
+        "request_bytes": 89,
+        "reply_bytes": 284
+      },
+      "symbols": {
+        "wall_ns": 184179,
+        "request_bytes": 42,
+        "reply_bytes": 7151
+      },
+      "hot_context": [
+        {
+          "wall_ns": 31249,
+          "request_bytes": 89,
+          "reply_bytes": 284
+        },
+        {
+          "wall_ns": 27814,
+          "request_bytes": 89,
+          "reply_bytes": 284
+        },
+        {
+          "wall_ns": 18847,
+          "request_bytes": 89,
+          "reply_bytes": 284
+        },
+        {
+          "wall_ns": 19922,
+          "request_bytes": 89,
+          "reply_bytes": 284
+        },
+        {
+          "wall_ns": 17291,
+          "request_bytes": 89,
+          "reply_bytes": 284
+        },
+        {
+          "wall_ns": 22577,
+          "request_bytes": 89,
+          "reply_bytes": 284
+        },
+        {
+          "wall_ns": 17277,
+          "request_bytes": 89,
+          "reply_bytes": 284
+        },
+        {
+          "wall_ns": 13620,
+          "request_bytes": 89,
+          "reply_bytes": 284
+        },
+        {
+          "wall_ns": 17566,
+          "request_bytes": 89,
+          "reply_bytes": 284
+        },
+        {
+          "wall_ns": 17423,
+          "request_bytes": 90,
+          "reply_bytes": 285
+        },
+        {
+          "wall_ns": 20745,
+          "request_bytes": 90,
+          "reply_bytes": 285
+        },
+        {
+          "wall_ns": 15702,
+          "request_bytes": 90,
+          "reply_bytes": 285
+        },
+        {
+          "wall_ns": 17667,
+          "request_bytes": 90,
+          "reply_bytes": 285
+        },
+        {
+          "wall_ns": 21240,
+          "request_bytes": 90,
+          "reply_bytes": 285
+        },
+        {
+          "wall_ns": 13877,
+          "request_bytes": 90,
+          "reply_bytes": 285
+        },
+        {
+          "wall_ns": 21054,
+          "request_bytes": 90,
+          "reply_bytes": 285
+        },
+        {
+          "wall_ns": 35314,
+          "request_bytes": 90,
+          "reply_bytes": 285
+        },
+        {
+          "wall_ns": 26611,
+          "request_bytes": 90,
+          "reply_bytes": 285
+        },
+        {
+          "wall_ns": 27698,
+          "request_bytes": 90,
+          "reply_bytes": 285
+        },
+        {
+          "wall_ns": 31270,
+          "request_bytes": 90,
+          "reply_bytes": 285
+        },
+        {
+          "wall_ns": 25151,
+          "request_bytes": 90,
+          "reply_bytes": 285
+        }
+      ],
+      "edits": [
+        {
+          "transaction": {
+            "wall_ns": 155107,
+            "request_bytes": 128,
+            "reply_bytes": 54
+          },
+          "context_after_edit": {
+            "wall_ns": 122838,
+            "request_bytes": 89,
+            "reply_bytes": 284
+          }
+        },
+        {
+          "transaction": {
+            "wall_ns": 132253,
+            "request_bytes": 128,
+            "reply_bytes": 54
+          },
+          "context_after_edit": {
+            "wall_ns": 30980,
+            "request_bytes": 89,
+            "reply_bytes": 284
+          }
+        },
+        {
+          "transaction": {
+            "wall_ns": 69472,
+            "request_bytes": 128,
+            "reply_bytes": 54
+          },
+          "context_after_edit": {
+            "wall_ns": 22104,
+            "request_bytes": 89,
+            "reply_bytes": 284
+          }
+        },
+        {
+          "transaction": {
+            "wall_ns": 67012,
+            "request_bytes": 128,
+            "reply_bytes": 54
+          },
+          "context_after_edit": {
+            "wall_ns": 22715,
+            "request_bytes": 89,
+            "reply_bytes": 284
+          }
+        },
+        {
+          "transaction": {
+            "wall_ns": 82795,
+            "request_bytes": 128,
+            "reply_bytes": 54
+          },
+          "context_after_edit": {
+            "wall_ns": 24764,
+            "request_bytes": 89,
+            "reply_bytes": 284
+          }
+        },
+        {
+          "transaction": {
+            "wall_ns": 69362,
+            "request_bytes": 128,
+            "reply_bytes": 54
+          },
+          "context_after_edit": {
+            "wall_ns": 25255,
+            "request_bytes": 89,
+            "reply_bytes": 284
+          }
+        },
+        {
+          "transaction": {
+            "wall_ns": 64720,
+            "request_bytes": 128,
+            "reply_bytes": 54
+          },
+          "context_after_edit": {
+            "wall_ns": 25006,
+            "request_bytes": 89,
+            "reply_bytes": 284
+          }
+        },
+        {
+          "transaction": {
+            "wall_ns": 67237,
+            "request_bytes": 128,
+            "reply_bytes": 54
+          },
+          "context_after_edit": {
+            "wall_ns": 21571,
+            "request_bytes": 89,
+            "reply_bytes": 284
+          }
+        },
+        {
+          "transaction": {
+            "wall_ns": 70052,
+            "request_bytes": 128,
+            "reply_bytes": 55
+          },
+          "context_after_edit": {
+            "wall_ns": 22308,
+            "request_bytes": 90,
+            "reply_bytes": 285
+          }
+        },
+        {
+          "transaction": {
+            "wall_ns": 71508,
+            "request_bytes": 129,
+            "reply_bytes": 55
+          },
+          "context_after_edit": {
+            "wall_ns": 21561,
+            "request_bytes": 90,
+            "reply_bytes": 285
+          }
+        },
+        {
+          "transaction": {
+            "wall_ns": 65939,
+            "request_bytes": 129,
+            "reply_bytes": 55
+          },
+          "context_after_edit": {
+            "wall_ns": 35411,
+            "request_bytes": 90,
+            "reply_bytes": 285
+          }
+        },
+        {
+          "transaction": {
+            "wall_ns": 72653,
+            "request_bytes": 129,
+            "reply_bytes": 55
+          },
+          "context_after_edit": {
+            "wall_ns": 19171,
+            "request_bytes": 90,
+            "reply_bytes": 285
+          }
+        },
+        {
+          "transaction": {
+            "wall_ns": 69610,
+            "request_bytes": 129,
+            "reply_bytes": 55
+          },
+          "context_after_edit": {
+            "wall_ns": 22392,
+            "request_bytes": 90,
+            "reply_bytes": 285
+          }
+        },
+        {
+          "transaction": {
+            "wall_ns": 71108,
+            "request_bytes": 129,
+            "reply_bytes": 55
+          },
+          "context_after_edit": {
+            "wall_ns": 22386,
+            "request_bytes": 90,
+            "reply_bytes": 285
+          }
+        },
+        {
+          "transaction": {
+            "wall_ns": 69597,
+            "request_bytes": 129,
+            "reply_bytes": 55
+          },
+          "context_after_edit": {
+            "wall_ns": 21946,
+            "request_bytes": 90,
+            "reply_bytes": 285
+          }
+        },
+        {
+          "transaction": {
+            "wall_ns": 174919,
+            "request_bytes": 129,
+            "reply_bytes": 55
+          },
+          "context_after_edit": {
+            "wall_ns": 31628,
+            "request_bytes": 90,
+            "reply_bytes": 285
+          }
+        },
+        {
+          "transaction": {
+            "wall_ns": 176420,
+            "request_bytes": 129,
+            "reply_bytes": 55
+          },
+          "context_after_edit": {
+            "wall_ns": 29816,
+            "request_bytes": 90,
+            "reply_bytes": 285
+          }
+        },
+        {
+          "transaction": {
+            "wall_ns": 156135,
+            "request_bytes": 129,
+            "reply_bytes": 55
+          },
+          "context_after_edit": {
+            "wall_ns": 29717,
+            "request_bytes": 90,
+            "reply_bytes": 285
+          }
+        },
+        {
+          "transaction": {
+            "wall_ns": 72740,
+            "request_bytes": 129,
+            "reply_bytes": 55
+          },
+          "context_after_edit": {
+            "wall_ns": 138851,
+            "request_bytes": 90,
+            "reply_bytes": 285
+          }
+        },
+        {
+          "transaction": {
+            "wall_ns": 150623,
+            "request_bytes": 129,
+            "reply_bytes": 55
+          },
+          "context_after_edit": {
+            "wall_ns": 35702,
+            "request_bytes": 90,
+            "reply_bytes": 285
+          }
+        },
+        {
+          "transaction": {
+            "wall_ns": 78927,
+            "request_bytes": 129,
+            "reply_bytes": 55
+          },
+          "context_after_edit": {
+            "wall_ns": 129100,
+            "request_bytes": 90,
+            "reply_bytes": 285
+          }
+        }
+      ],
+      "session_memory": {
+        "peak_kib": 4288,
+        "rss_kib": 4288
+      }
+    },
+    {
+      "modules": 21,
+      "functions": 1001,
+      "cold_open_ns": 4377094,
+      "initial_context": {
+        "wall_ns": 313473,
+        "request_bytes": 89,
+        "reply_bytes": 284
+      },
+      "symbols": {
+        "wall_ns": 4044581,
+        "request_bytes": 42,
+        "reply_bytes": 144954
+      },
+      "hot_context": [
+        {
+          "wall_ns": 178416,
+          "request_bytes": 89,
+          "reply_bytes": 284
+        },
+        {
+          "wall_ns": 39049,
+          "request_bytes": 89,
+          "reply_bytes": 284
+        },
+        {
+          "wall_ns": 43761,
+          "request_bytes": 89,
+          "reply_bytes": 284
+        },
+        {
+          "wall_ns": 40727,
+          "request_bytes": 89,
+          "reply_bytes": 284
+        },
+        {
+          "wall_ns": 37428,
+          "request_bytes": 89,
+          "reply_bytes": 284
+        },
+        {
+          "wall_ns": 40294,
+          "request_bytes": 89,
+          "reply_bytes": 284
+        },
+        {
+          "wall_ns": 31309,
+          "request_bytes": 89,
+          "reply_bytes": 284
+        },
+        {
+          "wall_ns": 30177,
+          "request_bytes": 89,
+          "reply_bytes": 284
+        },
+        {
+          "wall_ns": 31471,
+          "request_bytes": 89,
+          "reply_bytes": 284
+        },
+        {
+          "wall_ns": 39322,
+          "request_bytes": 90,
+          "reply_bytes": 285
+        },
+        {
+          "wall_ns": 40841,
+          "request_bytes": 90,
+          "reply_bytes": 285
+        },
+        {
+          "wall_ns": 177993,
+          "request_bytes": 90,
+          "reply_bytes": 285
+        },
+        {
+          "wall_ns": 194101,
+          "request_bytes": 90,
+          "reply_bytes": 285
+        },
+        {
+          "wall_ns": 135754,
+          "request_bytes": 90,
+          "reply_bytes": 285
+        },
+        {
+          "wall_ns": 187424,
+          "request_bytes": 90,
+          "reply_bytes": 285
+        },
+        {
+          "wall_ns": 36763,
+          "request_bytes": 90,
+          "reply_bytes": 285
+        },
+        {
+          "wall_ns": 100956,
+          "request_bytes": 90,
+          "reply_bytes": 285
+        },
+        {
+          "wall_ns": 158906,
+          "request_bytes": 90,
+          "reply_bytes": 285
+        },
+        {
+          "wall_ns": 43002,
+          "request_bytes": 90,
+          "reply_bytes": 285
+        },
+        {
+          "wall_ns": 147614,
+          "request_bytes": 90,
+          "reply_bytes": 285
+        },
+        {
+          "wall_ns": 175339,
+          "request_bytes": 90,
+          "reply_bytes": 285
+        }
+      ],
+      "edits": [
+        {
+          "transaction": {
+            "wall_ns": 1689301,
+            "request_bytes": 128,
+            "reply_bytes": 54
+          },
+          "context_after_edit": {
+            "wall_ns": 266348,
+            "request_bytes": 89,
+            "reply_bytes": 284
+          }
+        },
+        {
+          "transaction": {
+            "wall_ns": 1392327,
+            "request_bytes": 128,
+            "reply_bytes": 54
+          },
+          "context_after_edit": {
+            "wall_ns": 238059,
+            "request_bytes": 89,
+            "reply_bytes": 284
+          }
+        },
+        {
+          "transaction": {
+            "wall_ns": 1440976,
+            "request_bytes": 128,
+            "reply_bytes": 54
+          },
+          "context_after_edit": {
+            "wall_ns": 221279,
+            "request_bytes": 89,
+            "reply_bytes": 284
+          }
+        },
+        {
+          "transaction": {
+            "wall_ns": 1348828,
+            "request_bytes": 128,
+            "reply_bytes": 54
+          },
+          "context_after_edit": {
+            "wall_ns": 216132,
+            "request_bytes": 89,
+            "reply_bytes": 284
+          }
+        },
+        {
+          "transaction": {
+            "wall_ns": 1375240,
+            "request_bytes": 128,
+            "reply_bytes": 54
+          },
+          "context_after_edit": {
+            "wall_ns": 227924,
+            "request_bytes": 89,
+            "reply_bytes": 284
+          }
+        },
+        {
+          "transaction": {
+            "wall_ns": 1330321,
+            "request_bytes": 128,
+            "reply_bytes": 54
+          },
+          "context_after_edit": {
+            "wall_ns": 214851,
+            "request_bytes": 89,
+            "reply_bytes": 284
+          }
+        },
+        {
+          "transaction": {
+            "wall_ns": 1325341,
+            "request_bytes": 128,
+            "reply_bytes": 54
+          },
+          "context_after_edit": {
+            "wall_ns": 216596,
+            "request_bytes": 89,
+            "reply_bytes": 284
+          }
+        },
+        {
+          "transaction": {
+            "wall_ns": 1317739,
+            "request_bytes": 128,
+            "reply_bytes": 54
+          },
+          "context_after_edit": {
+            "wall_ns": 222135,
+            "request_bytes": 89,
+            "reply_bytes": 284
+          }
+        },
+        {
+          "transaction": {
+            "wall_ns": 1337241,
+            "request_bytes": 128,
+            "reply_bytes": 55
+          },
+          "context_after_edit": {
+            "wall_ns": 244894,
+            "request_bytes": 90,
+            "reply_bytes": 285
+          }
+        },
+        {
+          "transaction": {
+            "wall_ns": 1471878,
+            "request_bytes": 129,
+            "reply_bytes": 55
+          },
+          "context_after_edit": {
+            "wall_ns": 260021,
+            "request_bytes": 90,
+            "reply_bytes": 285
+          }
+        },
+        {
+          "transaction": {
+            "wall_ns": 1333605,
+            "request_bytes": 129,
+            "reply_bytes": 55
+          },
+          "context_after_edit": {
+            "wall_ns": 351941,
+            "request_bytes": 90,
+            "reply_bytes": 285
+          }
+        },
+        {
+          "transaction": {
+            "wall_ns": 1506956,
+            "request_bytes": 129,
+            "reply_bytes": 55
+          },
+          "context_after_edit": {
+            "wall_ns": 341241,
+            "request_bytes": 90,
+            "reply_bytes": 285
+          }
+        },
+        {
+          "transaction": {
+            "wall_ns": 1444937,
+            "request_bytes": 129,
+            "reply_bytes": 55
+          },
+          "context_after_edit": {
+            "wall_ns": 256522,
+            "request_bytes": 90,
+            "reply_bytes": 285
+          }
+        },
+        {
+          "transaction": {
+            "wall_ns": 1347721,
+            "request_bytes": 129,
+            "reply_bytes": 55
+          },
+          "context_after_edit": {
+            "wall_ns": 359142,
+            "request_bytes": 90,
+            "reply_bytes": 285
+          }
+        },
+        {
+          "transaction": {
+            "wall_ns": 1437075,
+            "request_bytes": 129,
+            "reply_bytes": 55
+          },
+          "context_after_edit": {
+            "wall_ns": 245850,
+            "request_bytes": 90,
+            "reply_bytes": 285
+          }
+        },
+        {
+          "transaction": {
+            "wall_ns": 1274615,
+            "request_bytes": 129,
+            "reply_bytes": 55
+          },
+          "context_after_edit": {
+            "wall_ns": 241437,
+            "request_bytes": 90,
+            "reply_bytes": 285
+          }
+        },
+        {
+          "transaction": {
+            "wall_ns": 1250232,
+            "request_bytes": 129,
+            "reply_bytes": 55
+          },
+          "context_after_edit": {
+            "wall_ns": 321634,
+            "request_bytes": 90,
+            "reply_bytes": 285
+          }
+        },
+        {
+          "transaction": {
+            "wall_ns": 1188132,
+            "request_bytes": 129,
+            "reply_bytes": 55
+          },
+          "context_after_edit": {
+            "wall_ns": 265245,
+            "request_bytes": 90,
+            "reply_bytes": 285
+          }
+        },
+        {
+          "transaction": {
+            "wall_ns": 1125369,
+            "request_bytes": 129,
+            "reply_bytes": 55
+          },
+          "context_after_edit": {
+            "wall_ns": 291315,
+            "request_bytes": 90,
+            "reply_bytes": 285
+          }
+        },
+        {
+          "transaction": {
+            "wall_ns": 1172039,
+            "request_bytes": 129,
+            "reply_bytes": 55
+          },
+          "context_after_edit": {
+            "wall_ns": 291854,
+            "request_bytes": 90,
+            "reply_bytes": 285
+          }
+        },
+        {
+          "transaction": {
+            "wall_ns": 1185030,
+            "request_bytes": 129,
+            "reply_bytes": 55
+          },
+          "context_after_edit": {
+            "wall_ns": 235872,
+            "request_bytes": 90,
+            "reply_bytes": 285
+          }
+        }
+      ],
+      "session_memory": {
+        "peak_kib": 7252,
+        "rss_kib": 7196
+      }
+    },
+    {
+      "modules": 201,
+      "functions": 10001,
+      "cold_open_ns": 22479758,
+      "initial_context": {
+        "wall_ns": 1288093,
+        "request_bytes": 89,
+        "reply_bytes": 284
+      },
+      "symbols": {
+        "wall_ns": 28389637,
+        "request_bytes": 42,
+        "reply_bytes": 1487547
+      },
+      "hot_context": [
+        {
+          "wall_ns": 134664,
+          "request_bytes": 89,
+          "reply_bytes": 284
+        },
+        {
+          "wall_ns": 29357,
+          "request_bytes": 89,
+          "reply_bytes": 284
+        },
+        {
+          "wall_ns": 194867,
+          "request_bytes": 89,
+          "reply_bytes": 284
+        },
+        {
+          "wall_ns": 153966,
+          "request_bytes": 89,
+          "reply_bytes": 284
+        },
+        {
+          "wall_ns": 182485,
+          "request_bytes": 89,
+          "reply_bytes": 284
+        },
+        {
+          "wall_ns": 162511,
+          "request_bytes": 89,
+          "reply_bytes": 284
+        },
+        {
+          "wall_ns": 184093,
+          "request_bytes": 89,
+          "reply_bytes": 284
+        },
+        {
+          "wall_ns": 198013,
+          "request_bytes": 89,
+          "reply_bytes": 284
+        },
+        {
+          "wall_ns": 174597,
+          "request_bytes": 89,
+          "reply_bytes": 284
+        },
+        {
+          "wall_ns": 194873,
+          "request_bytes": 90,
+          "reply_bytes": 285
+        },
+        {
+          "wall_ns": 170505,
+          "request_bytes": 90,
+          "reply_bytes": 285
+        },
+        {
+          "wall_ns": 181384,
+          "request_bytes": 90,
+          "reply_bytes": 285
+        },
+        {
+          "wall_ns": 226591,
+          "request_bytes": 90,
+          "reply_bytes": 285
+        },
+        {
+          "wall_ns": 179856,
+          "request_bytes": 90,
+          "reply_bytes": 285
+        },
+        {
+          "wall_ns": 52976,
+          "request_bytes": 90,
+          "reply_bytes": 285
+        },
+        {
+          "wall_ns": 175901,
+          "request_bytes": 90,
+          "reply_bytes": 285
+        },
+        {
+          "wall_ns": 167577,
+          "request_bytes": 90,
+          "reply_bytes": 285
+        },
+        {
+          "wall_ns": 232586,
+          "request_bytes": 90,
+          "reply_bytes": 285
+        },
+        {
+          "wall_ns": 155524,
+          "request_bytes": 90,
+          "reply_bytes": 285
+        },
+        {
+          "wall_ns": 161636,
+          "request_bytes": 90,
+          "reply_bytes": 285
+        },
+        {
+          "wall_ns": 36955,
+          "request_bytes": 90,
+          "reply_bytes": 285
+        }
+      ],
+      "edits": [
+        {
+          "transaction": {
+            "wall_ns": 13087048,
+            "request_bytes": 128,
+            "reply_bytes": 54
+          },
+          "context_after_edit": {
+            "wall_ns": 1433460,
+            "request_bytes": 89,
+            "reply_bytes": 284
+          }
+        },
+        {
+          "transaction": {
+            "wall_ns": 10647611,
+            "request_bytes": 128,
+            "reply_bytes": 54
+          },
+          "context_after_edit": {
+            "wall_ns": 1570834,
+            "request_bytes": 89,
+            "reply_bytes": 284
+          }
+        },
+        {
+          "transaction": {
+            "wall_ns": 11333177,
+            "request_bytes": 128,
+            "reply_bytes": 54
+          },
+          "context_after_edit": {
+            "wall_ns": 1600956,
+            "request_bytes": 89,
+            "reply_bytes": 284
+          }
+        },
+        {
+          "transaction": {
+            "wall_ns": 11405784,
+            "request_bytes": 128,
+            "reply_bytes": 54
+          },
+          "context_after_edit": {
+            "wall_ns": 1655094,
+            "request_bytes": 89,
+            "reply_bytes": 284
+          }
+        },
+        {
+          "transaction": {
+            "wall_ns": 11463903,
+            "request_bytes": 128,
+            "reply_bytes": 54
+          },
+          "context_after_edit": {
+            "wall_ns": 1642409,
+            "request_bytes": 89,
+            "reply_bytes": 284
+          }
+        },
+        {
+          "transaction": {
+            "wall_ns": 11105253,
+            "request_bytes": 128,
+            "reply_bytes": 54
+          },
+          "context_after_edit": {
+            "wall_ns": 1537823,
+            "request_bytes": 89,
+            "reply_bytes": 284
+          }
+        },
+        {
+          "transaction": {
+            "wall_ns": 11202560,
+            "request_bytes": 128,
+            "reply_bytes": 54
+          },
+          "context_after_edit": {
+            "wall_ns": 1649361,
+            "request_bytes": 89,
+            "reply_bytes": 284
+          }
+        },
+        {
+          "transaction": {
+            "wall_ns": 11233801,
+            "request_bytes": 128,
+            "reply_bytes": 54
+          },
+          "context_after_edit": {
+            "wall_ns": 1592603,
+            "request_bytes": 89,
+            "reply_bytes": 284
+          }
+        },
+        {
+          "transaction": {
+            "wall_ns": 11219371,
+            "request_bytes": 128,
+            "reply_bytes": 55
+          },
+          "context_after_edit": {
+            "wall_ns": 1664639,
+            "request_bytes": 90,
+            "reply_bytes": 285
+          }
+        },
+        {
+          "transaction": {
+            "wall_ns": 11391987,
+            "request_bytes": 129,
+            "reply_bytes": 55
+          },
+          "context_after_edit": {
+            "wall_ns": 1595942,
+            "request_bytes": 90,
+            "reply_bytes": 285
+          }
+        },
+        {
+          "transaction": {
+            "wall_ns": 11645256,
+            "request_bytes": 129,
+            "reply_bytes": 55
+          },
+          "context_after_edit": {
+            "wall_ns": 1639440,
+            "request_bytes": 90,
+            "reply_bytes": 285
+          }
+        },
+        {
+          "transaction": {
+            "wall_ns": 11417622,
+            "request_bytes": 129,
+            "reply_bytes": 55
+          },
+          "context_after_edit": {
+            "wall_ns": 1631624,
+            "request_bytes": 90,
+            "reply_bytes": 285
+          }
+        },
+        {
+          "transaction": {
+            "wall_ns": 11663533,
+            "request_bytes": 129,
+            "reply_bytes": 55
+          },
+          "context_after_edit": {
+            "wall_ns": 1665221,
+            "request_bytes": 90,
+            "reply_bytes": 285
+          }
+        },
+        {
+          "transaction": {
+            "wall_ns": 11392199,
+            "request_bytes": 129,
+            "reply_bytes": 55
+          },
+          "context_after_edit": {
+            "wall_ns": 1583606,
+            "request_bytes": 90,
+            "reply_bytes": 285
+          }
+        },
+        {
+          "transaction": {
+            "wall_ns": 11447666,
+            "request_bytes": 129,
+            "reply_bytes": 55
+          },
+          "context_after_edit": {
+            "wall_ns": 1530161,
+            "request_bytes": 90,
+            "reply_bytes": 285
+          }
+        },
+        {
+          "transaction": {
+            "wall_ns": 11520549,
+            "request_bytes": 129,
+            "reply_bytes": 55
+          },
+          "context_after_edit": {
+            "wall_ns": 1659795,
+            "request_bytes": 90,
+            "reply_bytes": 285
+          }
+        },
+        {
+          "transaction": {
+            "wall_ns": 11710010,
+            "request_bytes": 129,
+            "reply_bytes": 55
+          },
+          "context_after_edit": {
+            "wall_ns": 1700251,
+            "request_bytes": 90,
+            "reply_bytes": 285
+          }
+        },
+        {
+          "transaction": {
+            "wall_ns": 11259081,
+            "request_bytes": 129,
+            "reply_bytes": 55
+          },
+          "context_after_edit": {
+            "wall_ns": 1618328,
+            "request_bytes": 90,
+            "reply_bytes": 285
+          }
+        },
+        {
+          "transaction": {
+            "wall_ns": 11497585,
+            "request_bytes": 129,
+            "reply_bytes": 55
+          },
+          "context_after_edit": {
+            "wall_ns": 1613938,
+            "request_bytes": 90,
+            "reply_bytes": 285
+          }
+        },
+        {
+          "transaction": {
+            "wall_ns": 11556216,
+            "request_bytes": 129,
+            "reply_bytes": 55
+          },
+          "context_after_edit": {
+            "wall_ns": 1536961,
+            "request_bytes": 90,
+            "reply_bytes": 285
+          }
+        },
+        {
+          "transaction": {
+            "wall_ns": 11291350,
+            "request_bytes": 129,
+            "reply_bytes": 55
+          },
+          "context_after_edit": {
+            "wall_ns": 1602746,
+            "request_bytes": 90,
+            "reply_bytes": 285
+          }
+        }
+      ],
+      "session_memory": {
+        "peak_kib": 37176,
+        "rss_kib": 34780
+      }
+    }
+  ]
+}

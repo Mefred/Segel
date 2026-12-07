@@ -103,6 +103,7 @@ def main():
         "exe_bytes": {},
         "partial_write": {},
         "peak_rss_kib": {},
+        "compiler_peak_kib": {},
     }
     if args.baseline:
         report["baseline_sha256"] = hashlib.sha256(args.baseline.read_bytes()).hexdigest()
@@ -134,6 +135,10 @@ def main():
                         result.seek(0)
                         assert hashlib.file_digest(result, "sha256").hexdigest() == expected
                         report["peak_rss_kib"][lane] = int(peak)
+                        compiler = scalar.peak(
+                            args.peak_rss, [*lanes[lane], "-o", binary], os.environ
+                        )
+                        report["compiler_peak_kib"][lane] = compiler.get("peak_kib", compiler)
     report["cpu_after"] = scalar.cpu_state(args.cpu)
     args.output.write_text(json.dumps(report, indent=2) + "\n")
 

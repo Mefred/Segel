@@ -1,0 +1,17 @@
+use parser::parse;
+
+fn fill(data: &mut [u8]) -> () {
+    for (i in 0..data.len) {
+        data[i] = ((i * 37 + i / 16) & 255) as u8;
+    }
+}
+
+pub fn main() -> i32 {
+    var data: [u8; 256] = [0; 256];
+    fill(&mut data);
+    let summary = parse(&data, 1);
+    if (summary.total != 2271587080u32) return 1;
+    if (summary.count != 8u32) return 1;
+    if (summary.mix != 715997615u32) return 1;
+    return 0;
+}

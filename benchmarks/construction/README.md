@@ -24,18 +24,18 @@ The machine was an Intel Core Ultra 5 125H with Linux 7.2.11 and glibc 2.44. Too
 
 ## Scoped editing and representation
 
-The deterministic agent declared an unfinished field extractor and a caller, inspected the hole and its dependents, confirmed native build refusal, introduced a nested hole, observed and recovered from a rejected fill, probed the closed program, persisted it and built it in both native modes. The independent interpreter probe and both executables returned 171 for the trusted case. The source version passed the same exit check. [Construction trace and raw scale profiles](results/mechanisms.json).
+The deterministic agent declared an unfinished field extractor and a caller, inspected the hole and its dependents, confirmed native build refusal, introduced a nested hole, observed and recovered from a rejected fill, probed the closed program, persisted it and built it in both native modes. The independent interpreter probe and both executables returned 171 for the trusted case. The source version passed the same exit check. [Construction trace and raw scale profiles at `02d16d5f`](results/mechanisms-02d16d5f.json); the earlier run is retained as [`results/mechanisms.json`](results/mechanisms.json).
 
 | Functions | Source edit median (ms) | Graph edit median (ms) | Source open (ms) | Graph open (ms) |
 | --- | ---: | ---: | ---: | ---: |
-| 1 | 0.015 | 0.042 | 0.141 | 0.634 |
-| 100 | 0.099 | 0.037 | 0.310 | 1.261 |
-| 1,000 | 0.399 | 0.038 | 1.373 | 6.838 |
-| 8,000 | 3.197 | 0.059 | 6.532 | 36.379 |
+| 1 | 0.019 | 0.039 | 0.124 | 0.989 |
+| 100 | 0.094 | 0.045 | 0.245 | 1.393 |
+| 1,000 | 0.756 | 0.051 | 1.769 | 8.351 |
+| 8,000 | 6.610 | 0.105 | 13.427 | 63.659 |
 
-Each profile alternates one target body between adding 1 and 2, with 31 interleaved pairs. Source uses an exact one-character range edit and still rechecks the module. Graph validates the changed body against immutable existing signatures. For this shape a graph edit takes about 1/55 the time of a source edit at 8,000 functions. Initial graph load takes about 5.6× as long there. As a planning estimate the single open-time gap is recovered after roughly ten edits at that scale. Each open cell is one sample and includes session startup and decoding. The experiment measures synthetic body validation and local RPC overhead. It neither models package builds nor compares an incrementally checked text frontend.
+Each profile alternates one target body between adding 1 and 2, with 31 interleaved pairs. Source uses an exact one-character range edit and still rechecks the module. Graph validates the changed body against immutable existing signatures. For this shape a graph edit takes about 1/63 the time of a source edit at 8,000 functions. Initial graph load takes about 4.7× as long there. As a planning estimate the single open-time gap is recovered after roughly eight edits at that scale. Each open cell is one sample and includes session startup and decoding. The experiment measures synthetic body validation and local RPC overhead. It neither models package builds nor compares an incrementally checked text frontend. The refreshed run was pinned to CPU 0 on the recorded host; the earlier run at `890648da` is retained unchanged. The refreshed run measured higher graph-edit and open medians than that archive, but the two runs differ in compiler revision and unrecorded power state, so the difference is not a controlled comparison.
 
-Graph-context bytes were constant across these four sizes where the target scope and compatible callable set were fixed. At 8,000 functions the full graph reply was 505 bytes, the selected graph fields 113, the whole source module 272,005, and the narrowly selected source declaration 39. On o200k_base the projected graph view used 35 tokens versus 16 for the focused declaration. The full graph reply used 138. The initial query filtered every interface until it exhausted candidates. Indexing by result type lowered the 8,000-function median for this query from 58.0 μs to 22.6 μs across 31 paired calls. Both versions returned identical candidate context. Broader changes can still affect query cost through local body size and the number of scopes.
+Graph-context bytes were constant across these four sizes where the target scope and compatible callable set were fixed. At 8,000 functions the full graph reply was 505 bytes, the selected graph fields 113, the whole source module 272,005, and the narrowly selected source declaration 39. On o200k_base the projected graph view used 35 tokens versus 16 for the focused declaration. The full graph reply used 138. In the archived baseline experiment, the initial query filtered every interface until it exhausted candidates. Indexing by result type lowered the 8,000-function median for this query from 58.0 μs to 22.6 μs across 31 paired calls. Both versions returned identical candidate context. Broader changes can still affect query cost through local body size and the number of scopes.
 
 | Authored program | Source function | Prefix body | Structured body | Graph snapshot |
 | --- | ---: | ---: | ---: | ---: |

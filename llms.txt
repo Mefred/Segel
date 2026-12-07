@@ -2,8 +2,10 @@
 
 This index orients humans and LLM agents to the Segel repository. Segel is a
 research programming language and compiler for LLM-generated native systems
-software. The implementation is an early research prototype: a single-module
-scalar subset on x86-64 Linux. See the implementation log for what works.
+software. The implementation is an early research prototype: a checked subset
+with scalars, fixed arrays and slices, copyable structs, enums, closed local
+projects and manifest-granted standard streams on x86-64 Linux. See the
+implementation log for what works.
 
 ## Core repository
 
@@ -40,18 +42,21 @@ scalar subset on x86-64 Linux. See the implementation log for what works.
 | ---- | ------- |
 | `crates/segel-core/src/lib.rs` | Versioned checked-core representation (types, expressions, values, traps). |
 | `crates/segel-frontend/src/lib.rs` | Public `check(source)` API, `Module`, `Symbol`, `Diagnostic`, `MAX_SOURCE_BYTES`. |
-| `crates/segel-frontend/src/lex.rs` | Lexer: tokens, integer suffixes (`0u32`), comments. |
+| `crates/segel-frontend/src/lex.rs` | Lexer: tokens, integer suffixes (`0u32`), byte literals, comments. |
 | `crates/segel-frontend/src/parse.rs` | Parser: expression/statement/enum grammar, precedence, depth/nesting limits. |
 | `crates/segel-frontend/src/check.rs` | Type, ownership, borrow, contract checking; elaboration to core. |
 | `crates/segel-frontend/src/borrowck.rs` | Borrow checking. |
 | `crates/segel-frontend/src/check/range.rs` | Contextual range-index type inference. |
 | `crates/segel-model/src/lib.rs` | Independent tree-walking reference evaluator with fuel/depth limits. |
 | `crates/segel-native/src/lib.rs` | Cranelift x86-64 object generation, static ELF linking via `cc`. |
-| `crates/segel-cli/src/main.rs` | CLI: `check`, `eval`, `build [--no-opt]`, `session`. |
+| `crates/segel-cli/src/main.rs` | CLI: `check`, `eval`, `build [--no-opt]`, `session`, `construct`, `build-graph`. |
 | `crates/segel-cli/src/session.rs` | JSON Lines session server (protocol 1): `open`, `check`, `symbols`, `edit`. |
-| `crates/segel-frontend/tests/scalar.rs` | 20 frontend integration tests. |
-| `crates/segel-native/tests/differential.rs` | 15 native differential tests (reference vs both profiles). |
+| `crates/segel-frontend/tests/scalar.rs` | 32 frontend integration tests. |
+| `crates/segel-native/tests/differential.rs` | 28 native differential tests (reference vs both profiles). |
+| `crates/segel-native/tests/stdio.rs` | 3 hosted-standard-stream tests. |
 | `crates/segel-model/tests/core_fixtures.rs` | 5 core-fixture tests. |
+| `crates/segel-cli/tests/construction.rs` | 11 semantic-construction tests. |
+| `crates/segel-cli/tests/commands.rs` | 4 CLI and session tests. |
 
 ## Examples (all use the newest surface syntax)
 
@@ -60,6 +65,11 @@ scalar subset on x86-64 Linux. See the implementation log for what works.
 | `examples/sum.sg` | Range sum, expression body, `continue`/`break`, inferred range index. Exits 115. |
 | `examples/histogram.sg` | Inferred array length, repeat initializer, view iteration, structural equality. |
 | `examples/frame.sg` | Enums, slice parameters, `.Ok`/`.Err` constructors, `?` propagation, nested match. |
+| `examples/byte-buffer.sg` | Endian word loads, byte conversion and slice access over caller-owned buffers. |
+| `examples/packet-table.sg` | Nested structs, struct-valued decode, checked table indexing and exclusive slice updates. |
+| `examples/vm.sg` | Word-addressed VM with typed failures, branches, register and memory mutation. |
+| `examples/packet-project/` | Closed local project with public cross-module struct and function imports. |
+| `examples/stream-project/` | Manifest-granted stdin/stdout filter with 16 KiB transfers and partial-write handling. |
 
 ## Tooling
 
@@ -67,10 +77,15 @@ scalar subset on x86-64 Linux. See the implementation log for what works.
 | ---- | ------- |
 | `tree-sitter-segel/` | Reusable Tree-sitter grammar tracking the frontend syntax. Includes generated parser, queries, and corpus tests. |
 | `editors/zed/` | Zed extension: `.sg` recognition, highlighting, indentation, brackets, outlines, snippets. |
-| `benchmarks/scalar/` | Scalar checksum pilot vs Rust/Goose/C/C++/Zig/LLVM/QBE. |
-| `benchmarks/session/` | Session check pilot (fresh/edited/cached). |
+| `benchmarks/scalar/` | Scalar checksum pilot vs Rust/Goose/C/C++/Zig/LLVM/QBE, including compiler and executable peak memory. |
+| `benchmarks/session/` | Session check pilot (fresh/edited/cached) and project context, edit and memory scaling. |
 | `benchmarks/authoring/` | Authored source-token pairs across three tokenizers. |
-| `benchmarks/generation/` | LLM generation tooling (model lane not run; no Ollama available). |
+| `benchmarks/structs/` | Native packet-table benchmark vs C/C++/Rust/Zig/Goose. |
+| `benchmarks/binary/` | Two-module binary record parser (endian loads, slices, wrapping rotations) vs C/C++/Rust/Zig/Goose. |
+| `benchmarks/streams/` | Hosted stream-filter benchmark and model repair pilot. |
+| `benchmarks/bytes/` | Fixed byte-string versus element-wise initializer token, build and ELF measurements. |
+| `benchmarks/construction/` | Typed holes, semantic edit scaling and scaffolded model pilots. |
+| `benchmarks/generation/` | Local-model generation pilot (six lanes, Qwen2.5-Coder 1.5B; no validated candidate). |
 | `design/experiments/` | Surface-program token study and controls. |
 | `fixtures/core/` | Versioned core conformance fixtures. |
 
@@ -94,6 +109,9 @@ enough information to generate valid Segel programs with minimal context.
 ## Status
 
 Early research prototype, not production-ready. External packages,
-host capabilities, concurrency, floats, strings, stored/returned references,
-and general generics are not implemented. No end-to-end LLM advantage has been
-measured. The local-model generation lane has not been run.
+general host capabilities beyond manifest-granted standard streams,
+concurrency, floats, Unicode strings, stored/returned references, and general
+generics are not implemented. No end-to-end LLM advantage has been
+measured. The local-model generation pilot ran all six language lanes and
+produced no validated candidate; the model experiments therefore establish cost
+through failure, not cost per successful executable.

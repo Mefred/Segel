@@ -4,9 +4,9 @@
 
 This research prototype accepts one `.sg` module or a closed local project. It supports fixed-width integers, booleans, unit, checked arithmetic, bit operations, integer conversions, explicit function signatures, contracts, and ordinary control flow. Fixed arrays, byte strings, slice parameters and ranged argument borrows support caller-owned buffers and endian word access. Copyable nested structs support by-value calls, field mutation, arrays and slice parameters. Nominal enums support scalar and payloadless-enum payloads, exhaustive matches, the prelude `Option` and `Result`, and `?` propagation. The reference evaluator and the Cranelift x86-64 backend use the same checked core.
 
-The current slice does **not** implement external packages, stored or returned references, general lifetimes or generics, floats, strings or byte strings, host capabilities or effects, concurrency, user FFI, or user-defined destructors. The design documents describe the larger target v0; see the [roadmap](design/roadmap.md) and [language specification](design/language-specification.md).
+The current slice does **not** implement external packages, stored or returned references, general lifetimes or generics, floats, Unicode text strings, general host capabilities or effects beyond manifest-granted standard streams, concurrency, user FFI, or user-defined destructors. The design documents describe the larger target v0; see the [roadmap](design/roadmap.md) and [language specification](design/language-specification.md).
 
-The workspace tests, formatting check and clippy check pass. The scalar checksum, session and authoring pilots were rerun for this snapshot; their current numbers are in the [benchmark directories](benchmarks) and supersede earlier pilots where the compiler changed. The first local-model generation pilot ran six language lanes and produced no validated model candidate for its record-decoding task in two attempts. [Historical pilot](benchmarks/generation/README.md).
+The workspace tests, formatting check and clippy check pass. The scalar checksum, packet-table, binary-parser, hosted-stream, byte-initializer, session and deterministic construction pilots were rerun at compiler `02d16d5f`; their current numbers are in the [benchmark directories](benchmarks) and supersede earlier pilots where the compiler changed. The authoring and whole-program token counts reproduced with the pinned vocabularies. The first local-model generation pilot ran six language lanes and produced no validated model candidate for its record-decoding task in two attempts. [Historical pilot](benchmarks/generation/README.md).
 
 ## Semantic construction
 
@@ -24,7 +24,7 @@ The Rust workspace separates shared core data types from their independent evalu
 
 The compiler accepts one `.sg` module or a closed local project in the scalar profile. It checks fixed-width integers, booleans and unit, explicit signatures, recursive calls, typed local inference, casts, checked and wrapping arithmetic, lexical visibility, mutability and return paths. It elaborates expression bodies, grouped locals, compound assignments and range loops to the reference core. The CLI exposes checking and reference execution, including source-ranged JSON check diagnostics.
 
-Twenty frontend integration tests cover positive programs, a 13-case stable-rejection table, trap attribution, contracts, arrays, slices, guards, view iteration, range inference, enums, matching, propagation and a bounded-depth regression. The full M1 and M2 gates remain open for packages, non-copyable aggregates, general ownership, effects, host capabilities and broader conformance.
+Thirty-two frontend integration tests cover positive programs, a 13-case stable-rejection table, trap attribution, contracts, arrays, slices, guards, view iteration, range inference, enums, matching, propagation and a bounded-depth regression. The full M1 and M2 gates remain open for packages, non-copyable aggregates, general ownership, effects, host capabilities and broader conformance.
 
 ## Native scalar path
 
@@ -46,7 +46,11 @@ The parser accepts one unbraced `return`, `continue`, or `break` after a parenth
 
 ## Scalar benchmark pilot
 
-An independent checksum oracle verified Segel, Rust, Goose, C, C++ and Zig executables plus handwritten LLVM and QBE controls. The first pilot at revision `3a7d351` measured a Segel build median of 8.46 ms and an executable median of 19.72 ms. A rerun at the current compiler measured 9.70 ms and 19.13 ms. The linked binary exposed a redundant overflow guard on the range induction latch. The [pilot measurements](benchmarks/scalar/README.md) retain current and initial raw samples, commands, toolchains, CPU state and comparison limits.
+An independent checksum oracle verified Segel, Rust, Goose, C, C++ and Zig executables plus handwritten LLVM and QBE controls. The first pilot at revision `3a7d351` measured a Segel build median of 8.46 ms and an executable median of 19.72 ms. A rerun at `60bf7d3a` measured 9.70 ms and 19.13 ms. The refreshed run at `02d16d5f` measured 8.77 ms and 19.27 ms, with a 6.91 MiB compiler peak and a 12 KiB executable peak. The linked binary exposed a redundant overflow guard on the range induction latch. The [pilot measurements](benchmarks/scalar/README.md) retain current and initial raw samples, commands, toolchains, CPU state and comparison limits.
+
+## Expanded native workloads
+
+The packet-table pilot exercises checked nested structs and exclusive slice updates. At `02d16d5f` the optimized Segel program built in 8.69 ms, ran in 5.42 ms and produced a 5,888-byte executable, against a 1.98–3.19 ms runtime range for Goose, Rust and C. The two-module binary parser exercises endian loads, rotations, wrapping addition and cross-module struct returns; it built in 9.24 ms, ran in 5.94 ms and produced a 6,200-byte executable, with the single-file control within 0.03 ms. The hosted stream filter moved 8 MiB through 16 KiB transfers and ran in 36.77 ms with a 32 KiB peak, exposing the absence of vectorized bulk transformation. The fixed-byte initializer pilot showed the 4,097-byte byte-string table building in 7.73 ms and 13,032 bytes, against 16.36 ms and 37,376 bytes for element-wise initialization. Each pilot uses an independent oracle and retained raw samples. [Benchmark index](benchmarks/README.md).
 
 ## Range latch proof
 
@@ -62,7 +66,7 @@ The frontend lowers copy iteration and exclusive per-element iteration over slic
 
 ## Versioned compiler session
 
-`segel session` provides validated in-memory edit transactions, structured diagnostics and function symbols with UTF-8 byte ranges. It rejects stale revisions and malformed or mismatched ranges without changing the document. Hot checks reuse the validated snapshot. On the current 1,001-function pilot, fresh checks took 2.93 ms median and cached checks took 0.054 ms median. Checked edits still rechecked the whole document and took 1.45 ms median; the initial open took 3.18 ms in the representative run. These numbers supersede the earlier smaller-checker pilot (1.515/0.027/0.742 ms). [Session protocol](design/llm-integration.md#implemented-local-session-protocol), [raw measurements](benchmarks/session/README.md).
+`segel session` provides validated in-memory edit transactions, structured diagnostics and function symbols with UTF-8 byte ranges. It rejects stale revisions and malformed or mismatched ranges without changing the document. Hot checks reuse the validated snapshot. On the current 1,001-function pilot, fresh checks took 1.729 ms median and cached checks took 0.025 ms median. Checked edits still rechecked the whole document and took 0.860 ms median; the initial open took 1.716 ms in the representative run, and the session process peaked at 7,704 KiB. These numbers supersede the earlier `60bf7d3a` run (2.93/0.054/1.45/3.18 ms) and the earlier smaller-checker pilot (1.515/0.027/0.742 ms). [Session protocol](design/llm-integration.md#implemented-local-session-protocol), [raw measurements](benchmarks/session/README.md).
 
 ## Fixed array authoring
 
@@ -86,12 +90,14 @@ Postfix `?` unwraps a prelude `Result` on success and returns its error when the
 
 ## Snapshot verification
 
-- `cargo test --workspace --locked` passes 44 tests: 20 frontend, 15 native differential, 5 core-fixture, 2 model unit and 2 CLI tests.
+- `cargo test --workspace --locked` passes 85 tests: 32 frontend, 28 native differential, 3 native stdio, 5 core-fixture, 2 model unit, 11 construction and 4 CLI tests.
 - `cargo fmt --all --check` and `cargo clippy --workspace --all-targets --locked -- -D warnings` pass.
-- The scalar pilot was rerun against GCC 16.2.1, Clang 23.1.3, Rust 1.99.0, Goose v2026.5, Zig 0.17.1 and QBE 1.3. The current table is in [benchmarks/scalar](benchmarks/scalar/README.md); the paired range-latch result is retained as a historical experiment.
-- The session pilot was rerun three times; the representative raw run is in [benchmarks/session/results.json](benchmarks/session/results.json).
+- The scalar pilot was rerun at `02d16d5f` against GCC 16.2.1, Clang 23.1.3, Rust 1.99.0, Goose v2026.5, Zig 0.17.1 and QBE 1.3. The current table is in [benchmarks/scalar](benchmarks/scalar/README.md); the paired range-latch result is retained as a historical experiment.
+- The packet-table, two-module binary-parser, hosted-stream and byte-initializer pilots were rerun at `02d16d5f` with their independent oracles. Current raw files and commands are in [structs](benchmarks/structs/README.md), [binary](benchmarks/binary/README.md), [streams](benchmarks/streams/README.md) and [bytes](benchmarks/bytes/README.md).
+- The session pilot was rerun at `02d16d5f`; the representative raw run is in [benchmarks/session/results-02d16d5f.json](benchmarks/session/results-02d16d5f.json), and the earlier run is retained alongside it.
+- The deterministic construction mechanisms, scale profiles and tokenizer counts were rerun at `02d16d5f`; the refreshed raw file is [mechanisms-02d16d5f.json](benchmarks/construction/results/mechanisms-02d16d5f.json). The earlier model records remain historical.
 - The authoring and whole-program token counts reproduced the checked-in CSV files with tiktoken 0.12.0, tokenizers 0.22.1 and the pinned Qwen3-4B vocabulary.
-- The twenty comparator programs for the four whole-program fixtures build and pass their test cases. The Segel drafts in that study use structs, imports, capabilities or temporary array-literal borrows and are not executable under the current slice.
+- The twenty comparator programs for the four whole-program fixtures build and pass their test cases. At this revision the mask-and-sum core, surface and indexed Segel variants and the frame-decode core program check and evaluate; the remaining Segel drafts use constructs outside the implemented slice.
 - The local-model generation pilot subsequently ran all six language lanes. All trusted controls passed the 160-case oracle. No generated candidate passed within two attempts. The raw records capture model tokens, compiler diagnostics, time and test outcomes. [Generation pilot](benchmarks/generation/README.md).
 
 ## Editor and conformance baseline
@@ -149,4 +155,4 @@ Single-byte literals such as `b'A'` and `b'\xFF'` produce ordinary `u8` values i
 
 ## Hosted authoring and project measurements
 
-The paired model pilot compared focused source replacements with checked project transactions and reference probes. Two local model families solved three of four tasks per lane with the final expression prompt. Both lanes used the same model token counts. The initial whole-body runs completed zero tasks. A 201-module synthetic project returned two function bodies in 284 response bytes and checked a one-literal edit in 11.925 ms median. [Model trials](benchmarks/streams/authoring/README.md), [project measurements](benchmarks/session/README.md#project-context-and-transactions).
+The paired model pilot compared focused source replacements with checked project transactions and reference probes. Two local model families solved three of four tasks per lane with the final expression prompt. Both lanes used the same model token counts. The initial whole-body runs completed zero tasks. At `02d16d5f` a 201-module synthetic project returned two function bodies in 284 response bytes, checked a one-literal edit in 11.406 ms median, and queried the reset context index in a median 1.614 ms. [Model trials](benchmarks/streams/authoring/README.md), [project measurements](benchmarks/session/README.md#project-context-and-transactions).

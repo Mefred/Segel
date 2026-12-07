@@ -68,12 +68,21 @@ def measure(compiler, count, samples):
                 assert result["functions"][1]["body"] == f"= {new};"
                 edits.append({"transaction": edit, "context_after_edit": reindex})
         finally:
+            memory = {}
+            try:
+                for line in Path(f"/proc/{child.pid}/status").read_text().splitlines():
+                    for key, name in (("VmRSS:", "rss_kib"), ("VmHWM:", "peak_kib")):
+                        if line.startswith(key):
+                            memory[name] = int(line.split()[1])
+            except OSError:
+                pass
             child.stdin.close()
             child.stdout.close()
             assert child.wait(timeout=5) == 0
         return {
             "modules": count + 1, "functions": count * 50 + 1, "cold_open_ns": cold_open,
             "initial_context": cold_context, "symbols": symbols, "hot_context": hot_context, "edits": edits,
+            "session_memory": memory,
         }
 
 

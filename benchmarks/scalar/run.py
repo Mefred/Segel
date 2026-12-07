@@ -7,6 +7,7 @@ import os
 from pathlib import Path
 import platform
 import random
+import shutil
 import statistics
 import subprocess
 import tempfile
@@ -33,7 +34,27 @@ def invoke(command, env, log):
         log.seek(0)
         raise RuntimeError(f"{command} exited with {code}: {log.read().decode(errors='replace')}")
     return {"wall_ns": elapsed, "cpu_seconds": usage.ru_utime + usage.ru_stime,
-            "max_rss_kib": usage.ru_maxrss}
+            "wait4_maxrss_kib": usage.ru_maxrss}
+
+
+def peak(helper, command, env):
+    """Measure one process's own VmHWM without a parent-lifetime floor."""
+    command = [str(part) for part in command]
+    executable = command[0]
+    if not os.path.isabs(executable) and os.sep not in executable:
+        executable = shutil.which(executable, path=env.get("PATH")) or executable
+    if os.path.basename(executable) == "rustc" and shutil.which("rustup", path=env.get("PATH")):
+        query = subprocess.run(["rustup", "which", "rustc"], env=env, capture_output=True, text=True)
+        if query.returncode == 0 and query.stdout.strip():
+            executable = query.stdout.strip()
+    try:
+        result = subprocess.run([str(helper), executable, *command[1:]], env=env,
+                                capture_output=True, text=True, timeout=180)
+    except (OSError, subprocess.TimeoutExpired) as error:
+        return {"error": str(error)}
+    if result.returncode:
+        return {"error": (result.stderr.strip() or f"status {result.returncode}")[-1000:]}
+    return {"peak_kib": int(result.stdout.strip())}
 
 
 def cpu_state(cpu):
@@ -63,7 +84,7 @@ def validate_digest():
     return value
 
 
-def run(args, directory):
+def run(args, directory, peak_rss=None):
     cc = ["cc", "-nostdlib", "-static", "-Wl,--build-id=none"]
     work = Path(directory)
     env = dict(os.environ, GOOSE_HOME=str(work / "goose"), ZIG_GLOBAL_CACHE_DIR=str(work / "zig"),
@@ -80,10 +101,13 @@ def run(args, directory):
             "c": [cc + ["-std=c23", "-O2", HERE / "main.c", "-o", "c"]],
             "cpp": [cc + ["-x", "c++", "-std=c++23", "-O2", HERE / "main.cpp", "-o", "cpp"]],
             "zig": [[args.zig, "build-exe", "-O", "ReleaseSafe", HERE / "main.zig", "-femit-bin=zig-program"]],
+            "zig_stripped": [[args.zig, "build-exe", "-O", "ReleaseSafe", "-fstrip",
+                              HERE / "main.zig", "-femit-bin=zig_stripped"]],
             "llvm_ir": [["clang", "-O2", "-c", HERE / "kernel.ll", "-o", "llvm.o"], cc + ["llvm.o", "-o", "llvm_ir"]],
-            "qbe_ir": [[args.qbe, "-t", "amd64_sysv", "-o", "qbe.s", HERE / "kernel.ssa"],
-                       cc + ["qbe.s", "-o", "qbe_ir"]],
         }
+        if args.qbe is not None:
+            lanes["qbe_ir"] = [[args.qbe, "-t", "amd64_sysv", "-o", "qbe.s", HERE / "kernel.ssa"],
+                               cc + ["qbe.s", "-o", "qbe_ir"]]
         results = {lane: {"commands": [[str(part).replace(str(HERE), "$SUITE") for part in command]
                                       for command in commands], "builds": [], "runs": []}
                    for lane, commands in lanes.items()}
@@ -101,6 +125,13 @@ def run(args, directory):
                     results[lane]["provisioned_first_build"] = phases
                     results[lane]["first_run"] = execution
                     results[lane]["executable_bytes"] = exe.stat().st_size
+                    if peak_rss is not None:
+                        measured = [peak(peak_rss, command, env) for command in lanes[lane]]
+                        results[lane]["compiler_peak_phases"] = measured
+                        peaks = [item["peak_kib"] for item in measured if "peak_kib" in item]
+                        results[lane]["compiler_peak_kib"] = max(peaks) if peaks else None
+                        results[lane]["executable_peak_kib"] = peak(
+                            peak_rss, [str(exe.resolve())], env).get("peak_kib")
                 else:
                     results[lane]["builds"].append(phases)
                     results[lane]["runs"].append(execution)
@@ -113,14 +144,20 @@ def run(args, directory):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    for tool in ("segel", "goose", "zig", "qbe"):
+    for tool in ("segel", "goose", "zig"):
         parser.add_argument(f"--{tool}", type=Path, required=True)
+    parser.add_argument("--qbe", type=Path)
+    parser.add_argument("--peak-rss", type=Path)
     parser.add_argument("--blocks", type=int, default=12)
     args = parser.parse_args()
     if args.blocks < 1:
         parser.error("at least one measured block is required")
-    for tool in ("segel", "goose", "zig", "qbe"):
+    for tool in ("segel", "goose", "zig"):
         setattr(args, tool, getattr(args, tool).resolve(strict=True))
+    if args.qbe is not None:
+        args.qbe = args.qbe.resolve(strict=True)
+    if args.peak_rss is not None:
+        args.peak_rss = args.peak_rss.resolve(strict=True)
     digest = validate_digest()
     cpu = min(os.sched_getaffinity(0))
     os.sched_setaffinity(0, {cpu})
@@ -132,7 +169,7 @@ def main():
     }.items():
         versions[name] = subprocess.check_output(command, text=True).splitlines()[0]
     with tempfile.TemporaryDirectory(prefix="segel-scalar-") as directory:
-        results = run(args, directory)
+        results = run(args, directory, args.peak_rss)
     print(json.dumps({"oracle": digest, "cpu": cpu, "cpu_state": cpu_state(cpu),
                       "system": platform.platform(), "toolchains": versions,
                       "segel_sha256": hashlib.sha256(args.segel.read_bytes()).hexdigest(),

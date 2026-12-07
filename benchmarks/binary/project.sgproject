@@ -1,0 +1,8 @@
+{
+  "format": 1,
+  "root": "app",
+  "modules": [
+    {"name": "app", "path": "main.sg"},
+    {"name": "parser", "path": "parse.sg"}
+  ]
+}

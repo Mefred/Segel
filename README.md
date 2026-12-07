@@ -4,7 +4,7 @@ Segel is a research programming language and compiler for LLM-generated native s
 
 The repository contains the language design, a Rust implementation of an initial checked subset, an independent reference evaluator, a native x86-64 backend, and reproducible benchmarks. Segel source files use the `.sg` extension.
 
-**Project status:** early research prototype, not production-ready. The compiler implements a scalar and copyable-struct subset of the v0 design on x86-64 Linux. External packages, host capabilities, concurrency and several other specified features are not implemented yet. No end-to-end LLM-generation advantage has been measured. The [implementation log](PROGRESS.md) is the authoritative list of what works.
+**Project status:** early research prototype, not production-ready. The compiler implements a checked subset spanning scalars, fixed arrays and slices, copyable nested structs, nominal enums, closed local projects and manifest-granted standard streams on x86-64 Linux. External packages, owned heap types, concurrency, floats, Unicode strings and several other specified features are not implemented yet. No end-to-end LLM-generation advantage has been measured. The [implementation log](PROGRESS.md) is the authoritative list of what works.
 
 The experimental construction interface lets a client declare and inspect typed holes, apply atomic semantic edits, and build a closed snapshot with `segel build-graph`. Ordinary Segel expressions can fill a hole directly. The research track compares that workflow with strong source controls before changing canonical project storage. [Protocol](design/construction-specification.md), [reassessment](design/llm-native-reassessment.md), [executable experiments](benchmarks/construction/README.md).
 
@@ -214,40 +214,51 @@ The checked core format is versioned. The evaluator continues to read the origin
 
 ## Measured results
 
-These measurements are descriptive pilots, not a general ranking. Each benchmark directory records raw samples, commands, toolchains and limitations.
+These measurements are descriptive pilots, not a general ranking. Each benchmark directory records raw samples, commands, toolchains, hardware and limitations.
 
-### Scalar checksum pilot
+The refreshed native pilots use release compiler SHA-256 `02d16d5f…88f346` on an Intel Core Ultra 5 125H running Linux 7.2.11 and glibc 2.44, pinned to CPU 0 under the `powersave` governor. Absolute times move with the power state. Compiler and executable peak memory comes from a separate `VmHWM` sample of the target process. Linux `wait4` high-water values include a floor inherited from the Python launcher and are not used for the small freestanding executables.
 
-The program performs 12 million dependent `u32` updates using shifts, XOR and wrapping addition. An independent Python oracle computes the expected checksum before any timing, and each executable checks it. Twelve interleaved blocks follow one provisioning block; build time includes linking, and run time is the uninstrumented executable wall time. The machine was an Intel Core Ultra 5 125H running Linux 7.2.11 on CPU 0 under the `powersave` governor.
+### Native scalar checksum
 
-| Lane | Build median (ms) | Run median (ms) | Build peak RSS median (MiB) | Executable bytes |
-| --- | ---: | ---: | ---: | ---: |
-| Segel, Cranelift speed | 9.70 | 19.13 | 21.29 | 4,872 |
-| Segel, Cranelift unoptimized | 9.81 | 19.32 | 21.29 | 5,016 |
-| Rust 1.99.0 (`-O`, overflow checks) | 46.24 | 21.30 | 113.89 | 4,529,184 |
-| Goose v2026.5 | 53.49 | 19.49 | 47.44 | 80,400 |
-| C, GCC 16.2.1 (`-O2`, explicit checks) | 18.91 | 19.08 | 39.56 | 9,152 |
-| C++, GCC 16.2.1 (`-O2`, explicit checks) | 20.02 | 19.30 | 43.99 | 9,160 |
-| Zig 0.17.1 (`ReleaseSafe`) | 12,181.37 | 26.57 | 358.11 | 3,738,608 |
-| Handwritten LLVM IR, Clang 23.1.3 | 22.42 | 21.09 | 88.13 | 4,904 |
-| Handwritten QBE 1.3 IR | 4.39 | 19.07 | 21.29 | 8,896 |
+The program performs 12 million dependent `u32` updates using shifts, XOR and wrapping addition. An independent Python oracle computes the expected checksum before any timing, and each executable checks it. Twelve interleaved blocks follow one provisioning block; build time includes linking, and run time is the uninstrumented executable wall time.
 
-The LLVM and QBE lanes start from equivalent handwritten IR, so they measure backend and link cost, not frontend cost. The Zig build includes its CLI and cache setup and is not a compiler-wide ranking. The C and C++ sources spell out the checks that Segel performs by default. The Rust lane enables overflow checks. All execution RSS values hit the same 21.29 MiB harness floor and do not resolve memory differences for this kernel, so only build-phase RSS is informative for the compiler lanes. Absolute latencies vary with CPU frequency and governor state; the recorded run ended at about 4.50 GHz under `powersave`.
+| Lane | Build median (ms) | Run median (ms) | Compiler peak (MiB) | Executable peak (KiB) | Executable bytes |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Segel, Cranelift speed | 8.77 | 19.27 | 6.91 | 12 | 4,872 |
+| Segel, Cranelift unoptimized | 9.60 | 19.28 | 6.54 | 12 | 5,016 |
+| Rust 1.99.0 (`-O`, overflow checks) | 44.22 | 21.60 | 116.73 | 2,336 | 4,529,184 |
+| Goose v2026.5 | 51.61 | 19.62 | 9.48 | 2,324 | 80,400 |
+| C, GCC 16.2.1 (`-O2`, explicit checks) | 17.61 | 19.26 | 3.61 | 12 | 9,152 |
+| C++, GCC 16.2.1 (`-O2`, explicit checks) | 19.75 | 19.24 | 3.61 | 12 | 9,160 |
+| Zig 0.17.1 (`ReleaseSafe`) | 11,848.91 | 26.94 | 357.93 | 492 | 3,738,696 |
+| Zig 0.17.1 (`ReleaseSafe`, `-fstrip`) | 2,804.35 | 21.50 | 150.62 | 432 | 300,664 |
+| Handwritten LLVM IR, Clang 23.1.3 | 20.91 | 21.16 | 88.08 | 12 | 4,904 |
+| Handwritten QBE 1.3 IR | 4.22 | 19.07 | 4.30 | 12 | 8,896 |
 
-Raw current results: [`benchmarks/scalar/current-results.json`](benchmarks/scalar/current-results.json). The earlier pilot at revision `3a7d351` is retained as [`initial-results.json`](benchmarks/scalar/initial-results.json), and the separate range-latch experiment is in [`range-proof-results.json`](benchmarks/scalar/range-proof-results.json).
+The LLVM and QBE lanes start from equivalent handwritten IR, so they measure backend and link cost, not frontend cost. The C, C++ and handwritten-IR lanes link freestanding against the Segel startup object; Rust, Goose and Zig carry their standard runtimes and unwinding machinery. The Zig build includes its CLI and cache setup, and the stock `ReleaseSafe` build spends most of its time producing panic, DWARF and symbolization output for this tiny program. The `-fstrip` lane removes most of that output and is not a different arithmetic mode. The Zig numbers are not a compiler-wide ranking. The C and C++ sources spell out the checks that Segel performs by default, and the Rust lane enables overflow checks.
 
-### Session check pilot
+Runtime medians cluster near 19 ms on this kernel: Segel is within about 0.5 ms of C, Goose and QBE and ahead of the measured Rust and stock Zig lanes. The build-time and memory differences are much larger than the runtime differences. Raw current results are in [`benchmarks/scalar/results-02d16d5f.json`](benchmarks/scalar/results-02d16d5f.json). The earlier pilot at revision `3a7d351` is retained as [`initial-results.json`](benchmarks/scalar/initial-results.json), the previous current run at `60bf7d3a` as [`current-results.json`](benchmarks/scalar/current-results.json), and the separate range-latch experiment in [`range-proof-results.json`](benchmarks/scalar/range-proof-results.json).
 
-A generated 33,811-byte module with 1,001 functions is opened once and then checked repeatedly. Fresh mode starts a new process and reads the file for every trial. Edit mode changes one two-byte integer literal through the session and rechecks the whole module. Cached mode returns the stored successful check.
+### Session and project checks
+
+A generated 33,811-byte module with 1,001 functions is opened once and then checked repeatedly. Fresh mode starts a new process and reads the file for every trial. Edit mode changes one two-byte integer literal through the session and rechecks the whole module. Cached mode returns the stored successful check. The hot path includes the Python client and pipe.
 
 | Operation | Wall median |
 | --- | ---: |
-| Fresh process check | 2.93 ms |
-| Checked edit in session | 1.45 ms |
-| Cached check in session | 0.054 ms |
-| Initial open | 3.18 ms |
+| Fresh process check | 1.729 ms |
+| Checked edit in session | 0.860 ms |
+| Cached check in session | 0.025 ms |
+| Initial open | 1.716 ms |
 
-Three runs produced fresh-check medians of 2.88–2.93 ms, edit medians of 1.45–1.48 ms, cached medians of 0.053–0.054 ms, and initial opens of 2.26–3.65 ms. The current compiler checks more language features than the compiler used for the earlier, lower session numbers. The hot path includes the Python client and pipe. Edits still recheck the whole module; declaration-granular invalidation is not implemented. See [`benchmarks/session`](benchmarks/session).
+The same session server serves closed projects. The companion benchmark generates projects with 2, 21 and 201 modules, measures the first request including process startup and loading, returns a focused two-function context, and applies one-literal edits followed by a full project check.
+
+| Modules | Functions | Cold open (ms) | Hot context (µs) | Edit median (ms) | Edit p95 (ms) | Focused response bytes | Whole symbol response bytes | Session peak (KiB) |
+| ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 2 | 51 | 1.683 | 21.0 | 0.072 | 0.175 | 284 | 7,151 | 4,288 |
+| 21 | 1,001 | 4.377 | 43.0 | 1.337 | 1.507 | 284 | 144,954 | 7,252 |
+| 201 | 10,001 | 22.480 | 175.0 | 11.406 | 11.710 | 284 | 1,487,547 | 37,176 |
+
+The 10,001-function shape returned the focused context in 1.288 ms on its first query and a median 1.614 ms after an edit reset the index. The focused response stays at 284 bytes while the whole symbol response reaches 1.49 MB, so context selection dominates response volume at this scale. Edits still recheck the whole project; declaration-granular invalidation is not implemented. These synthetic functions are small and have little cross-module fan-out, and the measurements include Python and pipe round trips. See [`benchmarks/session`](benchmarks/session).
 
 ### Source-token efficiency
 
@@ -276,16 +287,29 @@ The four whole-program fixtures in the [surface study](design/experiments/surfac
 | C++ | 905 / 900 / 952 |
 | C | 963 / 961 / 1,017 |
 
-The revised Segel surface uses 32.2–33.7% fewer source tokens than its core form and is close to Rust, Goose and Zig in aggregate on these four hand-authored programs. It is not uniformly smaller: it spends more than those languages on the mask-and-sum kernel. The four Segel programs are spec-reviewed drafts, not executable under the current slice; the twenty Rust, Goose, C, C++, and Zig comparator programs do build and pass their fixture cases. These counts do not measure model success, repair cost or runtime performance.
+The revised Segel surface uses 32.2–33.7% fewer source tokens than its core form and is close to Rust, Goose and Zig in aggregate on these four hand-authored programs. It is not uniformly smaller: it spends more than those languages on the mask-and-sum kernel. The twenty Rust, Goose, C, C++, and Zig comparator programs build and pass their fixture cases. At this compiler revision the mask-and-sum core, revised-surface and indexed Segel variants and the frame-decode core program check and evaluate to their expected results. The frame-decode revised surface, borrow-update and capability-relay Segel variants still use temporary array-literal borrows, parenthesized nullary constructors, general reference parameters or a capability handle that are outside the implemented slice, so they remain spec-reviewed drafts without an execution result. These counts do not measure model success, repair cost or runtime performance.
+
+### Other native workloads
+
+Four additional pilots exercise struct-valued packet tables, a two-module binary parser, hosted streams and fixed byte initializers. They use matched inputs and independently computed oracles and retain per-phase raw samples.
+
+| Workload | Segel runtime | Comparison highlights | Segel build | Segel executable |
+| --- | ---: | --- | ---: | ---: |
+| Packet table | 5.42 ms | C 3.19, Rust 2.04, Goose 1.98, Zig stripped 1.88 ms | 8.69 ms | 5,888 B |
+| Binary parser | 5.94 ms | C 1.32, Rust 1.50, Zig stripped 1.17, Goose 2.83 ms | 9.24 ms | 6,200 B |
+| Hosted stream | 36.77 ms | C 15.55, C++ 15.90, Rust 3.34 ms | 13.66 ms | 9,096 B |
+| Byte table | — | Byte string builds in 7.73 ms/13,032 B; element-wise form in 16.36 ms/37,376 B | — | — |
+
+The packet-table and binary-parser programs use checked nested structs, slice parameters and endian word access. The binary parser is a two-module project, and its single-file control differs by 0.03 ms, so module separation is not a measurable cost in that sample. The hosted stream peaks at 32 KiB and remains about 2.4× slower than the equivalent C and C++ loops and 11× slower than optimized Rust, which reflects the current scalar traversal and absence of vectorized bulk transformation. The byte-string initializer lowers to constant data and a bounded copy loop; the element-wise initializer emits one store per byte. In every case Segel builds quickly and produces a small freestanding executable, while the runtime gaps identify optimization work rather than a general language ranking. [Packet table](benchmarks/structs/README.md), [binary parser](benchmarks/binary/README.md), [hosted stream](benchmarks/streams/README.md), [byte initializer](benchmarks/bytes/README.md).
 
 ### Not yet measured
 
-- End-to-end generation or editing success and total task cost with an LLM.
-- Runtime and memory on allocation-heavy, SIMD, multi-file or concurrency workloads.
+- End-to-end generation or editing success and total task cost that reaches a validated, correct executable with a qualifying model. The recorded local-model pilots establish cost through failure, not cost per success.
+- Runtime and memory on allocation-heavy, SIMD, larger multi-file or concurrency workloads beyond the current fixed-buffer, closed-project slice.
 - Package-level cold and incremental builds, dependency invalidation or persistent caches.
 - A feature-complete cross-language comparison of the unimplemented v0 surface.
 
-The local-model generation tooling is retained in [`benchmarks/generation`](benchmarks/generation), but its model lane has not been run. Its trusted-control lane builds and validates all six language controls under a sandbox.
+The local-model generation tooling in [`benchmarks/generation`](benchmarks/generation) ran six language lanes and produced no validated model candidate within two attempts. The trusted-control lane builds and validates all six language controls under a sandbox. Separately, the [construction](benchmarks/construction/README.md) and [hosted authoring](benchmarks/streams/authoring/README.md) pilots recorded partial model success on narrower scaffolded tasks.
 
 ## Limitations and safety scope
 
@@ -294,7 +318,7 @@ The local-model generation tooling is retained in [`benchmarks/generation`](benc
 - **Execution profiles.** Fixed buffers and byte strings work in both profiles. Hosted console transfers require manifest grants and `effects(io)`. File open, an allocation service and Unicode strings remain open. `eval` supports the freestanding entry.
 - **Call-scoped ownership.** Current slice loans cover a named array or an incoming view. Stored references, returned references, disjoint simultaneous writers and user-defined destructors remain open.
 - **Stream authority.** The implemented effect is `io` and the only program-held capabilities are exclusive borrows of granted standard streams. General owned capabilities, concurrency and FFI remain open.
-- **Benchmark scope.** The pilots cover scalar work, packet tables, hosted streams, synthetic project edits and a small set of model repair tasks. Results document their workloads and guarantee differences. An end-to-end inference advantage remains unestablished.
+- **Benchmark scope.** The pilots cover scalar work, packet tables, a two-module binary parser, hosted streams, synthetic project edits and a small set of model generation/repair tasks. Results document their workloads and guarantee differences. An end-to-end inference advantage remains unestablished.
 
 ## Development
 
@@ -308,12 +332,30 @@ cargo clippy --workspace --all-targets --locked -- -D warnings
 Benchmarks:
 
 ```sh
+# Optional peak-memory helper used by the native pilots
+cc -std=c23 -O2 -Wall -Wextra benchmarks/tools/peak-rss.c -o /tmp/segel-peak-rss
+
 # Scalar checksum pilot (requires GCC/Clang, Rust, Goose, Zig and QBE paths)
 python3 benchmarks/scalar/run.py --segel target/release/segel \
-  --goose /path/to/goose --zig /path/to/zig --qbe /path/to/qbe
+  --goose /path/to/goose --zig /path/to/zig --qbe /path/to/qbe \
+  --peak-rss /tmp/segel-peak-rss
 
-# Session check pilot
+# Struct, binary-parser and stream pilots
+python3 benchmarks/structs/run.py --segel target/release/segel \
+  --goose /path/to/goose --zig /path/to/zig --peak-rss /tmp/segel-peak-rss \
+  --output /tmp/segel-structs.json
+python3 benchmarks/binary/run.py --segel target/release/segel \
+  --goose /path/to/goose --zig /path/to/zig --peak-rss /tmp/segel-peak-rss \
+  --output /tmp/segel-binary.json
+python3 benchmarks/streams/run.py --segel target/release/segel \
+  --peak-rss /tmp/segel-peak-rss --output /tmp/segel-streams.json
+
+# Session, project and byte-initializer pilots
 python3 benchmarks/session/run.py target/release/segel
+python3 benchmarks/session/project.py --segel target/release/segel \
+  --output /tmp/segel-project-session.json
+python3 benchmarks/bytes/run.py --segel target/release/segel \
+  --output /tmp/segel-byte-initializers.json
 
 # Authoring token counts (requires the pinned Qwen tokenizer file)
 python3 benchmarks/authoring/token_counts.py /tmp/segel-qwen3-4b-tokenizer.json
@@ -329,7 +371,9 @@ The tokenizer scripts use Python 3, `tiktoken` 0.12.0 and `tokenizers` 0.22.1. T
 - [Roadmap](design/roadmap.md) — milestones, dependencies and acceptance gates.
 - [Cross-disciplinary review](design/review.md) — trade-offs, unresolved evidence and limitations.
 - [Decision records](design/decisions/README.md) — consequential choices and reopening conditions.
-- [Benchmark methodology](design/benchmarking.md), [scalar pilot](benchmarks/scalar/README.md), [session pilot](benchmarks/session/README.md), [authoring pairs](benchmarks/authoring/README.md) and [whole-program surface study](design/experiments/surface-study.md).
+- [Benchmark methodology](design/benchmarking.md) and the [benchmark index](benchmarks/README.md).
+- Native pilots: [scalar](benchmarks/scalar/README.md), [packet table](benchmarks/structs/README.md), [binary parser](benchmarks/binary/README.md), [hosted stream](benchmarks/streams/README.md) and [byte initializer](benchmarks/bytes/README.md).
+- Workflow pilots: [session](benchmarks/session/README.md), [authoring pairs](benchmarks/authoring/README.md), [construction](benchmarks/construction/README.md), [local-model generation](benchmarks/generation/README.md) and the [whole-program surface study](design/experiments/surface-study.md).
 - [LLM integration](design/llm-integration.md) and the [implemented session protocol](design/llm-integration.md#implemented-local-session-protocol).
 
 ## Repository layout
@@ -338,7 +382,7 @@ The tokenizer scripts use Python 3, `tiktoken` 0.12.0 and `tokenizers` 0.22.1. T
 crates/        Rust implementation (core, frontend, model, native, CLI)
 examples/      Small runnable Segel programs
 fixtures/      Versioned core conformance fixtures
-benchmarks/    Scalar, session, authoring and generation pilots
+benchmarks/    Scalar, struct, binary, stream, byte, session, authoring and generation pilots
 design/        Architecture, specifications, studies, decisions and roadmap
 ```
 

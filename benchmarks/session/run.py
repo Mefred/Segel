@@ -44,6 +44,20 @@ def timed(action):
     return time.monotonic_ns() - start
 
 
+def process_memory(pid):
+    """Read the session process's own resident and high-water memory."""
+    try:
+        status = Path(f"/proc/{pid}/status").read_text()
+    except OSError:
+        return {}
+    values = {}
+    for line in status.splitlines():
+        for key, name in (("VmRSS:", "rss_kib"), ("VmHWM:", "peak_kib")):
+            if line.startswith(key):
+                values[name] = int(line.split()[1])
+    return values
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("segel", type=Path)
@@ -94,12 +108,14 @@ def main():
             rng.shuffle(order)
             for mode in order:
                 samples[mode].append(timed(modes[mode]))
+        memory = process_memory(process.pid)
         process.stdin.close()
 
     result = {"system": platform.platform(), "cpu": cpu, "cpu_state": cpu_state(cpu),
               "compiler_sha256": hashlib.sha256(segel.read_bytes()).hexdigest(),
               "source_bytes": len(source.encode()), "functions": args.functions + 1,
               "first_open_ns": first, "samples_ns": samples,
+              "session_memory": memory,
               "medians_ns": {kind: statistics.median(values) for kind, values in samples.items()}}
     print(json.dumps(result, indent=2))
 

@@ -4,14 +4,14 @@ Two Segel spellings initialize identical local byte arrays, pass them to the sam
 
 | Fixture | Form | o200k_base / cl100k_base / Qwen3-4B | Median build (ms) | Linked ELF bytes |
 | --- | --- | ---: | ---: | ---: |
-| Header | Byte string | 87 / 87 / 96 | 13.366 | 5,040 |
-| Header | Scalar elements | 120 / 120 / 141 | 12.922 | 5,072 |
-| Table | Byte string | 6,787 / 6,755 / 7,437 | 8.299 | 13,032 |
-| Table | Scalar elements | 12,377 / 12,377 / 18,821 | 17.531 | 37,408 |
+| Header | Byte string | 87 / 87 / 96 | 9.293 | 5,000 |
+| Header | Scalar elements | 120 / 120 / 141 | 9.502 | 5,032 |
+| Table | Byte string | 6,787 / 6,755 / 7,437 | 7.729 | 13,032 |
+| Table | Scalar elements | 12,377 / 12,377 / 18,821 | 16.356 | 37,376 |
 
-The table's literal lowers to constant data and a bounded word-copy loop. Its scalar initializer emits a store for each element. Header compile medians are close on this run. The table check isolates initializer size and lowering costs. Native run time, inference compute, and model success were outside the measurement. Token counts cover the complete sources produced by `sources(data)`. [Tokenizer setup](../construction/README.md#reproduction).
+The table's literal lowers to constant data and a bounded word-copy loop. Its scalar initializer emits a store for each element, which more than doubles build time and produces a much larger executable for this fixture. Header compile medians are close on this run. The table check isolates initializer size and lowering costs. Native run time, inference compute, and model success were outside the measurement. Token counts cover the complete sources produced by `sources(data)`. [Tokenizer setup](../construction/README.md#reproduction).
 
-The timing uses 21 shuffled pairs per fixture after one warm pair. Each build starts a new release Segel compiler process, includes system linking and reuses filesystem caches. The host ran Linux 7.2.11 on CPU 0 of an Intel Core Ultra 5 125H in `powersave` mode, with Rust 1.99.0 and GCC 16.2.1. The raw compiler counters from Linux `wait4` do not establish compiler process-tree memory consumption. [Raw samples and compiler hash](results.json).
+The timing uses 21 shuffled pairs per fixture after one warm pair. Each build starts a new release Segel compiler process, includes system linking and reuses filesystem caches. The host ran Linux 7.2.11 on CPU 0 of an Intel Core Ultra 5 125H in `powersave` mode, with Rust 1.99.0 and GCC 16.2.1. The raw compiler counters from Linux `wait4` include the launcher's high-water floor and do not establish compiler process-tree memory consumption. [Raw samples at `02d16d5f`](results-02d16d5f.json); the earlier run is retained as [`results.json`](results.json).
 
 ```sh
 cargo build --release --locked -p segel
