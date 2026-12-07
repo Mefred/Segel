@@ -27,3 +27,9 @@ The [initial raw results](initial-results.json) come from Segel revision `3a7d35
 The medians are from 12 interleaved blocks after one provisioning block. A fresh compiler process and output path are used on each repeat, with the same page cache and each toolchain's configured caches across blocks. Build time includes linking. The LLVM and QBE controls start from equivalent handwritten IR and reuse a preassembled startup object. They set reference points for backend cost, with different frontend and link work. Build RSS is the largest phase's Linux `wait4` high-water value. All execution RSS values hit the harness's inherited floor of 17.66 MiB and lack resolution for this workload.
 
 The Zig build outcome includes the actual CLI and selected single-CPU/cache setup. Its build time calls for phase investigation rather than a compiler-wide ranking. Runtime differences in this one kernel are descriptive. Future comparisons need independently comparable mode settings, memory workloads and uncertainty estimates. Segel's native disassembly exposed a redundant overflow branch on the compiler-generated range latch. Because a valid iteration always has `index < bound`, it can use a mathematically proved increment without changing checked source arithmetic.
+
+## Range latch follow-up
+
+The [paired follow-up](range-proof-results.json) compared the release compiler at `25a7a1d` with the same code plus the range latch proof. The benchmark input, oracle and CPU were identical. The main function shrank from 132 to 88 bytes, and the build medians were 7.716 and 7.759 ms over 24 paired blocks. Run medians were 19.039 and 19.006 ms. This establishes a code-size improvement and no material runtime gain in this sample.
+
+Build the two compiler revisions separately and pass their binary paths to `python3 benchmarks/scalar/compare_range.py BEFORE AFTER` to repeat the paired check.

@@ -35,3 +35,7 @@ The parser accepts one unbraced `return`, `continue`, or `break` after a parenth
 ## Scalar benchmark pilot
 
 An independent checksum oracle verified Segel, Rust, Goose, C, C++ and Zig executables plus handwritten LLVM and QBE controls. The initial Segel build median was 8.46 ms and executable median was 19.72 ms for this single workload. The linked binary exposed a redundant overflow guard on the range induction latch. The [pilot measurements](benchmarks/scalar/README.md) retain raw samples, commands, toolchains and comparison limits.
+
+## Range latch proof
+
+A counted-loop latch increments only when its immutable index is below the cached, representable bound. The frontend now emits the equivalent nontrapping increment for that internal operation. Signed and unsigned endpoint fixtures match the model in both native modes. The checksum benchmark's entry function shrank from 132 to 88 bytes. Paired execution medians were effectively unchanged. [Range proof measurements](benchmarks/scalar/README.md#range-latch-follow-up).

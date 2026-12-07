@@ -726,8 +726,9 @@ fn latch(kind: Loop) -> Option<Stmt> {
     let Loop::For { slot, ty, span } = kind else {
         return None;
     };
+    // The range test establishes index < bound, and the body cannot modify either slot.
     let value = binary(
-        Binary::Add,
+        Binary::WrappingAdd,
         local(slot, span),
         Expr {
             span,

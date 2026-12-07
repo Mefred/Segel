@@ -171,3 +171,30 @@ fn concise_guard_uses_normal_return_latch_and_trap_order() {
     );
     compare("pub fn main() -> i32 { if (true) return 5 / 0; return 0; }");
 }
+
+#[test]
+fn range_latch_is_in_bounds_even_at_integer_limits() {
+    compare(
+        r#"
+        pub fn main() -> i32 {
+            let max: u8 = 255, signed_max: i8 = 127, signed_min: i8 = -128;
+            var visits = 0;
+            for (i in 254..max) {
+                assert(i == 254);
+                visits += 1;
+                continue;
+            }
+            for (i in 126..signed_max) {
+                assert(i == 126);
+                visits += 1;
+            }
+            for (i in signed_min..-127) {
+                assert(i == -128);
+                visits += 1;
+            }
+            for (i in max..max) { assert(false); }
+            return visits;
+        }
+    "#,
+    );
+}
