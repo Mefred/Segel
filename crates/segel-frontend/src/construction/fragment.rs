@@ -1,6 +1,6 @@
 //! Parse familiar scalar expressions as an authoring projection.
 
-use super::Expr;
+use super::{Expr, Member};
 use crate::{Diagnostic, Result, lex, parse};
 
 pub(super) fn expression(source: &str) -> Result<Expr> {
@@ -62,6 +62,22 @@ fn convert(syntax: parse::Expr<'_>) -> Result<Expr> {
         Ast::Cast(ty, value) => Expr::Cast {
             ty,
             value: Box::new(convert(*value)?),
+        },
+        Ast::Record(name, fields) => Expr::Record {
+            record: name.to_owned(),
+            fields: fields
+                .into_iter()
+                .map(|(name, _, value)| {
+                    Ok(Member {
+                        name: name.to_owned(),
+                        value: convert(value)?,
+                    })
+                })
+                .collect::<Result<_>>()?,
+        },
+        Ast::Field(value, field) => Expr::Field {
+            value: Box::new(convert(*value)?),
+            field: field.to_owned(),
         },
         Ast::Call(function, false, arguments) => Expr::Call {
             function: function.to_owned(),

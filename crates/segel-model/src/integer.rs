@@ -13,14 +13,18 @@ struct Integer {
 }
 
 impl Integer {
-    fn read(value: Value) -> Result<Self, Failure> {
+    fn read(value: &Value) -> Result<Self, Failure> {
         let Value::Int(ty, bits) = value else {
             return Err(Failure::InvalidCore("expected integer"));
         };
         let width = ty
             .width()
             .ok_or(Failure::InvalidCore("expected concrete integer type"))?;
-        Ok(Self { ty, bits, width })
+        Ok(Self {
+            ty: *ty,
+            bits: *bits,
+            width,
+        })
     }
 
     fn number(&self) -> i128 {
@@ -54,30 +58,30 @@ fn checked(number: i128, ty: Type, kind: Trap, span: Span) -> Result<Value, Fail
 }
 
 pub(crate) fn bit_not(value: Value) -> Result<Value, Failure> {
-    let x = Integer::read(value)?;
+    let x = Integer::read(&value)?;
     Ok(x.with_bits(!x.bits))
 }
 
 pub(crate) fn pop_count(value: Value) -> Result<Value, Failure> {
-    let x = Integer::read(value)?;
+    let x = Integer::read(&value)?;
     Ok(x.with_bits(u64::from(x.bits.count_ones())))
 }
 
 pub(crate) fn negate(value: Value, span: Span) -> Result<Value, Failure> {
-    let x = Integer::read(value)?;
+    let x = Integer::read(&value)?;
     checked(-x.number(), x.ty, Trap::ArithmeticOverflow, span)
 }
 
 pub(crate) fn cast(value: Value, ty: Type, span: Span) -> Result<Value, Failure> {
     checked(
-        Integer::read(value)?.number(),
+        Integer::read(&value)?.number(),
         ty,
         Trap::ConversionOutOfRange,
         span,
     )
 }
 
-pub(crate) fn binary(op: Binary, a: Value, b: Value, span: Span) -> Result<Value, Failure> {
+pub(crate) fn binary(op: Binary, a: &Value, b: &Value, span: Span) -> Result<Value, Failure> {
     if let (Value::Enum { ty: ta, .. }, Value::Enum { ty: tb, .. }) = (a, b)
         && ta == tb
     {
@@ -235,7 +239,7 @@ mod tests {
                         } else {
                             unsigned
                         };
-                        let got = binary(op, args.0, args.1, span);
+                        let got = binary(op, &args.0, &args.1, span);
                         let fallback = if matches!(op, Binary::Div | Binary::Rem) && b == 0 {
                             Trap::DivisionByZero
                         } else {
@@ -261,14 +265,14 @@ mod tests {
         let span = Span::default();
         let high = Value::Int(Type::U64, u64::MAX);
         assert_eq!(
-            binary(Binary::Mul, high, high, span),
+            binary(Binary::Mul, &high, &high, span),
             Err(Failure::Trap {
                 kind: Trap::ArithmeticOverflow,
                 span
             })
         );
         assert_eq!(
-            binary(Binary::WrappingMul, high, high, span),
+            binary(Binary::WrappingMul, &high, &high, span),
             Ok(Value::Int(Type::U64, 1))
         );
         assert_eq!(

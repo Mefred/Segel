@@ -84,7 +84,8 @@ impl<'s> Constraints<'_, '_, 's> {
             | ExprKind::Ascribe(..)
             | ExprKind::Cast(..)
             | ExprKind::Call(..)
-            | ExprKind::Length(_) => self.checker.hint(expression),
+            | ExprKind::Field(..)
+            | ExprKind::Record(..) => self.checker.hint(expression),
             ExprKind::Array(_)
             | ExprKind::Repeat(..)
             | ExprKind::Index(..)
@@ -123,6 +124,7 @@ impl<'s> Constraints<'_, '_, 's> {
                 self.constrain(expected, expr.span)?;
             }
             ExprKind::Index(_, index) => self.expression(index, Some(Type::Usize))?,
+            ExprKind::Field(base, _) => self.expression(base, None)?,
             ExprKind::Cast(_, inner) | ExprKind::Try(inner) => self.expression(inner, None)?,
             ExprKind::Ascribe(ty, inner) => self.expression(inner, Some(*ty))?,
             ExprKind::Unary(_, inner) => self.expression(inner, expected)?,

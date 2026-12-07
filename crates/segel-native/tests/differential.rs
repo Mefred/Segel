@@ -535,3 +535,132 @@ fn bit_fields_rotations_counts_and_saturation_match_model() {
 fn standalone_vm_runs_with_caller_owned_memory() {
     compare(include_str!("../../../examples/vm.sg"));
 }
+
+#[test]
+fn nested_record_values_arrays_views_and_returns_match_model() {
+    compare(
+        r#"
+        struct State { active: bool, data: Cell, len: u16 }
+        struct Cell { total: u64, tag: u8 }
+
+        fn step(input: State, frame: &mut [State]) -> State
+            ensures(result.data.total > input.data.total) {
+            var work = input;
+            work.data.total += 5;
+            frame[0] = work;
+            return work;
+        }
+
+        fn rewrite(frame: &mut [State]) -> u16 {
+            frame[0].data.total = 900;
+            return frame[0].len;
+        }
+
+        fn digest(snapshot: State, hint: u16) -> u64 =
+            snapshot.data.total + (hint as u64);
+
+        fn digest_cell(snapshot: Cell, hint: u16) -> u64 =
+            snapshot.total + (hint as u64);
+
+        pub fn main() -> i32 {
+            let initial = State { len: 3, active: true, data: Cell { tag: 2, total: 400 } };
+            var frame: [State; 2] = [initial; 2];
+            let output = step(initial, &mut frame);
+            assert(output.active && output.data.total == 405 && initial.data.total == 400);
+            assert(frame[1].data.total == 400);
+            // Reading a record argument snapshots it before the later argument mutates the array.
+            assert(digest(frame[0], rewrite(&mut frame)) == 408);
+            assert(frame[0].data.total == 900);
+            frame[0].data.total = 405;
+            assert(digest_cell(frame[0].data, rewrite(&mut frame)) == 408);
+            for (&mut item in frame) { (*item).data.tag += 1; }
+            assert(frame[1].data.tag == 3);
+            return 0;
+        }
+    "#,
+    );
+    compare(
+        r#"
+        struct Cell { count: u32 }
+        fn fail() -> u32 = 1 / 0;
+        pub fn main() -> i32 {
+            var data: [Cell; 1] = [Cell { count: 0 }];
+            data[2].count = fail();
+            return 0;
+        }
+    "#,
+    );
+    compare(
+        r#"
+        struct Cell { count: u32, tag: u8 }
+        fn fail() -> u32 = 1 / 0;
+        fn overflow(x: u8) -> u8 = x + 1;
+        pub fn main() -> i32 {
+            let cell = Cell { tag: overflow(255), count: fail() };
+            return cell.count as i32;
+        }
+    "#,
+    );
+}
+
+#[test]
+fn semantic_record_fragments_build_the_same_native_behaviour() {
+    use segel_core::Type;
+    use segel_frontend::construction::{Binding, Edit, Interface, RecordDecl, Workspace};
+
+    let mut workspace = Workspace::default();
+    let declare = |id: &str, result| Edit::Declare {
+        interface: Interface {
+            id: id.to_owned(),
+            parameters: vec![],
+            result,
+            requires: None,
+            ensures: None,
+        },
+    };
+    let fill = |function: &str, source: &str| Edit::FillSource {
+        function: function.to_owned(),
+        hole: "body".to_owned(),
+        source: source.to_owned(),
+    };
+    workspace
+        .apply(
+            0,
+            vec![
+                Edit::DeclareRecord {
+                    record: RecordDecl {
+                        id: "Count".to_owned(),
+                        fields: vec![Binding {
+                            name: "amount".to_owned(),
+                            ty: Type::U16,
+                        }],
+                    },
+                },
+                declare("entry_count", Type::Record(0)),
+                declare("main", Type::I32),
+                fill("entry_count", "Count { amount: 33 }"),
+                fill("main", "(entry_count().amount + 9) as i32"),
+            ],
+        )
+        .unwrap();
+    let module = Workspace::load(workspace.snapshot())
+        .unwrap()
+        .closed_module()
+        .unwrap();
+    let evaluated = evaluate(
+        module.program(),
+        module.entry().unwrap(),
+        &[],
+        Limits::default(),
+    )
+    .unwrap();
+    assert_eq!(evaluated, Value::Int(Type::I32, 42));
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("program");
+    for mode in [Optimization::Speed, Optimization::None] {
+        executable(&module, mode, &file).unwrap();
+        let result = Command::new(&file).output().unwrap();
+        assert_eq!(result.status.code(), Some(42));
+        assert!(result.stderr.is_empty());
+    }
+}

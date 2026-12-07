@@ -4,7 +4,7 @@ use std::{cell::RefCell, rc::Rc};
 
 use segel_core::{
     Argument, ArrayBase, ArrayType, Binary, Expr, ExprKind, FORMAT_VERSION, MatchArm, Parameter,
-    Program, Span, Stmt, StmtKind, Trap, Type, Unary, Value, ViewType,
+    Program, RecordPlace, Span, Stmt, StmtKind, Trap, Type, Unary, Value, ViewType,
 };
 
 mod integer;
@@ -55,7 +55,7 @@ pub fn evaluate(
     arguments: &[Value],
     limits: Limits,
 ) -> Result<Value, Failure> {
-    if !matches!(program.version, 1 | 2 | FORMAT_VERSION) {
+    if !matches!(program.version, 1 | 2 | 3 | FORMAT_VERSION) {
         return Err(Failure::UnsupportedVersion(program.version));
     }
     let mut evaluator = Evaluator {
@@ -64,7 +64,7 @@ pub fn evaluate(
         depth: limits.call_depth.min(128),
         nesting: 0,
     };
-    let arguments: Vec<_> = arguments.iter().copied().map(RuntimeArg::Scalar).collect();
+    let arguments: Vec<_> = arguments.iter().cloned().map(RuntimeArg::Scalar).collect();
     evaluator.call(entry, &arguments)
 }
 
@@ -147,8 +147,8 @@ impl Evaluator<'_> {
                             "parameters disagree with the scalar frame",
                         ));
                     }
-                    validate(*value, ty)?;
-                    frame.locals[scalar_slot] = Some(*value);
+                    validate(self.program, value, ty, 0)?;
+                    frame.locals[scalar_slot] = Some(value.clone());
                     scalar_slot += 1;
                 }
                 (RuntimeArg::View(view), Parameter::View(ty)) if view.ty == ty => {
@@ -197,14 +197,14 @@ impl Evaluator<'_> {
                 return Err(Failure::InvalidCore("loop control escaped the function"));
             }
         };
-        validate(value, fun.result)?;
+        validate(self.program, &value, fun.result, 0)?;
         if let Some(post) = &fun.postcondition {
             if frame.types.get(post.slot) != Some(&fun.result) {
                 return Err(Failure::InvalidCore(
                     "postcondition result slot type mismatch",
                 ));
             }
-            frame.locals[post.slot] = Some(value);
+            frame.locals[post.slot] = Some(value.clone());
             let condition = match self.expr(&post.condition, frame) {
                 Ok(condition) => condition,
                 Err(Stop::Fault(failure)) => return Err(failure),
@@ -212,7 +212,7 @@ impl Evaluator<'_> {
                     return Err(Failure::InvalidCore("early return in a contract"));
                 }
             };
-            if !boolean(condition)? {
+            if !boolean(&condition)? {
                 return Err(Failure::Trap {
                     kind: Trap::PostconditionFalse,
                     span: post.span,
@@ -246,7 +246,7 @@ impl Evaluator<'_> {
                         .get(*slot)
                         .ok_or(Failure::InvalidCore("unknown local index"))?;
                     let value = self.expr(value, frame)?;
-                    validate(value, ty)?;
+                    validate(self.program, &value, ty, 0)?;
                     frame.locals[*slot] = Some(value);
                 }
                 StmtKind::InitArray { array, elements } => {
@@ -263,7 +263,7 @@ impl Evaluator<'_> {
                     let mut values = Vec::with_capacity(elements.len());
                     for element in elements {
                         let value = self.expr(element, frame)?;
-                        validate(value, ty.element)?;
+                        validate(self.program, &value, ty.element, 0)?;
                         values.push(value);
                     }
                     frame.arrays[*array] = Some(Rc::new(RefCell::new(values)));
@@ -274,7 +274,7 @@ impl Evaluator<'_> {
                         .get(*array)
                         .ok_or(Failure::InvalidCore("unknown array slot"))?;
                     let value = self.expr(value, frame)?;
-                    validate(value, ty.element)?;
+                    validate(self.program, &value, ty.element, 0)?;
                     self.fuel = self
                         .fuel
                         .checked_sub(u64::from(ty.length))
@@ -293,7 +293,7 @@ impl Evaluator<'_> {
                     let old = get_element(frame, *array, index, *place_span)?;
                     let value = self.expr(value, frame)?;
                     let value = if let Some(op) = update {
-                        integer::binary(*op, old, value, stmt.span)?
+                        integer::binary(*op, &old, &value, stmt.span)?
                     } else {
                         value
                     };
@@ -301,12 +301,20 @@ impl Evaluator<'_> {
                     if !ty.mutable {
                         return Err(Failure::InvalidCore("write through a shared view").into());
                     }
-                    validate(value, ty.element)?;
+                    validate(self.program, &value, ty.element, 0)?;
                     array.borrow_mut()[index] = value;
+                }
+                StmtKind::SetField {
+                    place,
+                    fields,
+                    value,
+                    update,
+                } => {
+                    self.set_field(frame, place, fields, value, *update, stmt.span)?;
                 }
                 StmtKind::Return { value } => return Err(Stop::Return(self.expr(value, frame)?)),
                 StmtKind::Assert { condition } => {
-                    if !boolean(self.expr(condition, frame)?)? {
+                    if !boolean(&self.expr(condition, frame)?)? {
                         return Err(Failure::Trap {
                             kind: Trap::AssertionFalse,
                             span: stmt.span,
@@ -315,7 +323,7 @@ impl Evaluator<'_> {
                     }
                 }
                 StmtKind::Contract { condition, post } => {
-                    if !boolean(self.expr(condition, frame)?)? {
+                    if !boolean(&self.expr(condition, frame)?)? {
                         let kind = if *post {
                             Trap::PostconditionFalse
                         } else {
@@ -336,7 +344,7 @@ impl Evaluator<'_> {
                     then_body,
                     else_body,
                 } => {
-                    let branch = if boolean(self.expr(condition, frame)?)? {
+                    let branch = if boolean(&self.expr(condition, frame)?)? {
                         then_body
                     } else {
                         else_body
@@ -355,7 +363,7 @@ impl Evaluator<'_> {
                     }
                 }
                 StmtKind::While { condition, body } => {
-                    while boolean(self.expr(condition, frame)?)? {
+                    while boolean(&self.expr(condition, frame)?)? {
                         match self.block(body, frame)? {
                             Flow::Next | Flow::Continue => {}
                             Flow::Break => break,
@@ -369,6 +377,104 @@ impl Evaluator<'_> {
         Ok(Flow::Next)
     }
 
+    fn record(
+        &mut self,
+        ty: u32,
+        fields: &[(usize, Expr)],
+        frame: &mut Frame<'_>,
+    ) -> Evaluation<Value> {
+        let definition = self
+            .program
+            .records
+            .get(ty as usize)
+            .ok_or(Failure::InvalidCore("unknown record type"))?;
+        let mut slots = vec![None; definition.fields.len()];
+        for (field, value) in fields {
+            let slot = slots
+                .get_mut(*field)
+                .ok_or(Failure::InvalidCore("unknown record field"))?;
+            if slot.is_some() {
+                return Err(Failure::InvalidCore("duplicate record initializer").into());
+            }
+            let value = self.expr(value, frame)?;
+            validate(self.program, &value, definition.fields[*field].ty, 0)?;
+            *slot = Some(value);
+        }
+        let fields = slots
+            .into_iter()
+            .collect::<Option<Vec<_>>>()
+            .ok_or(Failure::InvalidCore("record initializer is missing fields"))?;
+        Ok(Value::Record { ty, fields })
+    }
+
+    fn set_field(
+        &mut self,
+        frame: &mut Frame<'_>,
+        place: &RecordPlace,
+        fields: &[usize],
+        value: &Expr,
+        update: Option<Binary>,
+        span: Span,
+    ) -> Evaluation<()> {
+        match place {
+            RecordPlace::Local { slot } => {
+                let root = frame
+                    .locals
+                    .get_mut(*slot)
+                    .and_then(Option::as_mut)
+                    .ok_or(Failure::InvalidCore("unknown record local"))?;
+                let field = field_mut(root, fields)?;
+                let ty = field.ty();
+                let old = update.map(|_| field.clone());
+                let value = self.update_field(frame, value, update.zip(old), ty, span)?;
+                *field_mut(
+                    frame.locals[*slot].as_mut().expect("validated local"),
+                    fields,
+                )? = value;
+            }
+            RecordPlace::Element {
+                array,
+                index,
+                span: site,
+            } => {
+                let index = index_value(self.expr(index, frame)?)?;
+                let (memory, ty) = array_memory(frame, *array)?;
+                if !ty.mutable {
+                    return Err(Failure::InvalidCore("write through a shared view").into());
+                }
+                let memory = Rc::clone(memory);
+                let (old, ty) = {
+                    let mut contents = memory.borrow_mut();
+                    let root = contents.get_mut(index).ok_or(Failure::Trap {
+                        kind: Trap::IndexOutOfBounds,
+                        span: *site,
+                    })?;
+                    let field = field_mut(root, fields)?;
+                    (update.map(|_| field.clone()), field.ty())
+                };
+                let value = self.update_field(frame, value, update.zip(old), ty, span)?;
+                *field_mut(&mut memory.borrow_mut()[index], fields)? = value;
+            }
+        }
+        Ok(())
+    }
+
+    fn update_field(
+        &mut self,
+        frame: &mut Frame<'_>,
+        value: &Expr,
+        update: Option<(Binary, Value)>,
+        ty: Type,
+        span: Span,
+    ) -> Evaluation<Value> {
+        let mut value = self.expr(value, frame)?;
+        if let Some((op, old)) = update {
+            value = integer::binary(op, &old, &value, span)?;
+        }
+        validate(self.program, &value, ty, 0)?;
+        Ok(value)
+    }
+
     fn expr(&mut self, expr: &Expr, frame: &mut Frame<'_>) -> Evaluation<Value> {
         self.nested(|this| this.expr_inner(expr, frame))
     }
@@ -377,14 +483,15 @@ impl Evaluator<'_> {
         self.tick()?;
         match &expr.kind {
             ExprKind::Const { value } => {
-                validate(*value, value.ty())?;
-                Ok(*value)
+                validate(self.program, value, value.ty(), 0)?;
+                Ok(value.clone())
             }
             ExprKind::Local { slot } => {
                 Ok(frame
                     .locals
                     .get(*slot)
-                    .and_then(|slot| *slot)
+                    .cloned()
+                    .flatten()
                     .ok_or(Failure::InvalidCore(
                         "read of unknown or uninitialized local",
                     ))?)
@@ -392,6 +499,16 @@ impl Evaluator<'_> {
             ExprKind::Element { array, index } => {
                 let index = index_value(self.expr(index, frame)?)?;
                 Ok(get_element(frame, *array, index, expr.span)?)
+            }
+            ExprKind::Record { ty, fields } => self.record(*ty, fields, frame),
+            ExprKind::Field { base, field } => {
+                let Value::Record { mut fields, .. } = self.expr(base, frame)? else {
+                    return Err(Failure::InvalidCore("field base is not a record").into());
+                };
+                if *field >= fields.len() {
+                    return Err(Failure::InvalidCore("unknown record field").into());
+                }
+                Ok(fields.swap_remove(*field))
             }
             ExprKind::Match {
                 input,
@@ -401,7 +518,7 @@ impl Evaluator<'_> {
                 let value = self.expr(input, frame)?;
                 let body = select_arm(self.program, value, arms, frame)?;
                 let value = self.expr(body, frame)?;
-                validate(value, *result)?;
+                validate(self.program, &value, *result, 0)?;
                 Ok(value)
             }
             ExprKind::Propagate {
@@ -431,12 +548,17 @@ impl Evaluator<'_> {
                 let bits = match (variant.payload, payload) {
                     (Some(expected), Some(input)) => {
                         let value = self.expr(input, frame)?;
-                        validate(value, expected)?;
+                        validate(self.program, &value, expected, 0)?;
                         match value {
                             Value::Unit => 0,
                             Value::Bool(x) => u64::from(x),
                             Value::Int(_, bits) => bits,
                             Value::Enum { tag, .. } => u64::from(tag),
+                            Value::Record { .. } => {
+                                return Err(
+                                    Failure::InvalidCore("unexpected record payload").into()
+                                );
+                            }
                         }
                     }
                     (None, None) => 0,
@@ -461,7 +583,7 @@ impl Evaluator<'_> {
                 if a.element != b.element || left.len() != right.len() {
                     return Err(Failure::InvalidCore("array equality type mismatch").into());
                 }
-                for (&a, &b) in left.iter().zip(right.iter()) {
+                for (a, b) in left.iter().zip(right.iter()) {
                     self.tick()?;
                     if a != b {
                         return Ok(Value::Bool(false));
@@ -483,15 +605,15 @@ impl Evaluator<'_> {
             } => {
                 let a = self.expr(left, frame)?;
                 match operator {
-                    Binary::And if !boolean(a)? => return Ok(Value::Bool(false)),
-                    Binary::Or if boolean(a)? => return Ok(Value::Bool(true)),
+                    Binary::And if !boolean(&a)? => return Ok(Value::Bool(false)),
+                    Binary::Or if boolean(&a)? => return Ok(Value::Bool(true)),
                     Binary::And | Binary::Or => {
-                        return Ok(Value::Bool(boolean(self.expr(right, frame)?)?));
+                        return Ok(Value::Bool(boolean(&self.expr(right, frame)?)?));
                     }
                     _ => {}
                 }
                 let b = self.expr(right, frame)?;
-                Ok(integer::binary(*operator, a, b, expr.span)?)
+                Ok(integer::binary(*operator, &a, &b, expr.span)?)
             }
             ExprKind::Cast { target, input } => {
                 Ok(integer::cast(self.expr(input, frame)?, *target, expr.span)?)
@@ -527,6 +649,18 @@ impl Evaluator<'_> {
             }
         }
     }
+}
+
+fn field_mut<'a>(mut root: &'a mut Value, path: &[usize]) -> Result<&'a mut Value, Failure> {
+    for index in path {
+        let Value::Record { fields, .. } = root else {
+            return Err(Failure::InvalidCore("field base is not a record"));
+        };
+        root = fields
+            .get_mut(*index)
+            .ok_or(Failure::InvalidCore("unknown record field"))?;
+    }
+    Ok(root)
 }
 
 fn select_arm<'a, T>(
@@ -570,7 +704,7 @@ fn payload_value(ty: Type, payload: u64) -> Result<Value, Failure> {
         },
         ty => Value::Int(ty, payload),
     };
-    validate(value, ty)?;
+    validate_scalar(&value, ty)?;
     Ok(value)
 }
 
@@ -619,29 +753,49 @@ fn get_element(
     span: Span,
 ) -> Result<Value, Failure> {
     let (memory, _) = array_memory(frame, base)?;
-    memory.borrow().get(index).copied().ok_or(Failure::Trap {
+    memory.borrow().get(index).cloned().ok_or(Failure::Trap {
         kind: Trap::IndexOutOfBounds,
         span,
     })
 }
 
-fn boolean(value: Value) -> Result<bool, Failure> {
+fn boolean(value: &Value) -> Result<bool, Failure> {
     match value {
-        Value::Bool(value) => Ok(value),
+        Value::Bool(value) => Ok(*value),
         _ => Err(Failure::InvalidCore("expected bool")),
     }
 }
 
 fn unary(op: Unary, value: Value, span: Span) -> Result<Value, Failure> {
     match op {
-        Unary::Not => Ok(Value::Bool(!boolean(value)?)),
+        Unary::Not => Ok(Value::Bool(!boolean(&value)?)),
         Unary::BitNot => integer::bit_not(value),
         Unary::PopCount => integer::pop_count(value),
         Unary::Neg => integer::negate(value, span),
     }
 }
 
-fn validate(value: Value, ty: Type) -> Result<(), Failure> {
+fn validate(program: &Program, value: &Value, ty: Type, depth: usize) -> Result<(), Failure> {
+    validate_scalar(value, ty)?;
+    if let Value::Record { ty, fields } = value {
+        if depth >= 32 {
+            return Err(Failure::InvalidCore("record exceeds maximum nesting"));
+        }
+        let definition = program
+            .records
+            .get(*ty as usize)
+            .ok_or(Failure::InvalidCore("unknown record type"))?;
+        if definition.fields.len() != fields.len() {
+            return Err(Failure::InvalidCore("unexpected number of record fields"));
+        }
+        for (field, value) in definition.fields.iter().zip(fields) {
+            validate(program, value, field.ty, depth + 1)?;
+        }
+    }
+    Ok(())
+}
+
+fn validate_scalar(value: &Value, ty: Type) -> Result<(), Failure> {
     if value.ty() != ty {
         return Err(Failure::InvalidCore("value has incorrect type"));
     }

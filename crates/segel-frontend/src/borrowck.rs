@@ -1,6 +1,6 @@
 //! Conflicts involving temporary whole-array/view loans.
 
-use segel_core::{Argument, ArrayBase, Expr, ExprKind, Span, Stmt, StmtKind};
+use segel_core::{Argument, ArrayBase, Expr, ExprKind, RecordPlace, Span, Stmt, StmtKind};
 
 use crate::{Diagnostic, Result};
 
@@ -26,13 +26,14 @@ pub(crate) fn check(body: &[Stmt]) -> Result<()> {
                 place_span,
                 ..
             } => {
-                loans.expression(index)?;
-                loans.check(*array, true, *place_span)?;
-                loans.destination = Some(*array);
-                loans.expression(value)?;
-                loans.destination = None;
-                loans.check(*array, true, *place_span)?;
+                loans.assignment(*array, index, value, *place_span)?;
             }
+            StmtKind::SetField { place, value, .. } => match place {
+                RecordPlace::Local { .. } => loans.expression(value)?,
+                RecordPlace::Element { array, index, span } => {
+                    loans.assignment(*array, index, value, *span)?
+                }
+            },
             StmtKind::Assert { condition } | StmtKind::Contract { condition, .. } => {
                 loans.expression(condition)?;
             }
@@ -68,6 +69,21 @@ struct Loans {
 }
 
 impl Loans {
+    fn assignment(
+        &mut self,
+        array: ArrayBase,
+        index: &Expr,
+        value: &Expr,
+        span: Span,
+    ) -> Result<()> {
+        self.expression(index)?;
+        self.check(array, true, span)?;
+        self.destination = Some(array);
+        self.expression(value)?;
+        self.destination = None;
+        self.check(array, true, span)
+    }
+
     fn check(&self, base: ArrayBase, exclusive: bool, span: Span) -> Result<()> {
         let blocked = (exclusive && self.destination == Some(base))
             || self
@@ -104,7 +120,13 @@ impl Loans {
             }
             ExprKind::Unary { input, .. }
             | ExprKind::Cast { input, .. }
+            | ExprKind::Field { base: input, .. }
             | ExprKind::Propagate { input, .. } => self.expression(input)?,
+            ExprKind::Record { fields, .. } => {
+                for (_, value) in fields {
+                    self.expression(value)?;
+                }
+            }
             ExprKind::Element { array, index } => {
                 self.expression(index)?;
                 self.check(*array, false, expr.span)?;

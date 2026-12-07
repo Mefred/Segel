@@ -6,7 +6,7 @@ are validated against `crates/segel-frontend` (the reference compiler) and the
 examples in `examples/`.
 
 Segel is an **early research prototype**: single `.sg` module, x86-64 Linux,
-fixed-width integers only (no floats/strings), no imports, no records, no
+fixed-width integers only (no floats/strings), no imports, no
 concurrency. `pub fn main() -> i32` is required. See `PROGRESS.md` for the
 exact implemented subset.
 
@@ -164,7 +164,7 @@ traps at the cast site.
 ## 10. What is NOT implemented (do not generate)
 
 - `use` / imports, multiple modules, packages
-- `struct` / records, floats, strings/byte strings
+- Floats, strings/byte strings
 - Stored references, returned references, general lifetimes, generics
 - Concurrency, host capabilities/effects, FFI, user destructors
 - Temporary array-literal borrows, split views, dynamic arrays
@@ -188,3 +188,18 @@ target/release/segel build file.sg -o /tmp/prog
 ### Binary operations
 
 Use `core::extract_bits(word, 12, 4)` for a four-bit unsigned field, or `core::insert_bits(word, field, 12, 4)` to replace it with the low four bits of a same-typed value. Offset and width must be literals and the field must fit. Use `core::rotate_left(word, count)` and `core::rotate_right(word, count)` with a `usize` count, `core::pop_count(word)` for population count, and `core::saturating_add` or `core::saturating_sub` for clamped arithmetic. These calls are also available in scalar construction fragments.
+
+### Copyable records
+
+```segel
+struct Counter { amount: u32, seen: bool }
+
+fn add(row: Counter, amount: u32) -> Counter {
+    var result_row = row;
+    result_row.amount += amount;
+    result_row.seen = true;
+    return result_row;
+}
+```
+
+Provide every field once. Initializers run in written order. Copyable records can contain nested records, be passed by value and form array or slice element types. A projected write needs mutable storage. `data[index].amount` checks the index under the same rules as other array accesses.

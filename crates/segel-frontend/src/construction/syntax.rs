@@ -7,6 +7,8 @@ use serde::{Deserialize, Serialize};
 #[serde(deny_unknown_fields)]
 pub struct Snapshot {
     pub format: u32,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub records: Vec<RecordDecl>,
     pub functions: Vec<Function>,
 }
 
@@ -37,6 +39,24 @@ pub struct Binding {
 }
 
 #[derive(Clone, Debug, Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct RecordDecl {
+    pub id: String,
+    pub fields: Vec<Binding>,
+}
+
+#[derive(Clone, Debug, Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct Member {
+    pub name: String,
+    pub value: Expr,
+}
+
+fn immutable(mutable: &bool) -> bool {
+    !mutable
+}
+
+#[derive(Clone, Debug, Deserialize, Serialize)]
 #[serde(tag = "op", rename_all = "snake_case", deny_unknown_fields)]
 pub enum Body {
     Return {
@@ -49,6 +69,13 @@ pub enum Body {
     },
     Let {
         binding: Binding,
+        #[serde(default, skip_serializing_if = "immutable")]
+        mutable: bool,
+        value: Expr,
+        next: Box<Body>,
+    },
+    Assign {
+        target: Expr,
         value: Expr,
         next: Box<Body>,
     },
@@ -100,6 +127,14 @@ pub enum Expr {
         function: String,
         arguments: Vec<Expr>,
     },
+    Record {
+        record: String,
+        fields: Vec<Member>,
+    },
+    Field {
+        value: Box<Expr>,
+        field: String,
+    },
     Intrinsic {
         name: String,
         arguments: Vec<Expr>,
@@ -116,6 +151,9 @@ pub enum Expr {
 pub enum Edit {
     Declare {
         interface: Interface,
+    },
+    DeclareRecord {
+        record: RecordDecl,
     },
     ReplaceBody {
         function: String,
@@ -136,8 +174,8 @@ pub enum Edit {
 impl Body {
     pub(super) fn walk<'a>(
         &'a self,
-        scope: &mut Vec<&'a Binding>,
-        visit: &mut impl FnMut(&'a Expr, &[&'a Binding]),
+        scope: &mut Vec<(&'a Binding, bool)>,
+        visit: &mut impl FnMut(&'a Expr, &[(&'a Binding, bool)]),
     ) {
         let mut expression = |value: &'a Expr| value.walk(&mut |node| visit(node, scope));
         match self {
@@ -151,11 +189,21 @@ impl Body {
                 binding,
                 value,
                 next,
+                mutable,
             } => {
                 expression(value);
-                scope.push(binding);
+                scope.push((binding, *mutable));
                 next.walk(scope, visit);
                 scope.pop();
+            }
+            Self::Assign {
+                target,
+                value,
+                next,
+            } => {
+                expression(target);
+                expression(value);
+                next.walk(scope, visit);
             }
             Self::FoldRange {
                 accumulator,
@@ -166,9 +214,9 @@ impl Body {
                 next,
             } => {
                 expression(initial);
-                scope.push(accumulator);
+                scope.push((accumulator, true));
                 end.walk(&mut |node| visit(node, scope));
-                scope.push(index);
+                scope.push((index, false));
                 for update in updates {
                     update.walk(&mut |node| visit(node, scope));
                 }
@@ -187,6 +235,14 @@ impl Body {
                 .or_else(|| yes.hole_mut(id))
                 .or_else(|| no.hole_mut(id)),
             Self::Let { value, next, .. } => value.hole_mut(id).or_else(|| next.hole_mut(id)),
+            Self::Assign {
+                target,
+                value,
+                next,
+            } => target
+                .hole_mut(id)
+                .or_else(|| value.hole_mut(id))
+                .or_else(|| next.hole_mut(id)),
             Self::FoldRange {
                 initial,
                 end,
@@ -206,13 +262,19 @@ impl Expr {
     fn walk<'a>(&'a self, visit: &mut impl FnMut(&'a Expr)) {
         visit(self);
         match self {
-            Self::Typed { value, .. }
+            Self::Field { value, .. }
+            | Self::Typed { value, .. }
             | Self::Unary { value, .. }
             | Self::Cast { value, .. }
             | Self::ExtractBits { value, .. } => value.walk(visit),
             Self::Binary { left, right, .. } => {
                 left.walk(visit);
                 right.walk(visit);
+            }
+            Self::Record { fields, .. } => {
+                for field in fields {
+                    field.value.walk(visit);
+                }
             }
             Self::Call { arguments, .. } | Self::Intrinsic { arguments, .. } => {
                 for argument in arguments {
@@ -232,11 +294,15 @@ impl Expr {
             return Some(self);
         }
         match self {
-            Self::Typed { value, .. }
+            Self::Field { value, .. }
+            | Self::Typed { value, .. }
             | Self::Unary { value, .. }
             | Self::Cast { value, .. }
             | Self::ExtractBits { value, .. } => value.hole_mut(id),
             Self::Binary { left, right, .. } => left.hole_mut(id).or_else(|| right.hole_mut(id)),
+            Self::Record { fields, .. } => {
+                fields.iter_mut().find_map(|field| field.value.hole_mut(id))
+            }
             Self::Call { arguments, .. } | Self::Intrinsic { arguments, .. } => {
                 arguments.iter_mut().find_map(|node| node.hole_mut(id))
             }
@@ -262,19 +328,32 @@ impl Function {
 
     pub(super) fn hole(&self, name: &str) -> Option<Hole<'_>> {
         let mut found = None;
-        let mut scope = self.interface.parameters.iter().collect();
+        let mut scope = self
+            .interface
+            .parameters
+            .iter()
+            .map(|binding| (binding, false))
+            .collect();
         self.body.walk(&mut scope, &mut |expr, scope| {
             if let Expr::Hole { id, ty } = expr
                 && id == name
             {
                 let bindings = scope
                     .iter()
-                    .map(|b| (b.name.as_str(), *b))
+                    .map(|&(binding, mutable)| (binding.name.as_str(), (binding, mutable)))
                     .collect::<std::collections::BTreeMap<_, _>>();
                 found = Some(Hole {
                     id,
                     expected: *ty,
-                    values: bindings.into_values().cloned().collect(),
+                    writable: bindings
+                        .values()
+                        .filter(|(_, mutable)| *mutable)
+                        .map(|(binding, _)| binding.name.clone())
+                        .collect(),
+                    values: bindings
+                        .into_values()
+                        .map(|(binding, _)| binding.clone())
+                        .collect(),
                 });
             }
         });
@@ -297,4 +376,6 @@ pub struct Hole<'a> {
     pub id: &'a str,
     pub expected: Type,
     pub values: Vec<Binding>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub writable: Vec<String>,
 }

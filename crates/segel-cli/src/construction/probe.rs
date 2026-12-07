@@ -1,4 +1,4 @@
-use segel_core::{Type, Value};
+use segel_core::{Program, Type, Value};
 use segel_frontend::construction::{Failure, Workspace};
 use segel_model::{Limits, evaluate};
 use serde::Deserialize;
@@ -34,21 +34,25 @@ pub(super) fn check(
         .iter()
         .map(|binding| binding.ty)
         .collect();
+    if boundaries && parameters.iter().any(|ty| matches!(ty, Type::Record(_))) {
+        return Err(error("record_boundary_requires_explicit_cases"));
+    }
+    let module = workspace.validation_module()?;
     for case in &cases {
         if case.arguments.len() != parameters.len()
             || case
                 .arguments
                 .iter()
                 .zip(&parameters)
-                .any(|(value, ty)| !valid(*value, *ty))
+                .any(|(value, ty)| !valid(module.program(), value, *ty))
             || case
                 .expected
-                .is_some_and(|value| !valid(value, interface.result))
+                .as_ref()
+                .is_some_and(|value| !valid(module.program(), value, interface.result))
         {
             return Err(error("invalid_probe_value"));
         }
     }
-    let module = workspace.validation_module()?;
     let func = module
         .symbols()
         .iter()
@@ -70,7 +74,12 @@ pub(super) fn check(
             },
         );
         let (kind, observed) = match outcome {
-            Ok(value) if case.expected.is_none_or(|expected| expected == value) => {
+            Ok(value)
+                if case
+                    .expected
+                    .as_ref()
+                    .is_none_or(|expected| expected == &value) =>
+            {
                 assertion_count += usize::from(case.expected.is_some());
                 continue;
             }
@@ -95,18 +104,28 @@ pub(super) fn check(
     }))
 }
 
-fn valid(value: Value, ty: Type) -> bool {
+fn valid(program: &Program, value: &Value, ty: Type) -> bool {
     value.ty() == ty
         && match value {
-            Value::Int(_, bits) => ty.width().is_some_and(|w| w == 64 || bits < (1_u64 << w)),
+            Value::Int(_, bits) => ty.width().is_some_and(|w| w == 64 || *bits < (1_u64 << w)),
             Value::Enum { .. } => false,
+            Value::Record { ty, fields } => {
+                program.records.get(*ty as usize).is_some_and(|record| {
+                    record.fields.len() == fields.len()
+                        && record
+                            .fields
+                            .iter()
+                            .zip(fields)
+                            .all(|(field, value)| valid(program, value, field.ty))
+                })
+            }
             Value::Bool(_) | Value::Unit => true,
         }
 }
 
 fn boundary_cases(types: &[Type], limit: usize) -> impl Iterator<Item = Case> {
     let options: Vec<_> = types.iter().copied().map(boundary_values).collect();
-    let zero: Vec<_> = options.iter().map(|values| values[0]).collect();
+    let zero: Vec<_> = options.iter().map(|values| values[0].clone()).collect();
     std::iter::once(zero.clone())
         .chain((1..5).flat_map(move |boundary| {
             let zero = &zero;
@@ -116,7 +135,7 @@ fn boundary_cases(types: &[Type], limit: usize) -> impl Iterator<Item = Case> {
                 .filter_map(move |(index, values)| {
                     let value = values.get(boundary)?;
                     let mut arguments = zero.clone();
-                    arguments[index] = *value;
+                    arguments[index] = value.clone();
                     Some(arguments)
                 })
                 .collect::<Vec<_>>()

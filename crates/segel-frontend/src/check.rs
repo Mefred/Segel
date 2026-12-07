@@ -1,11 +1,12 @@
 mod range;
+pub(crate) mod records;
 
 use std::collections::HashMap;
 
 use segel_core::{
     Argument, ArrayBase, ArrayType, Binary, Borrow, EnumType, Expr, ExprKind, FORMAT_VERSION,
-    Function, MatchArm, Parameter, Postcondition, Program, Span, Stmt, StmtKind, Type, Unary,
-    Value, ViewType,
+    Function, MatchArm, Parameter, Postcondition, Program, RecordPlace, RecordType, Span, Stmt,
+    StmtKind, Type, Unary, Value, ViewType,
 };
 
 use crate::parse::LocalType;
@@ -27,16 +28,19 @@ type SignatureLookup<'a> = dyn Fn(&str) -> Option<&'a Signature> + 'a;
 pub(crate) fn validate_partial<'a>(
     function: parse::Function<'_>,
     signature: &'a SignatureLookup<'a>,
+    records: &'a [RecordType],
 ) -> Result<()> {
     // The probe can express unknown scalar values. Its temporary core is never published.
-    Body::lower(function, signature, &[], true).map(drop)
+    Body::lower(function, signature, &[], records, true).map(drop)
 }
 
 pub(crate) fn check(file: parse::File<'_>) -> Result<Module> {
     let parse::File {
         functions: syntax,
         enums,
+        mut records,
     } = file;
+    records::finish(&mut records)?;
     let mut signatures = HashMap::with_capacity(syntax.len());
     let mut entry = None;
     for (id, function) in syntax.iter().enumerate() {
@@ -78,6 +82,7 @@ pub(crate) fn check(file: parse::File<'_>) -> Result<Module> {
             function,
             &|name| signatures.get(name),
             &enums,
+            &records,
             false,
         )?);
     }
@@ -85,6 +90,7 @@ pub(crate) fn check(file: parse::File<'_>) -> Result<Module> {
         program: Program {
             version: FORMAT_VERSION,
             enums,
+            records,
             functions,
         },
         entry,
@@ -115,6 +121,7 @@ enum Loop {
 struct Body<'f, 's> {
     signature: &'f SignatureLookup<'f>,
     enums: &'f [EnumType],
+    records: &'f [RecordType],
     scopes: Vec<HashMap<&'s str, Binding>>,
     locals: Vec<Type>,
     arrays: Vec<ArrayType>,
@@ -131,11 +138,13 @@ impl<'f, 's> Body<'f, 's> {
         function: parse::Function<'s>,
         signature: &'f SignatureLookup<'f>,
         enums: &'f [EnumType],
+        records: &'f [RecordType],
         partial: bool,
     ) -> Result<Function> {
         let mut this = Body {
             signature,
             enums,
+            records,
             scopes: vec![HashMap::new()],
             locals: Vec::new(),
             arrays: Vec::new(),
@@ -211,6 +220,182 @@ impl<'f, 's> Body<'f, 's> {
         })
     }
 
+    fn expect_type(&self, got: Type, expected: Option<Type>, span: Span) -> Result<()> {
+        if let Some(expected) = expected
+            && expected != got
+            && (matches!(got, Type::Record(_)) || matches!(expected, Type::Record(_)))
+        {
+            let name = |ty| match ty {
+                Type::Record(id) => self.records[id as usize].name.as_str(),
+                _ => display(ty),
+            };
+            return Err(error(
+                "S0102",
+                span,
+                format!("expected {}, found {}", name(expected), name(got)),
+            ));
+        }
+        exact(got, expected, span)
+    }
+
+    fn reserve(&mut self, bytes: u32, span: Span) -> Result<()> {
+        self.array_bytes = self
+            .array_bytes
+            .checked_add(bytes)
+            .filter(|&bytes| bytes <= 65_536)
+            .ok_or_else(|| error("S0003", span, "fixed storage exceeds 64 KiB per function"))?;
+        Ok(())
+    }
+
+    fn reserve_record(&mut self, ty: Type, span: Span) -> Result<()> {
+        if matches!(ty, Type::Record(_)) {
+            let layout = records::layout(self.records, ty);
+            self.reserve(layout.size + layout.align - 1, span)?;
+        }
+        Ok(())
+    }
+
+    fn record_type(&self, name: &str, span: Span) -> Result<Type> {
+        self.records
+            .iter()
+            .position(|record| record.name == name)
+            .map(|id| Type::Record(id as u32))
+            .ok_or_else(|| error("S0125", span, format!("unknown record `{name}`")))
+    }
+
+    fn field(&self, ty: Type, name: &str, span: Span) -> Result<(usize, Type)> {
+        let Type::Record(id) = ty else {
+            return Err(error("S0125", span, "field access requires a record"));
+        };
+        self.records[id as usize]
+            .fields
+            .iter()
+            .enumerate()
+            .find(|(_, field)| field.name == name)
+            .map(|(index, field)| (index, field.ty))
+            .ok_or_else(|| error("S0125", span, format!("unknown field `{name}`")))
+    }
+
+    fn record_value(
+        &mut self,
+        name: &str,
+        fields: &[(&str, Span, parse::Expr<'s>)],
+        expected: Option<Type>,
+        span: Span,
+    ) -> Result<(Expr, Type)> {
+        let ty = self.record_type(name, span)?;
+        self.expect_type(ty, expected, span)?;
+        let Type::Record(id) = ty else { unreachable!() };
+        let size = self.records[id as usize].fields.len();
+        let mut initialized = vec![false; size];
+        let mut values = Vec::with_capacity(size);
+        for &(field, site, ref value) in fields {
+            let (slot, ty) = self.field(ty, field, site)?;
+            if std::mem::replace(&mut initialized[slot], true) {
+                return Err(error(
+                    "S0125",
+                    site,
+                    format!("field `{field}` is initialized twice"),
+                ));
+            }
+            values.push((slot, self.expr(value, Some(ty))?.0));
+        }
+        if let Some(missing) = initialized.iter().position(|initialized| !initialized) {
+            let field = &self.records[id as usize].fields[missing].name;
+            return Err(error(
+                "S0125",
+                span,
+                format!("record literal is missing field `{field}`"),
+            ));
+        }
+        self.reserve_record(ty, span)?;
+        Ok((
+            Expr {
+                span,
+                kind: ExprKind::Record {
+                    ty: id,
+                    fields: values,
+                },
+            },
+            ty,
+        ))
+    }
+
+    fn field_assignment(
+        &mut self,
+        target: &parse::Expr<'s>,
+        op: Option<Binary>,
+        value: &parse::Expr<'s>,
+        span: Span,
+    ) -> Result<StmtKind> {
+        let mut base = target;
+        let mut names = Vec::new();
+        while let parse::ExprKind::Field(record, name) = &base.kind {
+            names.push((*name, base.span));
+            base = record;
+        }
+        let (place, mut ty) = match &base.kind {
+            parse::ExprKind::Name(name) => {
+                let binding = self.lookup(name, base.span)?;
+                writable(binding, name, base.span)?;
+                let LocalType::Scalar(ty) = binding.ty else {
+                    return Err(error(
+                        "S0125",
+                        base.span,
+                        "field assignment requires record storage",
+                    ));
+                };
+                (RecordPlace::Local { slot: binding.slot }, ty)
+            }
+            parse::ExprKind::Index(name, index) => {
+                let array = self.array(name, base.span)?;
+                if !array.mutable {
+                    return Err(error("S0104", base.span, "the array or view is immutable"));
+                }
+                let (index, _) = self.expr(index, Some(Type::Usize))?;
+                (
+                    RecordPlace::Element {
+                        array: array.base,
+                        index,
+                        span: base.span,
+                    },
+                    array.element,
+                )
+            }
+            parse::ExprKind::Deref(name) => {
+                let (array, slot, ty) = self.iteration_item(name, base.span)?;
+                (
+                    RecordPlace::Element {
+                        array,
+                        index: local(slot, base.span),
+                        span: base.span,
+                    },
+                    ty,
+                )
+            }
+            _ => {
+                return Err(error(
+                    "S0104",
+                    base.span,
+                    "field assignment requires a writable place",
+                ));
+            }
+        };
+        let mut fields = Vec::with_capacity(names.len());
+        for (name, site) in names.into_iter().rev() {
+            let (field, field_ty) = self.field(ty, name, site)?;
+            fields.push(field);
+            ty = field_ty;
+        }
+        let value = self.assignment_value(value, op, ty, span)?;
+        Ok(StmtKind::SetField {
+            place,
+            fields,
+            value,
+            update: op,
+        })
+    }
+
     fn contract(&mut self, source: &parse::Expr<'s>) -> Result<Expr> {
         ensure_total_contract(source)?;
         self.expr(source, Some(Type::Bool)).map(|(expr, _)| expr)
@@ -231,7 +416,10 @@ impl<'f, 's> Body<'f, 's> {
             ));
         }
         let slot = match ty {
-            LocalType::Scalar(ty) => self.slot(ty),
+            LocalType::Scalar(ty) => {
+                self.reserve_record(ty, span)?;
+                self.slot(ty)
+            }
             LocalType::MutableItem { index, .. } => index,
             LocalType::View(_) => {
                 let slot = self.view_count;
@@ -247,14 +435,12 @@ impl<'f, 's> Body<'f, 's> {
                         "enum elements are outside the current fixed-array layout profile",
                     ));
                 }
-                self.array_bytes = ty
+                let layout = records::layout(self.records, ty.element);
+                let bytes = ty
                     .length
-                    .checked_mul(ty.element_bytes())
-                    .and_then(|bytes| self.array_bytes.checked_add(bytes.max(1)))
-                    .filter(|&bytes| bytes <= 65_536)
-                    .ok_or_else(|| {
-                        error("S0003", span, "fixed arrays exceed 64 KiB per function")
-                    })?;
+                    .checked_mul(layout.size)
+                    .ok_or_else(|| error("S0003", span, "array exceeds 64 KiB per function"))?;
+                self.reserve(bytes.max(1), span)?;
                 let slot = self.arrays.len();
                 self.arrays.push(ty);
                 slot
@@ -374,6 +560,7 @@ impl<'f, 's> Body<'f, 's> {
                             place_span: place.span,
                         }
                     }
+                    parse::ExprKind::Field(..) => self.field_assignment(place, *op, value, span)?,
                     parse::ExprKind::Deref(name) => {
                         let (array, index, ty) = self.iteration_item(name, place.span)?;
                         let value = self.assignment_value(value, *op, ty, span)?;
@@ -549,6 +736,9 @@ impl<'f, 's> Body<'f, 's> {
                         LocalType::Scalar(array.element)
                     };
                     let item_slot = self.bind(name, item, false, span)?;
+                    if !*mutable {
+                        self.reserve_record(array.element, span)?;
+                    }
                     let loop_kind = Loop::For {
                         slot: index,
                         ty: Type::Usize,
@@ -721,7 +911,21 @@ impl<'f, 's> Body<'f, 's> {
                 .ok()
                 .map(|(_, _, ty)| ty),
             Index(name, _) => self.array(name, expression.span).ok().map(|ty| ty.element),
-            Length(_) | Call("len", true, _) => Some(Type::Usize),
+            Field(base, field) => {
+                if *field == "len"
+                    && matches!(&base.kind, Name(name) if self.array(name, base.span).is_ok())
+                {
+                    Some(Type::Usize)
+                } else {
+                    self.hint(base).and_then(|ty| {
+                        self.field(ty, field, expression.span)
+                            .ok()
+                            .map(|(_, ty)| ty)
+                    })
+                }
+            }
+            Record(name, _) => self.record_type(name, expression.span).ok(),
+            Call("len", true, _) => Some(Type::Usize),
             Unary(_, input) => self.hint(input),
             Binary(op, ..) if comparison(*op) || logical(*op) => Some(Type::Bool),
             Binary(op, lhs, rhs) => self
@@ -758,7 +962,7 @@ impl<'f, 's> Body<'f, 's> {
             ),
             Ast::Hole(_) => return Err(error("S0200", span, "unresolved implementation hole")),
             Ast::Ascribe(ty, value) => {
-                exact(*ty, expected, span)?;
+                self.expect_type(*ty, expected, span)?;
                 return self.expr(value, Some(*ty));
             }
             Ast::Unit => (ExprKind::Const { value: Value::Unit }, Type::Unit),
@@ -909,6 +1113,7 @@ impl<'f, 's> Body<'f, 's> {
             Ast::Index(name, index) => {
                 let array = self.array(name, span)?;
                 let (index, _) = self.expr(index, Some(Type::Usize))?;
+                self.reserve_record(array.element, span)?;
                 (
                     ExprKind::Element {
                         array: array.base,
@@ -917,9 +1122,31 @@ impl<'f, 's> Body<'f, 's> {
                     array.element,
                 )
             }
-            Ast::Length(name) => self.array_length(name, span)?,
+            Ast::Record(name, fields) => return self.record_value(name, fields, expected, span),
+            Ast::Field(base, field) => {
+                if *field == "len"
+                    && let Ast::Name(name) = base.kind
+                    && matches!(
+                        self.lookup(name, base.span)?.ty,
+                        LocalType::Array(_) | LocalType::View(_)
+                    )
+                {
+                    self.array_length(name, span)?
+                } else {
+                    let (base, ty) = self.expr(base, None)?;
+                    let (field, ty) = self.field(ty, field, span)?;
+                    (
+                        ExprKind::Field {
+                            base: Box::new(base),
+                            field,
+                        },
+                        ty,
+                    )
+                }
+            }
             Ast::Deref(name) => {
                 let (array, index, element) = self.iteration_item(name, span)?;
+                self.reserve_record(element, span)?;
                 (
                     ExprKind::Element {
                         array,
@@ -1029,6 +1256,7 @@ impl<'f, 's> Body<'f, 's> {
                         format!("`{name}` expects {} arguments", signature.parameters.len()),
                     ));
                 }
+                self.reserve_record(signature.result, span)?;
                 let arguments = arguments
                     .iter()
                     .zip(&signature.parameters)
@@ -1048,7 +1276,7 @@ impl<'f, 's> Body<'f, 's> {
                 )
             }
         };
-        exact(ty, expected, span)?;
+        self.expect_type(ty, expected, span)?;
         Ok((Expr { span, kind }, ty))
     }
 
@@ -1227,7 +1455,7 @@ impl<'f, 's> Body<'f, 's> {
             };
             return Err(error("S0111", span, message));
         }
-        exact(array.element, Some(view.element), span)?;
+        self.expect_type(array.element, Some(view.element), span)?;
         if mutable != view.mutable || (mutable && !array.mutable) {
             return Err(error(
                 "S0111",
@@ -1258,7 +1486,10 @@ impl<'f, 's> Body<'f, 's> {
             && let (LocalType::Array(left_type), LocalType::Array(right_type)) =
                 (left_binding.ty, right_binding.ty)
         {
-            if !matches!(op, Binary::Eq | Binary::Ne) || left_type != right_type {
+            if !matches!(op, Binary::Eq | Binary::Ne)
+                || left_type != right_type
+                || matches!(left_type.element, Type::Record(_))
+            {
                 return Err(error(
                     "S0102",
                     span,
@@ -1267,7 +1498,7 @@ impl<'f, 's> Body<'f, 's> {
             }
             self.array(a, left.span)?;
             self.array(b, right.span)?;
-            exact(Type::Bool, expected, span)?;
+            self.expect_type(Type::Bool, expected, span)?;
             let equality = Expr {
                 span,
                 kind: ExprKind::ArrayEqual {
@@ -1302,7 +1533,7 @@ impl<'f, 's> Body<'f, 's> {
             right,
             Some(if is_shift(op) { Type::Usize } else { operand }),
         )?;
-        exact(ty, expected, span)?;
+        self.expect_type(ty, expected, span)?;
         Ok((binary(op, left, right, span), ty))
     }
 
@@ -1385,6 +1616,7 @@ fn ensure_total_contract(expr: &parse::Expr<'_>) -> Result<()> {
     use parse::ExprKind::*;
     match &expr.kind {
         Bool(_) | Int(..) | Name(_) => Ok(()),
+        Field(base, _) => ensure_total_contract(base),
         Unary(segel_core::Unary::Neg, operand) if matches!(operand.kind, Int(..)) => Ok(()),
         Unary(segel_core::Unary::Not, operand) => ensure_total_contract(operand),
         Binary(op, left, right) if comparison(*op) || logical(*op) => {
@@ -1511,6 +1743,7 @@ fn display(ty: Type) -> &'static str {
         Type::U64 => "u64",
         Type::Usize => "usize",
         Type::Enum(_) => "enum",
+        Type::Record(_) => "record",
     }
 }
 fn logical(op: Binary) -> bool {

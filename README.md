@@ -4,7 +4,7 @@ Segel is a research programming language and compiler for LLM-generated native s
 
 The repository contains the language design, a Rust implementation of an initial checked subset, an independent reference evaluator, a native x86-64 backend, and reproducible benchmarks. Segel source files use the `.sg` extension.
 
-**Project status:** early research prototype, not production-ready. The compiler implements a single-module scalar subset of the v0 design on x86-64 Linux. Packages, records, host capabilities, concurrency and several other specified features are not implemented yet. No end-to-end LLM-generation advantage has been measured. The [implementation log](PROGRESS.md) is the authoritative list of what works.
+**Project status:** early research prototype, not production-ready. The compiler implements a single-module scalar and copyable-record subset of the v0 design on x86-64 Linux. Packages, host capabilities, concurrency and several other specified features are not implemented yet. No end-to-end LLM-generation advantage has been measured. The [implementation log](PROGRESS.md) is the authoritative list of what works.
 
 The experimental construction interface lets a client declare and inspect typed holes, apply atomic semantic edits, and build a closed snapshot with `segel build-graph`. Ordinary Segel expressions can fill a hole directly. The research track compares that workflow with strong source controls before changing canonical project storage. [Protocol](design/construction-specification.md), [reassessment](design/llm-native-reassessment.md), [executable experiments](benchmarks/construction/README.md).
 

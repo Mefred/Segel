@@ -1,4 +1,4 @@
-//! x86-64 Linux native lowering for checked scalar Segel modules.
+//! x86-64 Linux native lowering for checked Segel modules.
 
 mod lower;
 
@@ -57,6 +57,9 @@ pub fn object(checked: &CheckedModule, optimization: Optimization) -> Result<Vec
     let mut ids = Vec::with_capacity(program.functions.len());
     for (index, function) in program.functions.iter().enumerate() {
         let mut sig = module.make_signature();
+        if matches!(function.result, segel_core::Type::Record(_)) {
+            sig.params.push(AbiParam::new(types::I64));
+        }
         for parameter in &function.parameters {
             match *parameter {
                 segel_core::Parameter::Scalar(segel_core::Type::Enum(_)) => {
@@ -68,7 +71,7 @@ pub fn object(checked: &CheckedModule, optimization: Optimization) -> Result<Vec
         }
         if matches!(function.result, segel_core::Type::Enum(_)) {
             sig.returns.extend([AbiParam::new(types::I64); 2]);
-        } else {
+        } else if !matches!(function.result, segel_core::Type::Record(_)) {
             sig.returns.push(AbiParam::new(ir_type(function.result)));
         }
         let (name, linkage) = if index == entry {

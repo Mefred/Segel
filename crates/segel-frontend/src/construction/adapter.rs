@@ -24,15 +24,16 @@ pub(super) fn valid_id(id: &str) -> bool {
         && id.bytes().all(|c| c.is_ascii_alphanumeric() || c == b'_')
 }
 
-pub(super) fn function(function: &Function) -> Result<(parse::Function<'_>, u32)> {
+pub(super) fn function(function: &Function, records: usize) -> Result<(parse::Function<'_>, u32)> {
     let mut lower = Adapter {
         node: 0,
         holes: HashSet::new(),
+        records,
     };
     let interface = &function.interface;
     let span = lower.site()?;
     identifier(&interface.id, span)?;
-    scalar(interface.result, span)?;
+    lower.check_type(interface.result, span)?;
     if interface.parameters.len() > MAX_PARAMETERS {
         return Err(Diagnostic::new(
             "S0204",
@@ -90,23 +91,26 @@ fn identifier(id: &str, span: Span) -> Result<()> {
     }
 }
 
-fn scalar(ty: Type, span: Span) -> Result<()> {
-    if matches!(ty, Type::Enum(_)) {
-        return Err(Diagnostic::new(
-            "S0202",
-            span,
-            "construction format 1 requires primitive scalar types",
-        ));
-    }
-    Ok(())
-}
-
 struct Adapter<'a> {
     node: u32,
     holes: HashSet<&'a str>,
+    records: usize,
 }
 
 impl<'a> Adapter<'a> {
+    fn check_type(&self, ty: Type, span: Span) -> Result<()> {
+        if matches!(ty, Type::Enum(_))
+            || matches!(ty, Type::Record(id) if id as usize >= self.records)
+        {
+            return Err(Diagnostic::new(
+                "S0202",
+                span,
+                "type is outside this construction workspace",
+            ));
+        }
+        Ok(())
+    }
+
     fn site(&mut self) -> Result<Span> {
         let span = Span {
             start: self.node,
@@ -125,7 +129,7 @@ impl<'a> Adapter<'a> {
 
     fn binding(&self, binding: &'a Binding, span: Span) -> Result<(&'a str, Type)> {
         identifier(&binding.name, span)?;
-        scalar(binding.ty, span)?;
+        self.check_type(binding.ty, span)?;
         Ok((&binding.name, binding.ty))
     }
 
@@ -165,15 +169,33 @@ impl<'a> Adapter<'a> {
                 binding,
                 value,
                 next,
+                mutable,
             } => {
                 let (name, ty) = self.binding(binding, span)?;
                 statements.push(Stmt {
                     span,
                     kind: StmtKind::Let {
                         name,
-                        mutable: false,
+                        mutable: *mutable,
                         ty: Some(LocalType::Scalar(ty)),
                         value: self.expr(value, depth + 1)?,
+                    },
+                });
+                return self.body(next, statements, depth + 1);
+            }
+            Body::Assign {
+                target,
+                value,
+                next,
+            } => {
+                let place = self.expr(target, depth + 1)?;
+                let value = self.expr(value, depth + 1)?;
+                statements.push(Stmt {
+                    span,
+                    kind: StmtKind::Assign {
+                        place,
+                        op: None,
+                        value,
                     },
                 });
                 return self.body(next, statements, depth + 1);
@@ -237,11 +259,13 @@ impl<'a> Adapter<'a> {
     fn expr(&mut self, value: &'a Expr, depth: usize) -> Result<parse::Expr<'a>> {
         self.depth(depth)?;
         let span = self.site()?;
+        if let Expr::Hole { ty, .. } | Expr::Typed { ty, .. } | Expr::Cast { ty, .. } = value {
+            self.check_type(*ty, span)?;
+        }
         let mut child = |value| self.expr(value, depth + 1).map(Box::new);
         let kind = match value {
             Expr::Hole { id, ty } => {
                 identifier(id, span)?;
-                scalar(*ty, span)?;
                 if !self.holes.insert(id) {
                     return Err(Diagnostic::new(
                         "S0203",
@@ -260,20 +284,14 @@ impl<'a> Adapter<'a> {
             Expr::Unit => ExprKind::Unit,
             Expr::Bool { value } => ExprKind::Bool(*value),
             Expr::Int { value } => ExprKind::Int(*value, None),
-            Expr::Typed { ty, value } => {
-                scalar(*ty, span)?;
-                ExprKind::Ascribe(*ty, child(value)?)
-            }
+            Expr::Typed { ty, value } => ExprKind::Ascribe(*ty, child(value)?),
             Expr::Unary { operator, value } => ExprKind::Unary(*operator, child(value)?),
             Expr::Binary {
                 operator,
                 left,
                 right,
             } => ExprKind::Binary(*operator, child(left)?, child(right)?),
-            Expr::Cast { ty, value } => {
-                scalar(*ty, span)?;
-                ExprKind::Cast(*ty, child(value)?)
-            }
+            Expr::Cast { ty, value } => ExprKind::Cast(*ty, child(value)?),
             Expr::Call {
                 function,
                 arguments,
@@ -284,6 +302,22 @@ impl<'a> Adapter<'a> {
                     .map(|value| self.expr(value, depth + 1))
                     .collect::<Result<_>>()?;
                 ExprKind::Call(function, false, arguments)
+            }
+            Expr::Record { record, fields } => {
+                identifier(record, span)?;
+                let fields = fields
+                    .iter()
+                    .map(|field| {
+                        identifier(&field.name, span)?;
+                        let value = self.expr(&field.value, depth + 1)?;
+                        Ok((field.name.as_str(), value.span, value))
+                    })
+                    .collect::<Result<_>>()?;
+                ExprKind::Record(record, fields)
+            }
+            Expr::Field { value, field } => {
+                identifier(field, span)?;
+                ExprKind::Field(child(value)?, field)
             }
             Expr::Intrinsic { name, arguments } => {
                 identifier(name, span)?;

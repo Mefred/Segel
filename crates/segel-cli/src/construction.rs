@@ -34,6 +34,9 @@ enum Command {
     Apply {
         edits: Vec<Edit>,
     },
+    InspectRecord {
+        record: u32,
+    },
     Inspect {
         function: String,
     },
@@ -85,6 +88,7 @@ fn dispatch(request: Request, workspace: &mut Workspace) -> Result<Value, Failur
     Ok(match request.command {
         Command::Open { snapshot } => json!(workspace.open(request.revision, snapshot)?),
         Command::Apply { edits } => json!(workspace.apply(request.revision, edits)?),
+        Command::InspectRecord { record } => json!(workspace.inspect_record(record)?),
         Command::Inspect { function } => json!(workspace.inspect(&function)?),
         Command::Context {
             function,

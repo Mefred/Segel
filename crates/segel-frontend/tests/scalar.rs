@@ -533,3 +533,43 @@ fn rejects_dynamic_invalid_and_signed_bit_fields() {
         );
     }
 }
+
+#[test]
+fn record_rules_reject_partial_construction_cycles_and_conflicting_writes() {
+    for (source, code) in [
+        ("struct Sample { first: u32, first: bool }", "S0125"),
+        ("struct Sample { value: Sample }", "S0125"),
+        ("struct A { value: B } struct B { value: A }", "S0125"),
+        ("struct A { x: u32 } fn f() -> A = A {};", "S0125"),
+        ("struct A { x: u32 } fn f() -> A = A {x: 1, x: 2};", "S0125"),
+        ("struct A { x: u32 } fn f() -> A = A {z: 1};", "S0125"),
+        ("struct A { x: u32 } fn f(p: A) -> u32 = p.z;", "S0125"),
+        ("struct A { x: u32 } fn f(p: A) -> () { p.x = 2; }", "S0104"),
+        (
+            "struct A { x: u32 } fn f(p: &[A]) -> () { p[0].x = 2; }",
+            "S0104",
+        ),
+        (
+            r#"
+            struct A { x: u32 }
+            fn reset(p: &mut [A]) -> u32 { p[0].x = 0; return 1; }
+            fn f(p: &mut [A]) -> () { p[0].x = reset(p); }
+        "#,
+            "S0112",
+        ),
+    ] {
+        assert_eq!(
+            segel_frontend::check(source).err().unwrap().code,
+            code,
+            "{source}"
+        );
+    }
+    let mut deep = "struct Leaf {}".to_owned();
+    let mut member = "Leaf".to_owned();
+    for i in 0..35 {
+        let name = format!("Level{i}");
+        deep.push_str(&format!(" struct {name} {{ inner: {member} }}"));
+        member = name;
+    }
+    assert_eq!(segel_frontend::check(&deep).err().unwrap().code, "S0125");
+}

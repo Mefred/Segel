@@ -1,7 +1,8 @@
 use std::collections::HashMap;
 
 use segel_core::{
-    ArrayBase, ArrayType, Binary, EnumType, EnumVariant, Parameter, Span, Type, Unary, ViewType,
+    ArrayBase, ArrayType, Binary, EnumType, EnumVariant, Parameter, RecordField, RecordType, Span,
+    Type, Unary, ViewType,
 };
 
 use crate::{
@@ -23,6 +24,7 @@ impl<'s> Expr<'s> {
             ExprKind::Unary(_, input)
             | ExprKind::Ascribe(_, input)
             | ExprKind::Cast(_, input)
+            | ExprKind::Field(input, _)
             | ExprKind::Index(_, input)
             | ExprKind::Try(input)
             | ExprKind::Repeat(input, _) => input.depth,
@@ -34,6 +36,11 @@ impl<'s> Expr<'s> {
             ExprKind::Match(input, arms) => input
                 .depth
                 .max(arms.iter().map(|(_, expr)| expr.depth).max().unwrap_or(0)),
+            ExprKind::Record(_, fields) => fields
+                .iter()
+                .map(|(_, _, value)| value.depth)
+                .max()
+                .unwrap_or(0),
             _ => 0,
         };
         if depth > 128 {
@@ -65,7 +72,8 @@ pub(crate) enum ExprKind<'s> {
     Repeat(Box<Expr<'s>>, u32),
     Try(Box<Expr<'s>>),
     Index(&'s str, Box<Expr<'s>>),
-    Length(&'s str),
+    Field(Box<Expr<'s>>, &'s str),
+    Record(&'s str, Vec<(&'s str, Span, Expr<'s>)>),
     Deref(&'s str),
     Borrow {
         name: &'s str,
@@ -157,16 +165,18 @@ pub(crate) struct Function<'s> {
 pub(crate) struct File<'s> {
     pub functions: Vec<Function<'s>>,
     pub enums: Vec<EnumType>,
+    pub records: Vec<RecordType>,
 }
 
 pub(crate) fn parse<'s>(tokens: &[Token<'s>]) -> Result<File<'s>> {
     let mut names = HashMap::new();
+    let mut records = HashMap::new();
     let mut depth = 0usize;
     for pair in tokens.windows(2) {
         match pair[0].kind {
             Kind::Symbol("{") => depth += 1,
             Kind::Symbol("}") => depth = depth.saturating_sub(1),
-            Kind::Word("enum") if depth == 0 => {
+            Kind::Word(declaration @ ("enum" | "struct")) if depth == 0 => {
                 if let Kind::Word(name) = pair[1].kind {
                     if matches!(name, "Option" | "Result") {
                         return Err(Diagnostic::new(
@@ -175,13 +185,19 @@ pub(crate) fn parse<'s>(tokens: &[Token<'s>]) -> Result<File<'s>> {
                             "this name belongs to a prelude enum",
                         ));
                     }
-                    if names.insert(name, names.len() as u32).is_some() {
+                    if names.contains_key(name) || records.contains_key(name) {
                         return Err(Diagnostic::new(
                             "S0101",
                             pair[1].span,
-                            format!("duplicate enum `{name}`"),
+                            format!("duplicate type `{name}`"),
                         ));
                     }
+                    let table = if declaration == "enum" {
+                        &mut names
+                    } else {
+                        &mut records
+                    };
+                    table.insert(name, table.len() as u32);
                 }
             }
             _ => {}
@@ -192,7 +208,9 @@ pub(crate) fn parse<'s>(tokens: &[Token<'s>]) -> Result<File<'s>> {
         cursor: 0,
         nesting: 0,
         enums: names,
+        records,
         definitions: Vec::new(),
+        record_definitions: Vec::new(),
         applications: HashMap::new(),
     };
     let mut functions = Vec::new();
@@ -201,6 +219,10 @@ pub(crate) fn parse<'s>(tokens: &[Token<'s>]) -> Result<File<'s>> {
             || (parser.at("pub") && parser.tokens[parser.cursor + 1].kind == Kind::Word("enum"))
         {
             parser.enum_declaration()?;
+        } else if parser.at("struct")
+            || (parser.at("pub") && parser.tokens[parser.cursor + 1].kind == Kind::Word("struct"))
+        {
+            parser.record_declaration()?;
         } else {
             functions.push(parser.function()?);
         }
@@ -230,12 +252,23 @@ pub(crate) fn parse<'s>(tokens: &[Token<'s>]) -> Result<File<'s>> {
         };
     }
     validate_enum_layouts(&enums)?;
-    Ok(File { functions, enums })
+    Ok(File {
+        functions,
+        enums,
+        records: parser.record_definitions,
+    })
 }
 
 fn validate_enum_layouts(enums: &[EnumType]) -> Result<()> {
     for definition in enums {
         for variant in &definition.variants {
+            if matches!(variant.payload, Some(Type::Record(_))) {
+                return Err(Diagnostic::new(
+                    "S0004",
+                    Span::default(),
+                    "record enum payloads are outside this profile",
+                ));
+            }
             if let Some(Type::Enum(id)) = variant.payload
                 && enums[id as usize]
                     .variants
@@ -261,7 +294,9 @@ struct Parser<'t, 's> {
     cursor: usize,
     nesting: u16,
     enums: HashMap<&'s str, u32>,
+    records: HashMap<&'s str, u32>,
     definitions: Vec<EnumType>,
+    record_definitions: Vec<RecordType>,
     applications: HashMap<(&'s str, Type, Option<Type>), u32>,
 }
 
@@ -271,7 +306,9 @@ pub(crate) fn scalar_fragment<'s>(tokens: &[Token<'s>]) -> Result<Expr<'s>> {
         cursor: 0,
         nesting: 0,
         enums: HashMap::new(),
+        records: HashMap::new(),
         definitions: Vec::new(),
+        record_definitions: Vec::new(),
         applications: HashMap::new(),
     };
     let expression = parser.expr(0)?;
@@ -343,6 +380,9 @@ impl<'s> Parser<'_, 's> {
         if let Some(&id) = self.enums.get(name) {
             return Ok(Type::Enum(id));
         }
+        if let Some(&id) = self.records.get(name) {
+            return Ok(Type::Record(id));
+        }
         if matches!(name, "Option" | "Result") {
             self.expect("<")?;
             let first = self.nested(Self::ty)?;
@@ -402,6 +442,34 @@ impl<'s> Parser<'_, 's> {
         self.definitions.push(EnumType {
             name: name.to_owned(),
             variants,
+        });
+        Ok(())
+    }
+
+    fn record_declaration(&mut self) -> Result<()> {
+        self.take("pub");
+        self.expect("struct")?;
+        let (name, _) = self.ident()?;
+        self.expect("{")?;
+        let mut fields = Vec::new();
+        while !self.at("}") {
+            let (name, _) = self.ident()?;
+            self.expect(":")?;
+            fields.push(RecordField {
+                name: name.to_owned(),
+                ty: self.ty()?,
+                offset: 0,
+            });
+            if !self.take(",") {
+                break;
+            }
+        }
+        self.expect("}")?;
+        self.record_definitions.push(RecordType {
+            name: name.to_owned(),
+            fields,
+            size: 0,
+            align: 0,
         });
         Ok(())
     }
@@ -891,6 +959,18 @@ impl<'s> Parser<'_, 's> {
                     }
                     self.expect(")")?;
                     ExprKind::Call(name, intrinsic, args)
+                } else if !intrinsic && self.take("{") {
+                    let mut fields = Vec::new();
+                    while !self.at("}") {
+                        let (field, span) = self.ident()?;
+                        self.expect(":")?;
+                        fields.push((field, span, self.expr(0)?));
+                        if !self.take(",") {
+                            break;
+                        }
+                    }
+                    self.expect("}")?;
+                    ExprKind::Record(name, fields)
                 } else if intrinsic {
                     return Err(self.error("expected a call to the intrinsic"));
                 } else {
@@ -991,25 +1071,24 @@ impl<'s> Parser<'_, 's> {
     }
 
     fn postfix(&mut self, mut atom: Expr<'s>) -> Result<Expr<'s>> {
-        if self.at("[") || self.at(".") {
-            let ExprKind::Name(name) = atom.kind else {
-                return Err(self.unsupported("indexing and length require a named array or view"));
-            };
-            let span = self.advance().span;
-            atom = if self.tokens[self.cursor - 1].kind == Kind::Symbol("[") {
+        loop {
+            let span = self.current().span;
+            if self.take("[") {
+                let ExprKind::Name(name) = atom.kind else {
+                    return Err(self.unsupported("indexing requires a named array or view"));
+                };
                 let index = self.expr(0)?;
                 self.expect("]")?;
-                Expr::new(span, ExprKind::Index(name, Box::new(index)))?
+                atom = Expr::new(span, ExprKind::Index(name, Box::new(index)))?;
+            } else if self.take(".") {
+                let (name, span) = self.ident()?;
+                atom = Expr::new(span, ExprKind::Field(Box::new(atom), name))?;
+            } else if self.take("?") {
+                atom = Expr::new(span, ExprKind::Try(Box::new(atom)))?;
             } else {
-                self.expect("len")?;
-                Expr::new(span, ExprKind::Length(name))?
-            };
+                return Ok(atom);
+            }
         }
-        while self.at("?") {
-            let span = self.advance().span;
-            atom = Expr::new(span, ExprKind::Try(Box::new(atom)))?;
-        }
-        Ok(atom)
     }
 }
 

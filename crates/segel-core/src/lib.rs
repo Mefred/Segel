@@ -4,7 +4,7 @@
 
 use serde::{Deserialize, Serialize};
 
-pub const FORMAT_VERSION: u32 = 3;
+pub const FORMAT_VERSION: u32 = 4;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Span {
@@ -28,6 +28,7 @@ pub enum Type {
     U64,
     Usize,
     Enum(u32),
+    Record(u32),
 }
 
 impl Type {
@@ -37,7 +38,7 @@ impl Type {
             Self::I16 | Self::U16 => Some(16),
             Self::I32 | Self::U32 => Some(32),
             Self::I64 | Self::Isize | Self::U64 | Self::Usize => Some(64),
-            Self::Unit | Self::Bool | Self::Enum(_) => None,
+            Self::Unit | Self::Bool | Self::Enum(_) | Self::Record(_) => None,
         }
     }
 
@@ -49,7 +50,7 @@ impl Type {
     }
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "kind", content = "value", rename_all = "snake_case")]
 pub enum Value {
     Unit,
@@ -61,15 +62,20 @@ pub enum Value {
         tag: u32,
         payload: u64,
     },
+    Record {
+        ty: u32,
+        fields: Vec<Value>,
+    },
 }
 
 impl Value {
-    pub const fn ty(self) -> Type {
+    pub const fn ty(&self) -> Type {
         match self {
             Self::Unit => Type::Unit,
             Self::Bool(_) => Type::Bool,
-            Self::Int(ty, _) => ty,
-            Self::Enum { ty, .. } => Type::Enum(ty),
+            Self::Int(ty, _) => *ty,
+            Self::Enum { ty, .. } => Type::Enum(*ty),
+            Self::Record { ty, .. } => Type::Record(*ty),
         }
     }
 }
@@ -147,6 +153,14 @@ pub enum ExprKind {
         array: ArrayBase,
         index: Box<Expr>,
     },
+    Record {
+        ty: u32,
+        fields: Vec<(usize, Expr)>,
+    },
+    Field {
+        base: Box<Expr>,
+        field: usize,
+    },
     Variant {
         ty: u32,
         tag: u32,
@@ -217,6 +231,12 @@ pub enum StmtKind {
         update: Option<Binary>,
         place_span: Span,
     },
+    SetField {
+        place: RecordPlace,
+        fields: Vec<usize>,
+        value: Expr,
+        update: Option<Binary>,
+    },
     Return {
         value: Expr,
     },
@@ -246,6 +266,19 @@ pub enum StmtKind {
     },
     Break,
     Continue,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum RecordPlace {
+    Local {
+        slot: usize,
+    },
+    Element {
+        array: ArrayBase,
+        index: Expr,
+        span: Span,
+    },
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -296,12 +329,6 @@ pub struct ArrayType {
     pub length: u32,
 }
 
-impl ArrayType {
-    pub fn element_bytes(self) -> u32 {
-        self.element.width().unwrap_or(8) / 8
-    }
-}
-
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct Function {
     pub name: String,
@@ -337,9 +364,57 @@ pub struct EnumType {
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct RecordField {
+    pub name: String,
+    pub ty: Type,
+    pub offset: u32,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct RecordType {
+    pub name: String,
+    pub fields: Vec<RecordField>,
+    pub size: u32,
+    pub align: u32,
+}
+
+#[derive(Clone, Copy, Debug)]
+pub struct Layout {
+    pub size: u32,
+    pub align: u32,
+}
+
+impl Layout {
+    pub fn scalar(ty: Type) -> Self {
+        let size = if matches!(ty, Type::Enum(_)) {
+            16
+        } else {
+            ty.width().unwrap_or(8) / 8
+        };
+        Self { size, align: size }
+    }
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct Program {
     pub version: u32,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub enums: Vec<EnumType>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub records: Vec<RecordType>,
     pub functions: Vec<Function>,
+}
+
+impl Program {
+    pub fn layout(&self, ty: Type) -> Layout {
+        if let Type::Record(id) = ty {
+            let record = &self.records[id as usize];
+            Layout {
+                size: record.size,
+                align: record.align,
+            }
+        } else {
+            Layout::scalar(ty)
+        }
+    }
 }

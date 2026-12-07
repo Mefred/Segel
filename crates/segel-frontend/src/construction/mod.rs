@@ -6,14 +6,16 @@ mod syntax;
 
 use std::collections::{BTreeMap, BTreeSet, HashMap, VecDeque};
 
-use segel_core::{Parameter, Type};
+use segel_core::{Parameter, RecordField, RecordType, Type};
 use serde::Serialize;
 
 use crate::{
     Diagnostic, Module,
     check::{self, Signature},
 };
-pub use syntax::{Binding, Body, Edit, Expr, Function, Hole, Interface, Snapshot};
+pub use syntax::{
+    Binding, Body, Edit, Expr, Function, Hole, Interface, Member, RecordDecl, Snapshot,
+};
 
 pub const FORMAT: u32 = 1;
 const MAX_FUNCTIONS: usize = 8_192;
@@ -60,6 +62,7 @@ type Result<T> = std::result::Result<T, Failure>;
 pub struct Workspace {
     revision: u64,
     functions: BTreeMap<String, Record>,
+    types: Vec<RecordType>,
     signatures: HashMap<String, Signature>,
     by_result: HashMap<Type, BTreeSet<String>>,
     consumers: BTreeMap<String, BTreeSet<String>>,
@@ -94,6 +97,8 @@ pub struct Context<'a> {
     pub calls: Vec<Callable<'a>>,
     pub intent_operations: &'static [&'static str],
     pub after: Option<&'a str>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub expected_record: Option<&'a RecordType>,
 }
 
 #[derive(Serialize)]
@@ -125,7 +130,7 @@ impl Workspace {
                 return Err(Failure::in_function("duplicate_function", &id));
             }
         }
-        workspace.publish(pending, 0)?;
+        workspace.publish(pending, snapshot.records, 0)?;
         Ok(workspace)
     }
 
@@ -158,6 +163,21 @@ impl Workspace {
     pub fn snapshot(&self) -> Snapshot {
         Snapshot {
             format: FORMAT,
+            records: self
+                .types
+                .iter()
+                .map(|record| RecordDecl {
+                    id: record.name.clone(),
+                    fields: record
+                        .fields
+                        .iter()
+                        .map(|field| Binding {
+                            name: field.name.clone(),
+                            ty: field.ty,
+                        })
+                        .collect(),
+                })
+                .collect(),
             functions: self
                 .functions
                 .values()
@@ -179,8 +199,10 @@ impl Workspace {
             .checked_add(1)
             .ok_or_else(|| Failure::new("revision_exhausted"))?;
         let mut pending = BTreeMap::new();
+        let mut types = Vec::new();
         for edit in edits {
             match edit {
+                Edit::DeclareRecord { record } => types.push(record),
                 Edit::Declare { interface } => {
                     let id = interface.id.clone();
                     if self.functions.contains_key(&id) || pending.contains_key(&id) {
@@ -221,7 +243,7 @@ impl Workspace {
                 }
             }
         }
-        self.publish(pending, next)?;
+        self.publish(pending, types, next)?;
         Ok(self.summary())
     }
 
@@ -261,7 +283,18 @@ impl Workspace {
         }
     }
 
-    fn publish(&mut self, pending: BTreeMap<String, Function>, revision: u64) -> Result<()> {
+    fn publish(
+        &mut self,
+        pending: BTreeMap<String, Function>,
+        types: Vec<RecordDecl>,
+        revision: u64,
+    ) -> Result<()> {
+        let new_types = if types.is_empty() {
+            None
+        } else {
+            Some(stage_types(&self.types, types)?)
+        };
+        let types = new_types.as_deref().unwrap_or(&self.types);
         let additions: HashMap<_, _> = pending
             .iter()
             .filter(|(id, _)| !self.signatures.contains_key(*id))
@@ -289,9 +322,9 @@ impl Workspace {
         let mut checked = BTreeMap::new();
         let mut total_nodes = self.nodes;
         for (id, function) in pending {
-            let (syntax, nodes) =
-                adapter::function(&function).map_err(|error| Failure::rejected(&id, error))?;
-            check::validate_partial(syntax, &signature)
+            let (syntax, nodes) = adapter::function(&function, types.len())
+                .map_err(|error| Failure::rejected(&id, error))?;
+            check::validate_partial(syntax, &signature, types)
                 .map_err(|error| Failure::rejected(&id, error))?;
             let dependencies = function
                 .dependencies()
@@ -341,9 +374,18 @@ impl Workspace {
                 .insert(id.clone());
             self.signatures.insert(id, signature);
         }
+        if let Some(types) = new_types {
+            self.types = types;
+        }
         self.nodes = total_nodes;
         self.revision = revision;
         Ok(())
+    }
+
+    pub fn inspect_record(&self, ordinal: u32) -> Result<&RecordType> {
+        self.types
+            .get(ordinal as usize)
+            .ok_or_else(|| Failure::new("unknown_record"))
     }
 
     pub fn inspect(&self, id: &str) -> Result<&Function> {
@@ -380,17 +422,27 @@ impl Workspace {
         } else {
             &[]
         };
+        let expected_record = if let Type::Record(id) = hole.expected {
+            Some(self.inspect_record(id)?)
+        } else {
+            None
+        };
         Ok(Context {
             hole,
             interface: &record.function.interface,
             effects: [],
             heap_allocation: false,
-            ownership: "copy_scalars",
+            ownership: if expected_record.is_some() {
+                "copy_record"
+            } else {
+                "copy_scalars"
+            },
             obligations: ["typecheck", "close_all_holes", "validate_task_behavior"],
             dependencies: &record.dependencies,
             calls,
             intent_operations,
             after,
+            expected_record,
         })
     }
 
@@ -429,7 +481,7 @@ impl Workspace {
             .functions
             .iter()
             .map(|(id, record)| {
-                adapter::function(&record.function)
+                adapter::function(&record.function, self.types.len())
                     .map(|(syntax, _)| syntax)
                     .map_err(|error| Failure::rejected(id, error))
             })
@@ -437,6 +489,7 @@ impl Workspace {
         check::check(crate::parse::File {
             functions,
             enums: Vec::new(),
+            records: self.types.clone(),
         })
         .map_err(|diagnostic| Failure {
             diagnostic: Some(diagnostic),
@@ -449,4 +502,46 @@ impl Workspace {
             .get(id)
             .ok_or_else(|| Failure::in_function("unknown_function", id))
     }
+}
+
+fn stage_types(existing: &[RecordType], declarations: Vec<RecordDecl>) -> Result<Vec<RecordType>> {
+    if existing.len() + declarations.len() > 4096 {
+        return Err(Failure::new("too_many_records"));
+    }
+    let mut names: BTreeSet<_> = existing.iter().map(|record| record.name.clone()).collect();
+    let mut types = existing.to_vec();
+    for record in declarations {
+        if !adapter::valid_id(&record.id) || matches!(record.id.as_str(), "Option" | "Result") {
+            return Err(Failure::new("invalid_record_name"));
+        }
+        if !names.insert(record.id.clone()) {
+            return Err(Failure::new("duplicate_record"));
+        }
+        if record
+            .fields
+            .iter()
+            .any(|field| !adapter::valid_id(&field.name))
+        {
+            return Err(Failure::new("invalid_record_field"));
+        }
+        types.push(RecordType {
+            name: record.id,
+            fields: record
+                .fields
+                .into_iter()
+                .map(|field| RecordField {
+                    name: field.name,
+                    ty: field.ty,
+                    offset: 0,
+                })
+                .collect(),
+            size: 0,
+            align: 0,
+        });
+    }
+    check::records::finish(&mut types).map_err(|diagnostic| Failure {
+        diagnostic: Some(diagnostic),
+        ..Failure::new("invalid_records")
+    })?;
+    Ok(types)
 }

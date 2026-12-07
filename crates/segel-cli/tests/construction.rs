@@ -260,3 +260,37 @@ fn scalar_fragments_use_the_same_binary_intrinsics_as_source() {
     assert_eq!(replies[0]["result"]["open_holes"], 0);
     assert_eq!(replies[1]["result"]["assertions_passed"], 1);
 }
+
+#[test]
+fn typed_record_holes_are_inspectable_and_keep_nominal_identity() {
+    let pair = json!({"record":0});
+    let replies = exchange(vec![
+        json!({"revision":0,"op":"apply","edits":[
+            {"op":"declare_record","record":{"id":"Pair","fields":[{"name":"first","ty":"u8"},{"name":"second","ty":"u32"}]}},
+            {"op":"declare","interface":{"id":"pair","result":pair,"parameters":[]}}
+        ]}),
+        json!({"revision":1,"op":"context","function":"pair","hole":"body"}),
+        json!({"revision":1,"op":"inspect_record","record":0}),
+        json!({"revision":1,"op":"apply","edits":[
+            {"op":"declare_record","record":{"id":"Other","fields":[{"name":"first","ty":"u8"},{"name":"second","ty":"u32"}]}},
+            {"op":"fill_source","function":"pair","hole":"body","source":"Other {first: 1, second: 9}"}
+        ]}),
+        json!({"revision":1,"op":"apply","edits":[
+            {"op":"fill_source","function":"pair","hole":"body","source":"Pair {second: 17, first: 1}"}
+        ]}),
+        json!({"revision":2,"op":"probe","function":"pair","cases":[{"arguments":[],"expected":
+            {"kind":"record","value":{"ty":0,"fields":[{"kind":"int","value":["u8",1]},{"kind":"int","value":["u32",17]}]}}
+        }]}),
+        json!({"revision":2,"op":"snapshot"}),
+    ]);
+    assert_eq!(replies[1]["result"]["expected_record"]["name"], "Pair");
+    assert_eq!(replies[2]["result"]["fields"][1]["offset"], 4);
+    assert_eq!(replies[3]["error"]["diagnostic"]["code"], "S0102");
+    assert_eq!(replies[5]["result"]["assertions_passed"], 1);
+    assert_eq!(replies[6]["result"]["records"].as_array().unwrap().len(), 1);
+    let reopened = exchange(vec![
+        json!({"revision":0,"op":"open","snapshot":replies[6]["result"]}),
+        json!({"revision":1,"op":"snapshot"}),
+    ]);
+    assert_eq!(reopened[1]["result"], replies[6]["result"]);
+}

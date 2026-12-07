@@ -5,8 +5,8 @@ use cranelift_frontend::{FunctionBuilder, Switch, Variable};
 use cranelift_module::{FuncId, Module};
 use cranelift_object::ObjectModule;
 use segel_core::{
-    Argument, ArrayBase, Binary, Expr, ExprKind, Function, MatchArm, Parameter, Program, Span,
-    Stmt, StmtKind, Trap, Type, Unary, Value, ViewType,
+    Argument, ArrayBase, Binary, Expr, ExprKind, Function, MatchArm, Parameter, Program,
+    RecordPlace, Span, Stmt, StmtKind, Trap, Type, Unary, Value, ViewType,
 };
 
 pub(crate) struct Lower<'a, 'm> {
@@ -20,6 +20,7 @@ pub(crate) struct Lower<'a, 'm> {
     views: Vec<(IrValue, IrValue, ViewType)>,
     loop_head_exit: Option<(Block, Block)>,
     postcondition_exit: Option<Block>,
+    return_storage: Option<IrValue>,
 }
 
 impl<'a, 'm> Lower<'a, 'm> {
@@ -42,6 +43,7 @@ impl<'a, 'm> Lower<'a, 'm> {
             views: Vec::new(),
             loop_head_exit: None,
             postcondition_exit: None,
+            return_storage: None,
         };
         let entry = this.ir.create_block();
         this.ir.append_block_params_for_function_params(entry);
@@ -52,20 +54,34 @@ impl<'a, 'm> Lower<'a, 'm> {
             this.ir.append_block_param(exit, ir_type(function.result));
             this.postcondition_exit = Some(exit);
         }
-        for &ty in &function.locals {
+        let parameters = function
+            .parameters
+            .iter()
+            .filter(|param| matches!(param, Parameter::Scalar(_)))
+            .count();
+        let post_slot = function.postcondition.as_ref().map(|post| post.slot);
+        for (index, &ty) in function.locals.iter().enumerate() {
             let var = this.ir.declare_var(ir_type(ty));
+            if matches!(ty, Type::Record(_)) && index >= parameters && Some(index) != post_slot {
+                let address = this.temporary(ty);
+                this.ir.def_var(var, address);
+            }
             this.locals.push((var, ty));
         }
         for &ty in &function.arrays {
-            let size = (ty.length * ty.element_bytes()).max(1);
+            let layout = this.program.layout(ty.element);
+            let size = (ty.length * layout.size).max(1);
             let slot = this.ir.create_sized_stack_slot(ir::StackSlotData::new(
                 ir::StackSlotKind::ExplicitSlot,
                 size,
-                ty.element_bytes().trailing_zeros() as u8,
+                layout.align.trailing_zeros() as u8,
             ));
             this.arrays.push((slot, ty));
         }
         let mut args = this.ir.block_params(entry).to_vec().into_iter();
+        if matches!(function.result, Type::Record(_)) {
+            this.return_storage = args.next();
+        }
         let mut scalar = 0;
         for &ty in &function.parameters {
             let first = args.next().expect("declared parameter");
@@ -108,18 +124,26 @@ impl<'a, 'm> Lower<'a, 'm> {
             match &stmt.kind {
                 StmtKind::Set { slot, value } => {
                     let value = self.expr(value).0;
-                    self.ir.def_var(self.locals[*slot].0, value);
+                    let (variable, ty) = self.locals[*slot];
+                    if matches!(ty, Type::Record(_)) {
+                        let target = self.ir.use_var(variable);
+                        self.store_value(target, value, ty, 0);
+                    } else {
+                        self.ir.def_var(variable, value);
+                    }
                 }
                 StmtKind::InitArray { array, elements } => {
                     let (slot, ty) = self.arrays[*array];
+                    let stride = self.program.layout(ty.element).size as i32;
                     for (index, element) in elements.iter().enumerate() {
                         let value = self.expr(element).0;
-                        self.ir.ins().stack_store(
-                            types::I64,
-                            value,
-                            slot,
-                            index as i32 * ty.element_bytes() as i32,
-                        );
+                        let offset = index as i32 * stride;
+                        if matches!(ty.element, Type::Record(_)) {
+                            let target = self.ir.ins().stack_addr(types::I64, slot, offset);
+                            self.store_value(target, value, ty.element, 0);
+                        } else {
+                            self.ir.ins().stack_store(types::I64, value, slot, offset);
+                        }
                     }
                 }
                 StmtKind::FillArray { array, value } => {
@@ -143,7 +167,31 @@ impl<'a, 'm> Lower<'a, 'm> {
                     } else {
                         value
                     };
-                    self.ir.ins().store(flags, value, address, 0);
+                    self.store_value(address, value, ty, 0);
+                }
+                StmtKind::SetField {
+                    place,
+                    fields,
+                    value,
+                    update,
+                } => {
+                    let (address, ty) = match place {
+                        RecordPlace::Local { slot } => {
+                            let (local, ty) = self.locals[*slot];
+                            (self.ir.use_var(local), ty)
+                        }
+                        RecordPlace::Element { array, index, span } => {
+                            let index = self.expr(index).0;
+                            self.element_address(*array, index, *span)
+                        }
+                    };
+                    let (offset, ty) = self.field_layout(ty, fields);
+                    let old = update.map(|_| self.load_value(address, ty, offset));
+                    let mut value = self.expr(value).0;
+                    if let Some((op, old)) = update.zip(old) {
+                        value = self.binary(op, old, value, ty, stmt.span).0;
+                    }
+                    self.store_value(address, value, ty, offset);
                 }
                 StmtKind::Return { value } => {
                     let (value, ty) = self.expr(value);
@@ -245,6 +293,10 @@ impl<'a, 'm> Lower<'a, 'm> {
     fn return_value(&mut self, value: IrValue, ty: Type) {
         if let Some(exit) = self.postcondition_exit {
             self.ir.ins().jump(exit, &[value.into()]);
+        } else if matches!(ty, Type::Record(_)) {
+            let target = self.return_storage.expect("record result storage");
+            self.store_value(target, value, ty, 0);
+            self.ir.ins().return_(&[]);
         } else if matches!(ty, Type::Enum(_)) {
             let (payload, tag) = self.ir.ins().isplit(value);
             self.ir.ins().return_(&[payload, tag]);
@@ -257,16 +309,16 @@ impl<'a, 'm> Lower<'a, 'm> {
         let span = expression.span;
         match &expression.kind {
             ExprKind::Const { value } => {
-                if let Value::Enum { ty, tag, payload } = *value {
-                    let payload = self.ir.ins().iconst(types::I64, payload as i64);
-                    let tag = self.ir.ins().iconst(types::I64, i64::from(tag));
-                    return (self.ir.ins().iconcat(payload, tag), Type::Enum(ty));
+                if let Value::Enum { ty, tag, payload } = value {
+                    let payload = self.ir.ins().iconst(types::I64, *payload as i64);
+                    let tag = self.ir.ins().iconst(types::I64, i64::from(*tag));
+                    return (self.ir.ins().iconcat(payload, tag), Type::Enum(*ty));
                 }
                 let bits = match value {
                     Value::Unit => 0,
                     Value::Bool(x) => i64::from(*x),
                     Value::Int(_, x) => *x as i64,
-                    Value::Enum { .. } => unreachable!(),
+                    Value::Enum { .. } | Value::Record { .. } => unreachable!("checked constant"),
                 };
                 (self.ir.ins().iconst(ir_type(value.ty()), bits), value.ty())
             }
@@ -277,11 +329,36 @@ impl<'a, 'm> Lower<'a, 'm> {
             ExprKind::Element { array, index } => {
                 let index = self.expr(index).0;
                 let (address, ty) = self.element_address(*array, index, span);
-                let value = self
-                    .ir
-                    .ins()
-                    .load(ir_type(ty), ir::MemFlagsData::new(), address, 0);
-                (value, ty)
+                if matches!(ty, Type::Record(_)) {
+                    // Later arguments can mutate the array after this value has been read.
+                    let snapshot = self.temporary(ty);
+                    self.store_value(snapshot, address, ty, 0);
+                    (snapshot, ty)
+                } else {
+                    (self.load_value(address, ty, 0), ty)
+                }
+            }
+            ExprKind::Record { ty, fields } => {
+                let ty = Type::Record(*ty);
+                let address = self.temporary(ty);
+                for (field, expr) in fields {
+                    let (offset, ty) = self.field_layout(ty, &[*field]);
+                    let value = self.expr(expr).0;
+                    self.store_value(address, value, ty, offset);
+                }
+                (address, ty)
+            }
+            ExprKind::Field { base, field } => {
+                let (base, ty, array_backed) = self.field_base(base);
+                let (offset, ty) = self.field_layout(ty, &[*field]);
+                let value = self.load_value(base, ty, offset);
+                if array_backed && matches!(ty, Type::Record(_)) {
+                    let snapshot = self.temporary(ty);
+                    self.store_value(snapshot, value, ty, 0);
+                    (snapshot, ty)
+                } else {
+                    (value, ty)
+                }
             }
             ExprKind::Match {
                 input,
@@ -337,7 +414,11 @@ impl<'a, 'm> Lower<'a, 'm> {
                 function,
                 arguments,
             } => {
-                let mut args = Vec::with_capacity(arguments.len());
+                let ty = self.program.functions[*function].result;
+                let destination = matches!(ty, Type::Record(_)).then(|| self.temporary(ty));
+                let mut args =
+                    Vec::with_capacity(arguments.len() + usize::from(destination.is_some()));
+                args.extend(destination);
                 for arg in arguments {
                     match arg {
                         Argument::Scalar(expr) => {
@@ -359,7 +440,9 @@ impl<'a, 'm> Lower<'a, 'm> {
                     .module
                     .declare_func_in_func(self.ids[*function], self.ir.func);
                 let call = self.ir.ins().call(handle, &args);
-                let ty = self.program.functions[*function].result;
+                if let Some(destination) = destination {
+                    return (destination, ty);
+                }
                 let results = self.ir.inst_results(call);
                 let value = if matches!(ty, Type::Enum(_)) {
                     let (payload, tag) = (results[0], results[1]);
@@ -652,11 +735,9 @@ impl<'a, 'm> Lower<'a, 'm> {
         let offset = self
             .ir
             .ins()
-            .imul_imm_u(index, i64::from(ty.element_bytes()));
+            .imul_imm_u(index, i64::from(self.program.layout(ty.element).size));
         let address = self.ir.ins().iadd(base, offset);
-        self.ir
-            .ins()
-            .store(ir::MemFlagsData::new(), value, address, 0);
+        self.store_value(address, value, ty.element, 0);
         let next = self.ir.ins().iadd_imm_u(index, 1);
         let complete = self.ir.ins().icmp(IntCC::Equal, next, limit);
         self.ir
@@ -685,7 +766,7 @@ impl<'a, 'm> Lower<'a, 'm> {
         let offset = self
             .ir
             .ins()
-            .imul_imm_u(index, i64::from(ty.element_bytes()));
+            .imul_imm_u(index, i64::from(self.program.layout(ty.element).size));
         let left = self.ir.ins().iadd(a, offset);
         let right = self.ir.ins().iadd(b, offset);
         let flags = ir::MemFlagsData::new();
@@ -725,9 +806,85 @@ impl<'a, 'm> Lower<'a, 'm> {
             .ins()
             .icmp(IntCC::UnsignedGreaterThanOrEqual, index, length);
         self.guard(outside, Trap::IndexOutOfBounds, span);
-        let stride = i64::from(ir_type(element).bytes());
+        let stride = i64::from(self.program.layout(element).size);
         let offset = self.ir.ins().imul_imm_u(index, stride);
         (self.ir.ins().iadd(base, offset), element)
+    }
+
+    fn temporary(&mut self, ty: Type) -> IrValue {
+        let layout = self.program.layout(ty);
+        let slot = self.ir.create_sized_stack_slot(ir::StackSlotData::new(
+            ir::StackSlotKind::ExplicitSlot,
+            layout.size,
+            layout.align.trailing_zeros() as u8,
+        ));
+        self.ir.ins().stack_addr(types::I64, slot, 0)
+    }
+
+    fn field_layout(&self, mut ty: Type, fields: &[usize]) -> (i32, Type) {
+        let mut offset = 0;
+        for &index in fields {
+            let Type::Record(id) = ty else {
+                unreachable!("checked field path")
+            };
+            let field = &self.program.records[id as usize].fields[index];
+            offset += field.offset as i32;
+            ty = field.ty;
+        }
+        (offset, ty)
+    }
+
+    fn field_base(&mut self, expression: &Expr) -> (IrValue, Type, bool) {
+        match &expression.kind {
+            ExprKind::Element { array, index } => {
+                let index = self.expr(index).0;
+                let (value, ty) = self.element_address(*array, index, expression.span);
+                (value, ty, true)
+            }
+            ExprKind::Field { base, field } => {
+                let (base, ty, array_backed) = self.field_base(base);
+                let (offset, ty) = self.field_layout(ty, &[*field]);
+                (self.load_value(base, ty, offset), ty, array_backed)
+            }
+            _ => {
+                let (value, ty) = self.expr(expression);
+                (value, ty, false)
+            }
+        }
+    }
+
+    fn load_value(&mut self, address: IrValue, ty: Type, offset: i32) -> IrValue {
+        if matches!(ty, Type::Record(_)) {
+            self.ir.ins().iadd_imm_s(address, i64::from(offset))
+        } else {
+            self.ir
+                .ins()
+                .load(ir_type(ty), ir::MemFlagsData::new(), address, offset)
+        }
+    }
+
+    fn store_value(&mut self, destination: IrValue, value: IrValue, ty: Type, offset: i32) {
+        if let Type::Record(id) = ty {
+            let new_base = self.ir.ins().iadd_imm_s(destination, i64::from(offset));
+            self.copy_record(new_base, value, id, 0);
+        } else {
+            self.ir
+                .ins()
+                .store(ir::MemFlagsData::new(), value, destination, offset);
+        }
+    }
+
+    fn copy_record(&mut self, destination: IrValue, source: IrValue, id: u32, base: i32) {
+        let program = self.program;
+        for field in &program.records[id as usize].fields {
+            let offset = base + field.offset as i32;
+            if let Type::Record(id) = field.ty {
+                self.copy_record(destination, source, id, offset);
+            } else {
+                let value = self.load_value(source, field.ty, offset);
+                self.store_value(destination, value, field.ty, offset);
+            }
+        }
     }
 
     fn guard(&mut self, condition: IrValue, kind: Trap, span: Span) {
@@ -748,6 +905,9 @@ impl<'a, 'm> Lower<'a, 'm> {
 pub(crate) fn ir_type(ty: Type) -> ir::Type {
     if matches!(ty, Type::Enum(_)) {
         return types::I128;
+    }
+    if matches!(ty, Type::Record(_)) {
+        return types::I64;
     }
     match ty.width().unwrap_or(8) {
         8 => types::I8,

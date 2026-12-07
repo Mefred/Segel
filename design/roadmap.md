@@ -1,6 +1,6 @@
 # Implementation roadmap
 
-The [implementation log](../PROGRESS.md) records checked-in coverage. M0 is complete. M1, M2 and M3a have a scalar vertical slice. Their full gates remain open, and the remaining milestones are planned. Numeric thresholds are provisional engineering targets, to be calibrated on the pinned reference machine after the first baseline runs. Changes to safety or semantics require a decision record and updated conformance cases.
+The [implementation log](../PROGRESS.md) records checked-in coverage. M0 is complete. M1, M2 and M3a have native scalar and copyable-record vertical slices. Their full gates remain open, and the remaining milestones are planned. Numeric thresholds are provisional engineering targets, to be calibrated on the pinned reference machine after the first baseline runs. Changes to safety or semantics require a decision record and updated conformance cases.
 
 | Milestone | Dependency and deliverables | Gate |
 | --- | --- | --- |
@@ -13,6 +13,12 @@ The [implementation log](../PROGRESS.md) records checked-in coverage. M0 is comp
 | **M5 · End-to-end validation** | M3b and M4. Measure builds, executables and agent task sessions in matched-tooling and best-supported-tooling lanes. Compare surface against explicit core, lexical against last-use loans, explicit against forwarded reborrows, and diagnostics and context selection before optional grammar masking. Measure elaboration and loan-pass cost separately and report its effect on complete validated task time. | Produce raw artifacts and paired confidence intervals for all six languages where features are comparable. Show coverage, success floor and failures. Unsupported features stay visible. No claim of overall advantage without supported compile/runtime and task endpoints. |
 | **M6 · Targeted language extensions** | After native baseline and initial evidence. Specify individual extensions for returned views, scoped arenas, generalized iterators, native SIMD and richer bulk syntax, floats, owned fork/join or audited foreign interface. Extend the model and benchmark before exposing each one. | Each extension has a compatible spec and trace, negative tests, budget accounting and a measured acceptance criterion on a named workload. Rerun baseline snapshots and agent tasks so local gains do not hide end-to-end regressions. |
 | **M7 · Portability and self-hosting** | After conformance, profiling and package/build stability. Add a second target and verify it before replacing Rust components. First self-host a formatter or library, then isolated compiler stages with a pinned Rust bootstrap path. | Check stage-to-stage behavior with clean deterministic inputs and publish bootstrap provenance. Require independent fallback and cross-target conformance before relying on the new compiler for its own release. |
+
+## Practical systems increments
+
+Binary operations and the caller-buffer VM cover checked dispatch and typed failures. The nested value-record slice covers nominal layout, arrays and slices of records, by-value calls, mutation and equivalent graph construction. Its acceptance includes initialization order, copy-at-argument sequencing, proof of independent array updates, and matching results and trap sites in both native profiles.
+
+The next implementation dependencies are real module visibility and hosted byte streams. Explicit call-boundary capabilities and affine cleanup precede general owned buffers, arenas and returned borrows. Aggregate enum payloads share the finite checked layout and ABI machinery. Extend partial semantic obligations only after a concrete ownership or effect boundary has an accepted execution judgment.
 
 ## Semantic construction research track
 
