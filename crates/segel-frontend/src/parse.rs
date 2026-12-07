@@ -23,6 +23,7 @@ impl<'s> Expr<'s> {
             ExprKind::Unary(_, input)
             | ExprKind::Cast(_, input)
             | ExprKind::Index(_, input)
+            | ExprKind::Try(input)
             | ExprKind::Repeat(input, _) => input.depth,
             ExprKind::Call(_, _, arguments)
             | ExprKind::Array(arguments)
@@ -59,6 +60,7 @@ pub(crate) enum ExprKind<'s> {
     },
     Array(Vec<Expr<'s>>),
     Repeat(Box<Expr<'s>>, u32),
+    Try(Box<Expr<'s>>),
     Index(&'s str, Box<Expr<'s>>),
     Length(&'s str),
     Deref(&'s str),
@@ -958,24 +960,26 @@ impl<'s> Parser<'_, 's> {
         Ok(values)
     }
 
-    fn postfix(&mut self, atom: Expr<'s>) -> Result<Expr<'s>> {
-        if !self.at("[") && !self.at(".") {
-            return Ok(atom);
+    fn postfix(&mut self, mut atom: Expr<'s>) -> Result<Expr<'s>> {
+        if self.at("[") || self.at(".") {
+            let ExprKind::Name(name) = atom.kind else {
+                return Err(self.unsupported("indexing and length require a named array or view"));
+            };
+            let span = self.advance().span;
+            atom = if self.tokens[self.cursor - 1].kind == Kind::Symbol("[") {
+                let index = self.expr(0)?;
+                self.expect("]")?;
+                Expr::new(span, ExprKind::Index(name, Box::new(index)))?
+            } else {
+                self.expect("len")?;
+                Expr::new(span, ExprKind::Length(name))?
+            };
         }
-        let ExprKind::Name(name) = atom.kind else {
-            return Err(
-                self.unsupported("this profile supports indexing and length on named fixed arrays")
-            );
-        };
-        let span = self.advance().span;
-        if self.tokens[self.cursor - 1].kind == Kind::Symbol("[") {
-            let index = self.expr(0)?;
-            self.expect("]")?;
-            Expr::new(span, ExprKind::Index(name, Box::new(index)))
-        } else {
-            self.expect("len")?;
-            Expr::new(span, ExprKind::Length(name))
+        while self.at("?") {
+            let span = self.advance().span;
+            atom = Expr::new(span, ExprKind::Try(Box::new(atom)))?;
         }
+        Ok(atom)
     }
 }
 

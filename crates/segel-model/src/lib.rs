@@ -55,7 +55,7 @@ pub fn evaluate(
     arguments: &[Value],
     limits: Limits,
 ) -> Result<Value, Failure> {
-    if program.version != FORMAT_VERSION {
+    if !matches!(program.version, 1 | FORMAT_VERSION) {
         return Err(Failure::UnsupportedVersion(program.version));
     }
     let mut evaluator = Evaluator {
@@ -77,10 +77,22 @@ struct Evaluator<'p> {
 
 enum Flow {
     Next,
-    Return(Value),
     Break,
     Continue,
 }
+
+enum Stop {
+    Fault(Failure),
+    Return(Value),
+}
+
+impl From<Failure> for Stop {
+    fn from(failure: Failure) -> Self {
+        Self::Fault(failure)
+    }
+}
+
+type Evaluation<T> = Result<T, Stop>;
 
 type Memory = Rc<RefCell<Vec<Value>>>;
 
@@ -161,29 +173,58 @@ impl Evaluator<'_> {
             .checked_sub(1)
             .ok_or(Failure::CallDepthExceeded)?;
         let result = self.block(&fun.body, &mut frame);
+        let result = self.finish_call(fun, result, &mut frame);
         self.depth += 1;
-        let value = match result? {
-            Flow::Return(value) => value,
-            Flow::Next if fun.result == Type::Unit => Value::Unit,
-            Flow::Next => {
+        result
+    }
+
+    fn finish_call(
+        &mut self,
+        fun: &segel_core::Function,
+        result: Evaluation<Flow>,
+        frame: &mut Frame<'_>,
+    ) -> Result<Value, Failure> {
+        let value = match result {
+            Err(Stop::Return(value)) => value,
+            Err(Stop::Fault(failure)) => return Err(failure),
+            Ok(Flow::Next) if fun.result == Type::Unit => Value::Unit,
+            Ok(Flow::Next) => {
                 return Err(Failure::InvalidCore(
                     "function fell through without a result",
                 ));
             }
-            Flow::Break | Flow::Continue => {
+            Ok(Flow::Break | Flow::Continue) => {
                 return Err(Failure::InvalidCore("loop control escaped the function"));
             }
         };
         validate(value, fun.result)?;
+        if let Some(post) = &fun.postcondition {
+            if frame.types.get(post.slot) != Some(&fun.result) {
+                return Err(Failure::InvalidCore(
+                    "postcondition result slot type mismatch",
+                ));
+            }
+            frame.locals[post.slot] = Some(value);
+            let condition = match self.expr(&post.condition, frame) {
+                Ok(condition) => condition,
+                Err(Stop::Fault(failure)) => return Err(failure),
+                Err(Stop::Return(_)) => {
+                    return Err(Failure::InvalidCore("early return in a contract"));
+                }
+            };
+            if !boolean(condition)? {
+                return Err(Failure::Trap {
+                    kind: Trap::PostconditionFalse,
+                    span: post.span,
+                });
+            }
+        }
         Ok(value)
     }
 
-    fn nested<T>(
-        &mut self,
-        evaluate: impl FnOnce(&mut Self) -> Result<T, Failure>,
-    ) -> Result<T, Failure> {
+    fn nested<T>(&mut self, evaluate: impl FnOnce(&mut Self) -> Evaluation<T>) -> Evaluation<T> {
         if self.nesting == 256 {
-            return Err(Failure::EvaluationDepthExceeded);
+            return Err(Failure::EvaluationDepthExceeded.into());
         }
         self.nesting += 1;
         let result = evaluate(self);
@@ -191,11 +232,11 @@ impl Evaluator<'_> {
         result
     }
 
-    fn block(&mut self, block: &[Stmt], frame: &mut Frame<'_>) -> Result<Flow, Failure> {
+    fn block(&mut self, block: &[Stmt], frame: &mut Frame<'_>) -> Evaluation<Flow> {
         self.nested(|this| this.block_inner(block, frame))
     }
 
-    fn block_inner(&mut self, block: &[Stmt], frame: &mut Frame<'_>) -> Result<Flow, Failure> {
+    fn block_inner(&mut self, block: &[Stmt], frame: &mut Frame<'_>) -> Evaluation<Flow> {
         for stmt in block {
             self.tick()?;
             match &stmt.kind {
@@ -216,7 +257,8 @@ impl Evaluator<'_> {
                     if elements.len() != ty.length as usize {
                         return Err(Failure::InvalidCore(
                             "array initializer length disagrees with its type",
-                        ));
+                        )
+                        .into());
                     }
                     let mut values = Vec::with_capacity(elements.len());
                     for element in elements {
@@ -257,18 +299,19 @@ impl Evaluator<'_> {
                     };
                     let (array, ty) = array_memory(frame, *array)?;
                     if !ty.mutable {
-                        return Err(Failure::InvalidCore("write through a shared view"));
+                        return Err(Failure::InvalidCore("write through a shared view").into());
                     }
                     validate(value, ty.element)?;
                     array.borrow_mut()[index] = value;
                 }
-                StmtKind::Return { value } => return Ok(Flow::Return(self.expr(value, frame)?)),
+                StmtKind::Return { value } => return Err(Stop::Return(self.expr(value, frame)?)),
                 StmtKind::Assert { condition } => {
                     if !boolean(self.expr(condition, frame)?)? {
                         return Err(Failure::Trap {
                             kind: Trap::AssertionFalse,
                             span: stmt.span,
-                        });
+                        }
+                        .into());
                     }
                 }
                 StmtKind::Contract { condition, post } => {
@@ -281,7 +324,8 @@ impl Evaluator<'_> {
                         return Err(Failure::Trap {
                             kind,
                             span: stmt.span,
-                        });
+                        }
+                        .into());
                     }
                 }
                 StmtKind::Evaluate { value } => {
@@ -315,7 +359,6 @@ impl Evaluator<'_> {
                         match self.block(body, frame)? {
                             Flow::Next | Flow::Continue => {}
                             Flow::Break => break,
-                            returned => return Ok(returned),
                         }
                     }
                 }
@@ -326,11 +369,11 @@ impl Evaluator<'_> {
         Ok(Flow::Next)
     }
 
-    fn expr(&mut self, expr: &Expr, frame: &mut Frame<'_>) -> Result<Value, Failure> {
+    fn expr(&mut self, expr: &Expr, frame: &mut Frame<'_>) -> Evaluation<Value> {
         self.nested(|this| this.expr_inner(expr, frame))
     }
 
-    fn expr_inner(&mut self, expr: &Expr, frame: &mut Frame<'_>) -> Result<Value, Failure> {
+    fn expr_inner(&mut self, expr: &Expr, frame: &mut Frame<'_>) -> Evaluation<Value> {
         self.tick()?;
         match &expr.kind {
             ExprKind::Const { value } => {
@@ -338,17 +381,17 @@ impl Evaluator<'_> {
                 Ok(*value)
             }
             ExprKind::Local { slot } => {
-                frame
+                Ok(frame
                     .locals
                     .get(*slot)
                     .and_then(|slot| *slot)
                     .ok_or(Failure::InvalidCore(
                         "read of unknown or uninitialized local",
-                    ))
+                    ))?)
             }
             ExprKind::Element { array, index } => {
                 let index = index_value(self.expr(index, frame)?)?;
-                get_element(frame, *array, index, expr.span)
+                Ok(get_element(frame, *array, index, expr.span)?)
             }
             ExprKind::Match {
                 input,
@@ -361,6 +404,23 @@ impl Evaluator<'_> {
                 validate(value, *result)?;
                 Ok(value)
             }
+            ExprKind::Propagate {
+                input,
+                success,
+                return_enum,
+            } => match self.expr(input, frame)? {
+                Value::Enum {
+                    tag: 0, payload, ..
+                } => Ok(payload_value(*success, payload)?),
+                Value::Enum {
+                    tag: 1, payload, ..
+                } => Err(Stop::Return(Value::Enum {
+                    ty: *return_enum,
+                    tag: 1,
+                    payload,
+                })),
+                _ => Err(Failure::InvalidCore("propagation expects a Result value").into()),
+            },
             ExprKind::Variant { ty, tag, payload } => {
                 let variant = self
                     .program
@@ -383,7 +443,8 @@ impl Evaluator<'_> {
                     _ => {
                         return Err(Failure::InvalidCore(
                             "enum payload does not match its definition",
-                        ));
+                        )
+                        .into());
                     }
                 };
                 Ok(Value::Enum {
@@ -398,7 +459,7 @@ impl Evaluator<'_> {
                 let left = left.borrow();
                 let right = right.borrow();
                 if a.element != b.element || left.len() != right.len() {
-                    return Err(Failure::InvalidCore("array equality type mismatch"));
+                    return Err(Failure::InvalidCore("array equality type mismatch").into());
                 }
                 for (&a, &b) in left.iter().zip(right.iter()) {
                     self.tick()?;
@@ -413,7 +474,7 @@ impl Evaluator<'_> {
                 Ok(Value::Int(Type::Usize, memory.borrow().len() as u64))
             }
             ExprKind::Unary { operator, input } => {
-                unary(*operator, self.expr(input, frame)?, expr.span)
+                Ok(unary(*operator, self.expr(input, frame)?, expr.span)?)
             }
             ExprKind::Binary {
                 operator,
@@ -430,10 +491,10 @@ impl Evaluator<'_> {
                     _ => {}
                 }
                 let b = self.expr(right, frame)?;
-                integer::binary(*operator, a, b, expr.span)
+                Ok(integer::binary(*operator, a, b, expr.span)?)
             }
             ExprKind::Cast { target, input } => {
-                integer::cast(self.expr(input, frame)?, *target, expr.span)
+                Ok(integer::cast(self.expr(input, frame)?, *target, expr.span)?)
             }
             ExprKind::Call {
                 function,
@@ -448,7 +509,8 @@ impl Evaluator<'_> {
                             if borrow.mutable && !ty.mutable {
                                 return Err(Failure::InvalidCore(
                                     "exclusive reborrow of a shared view",
-                                ));
+                                )
+                                .into());
                             }
                             RuntimeArg::View(View {
                                 memory: memory.clone(),
@@ -461,7 +523,7 @@ impl Evaluator<'_> {
                     };
                     args.push(value);
                 }
-                self.call(*function, &args)
+                Ok(self.call(*function, &args)?)
             }
         }
     }

@@ -443,3 +443,22 @@ fn match_patterns_are_nominal_exhaustive_and_bind_payloads() {
         assert_eq!(check(&source).err().unwrap().code, code, "{body}");
     }
 }
+
+#[test]
+fn propagation_requires_the_prelude_result_and_exact_error_identity() {
+    let common = "enum A { Bad } enum B { Bad } fn a() -> Result<i32, A> = .Err(.Bad);";
+    for declaration in [
+        "fn f() -> i32 = a()?;",
+        "fn f() -> Result<i32, B> = .Ok(a()?);",
+        "fn f() -> Result<i32, A> { let x: Option<i32> = .None; return .Ok(x?); }",
+    ] {
+        let source = format!("{common} {declaration}");
+        assert_eq!(
+            segel_frontend::check(&source)
+                .err()
+                .expect("must reject")
+                .code,
+            "S0123"
+        );
+    }
+}

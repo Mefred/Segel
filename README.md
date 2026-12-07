@@ -4,7 +4,7 @@ Segel is a native systems programming language designed to reduce the total time
 
 ## Project status
 
-The research baseline includes four complete workloads across Rust, Goose, C, C++, and Zig, with measured token counts from three tokenizers. The initial compiler checks and evaluates the single-module profile for scalars, fixed local arrays, and borrowed slice parameters and emits x86-64 Linux executables. See the [implementation log](PROGRESS.md) for supported features and validation evidence.
+The research baseline includes four complete workloads across Rust, Goose, C, C++, and Zig, with measured token counts from three tokenizers. The initial compiler emits native x86-64 Linux executables for a single-module profile with scalars, fixed local arrays, borrowed slice parameters, tagged enums, exhaustive matching, and `Result` propagation. The [frame decoder](examples/frame.sg) illustrates the typed error path. See the [implementation log](PROGRESS.md) for supported features and validation evidence.
 
 ## Try the scalar profile
 

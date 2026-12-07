@@ -19,6 +19,7 @@ pub(crate) struct Lower<'a, 'm> {
     arrays: Vec<(ir::StackSlot, segel_core::ArrayType)>,
     views: Vec<(IrValue, IrValue, ViewType)>,
     loop_head_exit: Option<(Block, Block)>,
+    postcondition_exit: Option<Block>,
 }
 
 impl<'a, 'm> Lower<'a, 'm> {
@@ -40,11 +41,17 @@ impl<'a, 'm> Lower<'a, 'm> {
             arrays: Vec::new(),
             views: Vec::new(),
             loop_head_exit: None,
+            postcondition_exit: None,
         };
         let entry = this.ir.create_block();
         this.ir.append_block_params_for_function_params(entry);
         this.ir.switch_to_block(entry);
         this.ir.seal_block(entry);
+        if function.postcondition.is_some() {
+            let exit = this.ir.create_block();
+            this.ir.append_block_param(exit, ir_type(function.result));
+            this.postcondition_exit = Some(exit);
+        }
         for &ty in &function.locals {
             let var = this.ir.declare_var(ir_type(ty));
             this.locals.push((var, ty));
@@ -80,7 +87,17 @@ impl<'a, 'm> Lower<'a, 'm> {
         }
         if this.statements(&function.body) {
             let unit = this.ir.ins().iconst(types::I8, 0);
-            this.ir.ins().return_(&[unit]);
+            this.return_value(unit, Type::Unit);
+        }
+        if let Some(post) = &function.postcondition {
+            let exit = this.postcondition_exit.take().expect("contract exit block");
+            this.ir.switch_to_block(exit);
+            let value = this.ir.block_params(exit)[0];
+            this.ir.def_var(this.locals[post.slot].0, value);
+            let condition = this.expr(&post.condition).0;
+            let bad = this.ir.ins().icmp_imm_s(IntCC::Equal, condition, 0);
+            this.guard(bad, Trap::PostconditionFalse, post.span);
+            this.return_value(value, function.result);
         }
         this.ir.seal_all_blocks();
         this.ir.finalize(this.module.target_config());
@@ -226,7 +243,9 @@ impl<'a, 'm> Lower<'a, 'm> {
     }
 
     fn return_value(&mut self, value: IrValue, ty: Type) {
-        if matches!(ty, Type::Enum(_)) {
+        if let Some(exit) = self.postcondition_exit {
+            self.ir.ins().jump(exit, &[value.into()]);
+        } else if matches!(ty, Type::Enum(_)) {
             let (payload, tag) = self.ir.ins().isplit(value);
             self.ir.ins().return_(&[payload, tag]);
         } else {
@@ -281,6 +300,22 @@ impl<'a, 'm> Lower<'a, 'm> {
                 }
                 self.ir.switch_to_block(join);
                 (output, *result)
+            }
+            ExprKind::Propagate {
+                input,
+                success,
+                return_enum,
+            } => {
+                let value = self.expr(input).0;
+                let (payload, tag) = self.ir.ins().isplit(value);
+                let ok = self.ir.ins().icmp_imm_s(IntCC::Equal, tag, 0);
+                let resume = self.ir.create_block();
+                let exit = self.ir.create_block();
+                self.ir.ins().brif(ok, resume, &[], exit, &[]);
+                self.ir.switch_to_block(exit);
+                self.return_value(value, Type::Enum(*return_enum));
+                self.ir.switch_to_block(resume);
+                (self.unpack_payload(payload, *success), *success)
             }
             ExprKind::Variant { ty, tag, payload } => {
                 let low = if let Some(value) = payload {
@@ -393,15 +428,19 @@ impl<'a, 'm> Lower<'a, 'm> {
     fn bind_payload(&mut self, bind: Option<usize>, payload: IrValue) {
         if let Some(slot) = bind {
             let (variable, ty) = self.locals[slot];
-            let value = match ty {
-                Type::Enum(_) => {
-                    let empty = self.ir.ins().iconst(types::I64, 0);
-                    self.ir.ins().iconcat(empty, payload)
-                }
-                ty if ir_type(ty) == types::I64 => payload,
-                _ => self.ir.ins().ireduce(ir_type(ty), payload),
-            };
+            let value = self.unpack_payload(payload, ty);
             self.ir.def_var(variable, value);
+        }
+    }
+
+    fn unpack_payload(&mut self, payload: IrValue, ty: Type) -> IrValue {
+        match ty {
+            Type::Enum(_) => {
+                let empty = self.ir.ins().iconst(types::I64, 0);
+                self.ir.ins().iconcat(empty, payload)
+            }
+            ty if ir_type(ty) == types::I64 => payload,
+            _ => self.ir.ins().ireduce(ir_type(ty), payload),
         }
     }
 

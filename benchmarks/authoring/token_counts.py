@@ -21,12 +21,14 @@ def main():
     qwen = Tokenizer.from_file(str(args.qwen_tokenizer))
     openai = [tiktoken.get_encoding(name) for name in ("o200k_base", "cl100k_base")]
     print("source,bytes,o200k_base,cl100k_base,qwen3_4b")
-    for source in sorted(ROOT.glob("*.sg")):
+    sources = {path.name: path for path in ROOT.glob("*.sg")}
+    sources["propagation-context.sg"] = ROOT.parent.parent / "examples/frame.sg"
+    for name, source in sorted(sources.items()):
         data = source.read_bytes()
         text = data.decode("utf-8")
         counts = [len(codec.encode_ordinary(text)) for codec in openai]
         counts.append(len(qwen.encode(text, add_special_tokens=False).ids))
-        print(source.name, len(data), *counts, sep=",")
+        print(name, len(data), *counts, sep=",")
 
 
 if __name__ == "__main__":

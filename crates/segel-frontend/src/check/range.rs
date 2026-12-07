@@ -89,7 +89,8 @@ impl<'s> Constraints<'_, '_, 's> {
             | ExprKind::Deref(_)
             | ExprKind::Borrow { .. }
             | ExprKind::Variant { .. }
-            | ExprKind::Match(..) => None,
+            | ExprKind::Match(..)
+            | ExprKind::Try(_) => None,
         }
     }
 
@@ -120,7 +121,7 @@ impl<'s> Constraints<'_, '_, 's> {
                 self.constrain(expected, expr.span)?;
             }
             ExprKind::Index(_, index) => self.expression(index, Some(Type::Usize))?,
-            ExprKind::Cast(_, inner) => self.expression(inner, None)?,
+            ExprKind::Cast(_, inner) | ExprKind::Try(inner) => self.expression(inner, None)?,
             ExprKind::Unary(_, inner) => self.expression(inner, expected)?,
             ExprKind::Binary(op, a, b) => self.operands(*op, a, b, expected)?,
             ExprKind::Call(name, false, args) => {

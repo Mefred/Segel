@@ -102,9 +102,9 @@ impl Loans {
                 self.expression(left)?;
                 self.expression(right)?;
             }
-            ExprKind::Unary { input, .. } | ExprKind::Cast { input, .. } => {
-                self.expression(input)?
-            }
+            ExprKind::Unary { input, .. }
+            | ExprKind::Cast { input, .. }
+            | ExprKind::Propagate { input, .. } => self.expression(input)?,
             ExprKind::Element { array, index } => {
                 self.expression(index)?;
                 self.check(*array, false, expr.span)?;

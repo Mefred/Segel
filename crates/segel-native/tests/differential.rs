@@ -342,3 +342,45 @@ fn enum_matches_extract_payloads_and_evaluate_only_the_selected_arm() {
     "#,
     );
 }
+
+#[test]
+fn result_propagation_preserves_order_and_runs_postconditions() {
+    compare(include_str!("../../../examples/frame.sg"));
+    compare(include_str!(
+        "../../../benchmarks/authoring/propagation-explicit.sg"
+    ));
+    compare(
+        r#"
+        enum Fault { Missing, BadTag }
+        enum Marker { Fixed }
+        fn parse(allow: bool) -> Result<Marker, Fault> {
+            if (allow) return .Ok(.Fixed);
+            return .Err(.BadTag);
+        }
+        fn number(marker: Marker, x: u64) -> u64 = x;
+        fn lift(allow: bool) -> Result<u64, Fault> ensures(allow || !allow) =
+            .Ok(number(parse(allow)?, if_trap(allow)));
+        fn if_trap(allow: bool) -> u64 {
+            if (allow) return 18446744073709551615;
+            return 1 / 0;
+        }
+        pub fn main() -> i32 {
+            assert(lift(false) == .Err(.BadTag));
+            assert(lift(true) == .Ok(18446744073709551615));
+            return 0;
+        }
+        "#,
+    );
+    compare(
+        r#"
+        fn err() -> Result<i32, u8> = .Err(41);
+        fn outer(allow: bool) -> Result<u64, u8> ensures(allow) {
+            return .Ok((err()? as u64) + (1 / 0));
+        }
+        pub fn main() -> i32 {
+            outer(false);
+            return 0;
+        }
+        "#,
+    );
+}

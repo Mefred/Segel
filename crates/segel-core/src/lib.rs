@@ -4,7 +4,7 @@
 
 use serde::{Deserialize, Serialize};
 
-pub const FORMAT_VERSION: u32 = 1;
+pub const FORMAT_VERSION: u32 = 2;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Span {
@@ -151,6 +151,11 @@ pub enum ExprKind {
         input: Box<Expr>,
         arms: Vec<MatchArm<Expr>>,
         result: Type,
+    },
+    Propagate {
+        input: Box<Expr>,
+        success: Type,
+        return_enum: u32,
     },
     ArrayEqual {
         left: usize,
@@ -302,7 +307,16 @@ pub struct Function {
     pub locals: Vec<Type>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub arrays: Vec<ArrayType>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub postcondition: Option<Postcondition>,
     pub body: Vec<Stmt>,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct Postcondition {
+    pub slot: usize,
+    pub condition: Expr,
+    pub span: Span,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]

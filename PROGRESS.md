@@ -67,3 +67,7 @@ Nominal enums and concrete prelude Option and Result applications can carry one 
 ## Nominal pattern matching
 
 Statement and value matches select one exhaustive enum arm and bind its scalar or payloadless-enum payload. The checker rejects duplicates, missing cases, incorrect payload shapes and qualifications for another enum. The native and reference tests cover nested error matches and confirm that only the selected arm runs.
+
+## Result propagation
+
+Postfix `?` unwraps a prelude `Result` on success and returns its error when the enclosing function has the same error type. Errors skip subsequent operands and go through the ordinary postcondition path. The [frame decoder](examples/frame.sg) passes the reference evaluator and both native profiles and uses 27.0–28.1% fewer source tokens than its explicit-match counterpart. The checked interchange advances to version 2 and the evaluator continues to read the original version 1 fixtures. [Implementation decision](design/decisions/011-nominal-enum-slice.md).

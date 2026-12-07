@@ -63,8 +63,12 @@ fn distinguishes_resource_bounds_from_language_traps() {
 
 #[test]
 fn rejects_incompatible_model_version() {
+    let next_version = segel_core::FORMAT_VERSION + 1;
     assert_eq!(
-        run(r#"{"version":2,"functions":[]}"#, Limits::default()),
-        Err(Failure::UnsupportedVersion(2))
+        run(
+            &format!(r#"{{"version":{next_version},"functions":[]}}"#),
+            Limits::default()
+        ),
+        Err(Failure::UnsupportedVersion(next_version))
     );
 }

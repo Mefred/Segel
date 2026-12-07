@@ -4,7 +4,8 @@ use std::collections::HashMap;
 
 use segel_core::{
     Argument, ArrayBase, ArrayType, Binary, Borrow, EnumType, Expr, ExprKind, FORMAT_VERSION,
-    Function, MatchArm, Parameter, Program, Span, Stmt, StmtKind, Type, Unary, Value, ViewType,
+    Function, MatchArm, Parameter, Postcondition, Program, Span, Stmt, StmtKind, Type, Unary,
+    Value, ViewType,
 };
 
 use crate::parse::LocalType;
@@ -106,7 +107,6 @@ struct Body<'f, 's> {
     iteration_loans: Vec<(ArrayBase, bool)>,
     array_bytes: u32,
     loop_kind: Option<Loop>,
-    post: Option<(usize, Stmt)>,
     result: Type,
 }
 
@@ -126,7 +126,6 @@ impl<'s> Body<'_, 's> {
             iteration_loans: Vec::new(),
             array_bytes: 0,
             loop_kind: None,
-            post: None,
             result: function.result,
         };
         for &(name, span, ty) in &function.parameters {
@@ -138,9 +137,16 @@ impl<'s> Body<'_, 's> {
         }
         let mut body = Vec::new();
         if let Some((span, condition)) = function.pre {
-            body.push(this.contract(span, &condition, false)?);
+            let condition = this.contract(&condition)?;
+            body.push(stmt(
+                StmtKind::Contract {
+                    condition,
+                    post: false,
+                },
+                span,
+            ));
         }
-        if let Some((span, condition)) = function.post {
+        let postcondition = if let Some((span, condition)) = function.post {
             let slot = this.slot(function.result);
             if function.result != Type::Unit {
                 this.scopes[0].insert(
@@ -152,10 +158,16 @@ impl<'s> Body<'_, 's> {
                     },
                 );
             }
-            let contract = this.contract(span, &condition, true)?;
+            let condition = this.contract(&condition)?;
             this.scopes[0].remove("result");
-            this.post = Some((slot, contract));
-        }
+            Some(Postcondition {
+                slot,
+                condition,
+                span,
+            })
+        } else {
+            None
+        };
         let (statements, falls_through) = this.statements(&function.body)?;
         body.extend(statements);
         if falls_through && function.result != Type::Unit {
@@ -164,17 +176,6 @@ impl<'s> Body<'_, 's> {
                 function.span,
                 "the function may end without returning a value",
             ));
-        }
-        if falls_through && this.post.is_some() {
-            let result = this.return_kind(
-                &mut body,
-                function.span,
-                Expr {
-                    span: function.span,
-                    kind: ExprKind::Const { value: Value::Unit },
-                },
-            );
-            body.push(stmt(result, function.span));
         }
         crate::borrowck::check(&body)?;
         Ok(Function {
@@ -187,26 +188,14 @@ impl<'s> Body<'_, 's> {
             result: function.result,
             locals: this.locals,
             arrays: this.arrays,
+            postcondition,
             body,
         })
     }
 
-    fn contract(&mut self, span: Span, source: &parse::Expr<'s>, post: bool) -> Result<Stmt> {
+    fn contract(&mut self, source: &parse::Expr<'s>) -> Result<Expr> {
         ensure_total_contract(source)?;
-        let (condition, _) = self.expr(source, Some(Type::Bool))?;
-        Ok(stmt(StmtKind::Contract { condition, post }, span))
-    }
-
-    fn return_kind(&self, body: &mut Vec<Stmt>, span: Span, value: Expr) -> StmtKind {
-        if let Some((slot, contract)) = &self.post {
-            body.push(stmt(StmtKind::Set { slot: *slot, value }, span));
-            body.push(contract.clone());
-            StmtKind::Return {
-                value: local(*slot, span),
-            }
-        } else {
-            StmtKind::Return { value }
-        }
+        self.expr(source, Some(Type::Bool)).map(|(expr, _)| expr)
     }
 
     fn slot(&mut self, ty: Type) -> usize {
@@ -389,7 +378,7 @@ impl<'s> Body<'_, 's> {
                 Source::Return(value) => {
                     let (value, _) = self.expr(value, Some(self.result))?;
                     falls_through = false;
-                    self.return_kind(&mut body, span, value)
+                    StmtKind::Return { value }
                 }
                 Source::Assert(condition) => {
                     let (condition, _) = self.expr(condition, Some(Type::Bool))?;
@@ -707,6 +696,7 @@ impl<'s> Body<'_, 's> {
                 | LocalType::MutableItem { .. } => None,
             },
             Array(_) | Repeat(..) | Match(..) | Borrow { .. } => None,
+            Try(input) => self.result_payloads(self.hint(input)?).map(|(_, ok, _)| ok),
             Deref(name) => self
                 .iteration_item(name, expression.span)
                 .ok()
@@ -724,6 +714,19 @@ impl<'s> Body<'_, 's> {
         }
     }
 
+    fn result_payloads(&self, ty: Type) -> Option<(u32, Type, Type)> {
+        let Type::Enum(id) = ty else { return None };
+        let definition = &self.enums[id as usize];
+        if definition.name != "Result" {
+            return None;
+        }
+        Some((
+            id,
+            definition.variants[0].payload?,
+            definition.variants[1].payload?,
+        ))
+    }
+
     fn expr(&mut self, source: &parse::Expr<'s>, expected: Option<Type>) -> Result<(Expr, Type)> {
         use parse::ExprKind as Ast;
         let span = source.span;
@@ -738,6 +741,34 @@ impl<'s> Body<'_, 's> {
             Ast::Int(value, suffix) => {
                 let ty = suffix.or(expected).unwrap_or(Type::I32);
                 (literal(*value, false, ty, span)?, ty)
+            }
+            Ast::Try(input) => {
+                let Some((return_enum, _, error_type)) = self.result_payloads(self.result) else {
+                    return Err(error(
+                        "S0123",
+                        span,
+                        "`?` requires a function returning `Result`",
+                    ));
+                };
+                let (input, ty) = self.expr(input, None)?;
+                let Some((_, success, operand_error)) = self.result_payloads(ty) else {
+                    return Err(error("S0123", span, "`?` expects a `Result` operand"));
+                };
+                if error_type != operand_error {
+                    return Err(error(
+                        "S0123",
+                        span,
+                        "the operand and the function must use the same `Result` error type",
+                    ));
+                }
+                (
+                    ExprKind::Propagate {
+                        input: Box::new(input),
+                        success,
+                        return_enum,
+                    },
+                    success,
+                )
             }
             Ast::Name(name) => {
                 let binding = self.lookup(name, span)?;
