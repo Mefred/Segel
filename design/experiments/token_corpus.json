@@ -1,0 +1,71 @@
+{
+  "range_sum": [
+    "fn sum(values: &[i32]) -> i32 {",
+    "    var i: usize = 0;",
+    "    var total = 0;",
+    "    while (i < core::len(values)) {",
+    "        total = total + values[i];",
+    "        i = i + 1;",
+    "    }",
+    "    return total;",
+    "}"
+  ],
+  "bounded_search": [
+    "fn find_byte(bytes: &[u8], target: u8) -> Option<usize> {",
+    "    var i: usize = 0;",
+    "    while (i < core::len(bytes)) {",
+    "        if (bytes[i] == target) {",
+    "            return Option::Some(i);",
+    "        }",
+    "        i = i + 1;",
+    "    }",
+    "    return Option::None();",
+    "}"
+  ],
+  "decode_status": [
+    "enum Status {",
+    "    Ready(i32),",
+    "    Missing,",
+    "}",
+    "fn decode(status: Status) -> i32 {",
+    "    match (status) {",
+    "        Status::Ready(value) => {",
+    "            return value;",
+    "        }",
+    "        Status::Missing() => {",
+    "            return 0;",
+    "        }",
+    "    }",
+    "}"
+  ],
+  "exclusive_update": [
+    "struct Counter {",
+    "    count: u32,",
+    "}",
+    "fn advance(counter: &mut Counter, by: u32) -> u32 {",
+    "    let before = (*counter).count;",
+    "    (*counter).count = before + by;",
+    "    return before;",
+    "}"
+  ],
+  "write_report": [
+    "use host::IoError;",
+    "use host::Writer;",
+    "fn report(output: &mut Writer, bytes: &[u8]) -> Result<usize, IoError> effects(io) {",
+    "    let written = host::write(&mut *output, &*bytes);",
+    "    match (written) {",
+    "        Result::Ok(count) => {",
+    "            return Result::Ok(count);",
+    "        }",
+    "        Result::Err(error) => {",
+    "            return Result::Err(error);",
+    "        }",
+    "    }",
+    "}"
+  ],
+  "contract_lookup": [
+    "fn get_byte(bytes: &[u8], index: usize) -> u8 requires (index < core::len(bytes)) {",
+    "    return bytes[index];",
+    "}"
+  ]
+}

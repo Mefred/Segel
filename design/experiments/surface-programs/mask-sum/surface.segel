@@ -1,0 +1,17 @@
+fn mask(value: u32) -> u32 = ((value << 1) & 255) ^ 165;
+fn transform(data: &mut [u32]) -> u32 {
+    var sum: u32 = 0;
+    for (&mut slot in data) {
+        let value = mask(*slot);
+        *slot = value;
+        sum += value;
+    }
+    return sum;
+}
+pub fn main() -> i32 {
+    var data: [u32; 4] = [1, 2, 128, 255];
+    let sum = transform(&mut data);
+    assert(sum == 584);
+    assert(data[0] == 167 && data[1] == 161 && data[2] == 165 && data[3] == 91);
+    return 0;
+}

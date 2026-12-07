@@ -1,0 +1,9 @@
+# ADR 002 · Affine owners, local last-use borrowing and bounded optional regions
+
+Status: revised and accepted for v0.
+
+Retain explicit loans in the core, known projection disjointness, affine owning transfers, and reference lifetimes bounded by their origins. Source keeps explicit creation from owners and permits typed direct forwarding from existing references, plus function-local inference of last-use loan ends. Keep the lexical form as an evaluator and benchmark control. Keep stored and returned references and general inferred interface lifetimes outside v0. Use caller-provided bounded views first and fallible owned storage through explicit allocator authority later. A native owner carries trusted release metadata from a process-lifetime service.
+
+In the complete counter fixture, shorthand for forwarding saves five tokens and last-use alone saves a further four on each tokenizer. Direct forwarding wins when a named alias has no independent value. To establish reduction in editing complexity, test multiple reads, branches and later edits, quantify false rejections, and measure the pass's checking cost and memory. Hidden aliases, dynamic borrowing, arbitrary autoref and inferred public lifetime constraints add distinct safety or dependency burdens. These remain separate decisions. [Type system](../type-system-and-semantics.md), [whole-program study](../experiments/surface-study.md#borrowing-ablation), [formal loan inference](../surface-specification.md#local-last-use-loan-inference).
+
+A Goose-style data-stack-only design favors stable, properly nested lifetimes. Mixed interleaved lifetimes can require more stacks, holes, or retained bytes. Preserve logical allocation charges and failures. Evaluate independent arenas and compact handles for workloads where they earn their retention cost. Reopen compiler-inferred placement if it beats explicit placement at matched lifetime and resource guarantees. [Memory design](../memory-efficiency.md).

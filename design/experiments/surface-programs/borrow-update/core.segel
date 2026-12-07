@@ -1,0 +1,22 @@
+struct Counter { value: u32, limit: u32 }
+fn accepts(counter: &Counter, delta: u32) -> bool {
+    return delta <= (*counter).limit - (*counter).value;
+}
+fn bump(counter: &mut Counter, delta: u32) -> () {
+    (*counter).value = (*counter).value + delta;
+}
+fn update(counter: &mut Counter, delta: u32) -> bool {
+    {
+        let view = &*counter;
+        if (!accepts(&*view, delta)) { return false; }
+    }
+    bump(&mut *counter, delta);
+    return true;
+}
+pub fn main() -> i32 {
+    var counter = Counter { value: 8, limit: 10 };
+    assert(update(&mut counter, 2));
+    assert(!update(&mut counter, 1));
+    assert(counter.value == 10);
+    return 0;
+}

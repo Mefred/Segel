@@ -1,0 +1,20 @@
+use host::{Host, IoError, Writer};
+
+fn send(output: &mut Writer, bytes: &[u8]) -> Result<(), IoError> effects(io) {
+    let count = host::write(output, bytes)?;
+    if (count != bytes.len) { return .Err(.Other()); }
+    return .Ok(());
+}
+fn relay(output: Writer, first: &[u8], second: &[u8]) -> Result<(), IoError> effects(io) {
+    var stream = output;
+    send(&mut stream, first)?;
+    return send(&mut stream, second);
+}
+fn run(grants: Host) -> Result<(), IoError> effects(io) {
+    var host = grants;
+    return relay(host::take_output(&mut host)?, &[65, 66], &[67, 68]);
+}
+pub fn main(grants: Host) -> i32 effects(io) = match (run(grants)) {
+    .Ok(_) => 0,
+    .Err(_) => 3,
+};

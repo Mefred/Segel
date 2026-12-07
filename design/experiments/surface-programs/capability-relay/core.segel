@@ -1,0 +1,35 @@
+use host::Host;
+use host::IoError;
+use host::Writer;
+
+fn send(output: &mut Writer, bytes: &[u8]) -> Result<(), IoError> effects(io) {
+    match (host::write(&mut *output, &*bytes)) {
+        Result::Ok(count) => {
+            if (count != core::len(bytes)) { return Result::Err(IoError::Other()); }
+            return Result::Ok(());
+        }
+        Result::Err(error) => { return Result::Err(error); }
+    }
+}
+fn relay(output: Writer, first: &[u8], second: &[u8]) -> Result<(), IoError> effects(io) {
+    var stream = output;
+    match (send(&mut stream, &*first)) {
+        Result::Ok(_) => {}
+        Result::Err(error) => { return Result::Err(error); }
+    }
+    return send(&mut stream, &*second);
+}
+pub fn main(grants: Host) -> i32 effects(io) {
+    var host = grants;
+    let first: [u8; 2] = [65, 66];
+    let second: [u8; 2] = [67, 68];
+    match (host::take_output(&mut host)) {
+        Result::Ok(output) => {
+            match (relay(output, &first, &second)) {
+                Result::Ok(_) => { return 0; }
+                Result::Err(_) => { return 3; }
+            }
+        }
+        Result::Err(_) => { return 3; }
+    }
+}

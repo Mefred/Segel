@@ -1,0 +1,85 @@
+# Segel v0 surface grammar and elaboration
+
+This document is normative together with the [semantic core](language-specification.md). The core is the input model of the reference evaluator and the checked compiler representation. Authors can use the surface below. Elaboration is deterministic and hygienic, precedes optimization, and preserves ownership, effects, left-to-right evaluation, logical resource charges, and the first observable trap. Surface spans are the source sites for checks that elaboration creates. The elaborator does not evaluate arbitrary user code or relax the semantic core.
+
+## Syntax extensions
+
+The following amend the core EBNF. An amended production replaces the matching part of the core production. All other rules remain. Square brackets and braces in the metalanguage are optionality and repetition unless quoted.
+
+```ebnf
+import        = "use" path [ "::" "{" items(ID) "}" ] ";" ;
+function_body = block | "=" expr ";" ;
+declaration_statement = ("let" | "var") items(binding_init) ";" ;
+binding_init  = ID [ ":" type ] "=" expr ;
+for_statement = "for" "(" loop_binding "in" expr [ ".." expr ] ")" block ;
+loop_binding  = ID | "&" "mut" ID ;
+loop_control  = ("break" | "continue") ";" ;
+assignment    = expr ( "=" | compound_op ) expr ";" ;
+compound_op   = "+=" | "-=" | "*=" | "/=" | "%=" | "&=" | "^=" | "|=" | "<<=" | ">>=" ;
+variant_atom  = "." ID "(" list(expr) ")" ;
+variant_arm   = "." ID "(" list(binding) ")" "=>" block ;
+match_expr    = "match" "(" expr ")" "{" items(value_arm) "}" ;
+value_arm     = ( (path | "." ID) "(" list(binding) ")" | "_" ) "=>" expr ;
+expr          = cast_expr { binary_op cast_expr } ;
+cast_expr     = prefix { "as" typename } ;
+postfix_tail  = "." ID | "[" expr "]" | "?" ;
+bit_prefix    = "~" ;
+bit_binop     = "<<" | ">>" | "&" | "^" | "|" ;
+```
+
+Use `function_body` for a function's final block. The grouped binding rule replaces the single binding in a block. Statements admit the new loop forms and assignments, and the first expression of an assignment must be a place. Atoms and arms admit the leading-dot forms. Atoms also admit `match_expr`. A match uses statement-block bodies throughout or value-expression bodies throughout, distinguished by the token after its first `=>`. Ordinary standalone expression statements end in `;`. Add `bit_prefix` to the core prefix operators, `bit_binop` to the binary operators, and use `postfix_tail` for postfix operations. `as`, `in`, `for`, `break` and `continue` are reserved surface keywords. The lexer uses longest match, so `>>=` is one token in expressions and `..` ends the first range expression at the loop delimiter. Nested type-argument closing angles split before expression lexing resumes. Surface-only `?` and new operations are excluded from checked contracts by the contract expression rules. Only `view.len` as defined below is an additional spelling for the existing total length query in a permitted contract context.
+
+Operator precedence from high to low is postfix (field, index, `?`), prefix, casts, multiplicative, additive, shifts, bitwise AND, XOR, OR, ordering, equality, logical AND, logical OR. Between operators listed at distinct levels the higher level binds first. Shifts and bitwise binary operators associate left. Compound assignment is a statement. A leading dot begins a variant only in the operand or arm position. A period following a value is a projection.
+
+## Deterministic lowering
+
+| Surface form | Core elaboration and static obligations |
+| --- | --- |
+| `fn f(...) -> T = expression;` | The existing body `{ return expression; }`. Evaluate once under the function's declared result type and ordinary contract and cleanup rules. No implicit return from an ordinary statement block. |
+| `let a = A, b: T = B;` and `var …` | Sequential declarations of the same mode in the enclosing scope. Each initializer sees earlier bindings and runs once. A failing or propagating initializer leaves subsequent ones unevaluated and uses normal scope rules. Each name obeys the core duplicate and initialization rules. |
+| `use pkg::{A, B};` | Import `pkg::A` and `pkg::B` in list order, with the same lookup and visibility rules. No implicit imports or wildcard groups. |
+| `place op= rhs;` | Capture the writable place and check its bounds once, then copy its initialized, copyable old value. Evaluate the RHS once, compute `old op rhs` using the primitive definitions, then overwrite. Keep the core assignment's protection against overlapping mutation, move and invalidation during RHS evaluation. The user-visible trap is attributed to the failed index, RHS operation or compound operator as applicable. |
+| `a & b`, `a \| b`, `a ^ b`, `~a`, `a << n`, `a >> n` | Lower to the core bit arithmetic on concrete integer types. `~` complements all bits at the operand width. Shifts take `usize` counts, trap outside the operand width, and have the core's bit/truncation semantics. No implicit casts, overloading, or checked-to-wrapping conversion. |
+| `expr as I` | Explicitly checked conversion between concrete integer types, with the cast token as the source site on range failure. Cast chains associate left. The operation lowers to the core checked conversion. |
+| `expr?` | The operand is the fixed prelude `Result<T,E>`, and the function returns the fixed prelude `Result<U,E>` with identical error type identity. Evaluate the operand exactly once and branch on its discriminant. On `Ok` continue with its moved or copied value in the surrounding expression. On `Err` use the ordinary function return path with the same error payload, running the enclosing function's postcondition and normal exit cleanup. This generalizes to nested expressions in evaluated order. There is no error conversion, catch, or cross-function escape. |
+| `match (scrutinee) { pattern => value, … }` | Evaluate one scrutinee and choose exactly one exhaustive outer variant arm. Check reachable value-producing arms against one result type, using the expected type when supplied. Evaluate the winning value once and transfer it to the enclosing continuation after normal arm cleanup. Direct error propagation or traps take their ordinary control paths. Lower to the core match and a typed continuation input, with the same payload binding and drop rules. |
+| `.Variant(args)` or `.Variant(bindings) => {…}` | Expand the variant using the uniquely known expected nominal enum type or the scrutinee type. Match and core arity, visibility, initialization and move rules apply. If that type is unavailable when resolving the constructor, qualify it or give an expected type. No lookup by variant spelling over visible enums. |
+| `r.field` | If the base is a direct reference binding to a record, lower to `(*r).field`. The resulting place retains the exact permission and projection. A by-value record uses normal field lookup. Whole-value reads through a reference still use `*`. |
+| `view.len` | For a reference to an array or slice, lower to the core read-only view length. A record field named `len` is ordinary field access. Length access has the same loan restrictions as the core intrinsic. |
+| `f(&[a, b])` | At a direct shared reference parameter to an array or slice, evaluate the copyable-element literal left to right into a fresh immutable temporary. Use the known parameter element type and supply the resulting view. The ordinary argument extent bounds the borrow. Drop the temporary at expiry or on an earlier normal return. Mutable temporary borrows and reference locals initialized from rvalues are excluded. |
+| `f(r)` at a reference parameter | Resolve the direct call and its expected parameter type by the ordinary rules. When `r` is a bare existing reference binding with the same referent type, insert a child loan `&*r` or `&mut *r` from shared or exclusive access as required. Exclusive to shared is allowed, shared to exclusive is rejected. The explicit spelling gives the same loan and extent. Passing an owned place still requires explicit borrowing. No inferred reborrow from arbitrary expressions, no implicit move, and no two-phase reservation. |
+| `for (i in lo..hi)` | Evaluate `lo` then `hi` once and store them in hygienic temporaries of one concrete integer type. If unconstrained these bounds default to `usize`. Start the induction at `lo`. On each `i < hi` iteration bind an immutable copy `i` for the body. Increment by one after normal iteration exit or `continue`, skip the increment on `break` or `return`. Empty or reversed ranges do nothing. The successful comparison proves the increment cannot overflow. |
+| `for (value in view)` | A direct reference binding to an array or slice of copyable elements. Form a shared reborrow for the loop, cache its length once, and use an increasing `usize` range. Copy the current element to an immutable binding per iteration. Mutation through the bound view or relocation of its source remains barred while the loop uses it. For in-place mutation use the exclusive-item form or an explicit checked index loop. |
+| `for (&mut item in view)` | A direct exclusive reference binding to an array or slice. Create one loop-wide exclusive reborrow and snapshot the length. On each increasing index, reborrow just that element as a fresh exclusive reference local for the iteration. It cannot escape, move out the referent, or be used after that iteration, and it ends before the next iteration starts. Access through the original view is suspended until loop exit. Cleanup and latch rules apply as in range loops. The range form accepts only a value binding. |
+| `break;`, `continue;` | Only in the innermost loop. Lower to the exit or latch edge after normal cleanup of exited scopes. A `while` latch goes to its condition. A `for` latch increments its hidden induction variable first. Enforce the existing reachable-state agreement at all joins and loop backedges. |
+
+The rule for compound assignment preserves the order even when `index` is computed by an effectful call. For example `data[index()] += compute()` calls `index` and checks its bounds before `compute`. A zero-iteration loop evaluates its two bounds but none of its body. An error produced by the first initializer in a grouped declaration prevents execution of later initializers. These properties hold even when the compiler eliminates temporaries or inlines helpers.
+
+Elaboration distinguishes staged operands from committed operations. An early normal return, including `?` within another call or aggregate constructor, keeps the returned error payload and releases already evaluated and still-owned operands in reverse order. Only initialized aggregate members can hold live owners. Later operands and the enclosing operation never run. A language trap takes the existing terminal path without cleanup.
+
+## Local last-use loan inference
+
+Surface reference locals remain immutable, with no storage in aggregates, reference-valued returns, general reference type parameters, higher-order capture, or inferred interface-lifetime relations. Call arguments keep the core full statement or condition extent. For a named local loan the surface admits early termination when its value and all pending descendants will not be used again along that continuation. Reference formation still checks conflicts at creation even when the variable is subsequently unused. An owner can be borrowed again after its outstanding conflicting loans end.
+
+The checker elaborates this rule using a function-local CFG.
+
+1. Type-check first and resolve each named loan and direct reborrow to a stable origin and parent. Each dynamic execution of its creation starts a distinct lifetime; an ID in the CFG names a creation site. Normal scope exit is always an upper bound on the lifetime. Function-parameter origin remains valid for the entire call.
+2. Compute backward may-use sets to a least fixed point: an edge's demand includes any successor path that can use the locally bound reference before its binding is killed, plus any child whose origin relies on it. A syntactic dereference, view access, reborrow and use as a compatible argument are uses. Include loop backedges and normal and propagating returns. An implicit argument loan contributes demand until its statement or condition is finished. A new iteration's declaration kills demand for the previous instance. Locals cannot escape their declaring scope. Edges can end a dynamic instance independently when no outstanding use arrives from that edge.
+3. Insert deterministic end-loan facts at eligible points and check forward creation and permission conflicts on the resulting graph. Join by conservative possible active loans and close ancestors transitively. Mutually exclusive branches can end loans on different edges. An unproven conflict rejects the source with the relevant origin and future use. The compiler must never use fallback from a complex analysis to relax safety, and a conforming implementation must implement this specified analysis within its documented resource limits.
+4. The core evaluator consumes the explicit loan end facts. Move/drop behavior remains separately resolved by the semantic core's state rules. Shortening a loan does not execute a user destructor, transfer a capability, or change any host operation.
+
+Example valid at the surface assuming suitable declarations, with `current` shared and `add` exclusive. The first child ends after `current` finishes, since no successor uses `view`. If an expression later reads `view`, the exclusive child conflicts and the function is rejected.
+
+```segel
+let view = &*counter;
+let before = current(view);
+add(counter, 1);
+```
+
+Conformance covers an ended loan on one branch and a live loan on another, a rejected write with a future read after a join, an ancestor retained for its live reborrow, and loop backedges that demand a previous binding versus loops that create a fresh one per iteration. It also covers rejection of widening a shared loan to exclusive and maintaining an argument loan through its established core extent.
+
+## Standard-library and future syntax boundary
+
+Reductions and memory bulk operations start as named library constructs, with ordinary call and permission rules. Their fallback is the ordered scalar core and the compiler may recognize equivalent structured kernels after proof. [Runtime API design](runtime-and-standard-library.md) and [optimization constraints](execution-performance.md).
+
+General reduction or bulk-expression syntax, lazy iterator protocols, custom operator dispatch, generalized iterators beyond bounded views, returned loans and two-phase borrows need additional decisions and conformance. Grouping applies to imports and initialized local declarations in this revision. Signatures continue to give each parameter's type explicitly.

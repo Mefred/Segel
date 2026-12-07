@@ -1,0 +1,46 @@
+enum DecodeError { Truncated, BadTag }
+fn at(bytes: &[u8], index: usize) -> Result<u32, DecodeError> {
+    if (index >= core::len(bytes)) {
+        return Result::Err(DecodeError::Truncated());
+    }
+    return Result::Ok(core::checked_cast::<u32>(bytes[index]));
+}
+fn decode(bytes: &[u8]) -> Result<u32, DecodeError> {
+    var tag: u32 = 0;
+    var low: u32 = 0;
+    var high: u32 = 0;
+    match (at(&*bytes, 0)) {
+        Result::Ok(value) => { tag = value; }
+        Result::Err(error) => { return Result::Err(error); }
+    }
+    if (tag != 7) { return Result::Err(DecodeError::BadTag()); }
+    match (at(&*bytes, 1)) {
+        Result::Ok(value) => { low = value; }
+        Result::Err(error) => { return Result::Err(error); }
+    }
+    match (at(&*bytes, 2)) {
+        Result::Ok(value) => { high = value; }
+        Result::Err(error) => { return Result::Err(error); }
+    }
+    return Result::Ok(core::bit_or(low, core::shift_left(high, 8)));
+}
+fn classify(bytes: &[u8]) -> u32 {
+    match (decode(&*bytes)) {
+        Result::Ok(value) => { return value; }
+        Result::Err(error) => {
+            match (error) {
+                DecodeError::Truncated() => { return 65536; }
+                DecodeError::BadTag() => { return 65537; }
+            }
+        }
+    }
+}
+pub fn main() -> i32 {
+    let good: [u8; 3] = [7, 52, 18];
+    let short: [u8; 1] = [7];
+    let invalid: [u8; 1] = [8];
+    let empty: [u8; 0] = [];
+    assert(classify(&good) == 4660 && classify(&short) == 65536);
+    assert(classify(&invalid) == 65537 && classify(&empty) == 65536);
+    return 0;
+}
