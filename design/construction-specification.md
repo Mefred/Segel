@@ -67,3 +67,5 @@ The probe protocol accepts explicit struct values shaped as `{"kind":"struct","v
 ### Byte buffers and word access
 
 A `byte_buffer` body has a `name`, `length` and `next` body. It creates a zero-initialized mutable fixed array of `u8` using the shared stack storage budget. A `store_word` body specifies `array`, `index`, `word`, `order`, `value` and `next`. A `load_word` expression specifies the same array, index, word type and order. Order is `little` or `big`. Ordinary expression fragments can load from an in-scope buffer using `core::load_le::<u32>(bytes, offset)` or its big-endian counterpart. Hole context lists visible local byte buffers with their lengths in `hole.buffers`. All accesses share the source bounds and writable-storage checks. [Endian word semantics](surface-specification.md#endian-word-access).
+
+An optional `initial` list of bytes on `byte_buffer` replaces zero initialization. Its count must match `length`. The shared checker and native backend use the same array initialization as a source byte string. Earlier snapshots with no `initial` field retain zero initialization. [Fixed byte strings](surface-specification.md#fixed-byte-strings).

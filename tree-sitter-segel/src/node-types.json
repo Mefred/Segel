@@ -1248,6 +1248,10 @@
           "named": true
         },
         {
+          "type": "byte_string_literal",
+          "named": true
+        },
+        {
           "type": "call_expression",
           "named": true
         },
@@ -1903,6 +1907,10 @@
   {
     "type": "break",
     "named": false
+  },
+  {
+    "type": "byte_string_literal",
+    "named": true
   },
   {
     "type": "continue",

@@ -11,7 +11,7 @@ fn decode(frame: &mut [u8]) -> u8 requires(frame.len >= 4) {
 }
 
 pub fn main() -> i32 {
-    var storage = [0x7eu8, 3, 0x12, 0x34, 0, 0x7e];
+    var storage = b"~\x03\x124\0~";
     let checksum = decode(&mut storage[1..5]);
     assert(checksum == 0x26 && storage[4] == 0x26);
     assert(storage[0] == 0x7e && storage[5] == 0x7e);

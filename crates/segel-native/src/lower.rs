@@ -2,7 +2,7 @@ use cranelift_codegen::ir::{
     self, Block, FuncRef, InstBuilder, TrapCode, Value as IrValue, condcodes::IntCC, types,
 };
 use cranelift_frontend::{FunctionBuilder, Switch, Variable};
-use cranelift_module::{FuncId, Module};
+use cranelift_module::{DataDescription, FuncId, Module};
 use cranelift_object::ObjectModule;
 use segel_core::{
     Argument, ArrayBase, Binary, Borrow, ByteOrder, Expr, ExprKind, Function, MatchArm, Parameter,
@@ -199,6 +199,7 @@ impl<'a, 'm> Lower<'a, 'm> {
                         }
                     }
                 }
+                StmtKind::InitBytes { array, bytes } => self.init_bytes(*array, bytes),
                 StmtKind::FillArray { array, value } => {
                     let value = self.expr(value).0;
                     self.fill_array(*array, value);
@@ -830,6 +831,71 @@ impl<'a, 'm> Lower<'a, 'm> {
         self.store_value(address, value, ty.element, 0);
         let next = self.ir.ins().iadd_imm_u(index, 1);
         let complete = self.ir.ins().icmp(IntCC::Equal, next, limit);
+        self.ir
+            .ins()
+            .brif(complete, done, &[], head, &[next.into()]);
+        self.ir.switch_to_block(done);
+    }
+
+    fn init_bytes(&mut self, array: usize, bytes: &[u8]) {
+        let (slot, _) = self.arrays[array];
+        // Inline short literals. Larger literals pay for one fixed-size loop.
+        let prefix = if bytes.len() > 32 {
+            bytes.len() / 8 * 8
+        } else {
+            0
+        };
+        if prefix != 0 {
+            self.copy_byte_data(slot, &bytes[..prefix]);
+        }
+        let mut remaining = &bytes[prefix..];
+        let mut offset = prefix as i32;
+        for (ty, width) in [
+            (types::I64, 8),
+            (types::I32, 4),
+            (types::I16, 2),
+            (types::I8, 1),
+        ] {
+            while let Some((word, rest)) = remaining.split_at_checked(width) {
+                let mut immediate = [0; 8];
+                immediate[..width].copy_from_slice(word);
+                let value = self.ir.ins().iconst(ty, i64::from_le_bytes(immediate));
+                self.ir.ins().stack_store(types::I64, value, slot, offset);
+                remaining = rest;
+                offset += width as i32;
+            }
+        }
+    }
+
+    fn copy_byte_data(&mut self, slot: ir::StackSlot, bytes: &[u8]) {
+        let data = self
+            .module
+            .declare_anonymous_data(false, false)
+            .expect("fresh anonymous constant data");
+        let mut description = DataDescription::new();
+        description.define(bytes.into());
+        self.module
+            .define_data(data, &description)
+            .expect("fresh anonymous constant data definition");
+        let global = self.module.declare_data_in_func(data, self.ir.func);
+        let source = self.ir.ins().symbol_value(types::I64, global);
+        let target = self.ir.ins().stack_addr(types::I64, slot, 0);
+        let head = self.ir.create_block();
+        let done = self.ir.create_block();
+        let offset = self.ir.append_block_param(head, types::I64);
+        let zero = self.ir.ins().iconst(types::I64, 0);
+        self.ir.ins().jump(head, &[zero.into()]);
+        self.ir.switch_to_block(head);
+        let flags = ir::MemFlagsData::new();
+        let from = self.ir.ins().iadd(source, offset);
+        let word = self.ir.ins().load(types::I64, flags, from, 0);
+        let to = self.ir.ins().iadd(target, offset);
+        self.ir.ins().store(flags, word, to, 0);
+        let next = self.ir.ins().iadd_imm_u(offset, 8);
+        let complete = self
+            .ir
+            .ins()
+            .icmp_imm_u(IntCC::Equal, next, bytes.len() as i64);
         self.ir
             .ins()
             .brif(complete, done, &[], head, &[next.into()]);

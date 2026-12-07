@@ -7,6 +7,7 @@ pub(crate) enum Kind<'s> {
     Word(&'s str),
     Number(&'s str),
     TypedNumber(&'s str, segel_core::Type),
+    ByteString(&'s str),
     Symbol(&'s str),
     Eof,
 }
@@ -32,6 +33,35 @@ pub(crate) fn scan(source: &str) -> Result<Vec<Token<'_>>> {
                     cursor += 1;
                 }
                 continue;
+            }
+            b'b' if bytes.get(cursor) == Some(&b'"') => {
+                cursor += 1;
+                let contents = cursor;
+                let mut escaped = false;
+                while let Some(&byte) = bytes.get(cursor) {
+                    if byte == b'"' && !escaped {
+                        break;
+                    }
+                    if !(b' '..=b'~').contains(&byte) {
+                        let end = cursor + source[cursor..].chars().next().unwrap().len_utf8();
+                        return Err(Diagnostic::new(
+                            "S0001",
+                            span(cursor, end),
+                            "byte strings use printable ASCII and byte escapes",
+                        ));
+                    }
+                    escaped = byte == b'\\' && !escaped;
+                    cursor += 1;
+                }
+                if cursor == bytes.len() {
+                    return Err(Diagnostic::new(
+                        "S0001",
+                        span(start, cursor),
+                        "unterminated byte string",
+                    ));
+                }
+                cursor += 1;
+                Kind::ByteString(&source[contents..cursor - 1])
             }
             b'A'..=b'Z' | b'a'..=b'z' | b'_' => {
                 while bytes
@@ -125,6 +155,40 @@ pub(crate) fn scan(source: &str) -> Result<Vec<Token<'_>>> {
         span: span(cursor, cursor),
     });
     Ok(tokens)
+}
+
+pub(crate) fn decode_byte_string(source: &str, span: Span) -> Result<Vec<u8>> {
+    let mut input = source.bytes();
+    let mut output = Vec::with_capacity(source.len());
+    while let Some(byte) = input.next() {
+        let value = if byte == b'\\' {
+            match input.next() {
+                Some(b'0') => 0,
+                Some(b'n') => b'\n',
+                Some(b'r') => b'\r',
+                Some(b't') => b'\t',
+                Some(b'\\') => b'\\',
+                Some(b'"') => b'"',
+                Some(b'x') => {
+                    let high = input.next().and_then(|byte| char::from(byte).to_digit(16));
+                    let low = input.next().and_then(|byte| char::from(byte).to_digit(16));
+                    let (Some(high), Some(low)) = (high, low) else {
+                        return Err(Diagnostic::new(
+                            "S0001",
+                            span,
+                            r"expected two hex digits after \x",
+                        ));
+                    };
+                    ((high << 4) | low) as u8
+                }
+                _ => return Err(Diagnostic::new("S0001", span, "unknown byte-string escape")),
+            }
+        } else {
+            byte
+        };
+        output.push(value);
+    }
+    Ok(output)
 }
 
 fn span(start: usize, end: usize) -> Span {

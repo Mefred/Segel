@@ -79,6 +79,7 @@ pub(crate) enum ExprKind<'s> {
         arguments: Vec<Expr<'s>>,
     },
     Array(Vec<Expr<'s>>),
+    ByteString(Vec<u8>),
     Repeat(Box<Expr<'s>>, u32),
     Try(Box<Expr<'s>>),
     Index(&'s str, Box<Expr<'s>>),
@@ -909,6 +910,10 @@ impl<'s> Parser<'_, 's> {
             return Expr::new(token.span, ExprKind::Unary(op, Box::new(input)));
         }
         let kind = match token.kind {
+            Kind::ByteString(contents) => {
+                self.advance();
+                ExprKind::ByteString(crate::lex::decode_byte_string(contents, token.span)?)
+            }
             Kind::Word("true" | "false") => {
                 self.advance();
                 ExprKind::Bool(token.kind == Kind::Word("true"))

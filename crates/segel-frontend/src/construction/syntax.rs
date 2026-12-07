@@ -82,6 +82,8 @@ pub enum Body {
     ByteBuffer {
         name: String,
         length: u32,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        initial: Option<Vec<u8>>,
         next: Box<Body>,
     },
     StoreWord {
@@ -249,7 +251,9 @@ impl Body {
                 expression(value);
                 next.walk(scope, visit);
             }
-            Self::ByteBuffer { name, length, next } => {
+            Self::ByteBuffer {
+                name, length, next, ..
+            } => {
                 scope.push(InScope::Buffer(Buffer {
                     name,
                     length: *length,

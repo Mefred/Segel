@@ -201,10 +201,19 @@ impl<'a> Adapter<'a> {
                 });
                 return self.body(next, statements, depth + 1);
             }
-            Body::ByteBuffer { name, length, next } => {
+            Body::ByteBuffer {
+                name,
+                length,
+                initial,
+                next,
+            } => {
                 identifier(name, span)?;
-                let zero = parse::Expr::new(span, ExprKind::Int(0, Some(Type::U8)))?;
-                let value = parse::Expr::new(span, ExprKind::Repeat(Box::new(zero), *length))?;
+                let value = if let Some(bytes) = initial {
+                    ExprKind::ByteString(bytes.clone())
+                } else {
+                    let zero = parse::Expr::new(span, ExprKind::Int(0, Some(Type::U8)))?;
+                    ExprKind::Repeat(Box::new(zero), *length)
+                };
                 statements.push(Stmt {
                     span,
                     kind: StmtKind::Let {
@@ -214,7 +223,7 @@ impl<'a> Adapter<'a> {
                             element: Type::U8,
                             length: *length,
                         })),
-                        value,
+                        value: parse::Expr::new(span, value)?,
                     },
                 });
                 return self.body(next, statements, depth + 1);

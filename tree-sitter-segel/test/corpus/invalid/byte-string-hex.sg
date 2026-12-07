@@ -1,0 +1,3 @@
+fn invalid() -> () {
+  let bytes = b"\x0g";
+}

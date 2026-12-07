@@ -887,6 +887,7 @@ impl<'f, 's> Body<'f, 's> {
                 elements.iter().find_map(|e| self.hint(e)),
             ),
             Ast::Repeat(value, count) => (*count, self.hint(value).or(Some(Type::I32))),
+            Ast::ByteString(bytes) => (bytes.len() as u32, Some(Type::U8)),
             _ => {
                 let expected = match annotation {
                     Some(LocalType::Scalar(ty)) => Some(ty),
@@ -926,6 +927,9 @@ impl<'f, 's> Body<'f, 's> {
                 ));
             }
         };
+        if matches!(value.kind, Ast::ByteString(_)) {
+            self.expect_type(Type::U8, Some(element), span)?;
+        }
         let ty = LocalType::Array(ArrayType { element, length });
         match &value.kind {
             Ast::Array(elements) => {
@@ -940,6 +944,13 @@ impl<'f, 's> Body<'f, 's> {
                 let (value, _) = self.expr(value, Some(element))?;
                 let array = self.bind(name, ty, mutable, span)?;
                 Ok(StmtKind::FillArray { array, value })
+            }
+            Ast::ByteString(bytes) => {
+                let array = self.bind(name, ty, mutable, span)?;
+                Ok(StmtKind::InitBytes {
+                    array,
+                    bytes: bytes.clone(),
+                })
             }
             _ => unreachable!(),
         }
@@ -980,7 +991,7 @@ impl<'f, 's> Body<'f, 's> {
                 | LocalType::View(_)
                 | LocalType::MutableItem { .. } => None,
             },
-            Array(_) | Repeat(..) | Match(..) | Borrow { .. } => None,
+            Array(_) | Repeat(..) | ByteString(_) | Match(..) | Borrow { .. } => None,
             Try(input) => self.result_payloads(self.hint(input)?).map(|(_, ok, _)| ok),
             Deref(name) => self
                 .iteration_item(name, expression.span)
@@ -1182,7 +1193,7 @@ impl<'f, 's> Body<'f, 's> {
                     Type::Enum(id),
                 )
             }
-            Ast::Array(_) | Ast::Repeat(..) => {
+            Ast::Array(_) | Ast::Repeat(..) | Ast::ByteString(_) => {
                 return Err(error(
                     "S0004",
                     span,

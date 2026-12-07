@@ -109,6 +109,7 @@ Empty/reversed ranges do nothing. `break`/`continue` only in the innermost loop.
 
 ```segel
 let data: [u8; _] = [7, 52, 18];
+let header = b"SG\0\x01";    // inferred [u8; 4]
 data[0]                     // checked indexing
 data.len                    // static length
 &data                       // explicit borrow of named local array
@@ -166,7 +167,7 @@ traps at the cast site.
 ## 10. What is NOT implemented (do not generate)
 
 - External packages and grouped imports
-- Floats, strings/byte strings
+- Floats, Unicode text strings
 - Stored references, returned references, general lifetimes, generics
 - Concurrency, host capabilities/effects, FFI, user destructors
 - Temporary array-literal borrows, simultaneous disjoint mutable views, dynamic arrays

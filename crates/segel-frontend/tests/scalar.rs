@@ -707,3 +707,25 @@ fn ranged_borrows_check_bounds_types_permissions_and_root_loans() {
     let source = format!("{functions} fn check(a: &[u8]) -> usize = len_mut(&mut *a[0..1]);");
     assert_eq!(segel_frontend::check(&source).err().unwrap().code, "S0111");
 }
+
+#[test]
+fn byte_strings_reject_invalid_bytes_escapes_types_and_lengths() {
+    for (initializer, code) in [
+        (r#": [u8; 2] = b"A";"#, "S0110"),
+        (r#": [u16; _] = b"A";"#, "S0102"),
+        (r#": u8 = b"A";"#, "S0102"),
+        (r#"= b"\q";"#, "S0001"),
+        (r#"= b"\x0";"#, "S0001"),
+        (r#"= b"\x0z";"#, "S0001"),
+        (r#"= b"é";"#, "S0001"),
+        ("= b\"line\nbreak\";", "S0001"),
+        ("= b\"unterminated", "S0001"),
+    ] {
+        let source = format!("fn f() -> () {{ let value {initializer} }}");
+        assert_eq!(
+            segel_frontend::check(&source).err().unwrap().code,
+            code,
+            "{source}"
+        );
+    }
+}

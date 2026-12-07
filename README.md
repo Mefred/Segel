@@ -147,8 +147,8 @@ fn clamp(a: i8) -> i8 requires(a >= -10) ensures(result >= a) = a + 1;
 
 | Area | Implemented in this snapshot | Specified target or planned |
 | --- | --- | --- |
-| Source module | One `.sg` file; free functions and enums; `pub fn main() -> i32` | Multi-file packages, imports, visibility rules |
-| Types | Fixed-width integers, `bool`, unit, fixed arrays, slice references, nominal enums, prelude `Option`/`Result`, copyable nested structs | Floats, strings/bytes, owned heap types, general generics, owned references |
+| Source module | Standalone `.sg` or local `.sgproject`, explicit public imports, `pub fn main() -> i32` | External packages, grouped imports |
+| Types | Fixed-width integers, `bool`, unit, fixed arrays with byte-string literals, slice references, nominal enums, prelude `Option`/`Result`, copyable nested structs | Floats, Unicode text strings, owned heap types, general generics, owned references |
 | Arithmetic and casts | Checked `+ - * / %`, unary `-`, `!`, `~`, bitwise operators, shifts, `as` checked casts, `core::wrapping_*` intrinsics | SIMD, bulk operations, broader numeric library |
 | Control flow | `if`/`else`, `while`, range `for`, shared and exclusive view iteration, `break`, `continue`, `match`, `assert`, single-transfer guards | General iterators, labels, effects |
 | Arrays and slices | Fixed local arrays up to 64 KiB/function, repeat literals, inferred lengths, equality, element mutation, slice parameters and checked ranged reborrows | Dynamic arrays, simultaneous disjoint mutable views, returned/stored references, temporary array-literal borrows |
@@ -274,9 +274,9 @@ The local-model generation tooling is retained in [`benchmarks/generation`](benc
 ## Limitations and safety scope
 
 - **Research prototype.** The implementation is a vertical slice. It has not been mechanically proved correct, and it has not been validated on production workloads.
-- **Single module, single target.** The parser rejects imports and multiple modules. Native output targets x86-64 Linux and requires a system C toolchain for linking.
-- **No hosted standard library.** There is no console I/O, file API, allocation service, strings, or general byte-buffer library in the implemented slice. `eval` returns an integer from `pub fn main`.
-- **Limited ownership model.** Shared and exclusive slice parameters and named local array borrowing exist. Stored references, returned references, general lifetimes, split views and user-defined destructors do not.
+- **One native target.** Local projects build for x86-64 Linux and require a system C toolchain for linking.
+- **Freestanding execution.** The current runtime supports fixed buffers and byte strings. Hosted console and file I/O, an allocation service and Unicode strings remain open. `eval` returns an integer from `pub fn main`.
+- **Call-scoped ownership.** Current slice loans cover a named array or an incoming view. Stored references, returned references, disjoint simultaneous writers and user-defined destructors remain open.
 - **No effects, capabilities, concurrency or FFI.** These are specified in the design and are not implemented. The design's authority and effect guarantees therefore do not apply to the current binary.
 - **Benchmark scope.** The scalar pilot is one small kernel. The session pilot is one generated module. The token studies count four hand-authored programs. None establishes a general performance or productivity advantage.
 

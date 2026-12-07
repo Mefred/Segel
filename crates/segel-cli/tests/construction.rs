@@ -357,3 +357,34 @@ fn byte_buffers_are_visible_in_hole_context_and_loads_fill_from_source() {
     assert_eq!(replies[2]["result"]["ready_to_build"], true);
     assert_eq!(replies[3]["result"]["assertions_passed"], 1);
 }
+
+#[test]
+fn initialized_byte_buffers_share_source_length_checks_and_preserve_snapshots() {
+    let replace = |revision, initial| {
+        json!({"revision":revision,"op":"apply","edits":[
+            {"op":"replace_body","function":"main","body":{"op":"byte_buffer",
+                "name":"bytes","length":2,"initial":initial,"next":{"op":"return","value":{
+                    "op":"cast","ty":"i32","value":{"op":"load_word","array":"bytes","index":{"op":"int","value":0},
+                        "word":"u16","order":"little"}
+                }}}}
+        ]})
+    };
+    let replies = exchange(vec![
+        json!({"revision":0,"op":"apply","edits":[
+            {"op":"declare","interface":{"id":"main","result":"i32","parameters":[]}}
+        ]}),
+        replace(1, vec![42]),
+        replace(1, vec![42, 0]),
+        json!({"revision":2,"op":"probe","function":"main","cases":[
+            {"arguments":[],"expected":{"kind":"int","value":["i32",42]}}
+        ]}),
+        json!({"revision":2,"op":"snapshot"}),
+    ]);
+    assert_eq!(replies[1]["error"]["diagnostic"]["code"], "S0110");
+    assert_eq!(replies[2]["result"]["ready_to_build"], true);
+    assert_eq!(replies[3]["result"]["assertions_passed"], 1);
+    assert_eq!(
+        replies[4]["result"]["functions"][0]["body"]["initial"],
+        json!([42, 0])
+    );
+}

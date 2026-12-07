@@ -62,7 +62,7 @@ pub(crate) fn check(body: &[Stmt]) -> Result<()> {
                 loans.expression(condition)?;
                 check(body)?;
             }
-            StmtKind::Break | StmtKind::Continue => {}
+            StmtKind::InitBytes { .. } | StmtKind::Break | StmtKind::Continue => {}
         }
     }
     Ok(())

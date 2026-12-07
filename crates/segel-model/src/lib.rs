@@ -56,7 +56,7 @@ pub fn evaluate(
     arguments: &[Value],
     limits: Limits,
 ) -> Result<Value, Failure> {
-    if !matches!(program.version, 1 | 2 | 3 | 4 | 5 | FORMAT_VERSION) {
+    if !matches!(program.version, 1 | 2 | 3 | 4 | 5 | 6 | FORMAT_VERSION) {
         return Err(Failure::UnsupportedVersion(program.version));
     }
     let mut evaluator = Evaluator {
@@ -270,6 +270,7 @@ impl Evaluator<'_> {
                     }
                     frame.arrays[*array] = Some(Rc::new(RefCell::new(values)));
                 }
+                StmtKind::InitBytes { array, bytes } => self.init_bytes(frame, *array, bytes)?,
                 StmtKind::FillArray { array, value } => {
                     let ty = *frame
                         .array_types
@@ -471,6 +472,33 @@ impl Evaluator<'_> {
             args.push(value);
         }
         Ok(self.call(function, &args)?)
+    }
+
+    fn init_bytes(
+        &mut self,
+        frame: &mut Frame<'_>,
+        array: usize,
+        bytes: &[u8],
+    ) -> Result<(), Failure> {
+        let ty = frame
+            .array_types
+            .get(array)
+            .ok_or(Failure::InvalidCore("unknown array slot"))?;
+        if ty.element != Type::U8 || ty.length as usize != bytes.len() {
+            return Err(Failure::InvalidCore(
+                "byte initializer disagrees with array type",
+            ));
+        }
+        self.fuel = self
+            .fuel
+            .checked_sub(u64::from(ty.length))
+            .ok_or(Failure::FuelExhausted)?;
+        let values = bytes
+            .iter()
+            .map(|&byte| Value::Int(Type::U8, u64::from(byte)))
+            .collect();
+        frame.arrays[array] = Some(Rc::new(RefCell::new(values)));
+        Ok(())
     }
 
     fn array_equal(&mut self, frame: &Frame<'_>, left: usize, right: usize) -> Evaluation<Value> {

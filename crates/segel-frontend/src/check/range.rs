@@ -88,6 +88,7 @@ impl<'s> Constraints<'_, '_, 's> {
             | ExprKind::Struct(..) => self.checker.hint(expression),
             ExprKind::WordAccess { .. } => self.checker.hint(expression),
             ExprKind::Array(_)
+            | ExprKind::ByteString(_)
             | ExprKind::Repeat(..)
             | ExprKind::Index(..)
             | ExprKind::Deref(_)

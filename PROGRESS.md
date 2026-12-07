@@ -122,3 +122,7 @@ Source and semantic construction support checked, unaligned little- and big-endi
 ## Ranged argument borrows
 
 Callers can lend a checked half-open window of a fixed array or parameter view. Native calls reuse the existing pointer and length pair with no buffer copy. The reference evaluator tracks bounds relative to the shared backing storage. Existing whole-root loan checks govern every subrange. The native tests exercise nested byte windows, aggregate-field mutation, bounds and trap order. General view parameters remain a source feature. [Buffer-window example](examples/buffer-window.sg), [ranged arguments](design/surface-specification.md#ranged-argument-borrows).
+
+## Fixed byte strings
+
+Byte-string literals initialize fixed-size local arrays. Small literals use immediate native stores. Large literals lower through immutable data and a bounded word-copy loop with an exact byte tail. The construction protocol accepts byte-array initializers and checks their lengths through the source checker. Tests cover escapes, embedded zeros, high bytes, empty literals and long odd-size inputs. [Initializer pilot](benchmarks/bytes/README.md), [fixed byte strings](design/surface-specification.md#fixed-byte-strings).

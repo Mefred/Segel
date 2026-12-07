@@ -800,3 +800,44 @@ fn ranged_borrows_preserve_window_boundaries_and_check_order() {
         ));
     }
 }
+
+#[test]
+fn byte_strings_lower_as_fixed_arrays_including_large_and_odd_sized_values() {
+    for size in [0, 1, 7, 8, 15, 16, 31, 32, 33, 39, 64, 129, 4097] {
+        let contents = (0..size)
+            .map(|index| (index * 17 + 253) as u8)
+            .collect::<Vec<_>>();
+        let mut literal = String::new();
+        for byte in &contents {
+            write!(literal, "\\x{byte:02x}").unwrap();
+        }
+        compare(&format!(
+            r#"
+            fn matches_pattern(bytes: &[u8]) -> bool {{
+                for (i in 0..bytes.len) {{
+                    let expected = ((i * 17 + 253) & 255) as u8;
+                    if (bytes[i] != expected) return false;
+                }}
+                return true;
+            }}
+            pub fn main() -> i32 {{
+                let bytes = b"{literal}";
+                assert(bytes.len == {size} && matches_pattern(&bytes));
+                return 0;
+            }}
+        "#
+        ));
+    }
+    compare(
+        r#"
+        pub fn main() -> i32 {
+            var bytes: [u8; _] = b"SG\0\n\r\t\\\"\x80\xFF";
+            let expected = [83u8, 71, 0, 10, 13, 9, 92, 34, 128, 255];
+            assert(bytes == expected);
+            bytes[0] = 0;
+            assert(bytes[0] == 0);
+            return 0;
+        }
+    "#,
+    );
+}

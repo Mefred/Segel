@@ -4,7 +4,7 @@
 
 use serde::{Deserialize, Serialize};
 
-pub const FORMAT_VERSION: u32 = 6;
+pub const FORMAT_VERSION: u32 = 7;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Span {
@@ -235,6 +235,10 @@ pub enum StmtKind {
     InitArray {
         array: usize,
         elements: Vec<Expr>,
+    },
+    InitBytes {
+        array: usize,
+        bytes: Vec<u8>,
     },
     FillArray {
         array: usize,
