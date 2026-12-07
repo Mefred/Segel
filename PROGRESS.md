@@ -42,7 +42,7 @@ The parser accepts one unbraced `return`, `continue`, or `break` after a parenth
 
 ## Scalar benchmark pilot
 
-An independent checksum oracle verified Segel, Rust, Goose, C, C++ and Zig executables plus handwritten LLVM and QBE controls. The first pilot at revision `3a7d351` measured a Segel build median of 8.46 ms and an executable median of 19.72 ms. A rerun at the current compiler measured 9.25 ms and 19.14 ms. The linked binary exposed a redundant overflow guard on the range induction latch. The [pilot measurements](benchmarks/scalar/README.md) retain current and initial raw samples, commands, toolchains, CPU state and comparison limits.
+An independent checksum oracle verified Segel, Rust, Goose, C, C++ and Zig executables plus handwritten LLVM and QBE controls. The first pilot at revision `3a7d351` measured a Segel build median of 8.46 ms and an executable median of 19.72 ms. A rerun at the current compiler measured 9.70 ms and 19.13 ms. The linked binary exposed a redundant overflow guard on the range induction latch. The [pilot measurements](benchmarks/scalar/README.md) retain current and initial raw samples, commands, toolchains, CPU state and comparison limits.
 
 ## Range latch proof
 

@@ -83,12 +83,13 @@ The example returns `115`. Integers are fixed-width (`i8`–`i64`, `isize`, `u8`
 
 ```segel
 pub fn main() -> i32 {
-    let samples: [usize; 6] = [0, 3, 1, 1, 0, 2];
-    var counts: [u32; 4] = [0, 0, 0, 0];
-    for (i in 0..samples.len) {
-        counts[samples[i]] += 1;
+    let samples: [usize; _] = [0, 3, 1, 1, 0, 2];
+    var counts = [0u32; 4];
+    for (sample in samples) {
+        counts[sample] += 1;
     }
-    assert(counts[0] == 2 && counts[1] == 2 && counts[2] == 1 && counts[3] == 1);
+    let expected = [2u32, 2, 1, 1];
+    assert(counts == expected);
     return 0;
 }
 ```
@@ -193,17 +194,17 @@ The program performs 12 million dependent `u32` updates using shifts, XOR and wr
 
 | Lane | Build median (ms) | Run median (ms) | Build peak RSS median (MiB) | Executable bytes |
 | --- | ---: | ---: | ---: | ---: |
-| Segel, Cranelift speed | 9.25 | 19.14 | 21.75 | 4,872 |
-| Segel, Cranelift unoptimized | 9.95 | 19.23 | 21.75 | 5,016 |
-| Rust 1.99.0 (`-O`, overflow checks) | 47.37 | 22.06 | 114.40 | 4,529,184 |
-| Goose v2026.5 | 53.96 | 19.52 | 47.39 | 80,400 |
-| C, GCC 16.2.1 (`-O2`, explicit checks) | 18.20 | 19.08 | 39.53 | 9,152 |
-| C++, GCC 16.2.1 (`-O2`, explicit checks) | 19.31 | 19.19 | 44.02 | 9,160 |
-| Zig 0.17.1 (`ReleaseSafe`) | 12,436.77 | 27.27 | 357.89 | 3,738,608 |
-| Handwritten LLVM IR, Clang 23.1.3 | 22.82 | 21.01 | 88.17 | 4,904 |
-| Handwritten QBE 1.3 IR | 4.45 | 19.17 | 21.75 | 8,896 |
+| Segel, Cranelift speed | 9.70 | 19.13 | 21.29 | 4,872 |
+| Segel, Cranelift unoptimized | 9.81 | 19.32 | 21.29 | 5,016 |
+| Rust 1.99.0 (`-O`, overflow checks) | 46.24 | 21.30 | 113.89 | 4,529,184 |
+| Goose v2026.5 | 53.49 | 19.49 | 47.44 | 80,400 |
+| C, GCC 16.2.1 (`-O2`, explicit checks) | 18.91 | 19.08 | 39.56 | 9,152 |
+| C++, GCC 16.2.1 (`-O2`, explicit checks) | 20.02 | 19.30 | 43.99 | 9,160 |
+| Zig 0.17.1 (`ReleaseSafe`) | 12,181.37 | 26.57 | 358.11 | 3,738,608 |
+| Handwritten LLVM IR, Clang 23.1.3 | 22.42 | 21.09 | 88.13 | 4,904 |
+| Handwritten QBE 1.3 IR | 4.39 | 19.07 | 21.29 | 8,896 |
 
-The LLVM and QBE lanes start from equivalent handwritten IR, so they measure backend and link cost, not frontend cost. The Zig build includes its CLI and cache setup and is not a compiler-wide ranking. The C and C++ sources spell out the checks that Segel performs by default. The Rust lane enables overflow checks. All execution RSS values hit the same 21.75 MiB harness floor and do not resolve memory differences for this kernel, so only build-phase RSS is informative for the compiler lanes. Absolute latencies vary with CPU frequency and governor state; the recorded run ended at about 4.47 GHz under `powersave`.
+The LLVM and QBE lanes start from equivalent handwritten IR, so they measure backend and link cost, not frontend cost. The Zig build includes its CLI and cache setup and is not a compiler-wide ranking. The C and C++ sources spell out the checks that Segel performs by default. The Rust lane enables overflow checks. All execution RSS values hit the same 21.29 MiB harness floor and do not resolve memory differences for this kernel, so only build-phase RSS is informative for the compiler lanes. Absolute latencies vary with CPU frequency and governor state; the recorded run ended at about 4.50 GHz under `powersave`.
 
 Raw current results: [`benchmarks/scalar/current-results.json`](benchmarks/scalar/current-results.json). The earlier pilot at revision `3a7d351` is retained as [`initial-results.json`](benchmarks/scalar/initial-results.json), and the separate range-latch experiment is in [`range-proof-results.json`](benchmarks/scalar/range-proof-results.json).
 
