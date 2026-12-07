@@ -386,3 +386,37 @@ fn range_types_come_from_bounds_or_consistent_integer_uses() {
     let typed = "fn a(x: u8) -> () {} fn f(end: i32) -> () { for (i in 0..end) { a(i); } }";
     assert_eq!(check(typed).err().unwrap().code, "S0102");
 }
+
+#[test]
+fn enum_context_uses_nominal_identity_and_checks_payload_arity() {
+    assert_eq!(
+        execute(include_str!(
+            "../../../benchmarks/authoring/enum-context.sg"
+        )),
+        execute(include_str!(
+            "../../../benchmarks/authoring/enum-explicit.sg"
+        ))
+    );
+    let cases = [
+        (
+            "enum A { None } fn f() -> () { let value = .None; }",
+            "S0120",
+        ),
+        (
+            "enum A { None } enum B { Other } fn f() -> A = .Other;",
+            "S0121",
+        ),
+        (
+            "enum A { None } enum B { None } fn f() -> B = A::None;",
+            "S0102",
+        ),
+        ("enum A { Some(u32) } fn f() -> A = .Some;", "S0105"),
+        ("enum A { None } fn f() -> A = .None(1);", "S0105"),
+        ("enum A { Next(A) } fn f() -> () {}", "S0004"),
+        ("enum A { None, None }", "S0101"),
+        ("fn f(xs: &[Option<i32>]) -> () {}", "S0004"),
+    ];
+    for (source, code) in cases {
+        assert_eq!(check(source).err().unwrap().code, code, "{source}");
+    }
+}

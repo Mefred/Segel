@@ -3,8 +3,8 @@ mod range;
 use std::collections::HashMap;
 
 use segel_core::{
-    Argument, ArrayBase, ArrayType, Binary, Borrow, Expr, ExprKind, FORMAT_VERSION, Function,
-    Parameter, Program, Span, Stmt, StmtKind, Type, Unary, Value, ViewType,
+    Argument, ArrayBase, ArrayType, Binary, Borrow, EnumType, Expr, ExprKind, FORMAT_VERSION,
+    Function, Parameter, Program, Span, Stmt, StmtKind, Type, Unary, Value, ViewType,
 };
 
 use crate::parse::LocalType;
@@ -16,7 +16,11 @@ struct Signature {
     result: Type,
 }
 
-pub(crate) fn check(syntax: Vec<parse::Function<'_>>) -> Result<Module> {
+pub(crate) fn check(file: parse::File<'_>) -> Result<Module> {
+    let parse::File {
+        functions: syntax,
+        enums,
+    } = file;
     let mut signatures = HashMap::with_capacity(syntax.len());
     let mut entry = None;
     for (id, function) in syntax.iter().enumerate() {
@@ -54,11 +58,12 @@ pub(crate) fn check(syntax: Vec<parse::Function<'_>>) -> Result<Module> {
             result: function.result,
             public: function.public,
         });
-        functions.push(Body::lower(function, &signatures)?);
+        functions.push(Body::lower(function, &signatures, &enums)?);
     }
     Ok(Module {
         program: Program {
             version: FORMAT_VERSION,
+            enums,
             functions,
         },
         entry,
@@ -88,6 +93,7 @@ enum Loop {
 
 struct Body<'f, 's> {
     signatures: &'f HashMap<&'s str, Signature>,
+    enums: &'f [EnumType],
     scopes: Vec<HashMap<&'s str, Binding>>,
     locals: Vec<Type>,
     arrays: Vec<ArrayType>,
@@ -103,9 +109,11 @@ impl<'s> Body<'_, 's> {
     fn lower(
         function: parse::Function<'s>,
         signatures: &HashMap<&'s str, Signature>,
+        enums: &[EnumType],
     ) -> Result<Function> {
         let mut this = Body {
             signatures,
+            enums,
             scopes: vec![HashMap::new()],
             locals: Vec::new(),
             arrays: Vec::new(),
@@ -220,6 +228,13 @@ impl<'s> Body<'_, 's> {
             }
             LocalType::InferredArray(_) => unreachable!("array length resolved before binding"),
             LocalType::Array(ty) => {
+                if matches!(ty.element, Type::Enum(_)) {
+                    return Err(error(
+                        "S0004",
+                        span,
+                        "enum elements are outside the current fixed-array layout profile",
+                    ));
+                }
                 self.array_bytes = ty
                     .length
                     .checked_mul(ty.element_bytes())
@@ -653,6 +668,9 @@ impl<'s> Body<'_, 's> {
             Unit => Some(Type::Unit),
             Bool(_) | Unary(segel_core::Unary::Not, _) => Some(Type::Bool),
             Int(_, ty) => *ty,
+            Variant { qualifier, .. } => qualifier
+                .and_then(|name| self.named_enum(name))
+                .map(Type::Enum),
             Name(name) => match self.lookup(name, expression.span).ok()?.ty {
                 LocalType::Scalar(ty) => Some(ty),
                 LocalType::Array(_)
@@ -703,6 +721,48 @@ impl<'s> Body<'_, 's> {
                     ));
                 };
                 (ExprKind::Local { slot: binding.slot }, ty)
+            }
+            Ast::Variant {
+                qualifier,
+                name,
+                arguments,
+            } => {
+                let id = self.variant_type(*qualifier, expected, span)?;
+                let definition = &self.enums[id as usize];
+                let (tag, variant) = definition
+                    .variants
+                    .iter()
+                    .enumerate()
+                    .find(|(_, v)| v.name == *name)
+                    .ok_or_else(|| {
+                        error(
+                            "S0121",
+                            span,
+                            format!("enum `{}` has no variant `{name}`", definition.name),
+                        )
+                    })?;
+                let payload = match (variant.payload, arguments.as_slice()) {
+                    (Some(ty), [value]) => Some(Box::new(self.expr(value, Some(ty))?.0)),
+                    (None, []) => None,
+                    (expected, _) => {
+                        return Err(error(
+                            "S0105",
+                            span,
+                            format!(
+                                "variant `{name}` expects {} arguments",
+                                usize::from(expected.is_some())
+                            ),
+                        ));
+                    }
+                };
+                (
+                    ExprKind::Variant {
+                        ty: id,
+                        tag: tag as u32,
+                        payload,
+                    },
+                    Type::Enum(id),
+                )
             }
             Ast::Array(_) | Ast::Repeat(..) => {
                 return Err(error(
@@ -857,6 +917,37 @@ impl<'s> Body<'_, 's> {
                 "only an exclusive iteration item can be dereferenced in this profile",
             ))
         }
+    }
+
+    fn named_enum(&self, name: &str) -> Option<u32> {
+        if matches!(name, "Option" | "Result") {
+            return None;
+        }
+        self.enums
+            .iter()
+            .position(|definition| definition.name == name)
+            .map(|id| id as u32)
+    }
+
+    fn variant_type(
+        &self,
+        qualifier: Option<&str>,
+        expected: Option<Type>,
+        span: Span,
+    ) -> Result<u32> {
+        if let Some(id) = qualifier.and_then(|name| self.named_enum(name)) {
+            return Ok(id);
+        }
+        if let Some(Type::Enum(id)) = expected
+            && qualifier.is_none_or(|name| self.enums[id as usize].name == name)
+        {
+            return Ok(id);
+        }
+        Err(error(
+            "S0120",
+            span,
+            "variant needs a known enum type. Add an enum qualifier or a type annotation",
+        ))
     }
 
     fn array_length(&self, name: &str, span: Span) -> Result<(ExprKind, Type)> {
@@ -1068,7 +1159,7 @@ fn literal(magnitude: u64, negative: bool, ty: Type, span: Span) -> Result<ExprK
 }
 
 fn inferred_operator_type(op: Binary, operand: Type, span: Span) -> Result<Type> {
-    if matches!(op, Binary::Eq | Binary::Ne) && operand == Type::Bool {
+    if matches!(op, Binary::Eq | Binary::Ne) && matches!(operand, Type::Bool | Type::Enum(_)) {
         return Ok(Type::Bool);
     }
     if logical(op) {
@@ -1114,6 +1205,7 @@ fn display(ty: Type) -> &'static str {
         Type::U32 => "u32",
         Type::U64 => "u64",
         Type::Usize => "usize",
+        Type::Enum(_) => "enum",
     }
 }
 fn logical(op: Binary) -> bool {

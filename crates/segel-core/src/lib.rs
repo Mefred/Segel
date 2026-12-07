@@ -12,7 +12,7 @@ pub struct Span {
     pub end: u32,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Type {
     Unit,
@@ -27,6 +27,7 @@ pub enum Type {
     U32,
     U64,
     Usize,
+    Enum(u32),
 }
 
 impl Type {
@@ -36,7 +37,7 @@ impl Type {
             Self::I16 | Self::U16 => Some(16),
             Self::I32 | Self::U32 => Some(32),
             Self::I64 | Self::Isize | Self::U64 | Self::Usize => Some(64),
-            Self::Unit | Self::Bool => None,
+            Self::Unit | Self::Bool | Self::Enum(_) => None,
         }
     }
 
@@ -55,6 +56,11 @@ pub enum Value {
     Bool(bool),
     /// The type and integer bit pattern, with unused upper bits zero.
     Int(Type, u64),
+    Enum {
+        ty: u32,
+        tag: u32,
+        payload: u64,
+    },
 }
 
 impl Value {
@@ -63,6 +69,7 @@ impl Value {
             Self::Unit => Type::Unit,
             Self::Bool(_) => Type::Bool,
             Self::Int(ty, _) => ty,
+            Self::Enum { ty, .. } => Type::Enum(ty),
         }
     }
 }
@@ -134,6 +141,11 @@ pub enum ExprKind {
     Element {
         array: ArrayBase,
         index: Box<Expr>,
+    },
+    Variant {
+        ty: u32,
+        tag: u32,
+        payload: Option<Box<Expr>>,
     },
     ArrayEqual {
         left: usize,
@@ -277,7 +289,21 @@ pub struct Function {
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct EnumVariant {
+    pub name: String,
+    pub payload: Option<Type>,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct EnumType {
+    pub name: String,
+    pub variants: Vec<EnumVariant>,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct Program {
     pub version: u32,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub enums: Vec<EnumType>,
     pub functions: Vec<Function>,
 }

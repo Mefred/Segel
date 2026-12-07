@@ -1,5 +1,7 @@
 source,bytes,o200k_base,cl100k_base,qwen3_4b
 array-context.sg,242,98,98,101
 array-explicit.sg,277,126,126,128
+enum-context.sg,545,203,203,211
+enum-explicit.sg,659,220,220,228
 range-context.sg,233,74,74,78
 range-explicit.sg,240,77,77,82

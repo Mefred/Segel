@@ -277,3 +277,34 @@ fn fixed_array_fill_iteration_and_equality_match_the_model() {
     );
     compare("fn f() -> i32 = 1 / 0; pub fn main() -> i32 { let a = [f(); 0]; return 0; }");
 }
+
+#[test]
+fn tagged_values_cross_calls_and_infer_nested_enum_constructors() {
+    compare(
+        r#"
+        fn decode(ok: bool) -> Result<u64, Fault> {
+            if (ok) return .Ok(18446744073709551615);
+            return .Err(.BadTag);
+        }
+        enum Fault { Missing, BadTag }
+        fn option() -> Option<i32> = .None;
+        pub fn main() -> i32 {
+            assert(decode(false) == .Err(Fault::BadTag));
+            assert(decode(true) == .Ok(18446744073709551615));
+            assert(decode(true) != .Ok(1));
+            assert(option() == .None);
+            return 0;
+        }
+    "#,
+    );
+}
+
+#[test]
+fn contextual_and_qualified_frame_programs_agree() {
+    compare(include_str!(
+        "../../../benchmarks/authoring/enum-context.sg"
+    ));
+    compare(include_str!(
+        "../../../benchmarks/authoring/enum-explicit.sg"
+    ));
+}

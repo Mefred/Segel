@@ -63,8 +63,13 @@ impl<'a, 'm> Lower<'a, 'm> {
         for &ty in &function.parameters {
             let first = args.next().expect("declared parameter");
             match ty {
-                Parameter::Scalar(_) => {
-                    this.ir.def_var(this.locals[scalar].0, first);
+                Parameter::Scalar(ty) => {
+                    let value = if matches!(ty, Type::Enum(_)) {
+                        this.ir.ins().iconcat(first, args.next().expect("enum tag"))
+                    } else {
+                        first
+                    };
+                    this.ir.def_var(this.locals[scalar].0, value);
                     scalar += 1;
                 }
                 Parameter::View(ty) => {
@@ -124,8 +129,8 @@ impl<'a, 'm> Lower<'a, 'm> {
                     self.ir.ins().store(flags, value, address, 0);
                 }
                 StmtKind::Return { value } => {
-                    let value = self.expr(value).0;
-                    self.ir.ins().return_(&[value]);
+                    let (value, ty) = self.expr(value);
+                    self.return_value(value, ty);
                     return false;
                 }
                 StmtKind::Assert { condition } => {
@@ -202,14 +207,29 @@ impl<'a, 'm> Lower<'a, 'm> {
         true
     }
 
+    fn return_value(&mut self, value: IrValue, ty: Type) {
+        if matches!(ty, Type::Enum(_)) {
+            let (payload, tag) = self.ir.ins().isplit(value);
+            self.ir.ins().return_(&[payload, tag]);
+        } else {
+            self.ir.ins().return_(&[value]);
+        }
+    }
+
     fn expr(&mut self, expression: &Expr) -> (IrValue, Type) {
         let span = expression.span;
         match &expression.kind {
             ExprKind::Const { value } => {
+                if let Value::Enum { ty, tag, payload } = *value {
+                    let payload = self.ir.ins().iconst(types::I64, payload as i64);
+                    let tag = self.ir.ins().iconst(types::I64, i64::from(tag));
+                    return (self.ir.ins().iconcat(payload, tag), Type::Enum(ty));
+                }
                 let bits = match value {
                     Value::Unit => 0,
                     Value::Bool(x) => i64::from(*x),
                     Value::Int(_, x) => *x as i64,
+                    Value::Enum { .. } => unreachable!(),
                 };
                 (self.ir.ins().iconst(ir_type(value.ty()), bits), value.ty())
             }
@@ -226,6 +246,20 @@ impl<'a, 'm> Lower<'a, 'm> {
                     .load(ir_type(ty), ir::MemFlagsData::new(), address, 0);
                 (value, ty)
             }
+            ExprKind::Variant { ty, tag, payload } => {
+                let low = if let Some(value) = payload {
+                    let (value, ty) = self.expr(value);
+                    match ty {
+                        Type::Enum(_) => self.ir.ins().isplit(value).1,
+                        ty if ir_type(ty) == types::I64 => value,
+                        _ => self.ir.ins().uextend(types::I64, value),
+                    }
+                } else {
+                    self.ir.ins().iconst(types::I64, 0)
+                };
+                let high = self.ir.ins().iconst(types::I64, i64::from(*tag));
+                (self.ir.ins().iconcat(low, high), Type::Enum(*ty))
+            }
             ExprKind::ArrayEqual { left, right } => (self.array_equal(*left, *right), Type::Bool),
             ExprKind::ViewLength { view } => (self.views[*view].1, Type::Usize),
             ExprKind::Call {
@@ -235,7 +269,15 @@ impl<'a, 'm> Lower<'a, 'm> {
                 let mut args = Vec::with_capacity(arguments.len());
                 for arg in arguments {
                     match arg {
-                        Argument::Scalar(value) => args.push(self.expr(value).0),
+                        Argument::Scalar(expr) => {
+                            let (value, ty) = self.expr(expr);
+                            if matches!(ty, Type::Enum(_)) {
+                                let (payload, tag) = self.ir.ins().isplit(value);
+                                args.extend([payload, tag]);
+                            } else {
+                                args.push(value);
+                            }
+                        }
                         Argument::Borrow { borrow } => {
                             let (base, length, _) = self.array_address(borrow.base);
                             args.extend([base, length]);
@@ -246,10 +288,15 @@ impl<'a, 'm> Lower<'a, 'm> {
                     .module
                     .declare_func_in_func(self.ids[*function], self.ir.func);
                 let call = self.ir.ins().call(handle, &args);
-                (
-                    self.ir.inst_results(call)[0],
-                    self.program.functions[*function].result,
-                )
+                let ty = self.program.functions[*function].result;
+                let results = self.ir.inst_results(call);
+                let value = if matches!(ty, Type::Enum(_)) {
+                    let (payload, tag) = (results[0], results[1]);
+                    self.ir.ins().iconcat(payload, tag)
+                } else {
+                    results[0]
+                };
+                (value, ty)
             }
             ExprKind::Cast { target, input } => {
                 let (value, src) = self.expr(input);
@@ -321,6 +368,19 @@ impl<'a, 'm> Lower<'a, 'm> {
             Ge => Some(IntCC::UnsignedGreaterThanOrEqual),
             _ => None,
         };
+        if matches!(ty, Type::Enum(_)) {
+            let (low_a, high_a) = self.ir.ins().isplit(a);
+            let (low_b, high_b) = self.ir.ins().isplit(b);
+            let low_eq = self.ir.ins().icmp(IntCC::Equal, low_a, low_b);
+            let high_eq = self.ir.ins().icmp(IntCC::Equal, high_a, high_b);
+            let equal = self.ir.ins().band(low_eq, high_eq);
+            let value = if op == Binary::Ne {
+                self.ir.ins().icmp_imm_s(IntCC::Equal, equal, 0)
+            } else {
+                equal
+            };
+            return (value, Type::Bool);
+        }
         if let Some(condition) = order {
             return (self.ir.ins().icmp(condition, a, b), Type::Bool);
         }
@@ -531,6 +591,9 @@ impl<'a, 'm> Lower<'a, 'm> {
 }
 
 pub(crate) fn ir_type(ty: Type) -> ir::Type {
+    if matches!(ty, Type::Enum(_)) {
+        return types::I128;
+    }
     match ty.width().unwrap_or(8) {
         8 => types::I8,
         16 => types::I16,

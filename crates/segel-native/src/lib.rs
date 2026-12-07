@@ -59,11 +59,18 @@ pub fn object(checked: &CheckedModule, optimization: Optimization) -> Result<Vec
         let mut sig = module.make_signature();
         for parameter in &function.parameters {
             match *parameter {
+                segel_core::Parameter::Scalar(segel_core::Type::Enum(_)) => {
+                    sig.params.extend([AbiParam::new(types::I64); 2])
+                }
                 segel_core::Parameter::Scalar(ty) => sig.params.push(AbiParam::new(ir_type(ty))),
                 segel_core::Parameter::View(_) => sig.params.extend([AbiParam::new(types::I64); 2]),
             }
         }
-        sig.returns.push(AbiParam::new(ir_type(function.result)));
+        if matches!(function.result, segel_core::Type::Enum(_)) {
+            sig.returns.extend([AbiParam::new(types::I64); 2]);
+        } else {
+            sig.returns.push(AbiParam::new(ir_type(function.result)));
+        }
         let (name, linkage) = if index == entry {
             ("segel_entry".to_owned(), Linkage::Export)
         } else {

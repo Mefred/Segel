@@ -73,6 +73,15 @@ pub(crate) fn cast(value: Value, ty: Type, span: Span) -> Result<Value, Failure>
 }
 
 pub(crate) fn binary(op: Binary, a: Value, b: Value, span: Span) -> Result<Value, Failure> {
+    if let (Value::Enum { ty: ta, .. }, Value::Enum { ty: tb, .. }) = (a, b)
+        && ta == tb
+    {
+        return match op {
+            Binary::Eq => Ok(Value::Bool(a == b)),
+            Binary::Ne => Ok(Value::Bool(a != b)),
+            _ => Err(Failure::InvalidCore("invalid enum operator")),
+        };
+    }
     if let (Value::Bool(a), Value::Bool(b)) = (a, b) {
         return match op {
             Binary::Eq => Ok(Value::Bool(a == b)),

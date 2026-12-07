@@ -64,7 +64,7 @@ All functions have complete declared parameter and result types. Local annotatio
 
 Native layout is target-specific and opaque to safe code. Field order is logical declaration order. The implementation may choose padding, inline layout, variant encoding and scalar replacement as long as every safe observation is preserved. The ABI for trusted host adapters is a separate, versioned target contract. Safe Segel types do not gain a stable FFI or serialization layout from their source declarations. Reading padding, raw pointer arithmetic, type punning, address-to-integer conversion, and reconstructing authority from bytes are unavailable in safe code.
 
-The fixed prelude includes `pub enum Option<T> { Some(T), None }` and `pub enum Result<T, E> { Ok(T), Err(E) }`. Construct a nullary variant with `()` such as `Option::None()`. Ordinary code cannot shadow fixed prelude types. Automatic copyability is checked for generic bodies using their rigid types, so a later copyable instantiation cannot retroactively make an invalid body valid.
+The fixed prelude includes `pub enum Option<T> { Some(T), None }` and `pub enum Result<T, E> { Ok(T), Err(E) }`. In core notation, construct a nullary variant with `()`, such as `Option::None()`. The surface also accepts `.None` when the enum is known. Ordinary code cannot shadow fixed prelude types. Automatic copyability is checked for generic bodies using their rigid types, so a later copyable instantiation cannot retroactively make an invalid body valid.
 
 ## 4. Storage, references and ownership
 

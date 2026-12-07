@@ -14,3 +14,4 @@ These records identify selected v0 decisions, staged alternatives, evidence and 
 | [008](008-initial-native-profile.md) | Initial native scalar profile |
 | [009](009-single-transfer-guards.md) | Single-transfer conditional guards |
 | [010](010-fixed-array-authoring.md) | Fixed array authoring |
+| [011](011-nominal-enum-slice.md) | Nominal enum implementation slice |

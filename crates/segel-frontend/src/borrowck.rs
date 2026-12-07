@@ -103,6 +103,11 @@ impl Loans {
                 self.expression(index)?;
                 self.check(*array, false, expr.span)?;
             }
+            ExprKind::Variant { payload, .. } => {
+                if let Some(payload) = payload {
+                    self.expression(payload)?;
+                }
+            }
             ExprKind::ArrayEqual { left, right } => {
                 self.check(ArrayBase::Local(*left), false, expr.span)?;
                 self.check(ArrayBase::Local(*right), false, expr.span)?;

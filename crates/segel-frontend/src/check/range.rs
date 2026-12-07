@@ -87,7 +87,8 @@ impl<'s> Constraints<'_, '_, 's> {
             | ExprKind::Repeat(..)
             | ExprKind::Index(..)
             | ExprKind::Deref(_)
-            | ExprKind::Borrow { .. } => None,
+            | ExprKind::Borrow { .. }
+            | ExprKind::Variant { .. } => None,
         }
     }
 
@@ -140,7 +141,10 @@ impl<'s> Constraints<'_, '_, 's> {
                     self.operands(operator, a, b, expected)?;
                 }
             }
-            ExprKind::Array(items) => {
+            ExprKind::Array(items)
+            | ExprKind::Variant {
+                arguments: items, ..
+            } => {
                 for item in items {
                     self.expression(item, expected)?;
                 }

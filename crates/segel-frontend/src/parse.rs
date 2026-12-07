@@ -1,4 +1,8 @@
-use segel_core::{ArrayBase, ArrayType, Binary, Parameter, Span, Type, Unary, ViewType};
+use std::collections::HashMap;
+
+use segel_core::{
+    ArrayBase, ArrayType, Binary, EnumType, EnumVariant, Parameter, Span, Type, Unary, ViewType,
+};
 
 use crate::{
     Diagnostic, Result,
@@ -20,7 +24,9 @@ impl<'s> Expr<'s> {
             | ExprKind::Cast(_, input)
             | ExprKind::Index(_, input)
             | ExprKind::Repeat(input, _) => input.depth,
-            ExprKind::Call(_, _, arguments) | ExprKind::Array(arguments) => {
+            ExprKind::Call(_, _, arguments)
+            | ExprKind::Array(arguments)
+            | ExprKind::Variant { arguments, .. } => {
                 arguments.iter().map(|arg| arg.depth).max().unwrap_or(0)
             }
             _ => 0,
@@ -42,6 +48,11 @@ pub(crate) enum ExprKind<'s> {
     Bool(bool),
     Int(u64, Option<Type>),
     Name(&'s str),
+    Variant {
+        qualifier: Option<&'s str>,
+        name: &'s str,
+        arguments: Vec<Expr<'s>>,
+    },
     Array(Vec<Expr<'s>>),
     Repeat(Box<Expr<'s>>, u32),
     Index(&'s str, Box<Expr<'s>>),
@@ -119,23 +130,115 @@ pub(crate) struct Function<'s> {
     pub body: Vec<Stmt<'s>>,
 }
 
-pub(crate) fn parse<'s>(tokens: &[Token<'s>]) -> Result<Vec<Function<'s>>> {
+pub(crate) struct File<'s> {
+    pub functions: Vec<Function<'s>>,
+    pub enums: Vec<EnumType>,
+}
+
+pub(crate) fn parse<'s>(tokens: &[Token<'s>]) -> Result<File<'s>> {
+    let mut names = HashMap::new();
+    let mut depth = 0usize;
+    for pair in tokens.windows(2) {
+        match pair[0].kind {
+            Kind::Symbol("{") => depth += 1,
+            Kind::Symbol("}") => depth = depth.saturating_sub(1),
+            Kind::Word("enum") if depth == 0 => {
+                if let Kind::Word(name) = pair[1].kind {
+                    if matches!(name, "Option" | "Result") {
+                        return Err(Diagnostic::new(
+                            "S0101",
+                            pair[1].span,
+                            "this name belongs to a prelude enum",
+                        ));
+                    }
+                    if names.insert(name, names.len() as u32).is_some() {
+                        return Err(Diagnostic::new(
+                            "S0101",
+                            pair[1].span,
+                            format!("duplicate enum `{name}`"),
+                        ));
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
     let mut parser = Parser {
         tokens,
         cursor: 0,
         nesting: 0,
+        enums: names,
+        definitions: Vec::new(),
+        applications: HashMap::new(),
     };
     let mut functions = Vec::new();
     while parser.current().kind != Kind::Eof {
-        functions.push(parser.function()?);
+        if parser.at("enum")
+            || (parser.at("pub") && parser.tokens[parser.cursor + 1].kind == Kind::Word("enum"))
+        {
+            parser.enum_declaration()?;
+        } else {
+            functions.push(parser.function()?);
+        }
     }
-    Ok(functions)
+    // Applications are assigned ids after the named declarations regardless of source order.
+    let mut enums = parser.definitions;
+    let count = enums.len() + parser.applications.len();
+    enums.resize_with(count, || EnumType {
+        name: String::new(),
+        variants: Vec::new(),
+    });
+    for ((name, first, second), index) in parser.applications {
+        let pairs = if name == "Option" {
+            [("Some", Some(first)), ("None", None)]
+        } else {
+            [("Ok", Some(first)), ("Err", second)]
+        };
+        enums[index as usize] = EnumType {
+            name: name.to_owned(),
+            variants: pairs
+                .into_iter()
+                .map(|(name, payload)| EnumVariant {
+                    name: name.to_owned(),
+                    payload,
+                })
+                .collect(),
+        };
+    }
+    validate_enum_layouts(&enums)?;
+    Ok(File { functions, enums })
+}
+
+fn validate_enum_layouts(enums: &[EnumType]) -> Result<()> {
+    for definition in enums {
+        for variant in &definition.variants {
+            if let Some(Type::Enum(id)) = variant.payload
+                && enums[id as usize]
+                    .variants
+                    .iter()
+                    .any(|v| v.payload.is_some())
+            {
+                return Err(Diagnostic::new(
+                    "S0004",
+                    Span::default(),
+                    format!(
+                        "`{}::{}` may contain a scalar or a payloadless enum in this profile",
+                        definition.name, variant.name
+                    ),
+                ));
+            }
+        }
+    }
+    Ok(())
 }
 
 struct Parser<'t, 's> {
     tokens: &'t [Token<'s>],
     cursor: usize,
     nesting: u16,
+    enums: HashMap<&'s str, u32>,
+    definitions: Vec<EnumType>,
+    applications: HashMap<(&'s str, Type, Option<Type>), u32>,
 }
 
 impl<'s> Parser<'_, 's> {
@@ -190,26 +293,77 @@ impl<'s> Parser<'_, 's> {
         let Kind::Word(name) = self.current().kind else {
             return Err(self.unsupported("only scalar types are implemented in this profile"));
         };
-        let ty = match name {
-            "bool" => Type::Bool,
-            "i8" => Type::I8,
-            "i16" => Type::I16,
-            "i32" => Type::I32,
-            "i64" => Type::I64,
-            "isize" => Type::Isize,
-            "u8" => Type::U8,
-            "u16" => Type::U16,
-            "u32" => Type::U32,
-            "u64" => Type::U64,
-            "usize" => Type::Usize,
-            _ => {
-                return Err(
-                    self.unsupported(format!("type `{name}` is outside the scalar profile"))
-                );
+        let span = self.advance().span;
+        if let Some(ty) = crate::lex::integer_type(name) {
+            return Ok(ty);
+        }
+        if name == "bool" {
+            return Ok(Type::Bool);
+        }
+        if let Some(&id) = self.enums.get(name) {
+            return Ok(Type::Enum(id));
+        }
+        if matches!(name, "Option" | "Result") {
+            self.expect("<")?;
+            let first = self.nested(Self::ty)?;
+            let second = if name == "Result" {
+                self.expect(",")?;
+                Some(self.nested(Self::ty)?)
+            } else {
+                None
+            };
+            self.expect(">")?;
+            let next = (self.enums.len() + self.applications.len()) as u32;
+            return Ok(Type::Enum(
+                *self
+                    .applications
+                    .entry((name, first, second))
+                    .or_insert(next),
+            ));
+        }
+        Err(Diagnostic::new(
+            "S0004",
+            span,
+            format!("unknown type `{name}`"),
+        ))
+    }
+
+    fn enum_declaration(&mut self) -> Result<()> {
+        self.take("pub");
+        self.expect("enum")?;
+        let (name, _) = self.ident()?;
+        self.expect("{")?;
+        let mut variants = Vec::<EnumVariant>::new();
+        loop {
+            let (variant, span) = self.ident()?;
+            if variants.iter().any(|v| v.name == variant) {
+                return Err(Diagnostic::new(
+                    "S0101",
+                    span,
+                    format!("duplicate variant `{variant}`"),
+                ));
             }
-        };
-        self.advance();
-        Ok(ty)
+            let payload = if self.take("(") {
+                let ty = if self.at(")") { None } else { Some(self.ty()?) };
+                self.expect(")")?;
+                ty
+            } else {
+                None
+            };
+            variants.push(EnumVariant {
+                name: variant.to_owned(),
+                payload,
+            });
+            if !self.take(",") || self.at("}") {
+                break;
+            }
+        }
+        self.expect("}")?;
+        self.definitions.push(EnumType {
+            name: name.to_owned(),
+            variants,
+        });
+        Ok(())
     }
 
     fn local_type(&mut self) -> Result<LocalType> {
@@ -259,6 +413,11 @@ impl<'s> Parser<'_, 's> {
         }
         let element = self.ty()?;
         self.expect("]")?;
+        if matches!(element, Type::Enum(_)) {
+            return Err(
+                self.unsupported("enum elements are outside the current slice layout profile")
+            );
+        }
         Ok(Parameter::View(ViewType { element, mutable }))
     }
 
@@ -606,6 +765,15 @@ impl<'s> Parser<'_, 's> {
                     return self.postfix(expr);
                 }
             }
+            Kind::Symbol(".") => {
+                self.advance();
+                let (name, _) = self.ident()?;
+                ExprKind::Variant {
+                    qualifier: None,
+                    name,
+                    arguments: self.variant_arguments()?,
+                }
+            }
             Kind::Word("result") => {
                 self.advance();
                 ExprKind::Name("result")
@@ -613,12 +781,19 @@ impl<'s> Parser<'_, 's> {
             Kind::Word(name) if !reserved(name) => {
                 self.advance();
                 let (name, intrinsic) = if self.take("::") {
+                    let (member, _) = self.ident()?;
                     if name != "core" {
-                        return Err(self.unsupported(
-                            "only trusted core intrinsics may use a qualified name here",
-                        ));
+                        let args = self.variant_arguments()?;
+                        return self.postfix(Expr::new(
+                            token.span,
+                            ExprKind::Variant {
+                                qualifier: Some(name),
+                                name: member,
+                                arguments: args,
+                            },
+                        )?);
                     }
-                    (self.ident()?.0, true)
+                    (member, true)
                 } else {
                     (name, false)
                 };
@@ -651,6 +826,20 @@ impl<'s> Parser<'_, 's> {
         };
         let atom = Expr::new(token.span, kind)?;
         self.postfix(atom)
+    }
+
+    fn variant_arguments(&mut self) -> Result<Vec<Expr<'s>>> {
+        let mut values = Vec::new();
+        if self.take("(") {
+            while !self.at(")") {
+                values.push(self.expr(0)?);
+                if !self.take(",") {
+                    break;
+                }
+            }
+            self.expect(")")?;
+        }
+        Ok(values)
     }
 
     fn postfix(&mut self, atom: Expr<'s>) -> Result<Expr<'s>> {

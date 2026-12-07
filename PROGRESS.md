@@ -59,3 +59,7 @@ Local fixed arrays accept inferred lengths, repeat initializers and typed intege
 ## Contextual range inference
 
 Free integer bounds infer an induction type from compatible uses, including typed calls, arithmetic contexts and array indices. Typed bounds retain priority. Conflicts diagnose the competing types, and the checker preserves explicit checked conversions between concrete integers. The sum example now passes its range index to `square` directly. [Authoring measurements](benchmarks/authoring/README.md).
+
+## Contextual enums
+
+Nominal enums and concrete prelude Option and Result applications can carry one scalar or payloadless enum. Context drives nested dotted constructors such as `.Err(.BadTag)`. Nullary constructors may omit parentheses. The interpreter and native profiles check the same frame program with both qualified and contextual spellings. The contextual form saves 17 tokens in each measured vocabulary. [Layout decision](design/decisions/011-nominal-enum-slice.md).

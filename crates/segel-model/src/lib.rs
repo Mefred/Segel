@@ -342,6 +342,37 @@ impl Evaluator<'_> {
                 let index = index_value(self.expr(index, frame)?)?;
                 get_element(frame, *array, index, expr.span)
             }
+            ExprKind::Variant { ty, tag, payload } => {
+                let variant = self
+                    .program
+                    .enums
+                    .get(*ty as usize)
+                    .and_then(|definition| definition.variants.get(*tag as usize))
+                    .ok_or(Failure::InvalidCore("unknown enum variant"))?;
+                let bits = match (variant.payload, payload) {
+                    (Some(expected), Some(input)) => {
+                        let value = self.expr(input, frame)?;
+                        validate(value, expected)?;
+                        match value {
+                            Value::Unit => 0,
+                            Value::Bool(x) => u64::from(x),
+                            Value::Int(_, bits) => bits,
+                            Value::Enum { tag, .. } => u64::from(tag),
+                        }
+                    }
+                    (None, None) => 0,
+                    _ => {
+                        return Err(Failure::InvalidCore(
+                            "enum payload does not match its definition",
+                        ));
+                    }
+                };
+                Ok(Value::Enum {
+                    ty: *ty,
+                    tag: *tag,
+                    payload: bits,
+                })
+            }
             ExprKind::ArrayEqual { left, right } => {
                 let (left, a) = array_memory(frame, ArrayBase::Local(*left))?;
                 let (right, b) = array_memory(frame, ArrayBase::Local(*right))?;
