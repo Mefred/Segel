@@ -43,3 +43,7 @@ A counted-loop latch increments only when its immutable index is below the cache
 ## Checked slice parameters
 
 Shared and mutable slice parameters now borrow fixed local arrays, with typed forwarding and explicit reborrows. The checker rejects incompatible temporary loans throughout the enclosing expression and checks both operand order and indexed destination reservations. Native calls pass a base and a length and check dynamic indices before constructing addresses. The original core-form mask-and-sum corpus program now passes the independent model and both native profiles. Stored or returned references, named local loans and host capabilities remain outside this implementation slice.
+
+## Bounded view iteration
+
+The frontend lowers copy iteration and exclusive per-element iteration over slice parameters to cached-length counted loops. An exclusive loop suspends the original view, and a shared loop disallows extending mutation authority through the source. An iteration reference cannot escape its body. Both the original core and surface mask-and-sum corpus programs now pass the reference and both native profiles.

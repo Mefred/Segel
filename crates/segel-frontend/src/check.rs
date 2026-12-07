@@ -80,6 +80,7 @@ struct Body<'f, 's> {
     locals: Vec<Type>,
     arrays: Vec<ArrayType>,
     view_count: usize,
+    iteration_loans: Vec<(ArrayBase, bool)>,
     array_bytes: u32,
     loop_kind: Option<Loop>,
     post: Option<(usize, Stmt)>,
@@ -97,6 +98,7 @@ impl<'s> Body<'_, 's> {
             locals: Vec::new(),
             arrays: Vec::new(),
             view_count: 0,
+            iteration_loans: Vec::new(),
             array_bytes: 0,
             loop_kind: None,
             post: None,
@@ -198,6 +200,7 @@ impl<'s> Body<'_, 's> {
         }
         let slot = match ty {
             LocalType::Scalar(ty) => self.slot(ty),
+            LocalType::MutableItem { index, .. } => index,
             LocalType::View(_) => {
                 let slot = self.view_count;
                 self.view_count += 1;
@@ -226,7 +229,7 @@ impl<'s> Body<'_, 's> {
 
     fn array(&self, name: &str, span: Span) -> Result<ArrayBinding> {
         let binding = self.lookup(name, span)?;
-        match binding.ty {
+        let mut array = match binding.ty {
             LocalType::Array(ty) => Ok(ArrayBinding {
                 base: ArrayBase::Local(binding.slot),
                 element: ty.element,
@@ -239,12 +242,25 @@ impl<'s> Body<'_, 's> {
                 length: None,
                 mutable: ty.mutable,
             }),
-            LocalType::Scalar(_) => Err(error(
+            LocalType::Scalar(_) | LocalType::MutableItem { .. } => Err(error(
                 "S0102",
                 span,
                 format!("`{name}` is not an array or slice view"),
             )),
+        }?;
+        for &(base, exclusive) in &self.iteration_loans {
+            if base == array.base {
+                if exclusive {
+                    return Err(error(
+                        "S0112",
+                        span,
+                        "the mutable iteration loan suspends direct access to this view",
+                    ));
+                }
+                array.mutable = false;
+            }
         }
+        Ok(array)
     }
 
     fn lookup(&self, name: &str, span: Span) -> Result<Binding> {
@@ -278,7 +294,11 @@ impl<'s> Body<'_, 's> {
                     if let parse::ExprKind::Array(elements) = &value.kind {
                         let array_type = match ty {
                             Some(LocalType::Array(ty)) => *ty,
-                            Some(LocalType::Scalar(_) | LocalType::View(_)) => {
+                            Some(
+                                LocalType::Scalar(_)
+                                | LocalType::View(_)
+                                | LocalType::MutableItem { .. },
+                            ) => {
                                 return Err(error(
                                     "S0102",
                                     span,
@@ -323,7 +343,11 @@ impl<'s> Body<'_, 's> {
                     } else {
                         let expected = match ty {
                             Some(LocalType::Scalar(ty)) => Some(*ty),
-                            Some(LocalType::Array(_) | LocalType::View(_)) => {
+                            Some(
+                                LocalType::Array(_)
+                                | LocalType::View(_)
+                                | LocalType::MutableItem { .. },
+                            ) => {
                                 return Err(error(
                                     "S0004",
                                     span,
@@ -373,6 +397,17 @@ impl<'s> Body<'_, 's> {
                         StmtKind::SetElement {
                             array: array.base,
                             index,
+                            value,
+                            update: *op,
+                            place_span: place.span,
+                        }
+                    }
+                    parse::ExprKind::Deref(name) => {
+                        let (array, index, ty) = self.iteration_item(name, place.span)?;
+                        let value = self.assignment_value(value, *op, ty, span)?;
+                        StmtKind::SetElement {
+                            array,
+                            index: local(index, place.span),
                             value,
                             update: *op,
                             place_span: place.span,
@@ -470,6 +505,101 @@ impl<'s> Body<'_, 's> {
                         body: inner,
                     }
                 }
+                Source::ForEach {
+                    name,
+                    source,
+                    mutable,
+                    body: inner,
+                } => {
+                    let array = self.array(source, span)?;
+                    let ArrayBase::View { slot: view } = array.base else {
+                        return Err(error(
+                            "S0111",
+                            span,
+                            "element iteration requires an existing slice reference",
+                        ));
+                    };
+                    if *mutable && !array.mutable {
+                        return Err(error(
+                            "S0111",
+                            span,
+                            "mutable iteration requires an exclusive slice reference",
+                        ));
+                    }
+                    let index = self.slot(Type::Usize);
+                    let bound = self.slot(Type::Usize);
+                    body.push(stmt(
+                        StmtKind::Set {
+                            slot: index,
+                            value: Expr {
+                                span,
+                                kind: ExprKind::Const {
+                                    value: Value::Int(Type::Usize, 0),
+                                },
+                            },
+                        },
+                        span,
+                    ));
+                    body.push(stmt(
+                        StmtKind::Set {
+                            slot: bound,
+                            value: Expr {
+                                span,
+                                kind: ExprKind::ViewLength { view },
+                            },
+                        },
+                        span,
+                    ));
+                    self.scopes.push(HashMap::new());
+                    let item = if *mutable {
+                        LocalType::MutableItem {
+                            base: array.base,
+                            index,
+                            element: array.element,
+                        }
+                    } else {
+                        LocalType::Scalar(array.element)
+                    };
+                    let item_slot = self.bind(name, item, false, span)?;
+                    let loop_kind = Loop::For {
+                        slot: index,
+                        ty: Type::Usize,
+                        span,
+                    };
+                    let outer = self.loop_kind.replace(loop_kind);
+                    self.iteration_loans.push((array.base, *mutable));
+                    let result = self.statements(inner);
+                    self.iteration_loans.pop();
+                    self.scopes.pop();
+                    self.loop_kind = outer;
+                    let (mut inner, falls) = result?;
+                    if !mutable {
+                        let value = Expr {
+                            span,
+                            kind: ExprKind::Element {
+                                array: array.base,
+                                index: Box::new(local(index, span)),
+                            },
+                        };
+                        inner.insert(
+                            0,
+                            stmt(
+                                StmtKind::Set {
+                                    slot: item_slot,
+                                    value,
+                                },
+                                span,
+                            ),
+                        );
+                    }
+                    if falls {
+                        inner.push(latch(loop_kind).unwrap());
+                    }
+                    StmtKind::While {
+                        condition: binary(Binary::Lt, local(index, span), local(bound, span), span),
+                        body: inner,
+                    }
+                }
                 Source::Break | Source::Continue => {
                     let kind = self.loop_kind.ok_or_else(|| {
                         error("S0106", span, "loop control needs an enclosing loop")
@@ -514,9 +644,13 @@ impl<'s> Body<'_, 's> {
             Int(_) => None,
             Name(name) => match self.lookup(name, expression.span).ok()?.ty {
                 LocalType::Scalar(ty) => Some(ty),
-                LocalType::Array(_) | LocalType::View(_) => None,
+                LocalType::Array(_) | LocalType::View(_) | LocalType::MutableItem { .. } => None,
             },
             Array(_) | Borrow { .. } => None,
+            Deref(name) => self
+                .iteration_item(name, expression.span)
+                .ok()
+                .map(|(_, _, ty)| ty),
             Index(name, _) => self.array(name, expression.span).ok().map(|ty| ty.element),
             Length(_) | Call("len", true, _) => Some(Type::Usize),
             Unary(_, input) => self.hint(input),
@@ -575,6 +709,16 @@ impl<'s> Body<'_, 's> {
                 )
             }
             Ast::Length(name) => self.array_length(name, span)?,
+            Ast::Deref(name) => {
+                let (array, index, element) = self.iteration_item(name, span)?;
+                (
+                    ExprKind::Element {
+                        array,
+                        index: Box::new(local(index, span)),
+                    },
+                    element,
+                )
+            }
             Ast::Borrow { .. } => {
                 return Err(error(
                     "S0111",
@@ -682,6 +826,23 @@ impl<'s> Body<'_, 's> {
         };
         exact(ty, expected, span)?;
         Ok((Expr { span, kind }, ty))
+    }
+
+    fn iteration_item(&self, name: &str, span: Span) -> Result<(ArrayBase, usize, Type)> {
+        if let LocalType::MutableItem {
+            base,
+            index,
+            element,
+        } = self.lookup(name, span)?.ty
+        {
+            Ok((base, index, element))
+        } else {
+            Err(error(
+                "S0111",
+                span,
+                "only an exclusive iteration item can be dereferenced in this profile",
+            ))
+        }
     }
 
     fn array_length(&self, name: &str, span: Span) -> Result<(ExprKind, Type)> {

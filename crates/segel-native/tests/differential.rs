@@ -227,3 +227,27 @@ fn fat_slice_arguments_keep_dynamic_bounds_and_writes() {
     "#,
     );
 }
+
+#[test]
+fn original_surface_mask_sum_runs_as_designed() {
+    compare(include_str!(
+        "../../../design/experiments/surface-programs/mask-sum/surface.sg"
+    ));
+    compare(
+        r#"
+        fn sum(data: &[i32]) -> i32 {
+            var total = 0;
+            for (item in data) {
+                if (item < 0) continue;
+                total += item;
+            }
+            return total;
+        }
+        pub fn main() -> i32 {
+            let data = [1, -2, 3];
+            let empty: [i32; 0] = [];
+            return sum(&data) + sum(&empty);
+        }
+    "#,
+    );
+}

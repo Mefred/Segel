@@ -278,3 +278,49 @@ fn whole_view_loans_reject_overlaps_and_authority_escalation() {
     let source = format!("{prefix} fn invalid(a: &[i32]) -> i32 = mutate(a);");
     assert_eq!(check(&source).err().unwrap().code, "S0111");
 }
+
+#[test]
+fn scoped_view_iteration_preserves_permissions_and_loop_flow() {
+    let source = r#"
+        fn count(data: &[u8]) -> u8 {
+            var count: u8 = 0;
+            for (value in data) {
+                if (value == 1) continue;
+                count += value;
+            }
+            return count;
+        }
+        fn bump(data: &mut [u8]) -> () {
+            for (&mut value in data) {
+                if (*value == 2) break;
+                *value += 1;
+            }
+        }
+        pub fn main() -> i32 {
+            var a: [u8; 4] = [0, 1, 2, 3];
+            bump(&mut a);
+            return count(&a) as i32;
+        }
+    "#;
+    assert_eq!(execute(source), Ok(Value::Int(Type::I32, 7)));
+    for (source, code) in [
+        (
+            "fn f(data: &mut [i32]) -> () { for (&mut value in data) { *value = data[0]; } }",
+            "S0112",
+        ),
+        (
+            "fn f(data: &[i32]) -> () { for (&mut value in data) {*value = 2;} }",
+            "S0111",
+        ),
+        (
+            "fn f(data: &mut [i32]) -> () { for (value in data) { data[0] = value; } }",
+            "S0104",
+        ),
+        (
+            "fn f(data: &mut [i32]) -> () { for (&mut value in data) { let a = value; } }",
+            "S0004",
+        ),
+    ] {
+        assert_eq!(check(source).err().unwrap().code, code, "{source}");
+    }
+}

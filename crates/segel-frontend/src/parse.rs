@@ -1,4 +1,4 @@
-use segel_core::{ArrayType, Binary, Parameter, Span, Type, Unary, ViewType};
+use segel_core::{ArrayBase, ArrayType, Binary, Parameter, Span, Type, Unary, ViewType};
 
 use crate::{
     Diagnostic, Result,
@@ -44,6 +44,7 @@ pub(crate) enum ExprKind<'s> {
     Array(Vec<Expr<'s>>),
     Index(&'s str, Box<Expr<'s>>),
     Length(&'s str),
+    Deref(&'s str),
     Borrow {
         name: &'s str,
         mutable: bool,
@@ -60,6 +61,11 @@ pub(crate) enum LocalType {
     Scalar(Type),
     Array(ArrayType),
     View(ViewType),
+    MutableItem {
+        base: ArrayBase,
+        index: usize,
+        element: Type,
+    },
 }
 
 #[derive(Debug)]
@@ -87,6 +93,12 @@ pub(crate) enum StmtKind<'s> {
     If(Expr<'s>, Vec<Stmt<'s>>, Vec<Stmt<'s>>),
     While(Expr<'s>, Vec<Stmt<'s>>),
     For(&'s str, Expr<'s>, Expr<'s>, Vec<Stmt<'s>>),
+    ForEach {
+        name: &'s str,
+        source: &'s str,
+        mutable: bool,
+        body: Vec<Stmt<'s>>,
+    },
     Scope(Vec<Stmt<'s>>),
     Break,
     Continue,
@@ -418,13 +430,33 @@ impl<'s> Parser<'_, 's> {
             StmtKind::While(self.condition()?, self.block()?)
         } else if self.take("for") {
             self.expect("(")?;
+            let mutable = self.take("&");
+            if mutable {
+                self.expect("mut")?;
+            }
             let (name, _) = self.ident()?;
             self.expect("in")?;
-            let lo = self.expr(0)?;
-            self.expect("..")?;
-            let hi = self.expr(0)?;
-            self.expect(")")?;
-            StmtKind::For(name, lo, hi, self.block()?)
+            let first = self.expr(0)?;
+            if !mutable && self.take("..") {
+                let hi = self.expr(0)?;
+                self.expect(")")?;
+                StmtKind::For(name, first, hi, self.block()?)
+            } else {
+                let ExprKind::Name(source) = first.kind else {
+                    return Err(Diagnostic::new(
+                        "S0004",
+                        first.span,
+                        "view iteration requires a named slice",
+                    ));
+                };
+                self.expect(")")?;
+                StmtKind::ForEach {
+                    name,
+                    source,
+                    mutable,
+                    body: self.block()?,
+                }
+            }
         } else if self.at("{") {
             StmtKind::Scope(self.block()?)
         } else {
@@ -493,6 +525,10 @@ impl<'s> Parser<'_, 's> {
                     reborrow,
                 },
             );
+        }
+        if self.take("*") {
+            let (name, _) = self.ident()?;
+            return Expr::new(token.span, ExprKind::Deref(name));
         }
         let operator = match token.kind {
             Kind::Symbol("-") => Some(Unary::Neg),
