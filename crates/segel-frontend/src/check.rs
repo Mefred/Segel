@@ -66,15 +66,18 @@ pub(crate) fn check(file: parse::File<'_>) -> Result<Module> {
                 format!("duplicate function `{}`", function.name),
             ));
         }
-        if function.module == root && function.public && function.name == "main" {
-            if !function.parameters.is_empty() || function.result != Type::I32 {
+        if function.module == root && function.name == "main" {
+            let entry_shape = function.parameters.is_empty() && function.result == Type::I32;
+            if function.public && !entry_shape {
                 return Err(error(
                     "S0108",
                     function.span,
-                    "the scalar entry must be `pub fn main() -> i32`",
+                    "the scalar entry must be `fn main() -> i32`",
                 ));
             }
-            entry = Some(id);
+            if entry_shape {
+                entry = Some(id);
+            }
         }
     }
     let mut functions = Vec::with_capacity(syntax.len());

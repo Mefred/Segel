@@ -29,7 +29,7 @@ pub enum Optimization {
 pub fn object(checked: &CheckedModule, optimization: Optimization) -> Result<Vec<u8>> {
     let entry = checked
         .entry()
-        .ok_or("native build requires `pub fn main() -> i32`")?;
+        .ok_or("native build requires `fn main() -> i32`")?;
     let program = checked.program();
     let target: target_lexicon::Triple = "x86_64-unknown-linux-gnu"
         .parse()

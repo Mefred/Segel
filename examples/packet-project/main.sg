@@ -27,7 +27,7 @@ fn score(table: &[Counter]) -> u32 {
     return score;
 }
 
-pub fn main() -> i32 {
+fn main() -> i32 {
     let input: [u16; _] = [0x1805, 0x1c10, 0x2408, 0xfe00, 0x0002];
     var table: [Counter; 4] = [Counter { amount: 0, priority: 0, seen: false }; 4];
     assert(ingest(&input, &mut table) == 4);

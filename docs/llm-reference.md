@@ -7,13 +7,13 @@ examples in `examples/`.
 
 Segel is an **early research prototype**: single `.sg` module, x86-64 Linux,
 fixed-width integers only (no floats/strings), local module imports, no
-concurrency. `pub fn main() -> i32` is required. See `PROGRESS.md` for the
+concurrency. An executable uses `fn main() -> i32`. See `PROGRESS.md` for the
 exact implemented subset.
 
 ## 1. Minimal program
 
 ```segel
-pub fn main() -> i32 = 42;
+fn main() -> i32 = 42;
 ```
 
 Expression body: `fn name(params) -> Type = expression;`. A block body uses
@@ -55,7 +55,7 @@ Variant payload: one scalar or one payloadless enum:
 Signature and body:
 
 ```segel
-pub fn main() -> i32 { ... }
+fn main() -> i32 { ... }
 fn square(value: i32) -> i32 = value * value;
 fn read(bytes: &[u8], index: usize) -> Result<u32, DecodeError> { ... }
 ```

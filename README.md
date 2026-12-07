@@ -71,7 +71,7 @@ The protocol is documented in [the LLM integration study](design/llm-integration
 
 ## Language tour
 
-The current command-line frontend requires each file to define `pub fn main() -> i32`. Later fragments omit it for brevity.
+An executable uses `fn main() -> i32` in its root module. Use `pub` when another module needs to import a declaration.
 
 ### Scalars, functions and loops
 
@@ -147,7 +147,7 @@ fn clamp(a: i8) -> i8 requires(a >= -10) ensures(result >= a) = a + 1;
 
 | Area | Implemented in this snapshot | Specified target or planned |
 | --- | --- | --- |
-| Source module | Standalone `.sg` or local `.sgproject`, explicit public imports, `pub fn main() -> i32` | External packages, grouped imports |
+| Source module | Standalone `.sg` or local `.sgproject`, explicit public imports, `fn main() -> i32` | External packages, grouped imports |
 | Types | Fixed-width integers, `bool`, unit, fixed arrays with byte-string literals, slice references, nominal enums, prelude `Option`/`Result`, copyable nested structs | Floats, Unicode text strings, owned heap types, general generics, owned references |
 | Arithmetic and casts | Checked `+ - * / %`, unary `-`, `!`, `~`, bitwise operators, shifts, `as` checked casts, `core::wrapping_*` intrinsics | SIMD, bulk operations, broader numeric library |
 | Control flow | `if`/`else`, `while`, range `for`, shared and exclusive view iteration, `break`, `continue`, `match`, `assert`, single-transfer guards | General iterators, labels, effects |

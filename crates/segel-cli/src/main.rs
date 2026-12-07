@@ -58,7 +58,7 @@ fn run(args: Vec<std::ffi::OsString>) -> Result<(), u8> {
         return Ok(());
     }
     let entry = module.entry().ok_or_else(|| {
-        eprintln!("{}: expected `pub fn main() -> i32`", path.display());
+        eprintln!("{}: expected `fn main() -> i32`", path.display());
         1
     })?;
     match segel_model::evaluate(module.program(), entry, &[], Limits::default()) {

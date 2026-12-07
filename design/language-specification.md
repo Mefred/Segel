@@ -18,7 +18,7 @@ A version 1 `.sgproject` manifest is a JSON object with `format: 1`, `root`, and
 
 In a project, header declarations of the form `use module::name;` introduce a public function, enum, or struct into its matching namespace. Imports name declarations in their defining module. Private declarations, unknown targets and conflicts within a namespace are errors. Resolve interfaces before checking bodies. Recursive calls and references between modules require no special import ordering. Concrete `Option<T>` and `Result<T,E>` applications are shared when their argument types are identical. Distinct named types stay nominal even when their names and layouts coincide.
 
-The root module owns the executable entry. An edit to another module cannot substitute its own `main`. The project compiler checks the closed set together and preserves per-file diagnostics. A native trap encodes its span in the logical source sequence, with one virtual byte between modules. Module names, ordering and toolchain inputs are part of build reproducibility. The profile limits projects to 256 modules, 4 MiB per source, and 16 MiB total logical source bytes.
+The root module owns the executable entry. A nullary `main` returning `i32` is eligible with either visibility. `pub` controls imports. An edit to another module cannot substitute its own `main`. The project compiler checks the closed set together and preserves per-file diagnostics. A native trap encodes its span in the logical source sequence, with one virtual byte between modules. Module names, ordering and toolchain inputs are part of build reproducibility. The profile limits projects to 256 modules, 4 MiB per source, and 16 MiB total logical source bytes.
 
 ## 2. Core notation grammar
 
