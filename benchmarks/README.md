@@ -7,7 +7,7 @@ These pilots are deliberately small and retain their raw samples. They support s
 | [`scalar`](scalar) | Native build time, executable time, build RSS and executable size for a 12-million-iteration checksum kernel, against Rust, Goose, C, C++, Zig, LLVM IR and QBE controls | Measured at the current compiler |
 | [`session`](session) | Fresh, edited and cached checks of a generated 1,001-function module | Measured at the current compiler |
 | [`authoring`](authoring) | Authored source tokens for paired Segel forms across three tokenizers | Counts reproduced at this snapshot |
-| [`generation`](generation) | Local-model generation, build, validation and one repair on a single decode task | Tooling only; model lane not run |
+| [`generation`](generation) | Local-model generation, build, validation and one repair on a single decode task | Measured pilot with Qwen2.5-Coder 1.5B |
 
 All timing results require the machine, toolchain versions, CPU affinity and recorded raw samples to be read together. The scalar and session results record the CPU governor and observed frequency because absolute latencies move with power management. The token counts use pinned tokenizer vocabularies and are sums of separately encoded complete files.
 

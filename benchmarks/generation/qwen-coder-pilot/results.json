@@ -1,0 +1,377 @@
+{
+  "system": "Linux-7.2.11-arch1-1-x86_64-with-glibc2.44",
+  "model": {
+    "name": "qwen2.5-coder:1.5b",
+    "model": "qwen2.5-coder:1.5b",
+    "modified_at": "2026-12-06T19:52:31.906497833-08:00",
+    "size": 986062089,
+    "digest": "d7372fd828518a4d38b1eb196c673c31a85f2ed302b3d1e406c4c2d1b64a0668",
+    "details": {
+      "parent_model": "",
+      "format": "gguf",
+      "family": "qwen2",
+      "families": [
+        "qwen2"
+      ],
+      "parameter_size": "1.5B",
+      "quantization_level": "Q4_K_M"
+    }
+  },
+  "server": {
+    "version": "0.24.0"
+  },
+  "options": {
+    "seed": 84273,
+    "temperature": 0,
+    "num_ctx": 4096,
+    "num_predict": 384,
+    "num_thread": 8,
+    "num_gpu": 0
+  },
+  "toolchains": {
+    "segel_sha256": "60bf7d3ab9ff71c6c08f2edcacbdb81ae6b877f1c4a0b7658d32802e7331e3ed",
+    "rust": "rustc 1.99.0 (b940084d7 2026-09-28)",
+    "goose": "goose v2026.5 (runtime e5a0f153665a)",
+    "c": "16.2.1",
+    "cpp": "16.2.1",
+    "zig": "0.17.1"
+  },
+  "case_count": 160,
+  "order": [
+    "segel",
+    "c",
+    "zig",
+    "rust",
+    "cpp",
+    "goose"
+  ],
+  "results": {
+    "segel": {
+      "attempts": [
+        {
+          "number": 1,
+          "request_wall_ns": 8867933727,
+          "command": [
+            "/toolchain/segel",
+            "build",
+            "candidate.sg",
+            "-o",
+            "program"
+          ],
+          "build": {
+            "status": 1,
+            "timed_out": false,
+            "wall_ns": 9250762,
+            "cpu_seconds": 0.003387,
+            "max_rss_kib": 19588,
+            "output": "candidate.sg:5:25: [S0001] invalid integer suffix\n"
+          }
+        },
+        {
+          "number": 2,
+          "request_wall_ns": 9114400963,
+          "command": [
+            "/toolchain/segel",
+            "build",
+            "candidate.sg",
+            "-o",
+            "program"
+          ],
+          "build": {
+            "status": 1,
+            "timed_out": false,
+            "wall_ns": 9386119,
+            "cpu_seconds": 0.002812,
+            "max_rss_kib": 20300,
+            "output": "candidate.sg:1:5: [S0001] invalid source character\n"
+          }
+        }
+      ],
+      "success": false,
+      "total_wall_ns": 18003642476
+    },
+    "c": {
+      "attempts": [
+        {
+          "number": 1,
+          "request_wall_ns": 6137776621,
+          "command": [
+            "gcc",
+            "-std=c23",
+            "-O2",
+            "-fsanitize=undefined",
+            "-fno-sanitize-recover=all",
+            "candidate.c",
+            "-o",
+            "program"
+          ],
+          "build": {
+            "status": 0,
+            "timed_out": false,
+            "wall_ns": 83935412,
+            "cpu_seconds": 0.004287,
+            "max_rss_kib": 20984,
+            "output": ""
+          },
+          "executable_bytes": 15816,
+          "validate": {
+            "status": 1,
+            "timed_out": false,
+            "wall_ns": 9186675,
+            "cpu_seconds": 0.0038799999999999998,
+            "max_rss_kib": 20992,
+            "output": ""
+          }
+        },
+        {
+          "number": 2,
+          "request_wall_ns": 10569749350,
+          "command": [
+            "gcc",
+            "-std=c23",
+            "-O2",
+            "-fsanitize=undefined",
+            "-fno-sanitize-recover=all",
+            "candidate.c",
+            "-o",
+            "program"
+          ],
+          "build": {
+            "status": 1,
+            "timed_out": false,
+            "wall_ns": 21583736,
+            "cpu_seconds": 0.003785,
+            "max_rss_kib": 21692,
+            "output": "candidate.c:2:1: error: unknown type name 'Here'\n    2 | Here is the corrected function:\n      | ^~~~\ncandidate.c:2:9: error: expected '=', ',', ';', 'asm' or '__attribute__' before 'the'\n    2 | Here is the corrected function:\n      |         ^~~\ncandidate.c:2:9: error: unknown type name 'the'\ncandidate.c:4:1: error: stray '`' in program\n    4 | ```c\n      | ^\ncandidate.c:4:2: error: stray '`' in program\n    4 | ```c\n      |  ^\ncandidate.c:4:3: error: stray '`' in program\n    4 | ```c\n      |   ^\ncandidate.c:11:1: error: stray '`' in program\n   11 | ```\n      | ^\ncandidate.c:11:2: error: stray '`' in program\n   11 | ```\n      |  ^\ncandidate.c:11:3: error: stray '`' in program\n   11 | ```\n      |   ^\ncandidate.c:13:1: error: unknown type name 'This'\n   13 | This function now correctly follows the rules provided. It first checks if the length is not 4, in which case it returns 65536. Then it checks if the least significant byte is not 167, in which case it returns 65537. Next, it checks if the bitwise XOR of bytes 0, 1, and 2 does not equal the value of byte 3, in which case it returns 65538. Finally, it returns the unsigned little-endian 16-bit value formed by bytes 1 and 2.\n      | ^~~~\ncandidate.c:13:15: error: expected '=', ',', ';', 'asm' or '__attribute__' before 'now'\n   13 | This function now correctly follows the rules provided. It first checks if the length is not 4, in which case it returns 65536. Then it checks if the least significant byte is not 167, in which case it returns 65537. Next, it checks if the bitwise XOR of bytes 0, 1, and 2 does not equal the value of byte 3, in which case it returns 65538. Finally, it returns the unsigned little-endian 16-bit value formed by bytes 1 and 2.\n      |               ^~~\ncandidate.c:13:15: error: unknown type name 'now'\n"
+          }
+        }
+      ],
+      "success": false,
+      "total_wall_ns": 16824860549
+    },
+    "zig": {
+      "attempts": [
+        {
+          "number": 1,
+          "request_wall_ns": 9053481476,
+          "command": [
+            "/toolchain/zig/zig",
+            "build-exe",
+            "-j2",
+            "-O",
+            "ReleaseSafe",
+            "candidate.zig",
+            "-femit-bin=program"
+          ],
+          "build": {
+            "status": 1,
+            "timed_out": false,
+            "wall_ns": 3252780044,
+            "cpu_seconds": 0.003237,
+            "max_rss_kib": 22376,
+            "output": "candidate.zig:1:35: error: expected return type expression, found '->'\nfn decode(word: u32, length: u32) -> u32 {\n                                  ^~\n"
+          }
+        },
+        {
+          "number": 2,
+          "request_wall_ns": 9179003546,
+          "command": [
+            "/toolchain/zig/zig",
+            "build-exe",
+            "-j2",
+            "-O",
+            "ReleaseSafe",
+            "candidate.zig",
+            "-femit-bin=program"
+          ],
+          "build": {
+            "status": 1,
+            "timed_out": false,
+            "wall_ns": 3073679222,
+            "cpu_seconds": 0.0030819999999999997,
+            "max_rss_kib": 23080,
+            "output": "candidate.zig:1:6: error: expected ',' after field\nHere is the corrected function:\n     ^~\n"
+          }
+        }
+      ],
+      "success": false,
+      "total_wall_ns": 24561669276
+    },
+    "rust": {
+      "attempts": [
+        {
+          "number": 1,
+          "request_wall_ns": 7778113465,
+          "command": [
+            "/toolchain/rust/bin/rustc",
+            "--edition=2024",
+            "-O",
+            "-C",
+            "overflow-checks=yes",
+            "candidate.rs",
+            "-o",
+            "program"
+          ],
+          "build": {
+            "status": 1,
+            "timed_out": false,
+            "wall_ns": 44145613,
+            "cpu_seconds": 0.003574,
+            "max_rss_kib": 23784,
+            "output": "error[E0308]: mismatched types\n  --> candidate.rs:17:5\n   |\n 1 | fn decode(word: u32, length: u32) -> u32 {\n   |                                      --- expected `u32` because of return type\n...\n17 |     ((byte1 as u16) << 8) | (byte2 as u16)\n   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ expected `u32`, found `u16`\n   |\nhelp: you can convert a `u16` to a `u32`\n   |\n17 |     (((byte1 as u16) << 8) | (byte2 as u16)).into()\n   |     +                                      ++++++++\n\nerror: aborting due to 1 previous error\n\nFor more information about this error, try `rustc --explain E0308`.\n"
+          }
+        },
+        {
+          "number": 2,
+          "request_wall_ns": 12335466287,
+          "command": [
+            "/toolchain/rust/bin/rustc",
+            "--edition=2024",
+            "-O",
+            "-C",
+            "overflow-checks=yes",
+            "candidate.rs",
+            "-o",
+            "program"
+          ],
+          "build": {
+            "status": 1,
+            "timed_out": false,
+            "wall_ns": 23699877,
+            "cpu_seconds": 0.003185,
+            "max_rss_kib": 24508,
+            "output": "error: unknown start of token: `\n --> candidate.rs:3:1\n  |\n3 | ```rust\n  | ^^^\n  |\n  = note: character appears 2 more times\nhelp: Unicode character '`' (Grave Accent) looks like ''' (Single Quote), but it is not\n  |\n3 - ```rust\n3 + '''rust\n  |\n\nerror: unknown start of token: `\n  --> candidate.rs:22:1\n   |\n22 | ```\n   | ^^^\n   |\n   = note: character appears 2 more times\nhelp: Unicode character '`' (Grave Accent) looks like ''' (Single Quote), but it is not\n   |\n22 - ```\n22 + '''\n   |\n\nerror: expected one of `!` or `::`, found `is`\n --> candidate.rs:1:6\n  |\n1 | Here is the corrected function:\n  |      ^^ expected one of `!` or `::`\n\nerror: aborting due to 3 previous errors\n\n"
+          }
+        }
+      ],
+      "success": false,
+      "total_wall_ns": 20183785631
+    },
+    "cpp": {
+      "attempts": [
+        {
+          "number": 1,
+          "request_wall_ns": 5564670151,
+          "command": [
+            "g++",
+            "-std=c++23",
+            "-O2",
+            "-fsanitize=undefined",
+            "-fno-sanitize-recover=all",
+            "candidate.cpp",
+            "-o",
+            "program"
+          ],
+          "build": {
+            "status": 0,
+            "timed_out": false,
+            "wall_ns": 107762193,
+            "cpu_seconds": 0.004548,
+            "max_rss_kib": 25188,
+            "output": ""
+          },
+          "executable_bytes": 15824,
+          "validate": {
+            "status": 1,
+            "timed_out": false,
+            "wall_ns": 9619998,
+            "cpu_seconds": 0.003962,
+            "max_rss_kib": 25192,
+            "output": ""
+          }
+        },
+        {
+          "number": 2,
+          "request_wall_ns": 9753587695,
+          "command": [
+            "g++",
+            "-std=c++23",
+            "-O2",
+            "-fsanitize=undefined",
+            "-fno-sanitize-recover=all",
+            "candidate.cpp",
+            "-o",
+            "program"
+          ],
+          "build": {
+            "status": 1,
+            "timed_out": false,
+            "wall_ns": 23387859,
+            "cpu_seconds": 0.003692,
+            "max_rss_kib": 25892,
+            "output": "candidate.cpp:4:1: error: stray '`' in program\n    4 | ```c\n      | ^\ncandidate.cpp:4:2: error: stray '`' in program\n    4 | ```c\n      |  ^\ncandidate.cpp:4:3: error: stray '`' in program\n    4 | ```c\n      |   ^\ncandidate.cpp:11:1: error: stray '`' in program\n   11 | ```\n      | ^\ncandidate.cpp:11:2: error: stray '`' in program\n   11 | ```\n      |  ^\ncandidate.cpp:11:3: error: stray '`' in program\n   11 | ```\n      |   ^\ncandidate.cpp:2:1: error: 'Here' does not name a type\n    2 | Here is the corrected function:\n      | ^~~~\ncandidate.cpp:13:1: error: 'This' does not name a type\n   13 | This function now correctly follows the rules provided. It first checks if the length is not 4, in which case it returns 65536. Then it checks if the least significant byte is not 167, in which case it returns 65537. Next, it checks if the bitwise XOR of bytes 0, 1, and 2 does not equal the value of byte 3, in which case it returns 65538. Finally, it returns the unsigned little-endian 16-bit value formed by bytes 1 and 2.\n      | ^~~~\n"
+          }
+        }
+      ],
+      "success": false,
+      "total_wall_ns": 15461461276
+    },
+    "goose": {
+      "attempts": [
+        {
+          "number": 1,
+          "request_wall_ns": 8600516838,
+          "command": [
+            "/toolchain/goose/goose",
+            "build",
+            "candidate.goose",
+            "--offline",
+            "-o",
+            "program"
+          ],
+          "build": {
+            "status": 0,
+            "timed_out": false,
+            "wall_ns": 1312149877,
+            "cpu_seconds": 0.0029,
+            "max_rss_kib": 26580,
+            "output": "compiling the runtime for gcc 20260810\nbuilt program\n"
+          },
+          "executable_bytes": 80408,
+          "validate": {
+            "status": 1,
+            "timed_out": false,
+            "wall_ns": 9791906,
+            "cpu_seconds": 0.004451999999999999,
+            "max_rss_kib": 26580,
+            "output": ""
+          }
+        },
+        {
+          "number": 2,
+          "request_wall_ns": 9662374780,
+          "command": [
+            "/toolchain/goose/goose",
+            "build",
+            "candidate.goose",
+            "--offline",
+            "-o",
+            "program"
+          ],
+          "build": {
+            "status": 1,
+            "timed_out": false,
+            "wall_ns": 13909604,
+            "cpu_seconds": 0.00477,
+            "max_rss_kib": 27444,
+            "output": "candidate.goose:1: error: top-level declaration expected, found 'Here'\nHere is the corrected function:\n^~~~\ncandidate.goose:3: error: illegal character: '`' (96)\n```rust\n^\ncandidate.goose:22: error: illegal character: '`' (96)\n```\n^\ncandidate.goose:187: error: expression expected, found 'end of file'\n\n^\n"
+          }
+        }
+      ],
+      "success": false,
+      "total_wall_ns": 19601129202
+    }
+  },
+  "warmup": {
+    "model": "qwen2.5-coder:1.5b",
+    "created_at": "2026-12-07T04:00:02.305559817Z",
+    "response": "Sure",
+    "done": true,
+    "done_reason": "length",
+    "total_duration": 1970300300,
+    "load_duration": 1527510702,
+    "prompt_eval_count": 31,
+    "prompt_eval_duration": 432234807,
+    "eval_count": 1
+  }
+}

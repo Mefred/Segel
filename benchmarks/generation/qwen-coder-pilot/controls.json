@@ -1,0 +1,170 @@
+{
+  "segel": {
+    "command": [
+      "/toolchain/segel",
+      "build",
+      "candidate.sg",
+      "-o",
+      "program"
+    ],
+    "build": {
+      "status": 0,
+      "timed_out": false,
+      "wall_ns": 36520517,
+      "cpu_seconds": 0.00378,
+      "max_rss_kib": 16500,
+      "output": ""
+    },
+    "executable_bytes": 10648,
+    "validate": {
+      "status": 0,
+      "timed_out": false,
+      "wall_ns": 9632513,
+      "cpu_seconds": 0.004007999999999999,
+      "max_rss_kib": 16508,
+      "output": ""
+    }
+  },
+  "rust": {
+    "command": [
+      "/toolchain/rust/bin/rustc",
+      "--edition=2024",
+      "-O",
+      "-C",
+      "overflow-checks=yes",
+      "candidate.rs",
+      "-o",
+      "program"
+    ],
+    "build": {
+      "status": 0,
+      "timed_out": false,
+      "wall_ns": 96273184,
+      "cpu_seconds": 0.0031179999999999997,
+      "max_rss_kib": 16520,
+      "output": "warning: unnecessary parentheses around `if` condition\n --> candidate.rs:3:8\n  |\n3 |     if (length != 4) { return 65536; }\n  |        ^           ^\n  |\n  = note: `#[warn(unused_parens)]` (part of `#[warn(unused)]`) on by default\nhelp: remove these parentheses\n  |\n3 -     if (length != 4) { return 65536; }\n3 +     if length != 4 { return 65536; }\n  |\n\nwarning: unnecessary parentheses around `if` condition\n --> candidate.rs:5:8\n  |\n5 |     if (tag != 167) { return 65537; }\n  |        ^          ^\n  |\nhelp: remove these parentheses\n  |\n5 -     if (tag != 167) { return 65537; }\n5 +     if tag != 167 { return 65537; }\n  |\n\nwarning: unnecessary parentheses around `if` condition\n --> candidate.rs:8:8\n  |\n8 |     if ((word >> 24) != (tag ^ low ^ high)) { return 65538; }\n  |        ^                                  ^\n  |\nhelp: remove these parentheses\n  |\n8 -     if ((word >> 24) != (tag ^ low ^ high)) { return 65538; }\n8 +     if (word >> 24) != (tag ^ low ^ high) { return 65538; }\n  |\n\nwarning: 3 warnings emitted\n\n"
+    },
+    "executable_bytes": 4529008,
+    "validate": {
+      "status": 0,
+      "timed_out": false,
+      "wall_ns": 9402652,
+      "cpu_seconds": 0.004088,
+      "max_rss_kib": 16516,
+      "output": ""
+    }
+  },
+  "goose": {
+    "command": [
+      "/toolchain/goose/goose",
+      "build",
+      "candidate.goose",
+      "--offline",
+      "-o",
+      "program"
+    ],
+    "build": {
+      "status": 0,
+      "timed_out": false,
+      "wall_ns": 1846053248,
+      "cpu_seconds": 0.0032609999999999996,
+      "max_rss_kib": 16488,
+      "output": "compiling the runtime for gcc 20260810\nbuilt program\n"
+    },
+    "executable_bytes": 80408,
+    "validate": {
+      "status": 0,
+      "timed_out": false,
+      "wall_ns": 6988780,
+      "cpu_seconds": 0.002904,
+      "max_rss_kib": 16520,
+      "output": ""
+    }
+  },
+  "c": {
+    "command": [
+      "gcc",
+      "-std=c23",
+      "-O2",
+      "-fsanitize=undefined",
+      "-fno-sanitize-recover=all",
+      "candidate.c",
+      "-o",
+      "program"
+    ],
+    "build": {
+      "status": 0,
+      "timed_out": false,
+      "wall_ns": 93745280,
+      "cpu_seconds": 0.0036049999999999997,
+      "max_rss_kib": 16520,
+      "output": ""
+    },
+    "executable_bytes": 15816,
+    "validate": {
+      "status": 0,
+      "timed_out": false,
+      "wall_ns": 8069005,
+      "cpu_seconds": 0.002146,
+      "max_rss_kib": 16520,
+      "output": ""
+    }
+  },
+  "cpp": {
+    "command": [
+      "g++",
+      "-std=c++23",
+      "-O2",
+      "-fsanitize=undefined",
+      "-fno-sanitize-recover=all",
+      "candidate.cpp",
+      "-o",
+      "program"
+    ],
+    "build": {
+      "status": 0,
+      "timed_out": false,
+      "wall_ns": 117796643,
+      "cpu_seconds": 0.003334,
+      "max_rss_kib": 16520,
+      "output": ""
+    },
+    "executable_bytes": 15824,
+    "validate": {
+      "status": 0,
+      "timed_out": false,
+      "wall_ns": 9036056,
+      "cpu_seconds": 0.0044919999999999995,
+      "max_rss_kib": 16520,
+      "output": ""
+    }
+  },
+  "zig": {
+    "command": [
+      "/toolchain/zig/zig",
+      "build-exe",
+      "-j2",
+      "-O",
+      "ReleaseSafe",
+      "candidate.zig",
+      "-femit-bin=program"
+    ],
+    "build": {
+      "status": 0,
+      "timed_out": false,
+      "wall_ns": 18181722572,
+      "cpu_seconds": 0.003534,
+      "max_rss_kib": 16520,
+      "output": ""
+    },
+    "executable_bytes": 3735256,
+    "validate": {
+      "status": 0,
+      "timed_out": false,
+      "wall_ns": 9303631,
+      "cpu_seconds": 0.0038,
+      "max_rss_kib": 16520,
+      "output": ""
+    }
+  }
+}
