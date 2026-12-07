@@ -53,6 +53,13 @@ pub fn object(checked: &CheckedModule, optimization: Optimization) -> Result<Vec
     let mut trap_signature = module.make_signature();
     trap_signature.params.extend([AbiParam::new(types::I32); 3]);
     let trap = module.declare_function("__segel_trap", Linkage::Import, &trap_signature)?;
+    let mut malloc_signature = module.make_signature();
+    malloc_signature.params.push(AbiParam::new(types::I64));
+    malloc_signature.returns.push(AbiParam::new(types::I64));
+    let malloc = module.declare_function("malloc", Linkage::Import, &malloc_signature)?;
+    let mut free_signature = module.make_signature();
+    free_signature.params.push(AbiParam::new(types::I64));
+    let free = module.declare_function("free", Linkage::Import, &free_signature)?;
     let mut streams = [None; 2];
     for (stream, symbol) in [
         (Stream::Stdin, "__segel_read"),
@@ -116,7 +123,12 @@ pub fn object(checked: &CheckedModule, optimization: Optimization) -> Result<Vec
             &mut module,
             program,
             &ids,
-            Imports { trap, streams },
+            Imports {
+                trap,
+                malloc,
+                free,
+                streams,
+            },
             function,
             optimization,
         );

@@ -5,8 +5,8 @@ use cranelift_frontend::{FunctionBuilder, Switch, Variable};
 use cranelift_module::{DataDescription, FuncId, Module};
 use cranelift_object::ObjectModule;
 use segel_core::{
-    Argument, ArrayBase, Binary, Borrow, ByteOrder, CastMode, Expr, ExprKind, Function, MatchArm,
-    Parameter, Program, Span, Stmt, StmtKind, StructPlace, Trap, Type, Unary, Value, ViewType,
+    Argument, ArrayBase, Binary, Borrow, ByteOrder, CastMode, Expr, ExprKind, Function, IoError,
+    MatchArm, Parameter, Program, Span, Stmt, StmtKind, StructPlace, Trap, Type, Unary, Value,
 };
 
 use crate::Optimization;
@@ -55,7 +55,18 @@ impl IndexBound {
 
 pub(crate) struct Imports {
     pub trap: FuncRef,
+    pub malloc: FuncId,
+    pub free: FuncId,
     pub streams: [Option<FuncId>; 2],
+}
+
+#[derive(Clone, Copy)]
+struct View {
+    address: IrValue,
+    length: IrValue,
+    element: Type,
+    #[allow(dead_code)]
+    owned: bool,
 }
 
 pub(crate) struct Lower<'a, 'm> {
@@ -64,10 +75,12 @@ pub(crate) struct Lower<'a, 'm> {
     program: &'m Program,
     ids: &'m [FuncId],
     trap: FuncRef,
+    malloc: FuncId,
+    free: FuncId,
     streams: [Option<FuncId>; 2],
     locals: Vec<(Variable, Type)>,
     arrays: Vec<(ir::StackSlot, segel_core::ArrayType)>,
-    views: Vec<(IrValue, IrValue, ViewType)>,
+    views: Vec<Option<View>>,
     loop_head_exit: Option<(Block, Block)>,
     postcondition_exit: Option<Block>,
     return_storage: Option<IrValue>,
@@ -91,6 +104,8 @@ impl<'a, 'm> Lower<'a, 'm> {
             program,
             ids,
             trap: imports.trap,
+            malloc: imports.malloc,
+            free: imports.free,
             streams: imports.streams,
             locals: Vec::new(),
             arrays: Vec::new(),
@@ -152,9 +167,12 @@ impl<'a, 'm> Lower<'a, 'm> {
                     scalar += 1;
                 }
                 Parameter::View(ty) => {
-                    let first = args.next().expect("slice pointer");
-                    this.views
-                        .push((first, args.next().expect("slice length"), ty))
+                    this.views.push(Some(View {
+                        address: args.next().expect("slice pointer"),
+                        length: args.next().expect("slice length"),
+                        element: ty.element,
+                        owned: false,
+                    }));
                 }
                 Parameter::Stream(_) => {}
             }
@@ -181,6 +199,50 @@ impl<'a, 'm> Lower<'a, 'm> {
     fn statements(&mut self, statements: &[Stmt]) -> bool {
         for stmt in statements {
             match &stmt.kind {
+                StmtKind::SplitView {
+                    parent,
+                    at,
+                    left,
+                    right,
+                    body,
+                } => {
+                    self.split_view(parent, at, [*left, *right], stmt.span);
+                    self.index_bound = None;
+                    if !self.statements(body) {
+                        return false;
+                    }
+                    self.index_bound = None;
+                }
+                StmtKind::Alloc { size, view } => {
+                    let size = self.expr(size).0;
+                    let handle = self.module.declare_func_in_func(self.malloc, self.ir.func);
+                    let call = self.ir.ins().call(handle, &[size]);
+                    let results = self.ir.inst_results(call);
+                    let ptr = results[0];
+                    let null = self.ir.ins().iconst(types::I64, 0);
+                    let failed = self.ir.ins().icmp(IntCC::Equal, ptr, null);
+                    self.guard(failed, Trap::IoError(IoError::Other), stmt.span);
+                    self.views.resize(*view + 1, None);
+                    self.views[*view] = Some(View {
+                        address: ptr,
+                        length: size,
+                        element: Type::U8,
+                        owned: true,
+                    });
+                    self.index_bound = None;
+                }
+                StmtKind::Free { view } => {
+                    let slot = *view;
+                    let Some(view) = self.views[slot] else {
+                        let condition = self.ir.ins().iconst(types::I8, 1);
+                        self.guard(condition, Trap::IoError(IoError::Other), stmt.span);
+                        return false;
+                    };
+                    let handle = self.module.declare_func_in_func(self.free, self.ir.func);
+                    self.ir.ins().call(handle, &[view.address]);
+                    self.views[slot] = None;
+                    self.index_bound = None;
+                }
                 StmtKind::Set { slot, value } => {
                     let value = self.expr(value).0;
                     if self.index_bound.is_some_and(|bound| bound.local == *slot) {
@@ -457,7 +519,8 @@ impl<'a, 'm> Lower<'a, 'm> {
                 buffer,
                 result,
             } => {
-                let arguments = self.borrow_address(buffer);
+                let window = self.borrow_address(buffer);
+                let arguments = [window.address, window.length];
                 let function = self.streams[*stream as usize].expect("checked stream import");
                 let handle = self.module.declare_func_in_func(function, self.ir.func);
                 let call = self.ir.ins().call(handle, &arguments);
@@ -536,7 +599,9 @@ impl<'a, 'm> Lower<'a, 'm> {
                 (self.ir.ins().iconcat(low, high), Type::Enum(*ty))
             }
             ExprKind::ArrayEqual { left, right } => (self.array_equal(*left, *right), Type::Bool),
-            ExprKind::ViewLength { view } => (self.views[*view].1, Type::Usize),
+            ExprKind::ViewLength { view } => {
+                (self.views[*view].expect("checked view").length, Type::Usize)
+            }
             ExprKind::Call {
                 function,
                 arguments,
@@ -558,7 +623,8 @@ impl<'a, 'm> Lower<'a, 'm> {
                             }
                         }
                         Argument::Borrow { borrow } => {
-                            args.extend(self.borrow_address(borrow));
+                            let window = self.borrow_address(borrow);
+                            args.extend([window.address, window.length]);
                         }
                         Argument::Stream { .. } => {}
                     }
@@ -994,16 +1060,46 @@ impl<'a, 'm> Lower<'a, 'm> {
                 (address, length, ty.element)
             }
             ArrayBase::View { slot } => {
-                let (address, length, ty) = self.views[slot];
-                (address, length, ty.element)
+                let view = self.views[slot].expect("checked view");
+                (view.address, view.length, view.element)
             }
         }
     }
 
-    fn borrow_address(&mut self, borrow: &Borrow) -> [IrValue; 2] {
+    fn split_view(&mut self, parent: &Borrow, at: &Expr, [left, right]: [usize; 2], span: Span) {
+        let parent = self.borrow_address(parent);
+        let at = self.expr(at).0;
+        let invalid = self
+            .ir
+            .ins()
+            .icmp(IntCC::UnsignedGreaterThan, at, parent.length);
+        self.guard(invalid, Trap::IndexOutOfBounds, span);
+        let stride = i64::from(self.program.layout(parent.element).size);
+        let offset = self.ir.ins().imul_imm_u(at, stride);
+        let address = self.ir.ins().iadd(parent.address, offset);
+        let length = self.ir.ins().isub(parent.length, at);
+        self.views
+            .resize(self.views.len().max(left.max(right) + 1), None);
+        self.views[left] = Some(View {
+            length: at,
+            ..parent
+        });
+        self.views[right] = Some(View {
+            address,
+            length,
+            ..parent
+        });
+    }
+
+    fn borrow_address(&mut self, borrow: &Borrow) -> View {
         let Some(range) = &borrow.range else {
-            let (base, length, _) = self.array_address(borrow.base);
-            return [base, length];
+            let (address, length, element) = self.array_address(borrow.base);
+            return View {
+                address,
+                length,
+                element,
+                owned: false,
+            };
         };
         let start = self.expr(&range.start).0;
         let end = self.expr(&range.end).0;
@@ -1016,7 +1112,12 @@ impl<'a, 'm> Lower<'a, 'm> {
         let offset = self.ir.ins().imul_imm_u(start, stride);
         let address = self.ir.ins().iadd(base, offset);
         let length = self.ir.ins().isub(end, start);
-        [address, length]
+        View {
+            address,
+            length,
+            element,
+            owned: false,
+        }
     }
 
     fn element_address(&mut self, array: ArrayBase, index: &Expr, span: Span) -> (IrValue, Type) {
@@ -1147,7 +1248,7 @@ impl<'a, 'm> Lower<'a, 'm> {
         self.ir.set_cold_block(fail);
         self.ir.ins().brif(condition, fail, &[], pass, &[]);
         self.ir.switch_to_block(fail);
-        let kind = self.ir.ins().iconst(types::I32, kind as i64);
+        let kind = self.ir.ins().iconst(types::I32, kind.code());
         let start = self.ir.ins().iconst(types::I32, i64::from(span.start));
         let end = self.ir.ins().iconst(types::I32, i64::from(span.end));
         self.ir.ins().call(self.trap, &[kind, start, end]);

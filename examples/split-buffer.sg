@@ -1,0 +1,19 @@
+fn copy(source: &[u8], target: &mut [u8]) -> () requires(source.len == target.len) {
+    for (i in 0..source.len) {
+        target[i] = source[i];
+    }
+}
+
+fn main() -> i32 {
+    var bytes = b"DATA\0\0\0\0";
+    let pivot = 4usize;
+    with core::split_at_mut(&mut bytes, pivot) as (data, scratch) {
+        copy(data, scratch);
+        with core::split_at_mut(scratch, 2) as (head, tail) {
+            assert(head[0] == b'D' && tail[1] == b'A');
+            tail[0] = b'!';
+        }
+    }
+    assert(bytes[2] == b'T' && bytes[6] == b'!');
+    return 0;
+}

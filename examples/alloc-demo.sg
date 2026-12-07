@@ -1,0 +1,23 @@
+// Demonstrates fallible owned byte buffers with core::alloc and free.
+// Allocates a buffer, fills it with a pattern, verifies it, then releases it.
+// The buffer is automatically scoped: it cannot escape the with block.
+
+fn main() -> i32 {
+    with core::alloc(64) as buffer {
+        // Fill the buffer with a repeating pattern.
+        var index: usize = 0;
+        while (index < 64) {
+            buffer[index] = ((index * 7 + 3) % 256) as u8;
+            index = index + 1;
+        }
+        // Verify the pattern.
+        var index: usize = 0;
+        while (index < 64) {
+            let expected = ((index * 7 + 3) % 256) as u8;
+            assert(buffer[index] == expected);
+            index = index + 1;
+        }
+        // Buffer is freed automatically when the block exits.
+    }
+    return 0;
+}

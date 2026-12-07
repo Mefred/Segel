@@ -120,6 +120,18 @@ At a direct slice argument, `&bytes[start..end]` and `&mut bytes[start..end]` bo
 
 The loan covers the entire source root for the ordinary direct argument extent. Two ranges of the same root may coexist when both loans are shared. Range comparisons grant no additional alias permissions, including for visibly disjoint or empty ranges. Slice locals and returned slices remain outside the implemented profile. [Bounded borrows decision](decisions/002-ownership-and-storage.md#checked-ranged-arguments).
 
+### Scoped disjoint views
+
+`with core::split_at_mut(&mut buffer, at) as (left, right) { ... }` borrows a mutable array or slice and binds two exclusive views inside the block. Pass an existing exclusive view by name, or borrow a ranged window directly. Evaluate the parent borrow first, then evaluate the `usize` split point once. A split point greater than the parent length traps before the block. On success `left` covers `0..at` and `right` covers `at..length`. Either range can be empty.
+
+The source borrow is suspended through the block. The two child views are disjoint by construction and may be passed together or split again. Each child has the usual exclusive view permissions within its own window. The child names expire on every block exit. User-defined storage of references and returned views remain open.
+
+The source borrow is suspended through the block. The two child views are disjoint by construction and may be passed together or split again. Each child has the usual exclusive view permissions within its own window. The child names expire on every block exit. User-defined storage of references and returned views remain open.
+
+### Fallible owned byte buffers
+
+`with core::alloc(size) as buffer { ... }` allocates a mutable heap buffer of `size` bytes and binds it as an exclusive `u8` view inside the block. The buffer is freed on every block exit. `free(buffer)` releases it early. A size beyond the configured heap limit traps before the block body runs. Shared views of allocated memory are rejected, and allocated memory cannot escape its scope.
+
 ### Fixed byte strings
 
 A declaration such as `var header = b"SG\0\x01";` initializes a local fixed array of four `u8` elements. Byte strings accept printable ASCII, with the escapes `\0`, `\n`, `\r`, `\t`, `\\`, `\"`, and `\xHH`. The hex escape consumes exactly two digits, and every escape emits one byte. There is no implicit terminator. A byte string supplies its element type even when empty. An explicit array annotation must use `u8` and agree with the decoded length if it specifies one. The declaration's `let` or `var` selects mutability. Ordinary fixed storage and borrowing rules apply.

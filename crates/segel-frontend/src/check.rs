@@ -165,6 +165,7 @@ pub(crate) fn check(file: parse::File<'_>, streams: &[Stream]) -> Result<Module>
             version: FORMAT_VERSION,
             enums,
             structs,
+            heap_limit: None,
             functions,
         },
         entry,
@@ -202,7 +203,7 @@ struct Body<'f, 's> {
     locals: Vec<Type>,
     arrays: Vec<ArrayType>,
     view_count: usize,
-    iteration_loans: Vec<(ArrayBase, bool)>,
+    scope_loans: Vec<(ArrayBase, bool)>,
     array_bytes: u32,
     loop_kind: Option<Loop>,
     result: Type,
@@ -228,7 +229,7 @@ impl<'f, 's> Body<'f, 's> {
             locals: Vec::new(),
             arrays: Vec::new(),
             view_count: 0,
-            iteration_loans: Vec::new(),
+            scope_loans: Vec::new(),
             array_bytes: 0,
             loop_kind: None,
             result: function.result,
@@ -564,13 +565,13 @@ impl<'f, 's> Body<'f, 's> {
                 format!("`{name}` is not an array or slice view"),
             )),
         }?;
-        for &(base, exclusive) in &self.iteration_loans {
+        for &(base, exclusive) in &self.scope_loans {
             if base == array.base {
                 if exclusive {
                     return Err(error(
                         "S0112",
                         span,
-                        "the mutable iteration loan suspends direct access to this view",
+                        "an exclusive reborrow suspends direct access to this view",
                     ));
                 }
                 array.mutable = false;
@@ -730,6 +731,63 @@ impl<'f, 's> Body<'f, 's> {
                     falls_through &= falls;
                     continue;
                 }
+                Source::SplitView {
+                    parent,
+                    at,
+                    left,
+                    right,
+                    body,
+                } => {
+                    let (parent, ty) = self.split_parent(parent)?;
+                    let (at, _) = self.expr(at, Some(Type::Usize))?;
+                    self.scopes.push(HashMap::new());
+                    let left = self.bind(left.0, LocalType::View(ty), false, left.1)?;
+                    let right = self.bind(right.0, LocalType::View(ty), false, right.1)?;
+                    self.scope_loans.push((parent.base, true));
+                    let lowered = self.statements(body);
+                    self.scope_loans.pop();
+                    self.scopes.pop();
+                    let (body, falls) = lowered?;
+                    falls_through &= falls;
+                    StmtKind::SplitView {
+                        parent: Box::new(parent),
+                        at,
+                        left,
+                        right,
+                        body,
+                    }
+                }
+                Source::Alloc { size, view, body } => {
+                    let (size, _) = self.expr(size, Some(Type::Usize))?;
+                    let ty = ViewType {
+                        element: Type::U8,
+                        mutable: true,
+                    };
+                    self.scopes.push(HashMap::new());
+                    let slot = self.bind(view.0, LocalType::View(ty), true, view.1)?;
+                    let lowered = self.statements(body);
+                    self.scopes.pop();
+                    let (_body, falls) = lowered?;
+                    falls_through &= falls;
+                    StmtKind::Alloc { size, view: slot }
+                }
+                Source::Free { target } => {
+                    let parse::ExprKind::Name(name) = &target.kind else {
+                        return Err(error("S0114", target.span, "expected a view name"));
+                    };
+                    let binding = self.lookup(name, target.span)?;
+                    let LocalType::View(view_type) = binding.ty else {
+                        return Err(error("S0114", target.span, "expected a mutable view"));
+                    };
+                    if !binding.mutable || !view_type.mutable {
+                        return Err(error(
+                            "S0113",
+                            target.span,
+                            "cannot free an immutable or shared view",
+                        ));
+                    }
+                    StmtKind::Free { view: binding.slot }
+                }
                 Source::If(condition, yes, no) => {
                     let (condition, _) = self.expr(condition, Some(Type::Bool))?;
                     let (then_body, yes_falls) = self.scoped(yes)?;
@@ -867,9 +925,9 @@ impl<'f, 's> Body<'f, 's> {
                         span,
                     };
                     let outer = self.loop_kind.replace(loop_kind);
-                    self.iteration_loans.push((array.base, *mutable));
+                    self.scope_loans.push((array.base, *mutable));
                     let result = self.statements(inner);
-                    self.iteration_loans.pop();
+                    self.scope_loans.pop();
                     self.scopes.pop();
                     self.loop_kind = outer;
                     let (mut inner, falls) = result?;
@@ -1733,6 +1791,24 @@ impl<'f, 's> Body<'f, 's> {
             span,
             range,
         })
+    }
+
+    fn split_parent(&mut self, parent: &parse::Expr<'s>) -> Result<(Borrow, ViewType)> {
+        let name = match parent.kind {
+            parse::ExprKind::Name(name) | parse::ExprKind::Borrow { name, .. } => name,
+            _ => {
+                return Err(error(
+                    "S0111",
+                    parent.span,
+                    "split_at_mut needs an exclusive array borrow or slice",
+                ));
+            }
+        };
+        let ty = ViewType {
+            element: self.array(name, parent.span)?.element,
+            mutable: true,
+        };
+        Ok((self.borrow_argument(parent, ty)?, ty))
     }
 
     fn operation(

@@ -35,7 +35,7 @@ fn compare(source: &str) {
             Err(Failure::Trap { kind, span }) => {
                 assert_eq!(output.status.code(), Some(125), "{source}");
                 let mut expected = b"SGL1".to_vec();
-                expected.extend((kind as u32).to_le_bytes());
+                expected.extend((kind.code() as u32).to_le_bytes());
                 expected.extend(span.start.to_le_bytes());
                 expected.extend(span.end.to_le_bytes());
                 assert_eq!(output.stderr, expected, "{source}");
@@ -839,6 +839,119 @@ fn ranged_borrows_preserve_window_boundaries_and_check_order() {
         "#
         ));
     }
+}
+
+#[test]
+fn scoped_splits_check_before_exposing_disjoint_views() {
+    compare(include_str!("../../../examples/split-buffer.sg"));
+    for source in [
+        r#"
+        fn g(a: &mut [u8], b: &mut [u8]) -> () {
+            assert(a.len == 0 && b.len == 2);
+            b[0] = 42;
+        }
+        fn main() -> i32 {
+            var cells = b"abcd";
+            for (i in 0..2) {
+                with core::split_at_mut(&mut cells[1..3], 0) as (a, b) {
+                    g(a, b);
+                    if (i == 0) continue;
+                    break;
+                }
+            }
+            return cells[1] as i32;
+        }
+        "#,
+        r#"
+        struct Cell { value: u64, flag: bool }
+        fn update(a: &mut [Cell], b: &mut [Cell]) -> () {
+            a[0].value = 7;
+            b[0].flag = false;
+        }
+        fn main() -> i32 {
+            var cells = [Cell { value: 2, flag: true }; 2];
+            with core::split_at_mut(&mut cells, 1) as (a, b) {
+                update(a, b);
+            }
+            assert(cells[0].flag && !cells[1].flag && cells[1].value == 2);
+            return cells[0].value as i32;
+        }
+        "#,
+        r#"
+        fn main() -> i32 {
+            var data = b"x";
+            with core::split_at_mut(&mut data, 18446744073709551615) as (a, b) {
+                return 1 / 0;
+            }
+        }
+        "#,
+        r#"
+        fn main() -> i32 {
+            var data = b"x";
+            with core::split_at_mut(&mut data[0..2], 1usize / 0) as (a, b) {
+                return 1;
+            }
+        }
+        "#,
+    ] {
+        compare(source);
+    }
+}
+
+#[test]
+fn alloc_free_checks_and_frees_allocated_memory() {
+    for source in [
+        r#"
+        fn main() -> i32 {
+            with core::alloc(8) as buf {
+                buf[0] = 72;
+                buf[1] = 101;
+                buf[2] = 108;
+                buf[3] = 108;
+                buf[4] = 111;
+                assert(buf[0] == 72 && buf[4] == 111);
+            }
+            return 0;
+        }
+        "#,
+        r#"
+        fn main() -> i32 {
+            with core::alloc(0) as buf {
+                assert(buf.len == 0);
+            }
+            return 0;
+        }
+        "#,
+        r#"
+        fn main() -> i32 {
+            with core::alloc(16) as buf {
+                for (i in 0..16) {
+                    buf[i] = (i * 3 + 1) as u8;
+                }
+                var sum: u32 = 0;
+                for (i in 0..16) {
+                    sum = sum + buf[i] as u32;
+                }
+                assert(sum == 680);
+            }
+            return 0;
+        }
+        "#,
+    ] {
+        compare(source);
+    }
+
+    // Allocation beyond the heap limit traps in both model and native.
+    compare(
+        r#"
+        fn main() -> i32 {
+            with core::alloc(1048576) as buf {
+                buf[0] = 1;
+            }
+            return 0;
+        }
+        "#,
+    );
 }
 
 #[test]

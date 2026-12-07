@@ -710,6 +710,72 @@ fn ranged_borrows_check_bounds_types_permissions_and_root_loans() {
 }
 
 #[test]
+fn split_views_cannot_escape_or_access_the_suspended_parent() {
+    for (setup, split, body, after, code) in [
+        (
+            "var storage = b\"AB\";",
+            "&mut storage, 1",
+            "storage[0] = 1;",
+            "",
+            "S0112",
+        ),
+        (
+            "var storage = b\"AB\";",
+            "&mut storage, 1",
+            "",
+            "assert(left.len == 1);",
+            "S0100",
+        ),
+        ("let storage = b\"AB\";", "&mut storage, 1", "", "", "S0111"),
+        (
+            "var storage = b\"AB\";",
+            "&mut storage, false",
+            "",
+            "",
+            "S0102",
+        ),
+    ] {
+        let source = format!(
+            "fn main() -> i32 {{ {setup} with core::split_at_mut({split}) as (left, right) {{ {body} }} {after} return 0; }}"
+        );
+        assert_eq!(
+            segel_frontend::check(&source).err().unwrap().code,
+            code,
+            "{source}"
+        );
+    }
+    let duplicate = "fn main() -> i32 { var a = [0u8; 1]; with core::split_at_mut(&mut a, 0) as (b, b) {} return 0; }";
+    assert_eq!(
+        segel_frontend::check(duplicate).err().unwrap().code,
+        "S0101"
+    );
+}
+
+#[test]
+fn alloc_free_checks_view_ownership_and_frees_on_exit() {
+    let accepted = [
+        "fn main() -> i32 { with core::alloc(8) as buf { buf[0] = 42; return buf[0] as i32; } return 0; }",
+        "fn main() -> i32 { with core::alloc(0) as buf { } return 0; }",
+        "fn main() -> i32 { with core::alloc(16) as buf { buf[15] = 255; } return 0; }",
+    ];
+    for source in accepted {
+        assert!(segel_frontend::check(source).is_ok(), "{source}");
+    }
+
+    let rejected = [(
+        "fn main() -> i32 { var x = 5; free(x); return 0; }",
+        "S0114",
+    )];
+    for (source, code) in rejected {
+        assert_eq!(
+            segel_frontend::check(source).err().unwrap().code,
+            code,
+            "{source}"
+        );
+    }
+}
+
+#[test]
 fn byte_strings_reject_invalid_bytes_escapes_types_and_lengths() {
     for (initializer, code) in [
         (r#": [u8; 2] = b"A";"#, "S0110"),

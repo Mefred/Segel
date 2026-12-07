@@ -292,6 +292,27 @@ impl<'s> Constraints<'_, '_, 's> {
                     }
                 }
                 StmtKind::Scope(body) => self.scoped(body, None)?,
+                StmtKind::SplitView {
+                    parent,
+                    at,
+                    left,
+                    right,
+                    body,
+                } => {
+                    self.expression(parent, None)?;
+                    self.expression(at, Some(Type::Usize))?;
+                    self.scopes.push(HashMap::from([
+                        (left.0, Binding::Other),
+                        (right.0, Binding::Other),
+                    ]));
+                    let result = self.statements(body);
+                    self.scopes.pop();
+                    result?;
+                }
+                StmtKind::Alloc { size, .. } => {
+                    self.expression(size, Some(Type::Usize))?;
+                }
+                StmtKind::Free { .. } => {}
                 StmtKind::Break | StmtKind::Continue => {}
             }
         }

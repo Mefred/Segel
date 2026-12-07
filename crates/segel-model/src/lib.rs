@@ -1,6 +1,6 @@
 //! Tree-walking reference evaluator for versioned, checked scalar core fixtures.
 
-use std::{cell::RefCell, rc::Rc};
+use std::{cell::RefCell, collections::HashMap, rc::Rc};
 
 use segel_core::{
     Argument, ArrayBase, ArrayType, Binary, Borrow, ByteOrder, Expr, ExprKind, FORMAT_VERSION,
@@ -149,6 +149,19 @@ struct View {
     range: std::ops::Range<usize>,
 }
 
+impl Default for View {
+    fn default() -> Self {
+        Self {
+            memory: Rc::new(RefCell::new(Vec::new())),
+            ty: ViewType {
+                element: Type::Unit,
+                mutable: false,
+            },
+            range: 0..0,
+        }
+    }
+}
+
 enum RuntimeArg {
     Scalar(Value),
     View(View),
@@ -160,9 +173,20 @@ struct Frame<'p> {
     types: &'p [Type],
     arrays: Vec<Option<Memory>>,
     views: Vec<View>,
+    split_views: HashMap<usize, View>,
+    allocated: Vec<Option<(Memory, usize)>>,
     array_types: &'p [ArrayType],
     streams: [bool; 2],
     io: bool,
+}
+
+impl Frame<'_> {
+    fn view(&self, slot: usize) -> Result<&View, Failure> {
+        self.views
+            .get(slot)
+            .or_else(|| self.split_views.get(&slot))
+            .ok_or(Failure::InvalidCore("unknown view slot"))
+    }
 }
 
 impl Evaluator<'_, '_> {
@@ -187,6 +211,8 @@ impl Evaluator<'_, '_> {
             arrays: vec![None; fun.arrays.len()],
             array_types: &fun.arrays,
             views: Vec::new(),
+            split_views: HashMap::new(),
+            allocated: Vec::new(),
             streams: [false; 2],
             io: fun.io,
         };
@@ -205,7 +231,12 @@ impl Evaluator<'_, '_> {
                 }
                 (RuntimeArg::View(view), Parameter::View(ty)) if view.ty == ty => {
                     if frame.views.iter().any(|other| {
-                        Rc::ptr_eq(&view.memory, &other.memory) && (ty.mutable || other.ty.mutable)
+                        Rc::ptr_eq(&view.memory, &other.memory)
+                            && (ty.mutable || other.ty.mutable)
+                            && !view.range.is_empty()
+                            && !other.range.is_empty()
+                            && view.range.start < other.range.end
+                            && other.range.start < view.range.end
                     }) {
                         return Err(Failure::InvalidCore(
                             "overlapping call views include an exclusive view",
@@ -299,6 +330,46 @@ impl Evaluator<'_, '_> {
         for stmt in block {
             self.tick()?;
             match &stmt.kind {
+                StmtKind::SplitView {
+                    parent,
+                    at,
+                    left,
+                    right,
+                    body,
+                } => match self.split_view(frame, parent, at, [*left, *right], body, stmt.span)? {
+                    Flow::Next => {}
+                    exit => return Ok(exit),
+                },
+                StmtKind::Alloc { size, view } => {
+                    let size = index_value(self.expr(size, frame)?)?;
+                    let max = self.program.heap_limit();
+                    if size > max {
+                        return Err(Failure::Trap {
+                            kind: Trap::IoError(IoError::Other),
+                            span: stmt.span,
+                        }
+                        .into());
+                    }
+                    let memory = Rc::new(RefCell::new(vec![Value::Unit; size]));
+                    frame.allocated.resize(*view + 1, None);
+                    frame.allocated[*view] = Some((Rc::clone(&memory), size));
+                    frame.views.resize(*view + 1, View::default());
+                    frame.views[*view] = View {
+                        memory,
+                        range: 0..size,
+                        ty: ViewType {
+                            element: Type::U8,
+                            mutable: true,
+                        },
+                    };
+                }
+                StmtKind::Free { view } => {
+                    let _memory = frame
+                        .allocated
+                        .get_mut(*view)
+                        .and_then(Option::take)
+                        .ok_or(Failure::InvalidCore("no allocated memory at view slot"))?;
+                }
                 StmtKind::Set { slot, value } => {
                     let ty = *frame
                         .types
@@ -535,6 +606,55 @@ impl Evaluator<'_, '_> {
             args.push(value);
         }
         Ok(self.call(function, &args)?)
+    }
+
+    fn split_view(
+        &mut self,
+        frame: &mut Frame<'_>,
+        parent: &Borrow,
+        at: &Expr,
+        [left, right]: [usize; 2],
+        body: &[Stmt],
+        span: Span,
+    ) -> Evaluation<Flow> {
+        let parent = self.borrow_argument(parent, frame)?;
+        let at = index_value(self.expr(at, frame)?)?;
+        if at > parent.range.len() {
+            return Err(Failure::Trap {
+                kind: Trap::IndexOutOfBounds,
+                span,
+            }
+            .into());
+        }
+        if !parent.ty.mutable
+            || left == right
+            || [left, right]
+                .into_iter()
+                .any(|slot| slot < frame.views.len() || frame.split_views.contains_key(&slot))
+        {
+            return Err(Failure::InvalidCore("invalid split view slots or permissions").into());
+        }
+        let mid = parent.range.start + at;
+        frame.split_views.insert(
+            left,
+            View {
+                memory: Rc::clone(&parent.memory),
+                ty: parent.ty,
+                range: parent.range.start..mid,
+            },
+        );
+        frame.split_views.insert(
+            right,
+            View {
+                memory: parent.memory,
+                ty: parent.ty,
+                range: mid..parent.range.end,
+            },
+        );
+        let result = self.block(body, frame);
+        frame.split_views.remove(&left);
+        frame.split_views.remove(&right);
+        result
     }
 
     fn stream_io(
@@ -886,10 +1006,7 @@ impl Evaluator<'_, '_> {
             }
             ExprKind::ArrayEqual { left, right } => self.array_equal(frame, *left, *right),
             ExprKind::ViewLength { view } => {
-                let view = frame
-                    .views
-                    .get(*view)
-                    .ok_or(Failure::InvalidCore("unknown view slot"))?;
+                let view = frame.view(*view)?;
                 Ok(Value::Int(Type::Usize, view.range.len() as u64))
             }
             ExprKind::Unary { operator, input } => {
@@ -1049,10 +1166,15 @@ fn array_memory<'frame>(
             })
         }
         ArrayBase::View { slot } => {
-            let view = frame
-                .views
+            let view = frame.view(slot)?;
+            if frame
+                .allocated
                 .get(slot)
-                .ok_or(Failure::InvalidCore("unknown view slot"))?;
+                .is_some_and(|entry| entry.is_none())
+            {
+                #[allow(clippy::useless_conversion)]
+                return Err(Failure::InvalidCore("view memory has been freed").into());
+            }
             Ok(MemoryWindow {
                 memory: &view.memory,
                 range: view.range.clone(),

@@ -4,7 +4,7 @@ Segel is a research programming language and compiler for LLM-generated native s
 
 The repository contains the language design, a Rust implementation of an initial checked subset, an independent reference evaluator, a native x86-64 backend, and reproducible benchmarks. Segel source files use the `.sg` extension.
 
-**Project status:** early research prototype, not production-ready. The compiler implements a checked subset spanning scalars, fixed arrays and slices, copyable nested structs, nominal enums, closed local projects and manifest-granted standard streams on x86-64 Linux. External packages, owned heap types, concurrency, floats, Unicode strings and several other specified features are not implemented yet. No end-to-end LLM-generation advantage has been measured. The [implementation log](PROGRESS.md) is the authoritative list of what works.
+**Project status:** early research prototype, not production-ready. The compiler implements a checked subset spanning scalars, fixed arrays and slices, copyable nested structs, nominal enums, closed local projects, manifest-granted standard streams, and fallible owned byte buffers on x86-64 Linux. External packages, owned heap types beyond `core::alloc`/`free`, concurrency, floats, Unicode strings and several other specified features are not implemented yet. No end-to-end LLM-generation advantage has been measured. The [implementation log](PROGRESS.md) is the authoritative list of what works.
 
 The experimental construction interface lets a client declare and inspect typed holes, apply atomic semantic edits, and build a closed snapshot with `segel build-graph`. Ordinary Segel expressions can fill a hole directly. The research track compares that workflow with strong source controls before changing canonical project storage. [Protocol](design/construction-specification.md), [reassessment](design/llm-native-reassessment.md), [executable experiments](benchmarks/construction/README.md).
 
@@ -164,7 +164,7 @@ fn clamp(a: i8) -> i8 requires(a >= -10) ensures(result >= a) = a + 1;
 | Area | Implemented in this snapshot | Specified target or planned |
 | --- | --- | --- |
 | Source module | Standalone `.sg` or local `.sgproject`, explicit public imports, `fn main() -> i32` | External packages, grouped imports |
-| Types | Fixed-width integers, `bool`, unit, fixed arrays with byte-string literals, slice references, nominal enums, prelude `Option`/`Result`, copyable nested structs | Floats, Unicode text strings, owned heap types, general generics, owned references |
+| Types | Fixed-width integers, `bool`, unit, fixed arrays with byte-string literals, slice references, nominal enums, prelude `Option`/`Result`, copyable nested structs, fallible owned byte buffers | Floats, Unicode text strings, general generics, owned references |
 | Arithmetic and casts | Checked `+ - * / %`, unary `-`, `!`, `~`, bitwise operators, shifts, `as` checked casts, `core::wrapping_*` intrinsics | SIMD, bulk operations, broader numeric library |
 | Control flow | `if`/`else`, `while`, range `for`, shared and exclusive view iteration, `break`, `continue`, `match`, `assert`, single-transfer guards | General iterators, labels, effects |
 | Arrays and slices | Fixed local arrays up to 64 KiB/function, repeat literals, inferred lengths, equality, element mutation, slice parameters and checked ranged reborrows | Dynamic arrays, simultaneous disjoint mutable views, returned/stored references, temporary array-literal borrows |
@@ -305,7 +305,7 @@ The packet-table and binary-parser programs use checked nested structs, slice pa
 ### Not yet measured
 
 - End-to-end generation or editing success and total task cost that reaches a validated, correct executable with a qualifying model. The recorded local-model pilots establish cost through failure, not cost per success.
-- Runtime and memory on allocation-heavy, SIMD, larger multi-file or concurrency workloads beyond the current fixed-buffer, closed-project slice.
+- Runtime and memory on allocation-heavy workloads (beyond fallible `core::alloc`/`free` byte buffers), SIMD, larger multi-file or concurrency workloads beyond the current fixed-buffer, closed-project slice.
 - Package-level cold and incremental builds, dependency invalidation or persistent caches.
 - A feature-complete cross-language comparison of the unimplemented v0 surface.
 
@@ -315,7 +315,7 @@ The local-model generation tooling in [`benchmarks/generation`](benchmarks/gener
 
 - **Research prototype.** The implementation is a vertical slice. It has not been mechanically proved correct, and it has not been validated on production workloads.
 - **One native target.** Local projects build for x86-64 Linux and require a system C toolchain for linking.
-- **Execution profiles.** Fixed buffers and byte strings work in both profiles. Hosted console transfers require manifest grants and `effects(io)`. File open, an allocation service and Unicode strings remain open. `eval` supports the freestanding entry.
+- **Execution profiles.** Fixed buffers, byte strings, and fallible `core::alloc`/`free` byte buffers work in both profiles. Hosted console transfers require manifest grants and `effects(io)`. File open, regions/arenas, and Unicode strings remain open. `eval` supports the freestanding entry.
 - **Call-scoped ownership.** Current slice loans cover a named array or an incoming view. Stored references, returned references, disjoint simultaneous writers and user-defined destructors remain open.
 - **Stream authority.** The implemented effect is `io` and the only program-held capabilities are exclusive borrows of granted standard streams. General owned capabilities, concurrency and FFI remain open.
 - **Benchmark scope.** The pilots cover scalar work, packet tables, a two-module binary parser, hosted streams, synthetic project edits and a small set of model generation/repair tasks. Results document their workloads and guarantee differences. An end-to-end inference advantage remains unestablished.

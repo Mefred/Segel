@@ -319,6 +319,10 @@
           "named": true
         },
         {
+          "type": "split_view_statement",
+          "named": true
+        },
+        {
           "type": "while_statement",
           "named": true
         }
@@ -1441,6 +1445,62 @@
     }
   },
   {
+    "type": "split_view_statement",
+    "named": true,
+    "fields": {
+      "at": {
+        "multiple": false,
+        "required": true,
+        "types": [
+          {
+            "type": "expression",
+            "named": true
+          }
+        ]
+      },
+      "body": {
+        "multiple": false,
+        "required": true,
+        "types": [
+          {
+            "type": "block",
+            "named": true
+          }
+        ]
+      },
+      "left": {
+        "multiple": false,
+        "required": true,
+        "types": [
+          {
+            "type": "identifier",
+            "named": true
+          }
+        ]
+      },
+      "parent": {
+        "multiple": false,
+        "required": true,
+        "types": [
+          {
+            "type": "expression",
+            "named": true
+          }
+        ]
+      },
+      "right": {
+        "multiple": false,
+        "required": true,
+        "types": [
+          {
+            "type": "identifier",
+            "named": true
+          }
+        ]
+      }
+    }
+  },
+  {
     "type": "stream_type",
     "named": true,
     "fields": {}
@@ -1957,6 +2017,10 @@
     "named": false
   },
   {
+    "type": "core",
+    "named": false
+  },
+  {
     "type": "effects",
     "named": false
   },
@@ -2066,6 +2130,10 @@
     "named": false
   },
   {
+    "type": "split_at_mut",
+    "named": false
+  },
+  {
     "type": "struct",
     "named": false
   },
@@ -2107,6 +2175,10 @@
   },
   {
     "type": "while",
+    "named": false
+  },
+  {
+    "type": "with",
     "named": false
   },
   {

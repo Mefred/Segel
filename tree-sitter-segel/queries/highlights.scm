@@ -43,6 +43,7 @@
 "ensures" @keyword
 "effects" @keyword
 "io" @constant.builtin
+"with" @keyword
 
 ;; ---------------------------------------------------------------------------
 ;; Boolean literals

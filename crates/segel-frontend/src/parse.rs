@@ -161,6 +161,21 @@ pub(crate) enum StmtKind<'s> {
     },
     Match(Expr<'s>, Vec<(Pattern<'s>, Vec<Stmt<'s>>)>),
     Scope(Vec<Stmt<'s>>),
+    SplitView {
+        parent: Expr<'s>,
+        at: Expr<'s>,
+        left: (&'s str, Span),
+        right: (&'s str, Span),
+        body: Vec<Stmt<'s>>,
+    },
+    Alloc {
+        size: Expr<'s>,
+        view: (&'s str, Span),
+        body: Vec<Stmt<'s>>,
+    },
+    Free {
+        target: Expr<'s>,
+    },
     Break,
     Continue,
 }
@@ -839,6 +854,46 @@ impl<'s> Parser<'_, 's> {
                     )?)
                 }
             }
+        } else if self.take("with") {
+            self.expect("core")?;
+            self.expect("::")?;
+            if self.take("split_at_mut") {
+                self.expect("(")?;
+                let parent = self.expr(0)?;
+                self.expect(",")?;
+                let at = self.expr(0)?;
+                self.expect(")")?;
+                self.expect("as")?;
+                self.expect("(")?;
+                let left = self.ident()?;
+                self.expect(",")?;
+                let right = self.ident()?;
+                self.expect(")")?;
+                StmtKind::SplitView {
+                    parent,
+                    at,
+                    left,
+                    right,
+                    body: self.block()?,
+                }
+            } else if self.take("alloc") {
+                self.expect("(")?;
+                let size = self.expr(0)?;
+                self.expect(")")?;
+                self.expect("as")?;
+                let view = self.ident()?;
+                StmtKind::Alloc {
+                    size,
+                    view,
+                    body: self.block()?,
+                }
+            } else {
+                return Err(self.error("expected split_at_mut or alloc"));
+            }
+        } else if self.take("free") {
+            let target = self.expr(0)?;
+            self.expect(";")?;
+            StmtKind::Free { target }
         } else if self.take("while") {
             StmtKind::While(self.condition()?, self.block()?)
         } else if self.take("for") {
@@ -1311,6 +1366,8 @@ pub(crate) fn reserved(name: &str) -> bool {
             | "if"
             | "else"
             | "while"
+            | "with"
+            | "free"
             | "break"
             | "continue"
             | "return"

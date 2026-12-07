@@ -4,7 +4,7 @@
 
 use serde::{Deserialize, Serialize};
 
-pub const FORMAT_VERSION: u32 = 9;
+pub const FORMAT_VERSION: u32 = 11;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Span {
@@ -133,6 +133,23 @@ pub enum Trap {
     PreconditionFalse,
     PostconditionFalse,
     IndexOutOfBounds,
+    IoError(IoError),
+}
+
+impl Trap {
+    pub const fn code(self) -> i64 {
+        match self {
+            Self::ArithmeticOverflow => 1,
+            Self::DivisionByZero => 2,
+            Self::ConversionOutOfRange => 3,
+            Self::ShiftOutOfRange => 4,
+            Self::AssertionFalse => 5,
+            Self::PreconditionFalse => 6,
+            Self::PostconditionFalse => 7,
+            Self::IndexOutOfBounds => 8,
+            Self::IoError(error) => 100 + error as i64,
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -250,6 +267,20 @@ pub struct Stmt {
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(tag = "op", rename_all = "snake_case")]
 pub enum StmtKind {
+    SplitView {
+        parent: Box<Borrow>,
+        at: Expr,
+        left: usize,
+        right: usize,
+        body: Vec<Stmt>,
+    },
+    Alloc {
+        size: Expr,
+        view: usize,
+    },
+    Free {
+        view: usize,
+    },
     Set {
         slot: usize,
         value: Expr,
@@ -358,7 +389,7 @@ pub enum Stream {
     Stdout,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[repr(u32)]
 pub enum IoError {
     Denied,
@@ -484,6 +515,8 @@ pub struct Program {
     pub enums: Vec<EnumType>,
     #[serde(default, alias = "records", skip_serializing_if = "Vec::is_empty")]
     pub structs: Vec<StructType>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub heap_limit: Option<u64>,
     pub functions: Vec<Function>,
 }
 
@@ -498,5 +531,9 @@ impl Program {
         } else {
             Layout::scalar(ty)
         }
+    }
+
+    pub fn heap_limit(&self) -> usize {
+        self.heap_limit.unwrap_or(1 << 20) as usize
     }
 }

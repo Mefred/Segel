@@ -64,6 +64,17 @@ pub(crate) fn check(body: &[Stmt]) -> Result<()> {
                 loans.expression(condition)?;
                 check(body)?;
             }
+            StmtKind::SplitView {
+                parent, at, body, ..
+            } => {
+                loans.borrow(parent)?;
+                loans.expression(at)?;
+                check(body)?;
+            }
+            StmtKind::Alloc { size, view: _ } => {
+                loans.expression(size)?;
+            }
+            StmtKind::Free { view: _ } => {}
             StmtKind::InitBytes { .. } | StmtKind::Break | StmtKind::Continue => {}
         }
     }

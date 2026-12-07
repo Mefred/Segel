@@ -180,6 +180,7 @@ module.exports = grammar({
       $.if_statement,
       $.while_statement,
       $.for_statement,
+      $.split_view_statement,
       $.match_statement,
       $.return_statement,
       $.break_statement,
@@ -207,6 +208,13 @@ module.exports = grammar({
     assert_statement: $ => seq('assert', $.condition, ';'),
 
     condition: $ => seq('(', field('value', $.expression), ')'),
+
+    split_view_statement: $ => seq(
+      'with', 'core', '::', 'split_at_mut', '(',
+      field('parent', $.expression), ',', field('at', $.expression), ')',
+      'as', '(', field('left', $.identifier), ',', field('right', $.identifier), ')',
+      field('body', $.block),
+    ),
 
     if_statement: $ => choice(
       $._braced_if,

@@ -43,4 +43,37 @@ __segel_trap:
     ud2
 .size __segel_trap, .-__segel_trap
 
+/* Simple bump allocator: a 1 MiB heap with no free (reclaimed on exit).
+   malloc returns the current bump pointer and advances it; free is a no-op. */
+.data
+.globl __segel_heap_start
+__segel_heap_start:
+    .zero 1048576
+.globl __segel_bump_ptr
+__segel_bump_ptr:
+    .quad __segel_heap_start
+
+.text
+.globl malloc
+.hidden malloc
+.type malloc,@function
+malloc:
+    movq %rdi, %rax
+    addq $15, %rax
+    andq $-16, %rax
+    movq __segel_bump_ptr(%rip), %rcx
+    movq %rcx, %rdx
+    addq %rax, %rcx
+    movq %rcx, __segel_bump_ptr(%rip)
+    movq %rdx, %rax
+    ret
+.size malloc, .-malloc
+
+.globl free
+.hidden free
+.type free,@function
+free:
+    ret
+.size free, .-free
+
 .section .note.GNU-stack,"",@progbits

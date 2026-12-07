@@ -182,7 +182,7 @@ fn a_bad_window_traps_and_an_empty_window_has_no_host_transfer() {
         let output = Command::new(&program).output().unwrap();
         assert_eq!(output.status.code(), Some(125));
         assert!(output.stdout.is_empty());
-        assert_eq!(&output.stderr[4..8], &(kind as u32).to_le_bytes());
+        assert_eq!(&output.stderr[4..8], &(kind.code() as u32).to_le_bytes());
         assert_eq!(&output.stderr[8..12], &span.start.to_le_bytes());
     }
 }
