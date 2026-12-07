@@ -537,6 +537,7 @@ fn rejects_dynamic_invalid_and_signed_bit_fields() {
 #[test]
 fn struct_rules_reject_partial_construction_cycles_and_conflicting_writes() {
     for (source, code) in [
+        ("record Sample { first: u32 }", "S0004"),
         ("struct Sample { first: u32, first: bool }", "S0125"),
         ("struct Sample { value: Sample }", "S0125"),
         ("struct A { value: B } struct B { value: A }", "S0125"),

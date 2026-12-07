@@ -118,7 +118,7 @@ with gcc -O2 and rustc -O.
 
 Language/compiler work (owned by the primary agent; do NOT modify):
 
-- Packages/imports, records/structs, floats, strings/bytes
+- Packages/imports, structs, floats, strings/bytes
 - Stored/returned references, general lifetimes, generics
 - Concurrency, host capabilities/effects, FFI, user destructors
 - `else if` chaining, hex literals, nested functions, array-by-value params
