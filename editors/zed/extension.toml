@@ -1,0 +1,17 @@
+id = "segel"
+name = "Segel"
+version = "0.1.0"
+schema_version = 1
+authors = ["Segel contributors"]
+description = "Language support for the Segel programming language: syntax highlighting, indentation, bracket matching, outlines, snippets, and more."
+repository = "https://github.com/Mefred/Segel"
+
+[grammars.segel]
+# The grammar source lives in the Segel monorepo under tree-sitter-segel/ and
+# is the authoritative copy. During local development Zed builds it from this
+# path. When published separately, replace this with a git repository/rev.
+repository = "file://../tree-sitter-segel"
+
+[language_servers.segel-lsp]
+name = "Segel Language Server"
+languages = ["Segel"]

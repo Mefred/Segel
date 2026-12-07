@@ -1,0 +1,26 @@
+name = "Segel"
+grammar = "segel"
+path_suffixes = ["sg"]
+line_comments = ["// "]
+tab_size = 4
+hard_tabs = false
+
+# Bracket pairs used for auto-closing and matching.
+brackets = [
+  { start = "(", end = ")", close = true, newline = true },
+  { start = "{", end = "}", close = true, newline = true },
+  { start = "[", end = "]", close = true, newline = true },
+  { start = "\"", end = "\"", close = true, newline = false, not_in = ["comment", "string"] },
+  { start = "'", end = "'", close = true, newline = false, not_in = ["comment", "string"] },
+]
+
+# Indentation helpers: lines ending in these tokens indent the next line.
+increase_indent_pattern = "\\{|\\(|\\[|->|:=|=\\s*$"
+
+# Lines that begin with these keywords align with a preceding block start.
+decrease_indent_patterns = [
+  { pattern = "^\\s*else\\b", valid_after = ["if"] },
+  { pattern = "^\\s*}\\s*$", valid_after = ["if", "while", "for", "match"] },
+]
+
+word_characters = ["_", "#"]

@@ -1,0 +1,80 @@
+name: Segel supporting development
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  # The Rust compiler, tests and formatting are owned by the primary agent.
+  # This job only guards the supporting tooling we add: the Tree-sitter
+  # grammar, the Zed extension manifest, and the documentation examples.
+  support:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      # --- Tree-sitter grammar -------------------------------------------
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: "npm"
+          cache-dependency-path: tree-sitter-segel/package-lock.json
+
+      - name: Install grammar dependencies
+        working-directory: tree-sitter-segel
+        run: npm install
+
+      - name: Generate parser (checks grammar.js is valid)
+        working-directory: tree-sitter-segel
+        run: npx tree-sitter generate
+
+      - name: Run grammar corpus tests
+        working-directory: tree-sitter-segel
+        run: npm test
+
+      # --- Zed extension -------------------------------------------------
+      - name: Validate Zed extension manifests
+        run: |
+          python3 - <<'PY'
+          import tomllib, sys
+          for f in [
+            "editors/zed/extension.toml",
+            "editors/zed/languages/segel/config.toml",
+          ]:
+            with open(f, "rb") as fh:
+              tomllib.load(fh)
+            print(f"OK {f}")
+          PY
+
+      # --- Documentation examples ---------------------------------------
+      - name: Check Segel examples parse (syntax sanity)
+        run: |
+          python3 - <<'PY'
+          import glob, subprocess, sys
+          files = (
+            glob.glob("examples/*.sg")
+            + glob.glob("benchmarks/scalar/main.sg")
+            + glob.glob("benchmarks/authoring/*.sg")
+          )
+          ok = True
+          for f in files:
+            r = subprocess.run(
+              ["tree-sitter", "parse", f],
+              cwd="tree-sitter-segel",
+              capture_output=True, text=True,
+            )
+            errs = r.stdout.count("(ERROR ")
+            if errs:
+              ok = False
+              print(f"FAIL {f}: {errs} ERROR nodes")
+            else:
+              print(f"ok   {f}")
+          sys.exit(0 if ok else 1)
+          PY

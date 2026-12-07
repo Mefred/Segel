@@ -1,0 +1,14 @@
+enum FrameError { Truncated, BadTag }
+fn decode(bytes: &[u8]) -> Result<u32, FrameError> {
+    if (bytes.len == 0) return .Err(.Truncated);
+    if (bytes[0] != 7) return .Err(.BadTag);
+    if (bytes.len < 3) return .Err(.Truncated);
+    return .Ok((bytes[1] as u32) | ((bytes[2] as u32) << 8));
+}
+pub fn main() -> i32 {
+    let good: [u8; _] = [7, 52, 18], bad: [u8; _] = [9], empty: [u8; _] = [];
+    assert(decode(&good) == .Ok(4660));
+    assert(decode(&bad) == .Err(.BadTag));
+    assert(decode(&empty) == .Err(.Truncated));
+    return 0;
+}

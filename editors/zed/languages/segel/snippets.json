@@ -1,0 +1,137 @@
+{
+  "Function": {
+    "body": "fn ${1:name}(${2:params}) -> ${3:Type} {\n\t${4:body}\n}",
+    "prefix": "fn",
+    "description": "Function declaration"
+  },
+  "Function body (expression)": {
+    "body": "fn ${1:name}(${2:params}) -> ${3:Type} = ${4:expression};",
+    "prefix": "fne",
+    "description": "Expression-bodied function"
+  },
+  "Main": {
+    "body": "pub fn main() -> i32 {\n\t${1:body}\n\treturn 0;\n}",
+    "prefix": "main",
+    "description": "Program entry point"
+  },
+  "Public main": {
+    "body": "pub fn main() -> i32 = ${1:expression};",
+    "prefix": "pme",
+    "description": "Expression-bodied main"
+  },
+  "Let": {
+    "body": "let ${1:name} = ${2:value};",
+    "prefix": "let",
+    "description": "Immutable binding"
+  },
+  "Let typed": {
+    "body": "let ${1:name}: ${2:Type} = ${3:value};",
+    "prefix": "lett",
+    "description": "Typed immutable binding"
+  },
+  "Var": {
+    "body": "var ${1:name} = ${2:value};",
+    "prefix": "var",
+    "description": "Mutable binding"
+  },
+  "If": {
+    "body": "if (${1:condition}) {\n\t${2:body}\n}",
+    "prefix": "if",
+    "description": "If block"
+  },
+  "If return guard": {
+    "body": "if (${1:condition}) return ${2:value};",
+    "prefix": "ifr",
+    "description": "Single-transfer guard"
+  },
+  "If else": {
+    "body": "if (${1:condition}) {\n\t${2:then}\n} else {\n\t${3:else}\n}",
+    "prefix": "ife",
+    "description": "If-else block"
+  },
+  "While": {
+    "body": "while (${1:condition}) {\n\t${2:body}\n}",
+    "prefix": "while",
+    "description": "While loop"
+  },
+  "For range": {
+    "body": "for (${1:i} in ${2:lo}..${3:hi}) {\n\t${4:body}\n}",
+    "prefix": "for",
+    "description": "Range for loop"
+  },
+  "For view": {
+    "body": "for (${1:value} in ${2:view}) {\n\t${3:body}\n}",
+    "prefix": "foreach",
+    "description": "Shared view iteration"
+  },
+  "For mut view": {
+    "body": "for (&mut ${1:item} in ${2:view}) {\n\t${3:body}\n}",
+    "prefix": "formut",
+    "description": "Exclusive view iteration"
+  },
+  "Match": {
+    "body": "match (${1:scrutinee}) {\n\t${2:.Variant} => ${3:value},\n\t_ => ${4:fallback},\n}",
+    "prefix": "match",
+    "description": "Value match"
+  },
+  "Enum": {
+    "body": "enum ${1:Name} {\n\t${2:Variant},\n}",
+    "prefix": "enum",
+    "description": "Enum declaration"
+  },
+  "Result Ok": {
+    "body": ".Ok(${1:value})",
+    "prefix": "ok",
+    "description": "Ok variant constructor"
+  },
+  "Result Err": {
+    "body": ".Err(${1:error})",
+    "prefix": "err",
+    "description": "Err variant constructor"
+  },
+  "Try": {
+    "body": "${1:expression}?",
+    "prefix": "?",
+    "description": "Result propagation (?)"
+  },
+  "Cast": {
+    "body": "${1:expression} as ${2:Type}",
+    "prefix": "as",
+    "description": "Checked cast"
+  },
+  "Array repeat": {
+    "body": "[${1:value}; ${2:n}]",
+    "prefix": "rep",
+    "description": "Repeat initializer"
+  },
+  "Array inferred": {
+    "body": "[${1:type}; _]",
+    "prefix": "arr",
+    "description": "Inferred-length array type"
+  },
+  "Slice param": {
+    "body": "&[${1:Type}]",
+    "prefix": "slice",
+    "description": "Shared slice parameter"
+  },
+  "Slice mut param": {
+    "body": "&mut [${1:Type}]",
+    "prefix": "slice_mut",
+    "description": "Exclusive slice parameter"
+  },
+  "Contract requires": {
+    "body": "requires(${1:condition})",
+    "prefix": "req",
+    "description": "Precondition contract"
+  },
+  "Contract ensures": {
+    "body": "ensures(${1:condition})",
+    "prefix": "ens",
+    "description": "Postcondition contract"
+  },
+  "Assert": {
+    "body": "assert(${1:condition});",
+    "prefix": "assert",
+    "description": "Assertion"
+  }
+}
