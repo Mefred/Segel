@@ -5,8 +5,8 @@ use cranelift_frontend::{FunctionBuilder, Switch, Variable};
 use cranelift_module::{FuncId, Module};
 use cranelift_object::ObjectModule;
 use segel_core::{
-    Argument, ArrayBase, Binary, Expr, ExprKind, Function, MatchArm, Parameter, Program, Span,
-    Stmt, StmtKind, StructPlace, Trap, Type, Unary, Value, ViewType,
+    Argument, ArrayBase, Binary, ByteOrder, Expr, ExprKind, Function, MatchArm, Parameter, Program,
+    Span, Stmt, StmtKind, StructPlace, Trap, Type, Unary, Value, ViewType,
 };
 
 use crate::Optimization;
@@ -221,6 +221,20 @@ impl<'a, 'm> Lower<'a, 'm> {
                     };
                     self.store_value(address, value, ty, 0);
                 }
+                StmtKind::StoreWord {
+                    array,
+                    index,
+                    value,
+                    word,
+                    order,
+                } => {
+                    let address = self.word_address(*array, index, *word, stmt.span);
+                    let value = self.expr(value).0;
+                    let value = self.endian_word(value, *order);
+                    self.ir
+                        .ins()
+                        .store(ir::MemFlagsData::new(), value, address, 0);
+                }
                 StmtKind::SetField {
                     place,
                     fields,
@@ -401,6 +415,19 @@ impl<'a, 'm> Lower<'a, 'm> {
                 } else {
                     (self.load_value(address, ty, 0), ty)
                 }
+            }
+            ExprKind::LoadWord {
+                array,
+                index,
+                word,
+                order,
+            } => {
+                let address = self.word_address(*array, index, *word, span);
+                let value = self
+                    .ir
+                    .ins()
+                    .load(ir_type(*word), ir::MemFlagsData::new(), address, 0);
+                (self.endian_word(value, *order), *word)
             }
             ExprKind::Struct { ty, fields } => {
                 let ty = Type::Struct(*ty);
@@ -886,6 +913,28 @@ impl<'a, 'm> Lower<'a, 'm> {
         let stride = i64::from(self.program.layout(element).size);
         let offset = self.ir.ins().imul_imm_u(index, stride);
         (self.ir.ins().iadd(base, offset), element)
+    }
+
+    fn word_address(&mut self, array: ArrayBase, index: &Expr, word: Type, span: Span) -> IrValue {
+        let index = self.expr(index).0;
+        let (address, length, _) = self.array_address(array);
+        let width = i64::from(ir_type(word).bytes());
+        let too_short = self
+            .ir
+            .ins()
+            .icmp_imm_u(IntCC::UnsignedLessThan, length, width);
+        let last = self.ir.ins().iadd_imm_s(length, -width);
+        let beyond = self.ir.ins().icmp(IntCC::UnsignedGreaterThan, index, last);
+        let outside = self.ir.ins().bor(too_short, beyond);
+        self.guard(outside, Trap::IndexOutOfBounds, span);
+        self.ir.ins().iadd(address, index)
+    }
+
+    fn endian_word(&mut self, value: IrValue, order: ByteOrder) -> IrValue {
+        match order {
+            ByteOrder::Little => value,
+            ByteOrder::Big => self.ir.ins().bswap(value),
+        }
     }
 
     fn temporary(&mut self, ty: Type) -> IrValue {

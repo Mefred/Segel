@@ -734,3 +734,32 @@ fn reused_index_guard_preserves_traps_after_writes_and_across_views() {
         compare(source);
     }
 }
+
+#[test]
+fn unaligned_byte_words_agree_with_the_reference_and_trap_before_rhs() {
+    compare(include_str!("../../../examples/byte-buffer.sg"));
+    for source in [
+        r#"
+            fn fail() -> u32 = 1 / 0;
+            pub fn main() -> i32 {
+                var bytes: [u8; 4] = [0; 4];
+                core::store_le::<u32>(bytes, 1, fail());
+                return 0;
+            }
+        "#,
+        r#"
+            pub fn main() -> i32 {
+                let empty: [u8; 0] = [];
+                return core::load_be::<u64>(empty, 0) as i32;
+            }
+        "#,
+        r#"
+            pub fn main() -> i32 {
+                let bytes: [u8; 8] = [0; 8];
+                return core::load_le::<u16>(bytes, 18446744073709551615) as i32;
+            }
+        "#,
+    ] {
+        compare(source);
+    }
+}

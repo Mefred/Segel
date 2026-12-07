@@ -95,3 +95,18 @@ The two wrapping loops show the effect of stronger static domain restrictions on
 ## Local index-guard reuse
 
 The speed backend remembers one bound on a continuing branch when its opposite branch transfers control. It recognizes unsigned local indices compared with a fixed length or the exact view's length. A write to the index, a new branch or loop, or an unmatched array keeps the ordinary bounds check. The unoptimized backend retains the guard at each access. The reference evaluator continues to check every access. Differential tests cover writes, loop edges and different views, and the packet-table benchmark records code size and paired timing. [Bounds-check results](../benchmarks/structs/README.md#paired-bounds-check-follow-up).
+
+## Endian word spelling
+
+The following complete function uses 29 / 29 / 31 authored tokens in o200k_base, cl100k_base and Qwen3-4B. The equivalent byte-by-byte assembly on in-bounds inputs uses 74 / 74 / 81 tokens with the same signature. Its text begins at `fn` and includes a final newline in each case. The word operation also establishes an all-or-nothing bounds check before memory access. These counts measure spelling alone. [Tokenizer setup](../benchmarks/construction/README.md#reproduction).
+
+```segel
+fn read(bytes: &[u8], offset: usize) -> u32 =
+    core::load_be::<u32>(bytes, offset);
+```
+
+```segel
+fn read(bytes: &[u8], offset: usize) -> u32 =
+    ((bytes[offset] as u32) << 24) | ((bytes[offset + 1] as u32) << 16) |
+    ((bytes[offset + 2] as u32) << 8) | (bytes[offset + 3] as u32);
+```

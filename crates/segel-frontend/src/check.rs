@@ -523,6 +523,18 @@ impl<'f, 's> Body<'f, 's> {
         Ok(array)
     }
 
+    fn word_array(&self, name: &str, word: Type, span: Span) -> Result<ArrayBinding> {
+        let array = self.array(name, span)?;
+        if array.element != Type::U8 || !matches!(word, Type::U16 | Type::U32 | Type::U64) {
+            return Err(error(
+                "S0131",
+                span,
+                "word access requires byte storage and a u16, u32 or u64 word",
+            ));
+        }
+        Ok(array)
+    }
+
     fn lookup(&self, name: &str, span: Span) -> Result<Binding> {
         self.scopes
             .iter()
@@ -621,9 +633,41 @@ impl<'f, 's> Body<'f, 's> {
                     let (condition, _) = self.expr(condition, Some(Type::Bool))?;
                     StmtKind::Assert { condition }
                 }
-                Source::Evaluate(value) => StmtKind::Evaluate {
-                    value: self.expr(value, None)?.0,
-                },
+                Source::Evaluate(expr) => {
+                    if let parse::ExprKind::WordAccess {
+                        array,
+                        index,
+                        word,
+                        order,
+                        value: Some(value),
+                    } = &expr.kind
+                    {
+                        let array = self.word_array(array, *word, expr.span)?;
+                        if !array.mutable {
+                            return Err(error(
+                                "S0104",
+                                expr.span,
+                                "word store requires writable byte storage",
+                            ));
+                        }
+                        let (index, _) = self.expr(index, Some(Type::Usize))?;
+                        let (value, _) = self.expr(value, Some(*word))?;
+                        body.push(stmt(
+                            StmtKind::StoreWord {
+                                array: array.base,
+                                index,
+                                value,
+                                word: *word,
+                                order: *order,
+                            },
+                            expr.span,
+                        ));
+                        continue;
+                    }
+                    StmtKind::Evaluate {
+                        value: self.expr(expr, None)?.0,
+                    }
+                }
                 Source::Scope(inner) => {
                     let (inner, falls) = self.scoped(inner)?;
                     body.extend(inner);
@@ -943,6 +987,9 @@ impl<'f, 's> Body<'f, 's> {
                 .ok()
                 .map(|(_, _, ty)| ty),
             Index(name, _) => self.array(name, expression.span).ok().map(|ty| ty.element),
+            WordAccess { word, value, .. } => {
+                Some(if value.is_some() { Type::Unit } else { *word })
+            }
             Field(base, field) => {
                 if *field == "len"
                     && matches!(&base.kind, Name(name) if self.array(name, base.span).is_ok())
@@ -1152,6 +1199,32 @@ impl<'f, 's> Body<'f, 's> {
                         index: Box::new(index),
                     },
                     array.element,
+                )
+            }
+            Ast::WordAccess {
+                array,
+                index,
+                word,
+                order,
+                value,
+            } => {
+                if value.is_some() {
+                    return Err(error(
+                        "S0131",
+                        span,
+                        "word stores must be standalone statements",
+                    ));
+                }
+                let array = self.word_array(array, *word, span)?;
+                let (index, _) = self.expr(index, Some(Type::Usize))?;
+                (
+                    ExprKind::LoadWord {
+                        array: array.base,
+                        index: Box::new(index),
+                        word: *word,
+                        order: *order,
+                    },
+                    *word,
                 )
             }
             Ast::Struct(name, fields) => return self.struct_value(name, fields, expected, span),

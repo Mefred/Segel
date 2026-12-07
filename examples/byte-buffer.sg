@@ -1,0 +1,26 @@
+// A mixed-endian frame in a caller-owned byte buffer.
+struct Header { kind: u16, length: u32 }
+
+fn encode(bytes: &mut [u8], header: Header)
+    -> () requires(bytes.len >= 7) {
+    core::store_be::<u16>(bytes, 1, header.kind);
+    core::store_le::<u32>(bytes, 3, header.length);
+}
+
+fn decode(bytes: &[u8]) -> Header requires(bytes.len >= 7) {
+    return Header {
+        kind: core::load_be::<u16>(bytes, 1),
+        length: core::load_le::<u32>(bytes, 3),
+    };
+}
+
+pub fn main() -> i32 {
+    var bytes: [u8; 16] = [0; 16];
+    encode(&mut bytes, Header { kind: 0xabcd, length: 0x01020304 });
+    let header = decode(&bytes);
+    assert(header.kind == 0xabcd && header.length == 0x01020304);
+    assert(bytes[0] == 0 && bytes[1] == 0xab && bytes[2] == 0xcd && bytes[6] == 1);
+    core::store_be::<u64>(bytes, 8, 0x1122334455667788);
+    assert(core::load_le::<u64>(bytes, 8) == 0x8877665544332211);
+    return 0;
+}

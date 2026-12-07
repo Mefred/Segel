@@ -28,6 +28,12 @@ pub(crate) fn check(body: &[Stmt]) -> Result<()> {
             } => {
                 loans.assignment(*array, index, value, *place_span)?;
             }
+            StmtKind::StoreWord {
+                array,
+                index,
+                value,
+                ..
+            } => loans.assignment(*array, index, value, item.span)?,
             StmtKind::SetField { place, value, .. } => match place {
                 StructPlace::Local { .. } => loans.expression(value)?,
                 StructPlace::Element { array, index, span } => {
@@ -127,7 +133,7 @@ impl Loans {
                     self.expression(value)?;
                 }
             }
-            ExprKind::Element { array, index } => {
+            ExprKind::Element { array, index } | ExprKind::LoadWord { array, index, .. } => {
                 self.expression(index)?;
                 self.check(*array, false, expr.span)?;
             }

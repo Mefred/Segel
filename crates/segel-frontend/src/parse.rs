@@ -5,8 +5,8 @@ use std::collections::HashMap;
 pub(crate) use project::{Namespace, parse_project};
 
 use segel_core::{
-    ArrayBase, ArrayType, Binary, EnumType, EnumVariant, Parameter, Span, StructField, StructType,
-    Type, Unary, ViewType,
+    ArrayBase, ArrayType, Binary, ByteOrder, EnumType, EnumVariant, Parameter, Span, StructField,
+    StructType, Type, Unary, ViewType,
 };
 
 use crate::{
@@ -45,6 +45,9 @@ impl<'s> Expr<'s> {
                 .map(|(_, _, value)| value.depth)
                 .max()
                 .unwrap_or(0),
+            ExprKind::WordAccess { index, value, .. } => index
+                .depth
+                .max(value.as_ref().map_or(0, |value| value.depth)),
             _ => 0,
         };
         if depth > 128 {
@@ -76,6 +79,13 @@ pub(crate) enum ExprKind<'s> {
     Repeat(Box<Expr<'s>>, u32),
     Try(Box<Expr<'s>>),
     Index(&'s str, Box<Expr<'s>>),
+    WordAccess {
+        array: &'s str,
+        index: Box<Expr<'s>>,
+        word: Type,
+        order: ByteOrder,
+        value: Option<Box<Expr<'s>>>,
+    },
     Field(Box<Expr<'s>>, &'s str),
     Struct(&'s str, Vec<(&'s str, Span, Expr<'s>)>),
     Deref(&'s str),
@@ -982,6 +992,37 @@ impl<'s> Parser<'_, 's> {
                     let input = self.expr(0)?;
                     self.expect(")")?;
                     ExprKind::Cast(target, Box::new(input))
+                } else if intrinsic
+                    && matches!(name, "load_le" | "load_be" | "store_le" | "store_be")
+                {
+                    self.expect("::")?;
+                    self.expect("<")?;
+                    let word = self.ty()?;
+                    self.expect(">")?;
+                    self.expect("(")?;
+                    let (array, _) = self.ident()?;
+                    self.expect(",")?;
+                    let index = Box::new(self.expr(0)?);
+                    let value = if name.starts_with("store_") {
+                        self.expect(",")?;
+                        Some(Box::new(self.expr(0)?))
+                    } else {
+                        None
+                    };
+                    self.take(",");
+                    self.expect(")")?;
+                    let order = if name.ends_with("_le") {
+                        ByteOrder::Little
+                    } else {
+                        ByteOrder::Big
+                    };
+                    ExprKind::WordAccess {
+                        array,
+                        index,
+                        word,
+                        order,
+                        value,
+                    }
                 } else if self.take("(") {
                     let mut args = Vec::new();
                     while !self.at(")") {

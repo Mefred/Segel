@@ -328,3 +328,32 @@ fn legacy_struct_spellings_load_and_export_canonical_names() {
     assert_eq!(function["body"]["value"]["op"], "struct");
     assert_eq!(function["body"]["value"]["struct"], "Byte");
 }
+
+#[test]
+fn byte_buffers_are_visible_in_hole_context_and_loads_fill_from_source() {
+    let replies = exchange(vec![
+        json!({"revision":0,"op":"apply","edits":[
+            {"op":"declare","interface":{"id":"main","result":"i32","parameters":[]}},
+            {"op":"replace_body","function":"main","body":{
+                "op":"byte_buffer","name":"bytes","length":4,
+                "next":{"op":"store_word","array":"bytes","word":"u16","order":"big",
+                        "index":{"op":"int","value":1},"value":{"op":"int","value":0x2a00},
+                        "next":{"op":"return","value":{"op":"hole","id":"read","ty":"i32"}}}
+            }}
+        ]}),
+        json!({"revision":1,"op":"context","function":"main","hole":"read"}),
+        json!({"revision":1,"op":"apply","edits":[
+            {"op":"fill_source","function":"main","hole":"read","source":"core::load_le::<u16>(bytes, 1) as i32"}
+        ]}),
+        json!({"revision":2,"op":"probe","function":"main","cases":[
+            {"arguments":[],"expected":{"kind":"int","value":["i32",42]}}
+        ]}),
+    ]);
+    assert_eq!(replies[0]["result"]["open_holes"], 1);
+    assert_eq!(
+        replies[1]["result"]["hole"]["buffers"],
+        json!([{"name":"bytes","length":4}])
+    );
+    assert_eq!(replies[2]["result"]["ready_to_build"], true);
+    assert_eq!(replies[3]["result"]["assertions_passed"], 1);
+}

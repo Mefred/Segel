@@ -114,3 +114,7 @@ The source compiler, independent reference evaluator and native backend support 
 ## Local projects and visibility
 
 The CLI accepts a versioned local manifest through `check`, `eval` and `build`. Projects resolve public functions, structs and enums before checking bodies. Types stay nominal across module boundaries and identical concrete prelude enum applications share an identity. The packet-table project exercises imported struct returns and checked slice updates. The compiler workflow builds and executes the project in both native modes. [Project example](examples/packet-project/project.sgproject), [manifest rules](design/language-specification.md#local-project-manifests).
+
+## Endian byte buffers
+
+Source and semantic construction support checked, unaligned little- and big-endian word access. The native backend uses one word-sized memory operation and byte-swaps big-endian values. The reference evaluator implements byte ordering independently. Differential tests cover unaligned access, exact boundaries, maximal offsets, and store bounds failure before value evaluation. Graph holes can inspect local byte buffers and fill a load with an ordinary source fragment. [Byte buffer example](examples/byte-buffer.sg), [construction protocol](design/construction-specification.md#byte-buffers-and-word-access).

@@ -207,3 +207,7 @@ Provide every field once. Initializers run in written order. Copyable structs ca
 ### Local projects
 
 For a multi-module program, create a `.sgproject` JSON manifest with format 1, a root module name, and module entries with logical names and relative `.sg` paths. Put `use decoder::decode;` before declarations and mark the function in the defining module `pub`. Import a public struct or enum by its name in the same way. Use `segel check`, `eval` or `build` on the manifest. [Packet project](../examples/packet-project/project.sgproject).
+
+### Reading and writing byte buffers
+
+Load words with `core::load_le::<u32>(bytes, offset)` or `core::load_be::<u32>(bytes, offset)`. Use `core::store_be::<u32>(bytes, offset, value);` to write to a mutable byte buffer. Choose `u16`, `u32` or `u64` and pass a `usize` offset. An out-of-bounds store traps before evaluating its value. [Byte buffer example](../examples/byte-buffer.sg).

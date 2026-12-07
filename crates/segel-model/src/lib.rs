@@ -3,8 +3,8 @@
 use std::{cell::RefCell, rc::Rc};
 
 use segel_core::{
-    Argument, ArrayBase, ArrayType, Binary, Expr, ExprKind, FORMAT_VERSION, MatchArm, Parameter,
-    Program, Span, Stmt, StmtKind, StructPlace, Trap, Type, Unary, Value, ViewType,
+    Argument, ArrayBase, ArrayType, Binary, ByteOrder, Expr, ExprKind, FORMAT_VERSION, MatchArm,
+    Parameter, Program, Span, Stmt, StmtKind, StructPlace, Trap, Type, Unary, Value, ViewType,
 };
 
 mod integer;
@@ -55,7 +55,7 @@ pub fn evaluate(
     arguments: &[Value],
     limits: Limits,
 ) -> Result<Value, Failure> {
-    if !matches!(program.version, 1 | 2 | 3 | FORMAT_VERSION) {
+    if !matches!(program.version, 1 | 2 | 3 | 4 | FORMAT_VERSION) {
         return Err(Failure::UnsupportedVersion(program.version));
     }
     let mut evaluator = Evaluator {
@@ -304,6 +304,23 @@ impl Evaluator<'_> {
                     validate(self.program, &value, ty.element, 0)?;
                     array.borrow_mut()[index] = value;
                 }
+                StmtKind::StoreWord {
+                    array,
+                    index,
+                    value,
+                    word,
+                    order,
+                } => self.store_word(
+                    frame,
+                    index,
+                    value,
+                    WordAccess {
+                        array: *array,
+                        word: *word,
+                        order: *order,
+                        span: stmt.span,
+                    },
+                )?,
                 StmtKind::SetField {
                     place,
                     fields,
@@ -375,6 +392,64 @@ impl Evaluator<'_> {
             }
         }
         Ok(Flow::Next)
+    }
+
+    fn store_word(
+        &mut self,
+        frame: &mut Frame<'_>,
+        index: &Expr,
+        value: &Expr,
+        access: WordAccess,
+    ) -> Evaluation<()> {
+        let index = index_value(self.expr(index, frame)?)?;
+        let (memory, view, range) =
+            word_storage(frame, access.array, index, access.word, access.span)?;
+        if !view.mutable {
+            return Err(Failure::InvalidCore("word store through a shared view").into());
+        }
+        let value = self.expr(value, frame)?;
+        validate_scalar(&value, access.word)?;
+        let Value::Int(_, bits) = value else {
+            return Err(Failure::InvalidCore("word store requires an integer").into());
+        };
+        let bytes = bits.to_le_bytes();
+        let width = range.len();
+        for (target, i) in memory.borrow_mut()[range].iter_mut().zip(0..width) {
+            let i = if access.order == ByteOrder::Little {
+                i
+            } else {
+                width - 1 - i
+            };
+            *target = Value::Int(Type::U8, u64::from(bytes[i]));
+        }
+        Ok(())
+    }
+
+    fn load_word(
+        &mut self,
+        frame: &mut Frame<'_>,
+        array: ArrayBase,
+        index: &Expr,
+        word: Type,
+        order: ByteOrder,
+        span: Span,
+    ) -> Evaluation<Value> {
+        let index = index_value(self.expr(index, frame)?)?;
+        let (memory, _, range) = word_storage(frame, array, index, word, span)?;
+        let mut bytes = [0; 8];
+        let width = range.len();
+        for (i, byte) in memory.borrow()[range].iter().enumerate() {
+            let Value::Int(Type::U8, bits) = byte else {
+                return Err(Failure::InvalidCore("word load requires byte values").into());
+            };
+            let i = if order == ByteOrder::Little {
+                i
+            } else {
+                width - 1 - i
+            };
+            bytes[i] = *bits as u8;
+        }
+        Ok(Value::Int(word, u64::from_le_bytes(bytes)))
     }
 
     fn make_struct(
@@ -500,6 +575,12 @@ impl Evaluator<'_> {
                 let index = index_value(self.expr(index, frame)?)?;
                 Ok(get_element(frame, *array, index, expr.span)?)
             }
+            ExprKind::LoadWord {
+                array,
+                index,
+                word,
+                order,
+            } => self.load_word(frame, *array, index, *word, *order, expr.span),
             ExprKind::Struct { ty, fields } => self.make_struct(*ty, fields, frame),
             ExprKind::Field { base, field } => {
                 let Value::Struct { mut fields, .. } = self.expr(base, frame)? else {
@@ -757,6 +838,40 @@ fn get_element(
         kind: Trap::IndexOutOfBounds,
         span,
     })
+}
+
+struct WordAccess {
+    array: ArrayBase,
+    word: Type,
+    order: ByteOrder,
+    span: Span,
+}
+
+fn word_storage(
+    frame: &Frame<'_>,
+    array: ArrayBase,
+    index: usize,
+    word: Type,
+    span: Span,
+) -> Result<(Memory, ViewType, std::ops::Range<usize>), Failure> {
+    let (memory, ty) = array_memory(frame, array)?;
+    let size = match word {
+        Type::U16 => 2,
+        Type::U32 => 4,
+        Type::U64 => 8,
+        _ => return Err(Failure::InvalidCore("invalid word width")),
+    };
+    if ty.element != Type::U8 {
+        return Err(Failure::InvalidCore("word access requires byte storage"));
+    }
+    let end = index
+        .checked_add(size)
+        .filter(|&end| end <= memory.borrow().len())
+        .ok_or(Failure::Trap {
+            kind: Trap::IndexOutOfBounds,
+            span,
+        })?;
+    Ok((Rc::clone(memory), ty, index..end))
 }
 
 fn boolean(value: &Value) -> Result<bool, Failure> {

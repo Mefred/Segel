@@ -645,3 +645,38 @@ fn project_rejects_private_unknown_and_conflicting_imports() {
         assert!(failure.span.start > provider.source.len() as u32);
     }
 }
+
+#[test]
+fn typed_byte_access_rejects_invalid_types_and_conflicting_loans() {
+    for (source, code) in [
+        (
+            "fn f(a: &[u16]) -> u16 = core::load_le::<u16>(a, 0);",
+            "S0131",
+        ),
+        (
+            "fn f(a: &[u8]) -> i16 = core::load_be::<i16>(a, 0);",
+            "S0131",
+        ),
+        (
+            "fn f(a: &[u8]) -> () { core::store_be::<u16>(a, 0, 1); }",
+            "S0104",
+        ),
+        (
+            "fn f(a: &mut [u8]) -> () = core::store_le::<u16>(a, 0, 1);",
+            "S0131",
+        ),
+        (
+            r#"
+            fn write(a: &mut [u8]) -> u16 { a[0] = 1; return 2; }
+            fn f(a: &mut [u8]) -> () { core::store_be::<u16>(a, 0, write(a)); }
+        "#,
+            "S0112",
+        ),
+    ] {
+        assert_eq!(
+            segel_frontend::check(source).err().unwrap().code,
+            code,
+            "{source}"
+        );
+    }
+}

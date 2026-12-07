@@ -86,6 +86,7 @@ impl<'s> Constraints<'_, '_, 's> {
             | ExprKind::Call(..)
             | ExprKind::Field(..)
             | ExprKind::Struct(..) => self.checker.hint(expression),
+            ExprKind::WordAccess { .. } => self.checker.hint(expression),
             ExprKind::Array(_)
             | ExprKind::Repeat(..)
             | ExprKind::Index(..)
@@ -124,6 +125,14 @@ impl<'s> Constraints<'_, '_, 's> {
                 self.constrain(expected, expr.span)?;
             }
             ExprKind::Index(_, index) => self.expression(index, Some(Type::Usize))?,
+            ExprKind::WordAccess {
+                index, word, value, ..
+            } => {
+                self.expression(index, Some(Type::Usize))?;
+                if let Some(value) = value {
+                    self.expression(value, Some(*word))?;
+                }
+            }
             ExprKind::Field(base, _) => self.expression(base, None)?,
             ExprKind::Cast(_, inner) | ExprKind::Try(inner) => self.expression(inner, None)?,
             ExprKind::Ascribe(ty, inner) => self.expression(inner, Some(*ty))?,

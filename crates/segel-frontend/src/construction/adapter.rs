@@ -2,7 +2,7 @@
 
 use std::collections::HashSet;
 
-use segel_core::{Parameter, Span, Type};
+use segel_core::{ArrayType, Parameter, Span, Type};
 
 use super::{Binding, Body, Expr, Function};
 use crate::{
@@ -201,6 +201,51 @@ impl<'a> Adapter<'a> {
                 });
                 return self.body(next, statements, depth + 1);
             }
+            Body::ByteBuffer { name, length, next } => {
+                identifier(name, span)?;
+                let zero = parse::Expr::new(span, ExprKind::Int(0, Some(Type::U8)))?;
+                let value = parse::Expr::new(span, ExprKind::Repeat(Box::new(zero), *length))?;
+                statements.push(Stmt {
+                    span,
+                    kind: StmtKind::Let {
+                        name,
+                        mutable: true,
+                        ty: Some(LocalType::Array(ArrayType {
+                            element: Type::U8,
+                            length: *length,
+                        })),
+                        value,
+                    },
+                });
+                return self.body(next, statements, depth + 1);
+            }
+            Body::StoreWord {
+                array,
+                index,
+                word,
+                order,
+                value,
+                next,
+            } => {
+                identifier(array, span)?;
+                let index = Box::new(self.expr(index, depth + 1)?);
+                let value = Some(Box::new(self.expr(value, depth + 1)?));
+                let access = parse::Expr::new(
+                    span,
+                    ExprKind::WordAccess {
+                        array,
+                        index,
+                        word: *word,
+                        order: *order,
+                        value,
+                    },
+                )?;
+                statements.push(Stmt {
+                    span,
+                    kind: StmtKind::Evaluate(access),
+                });
+                return self.body(next, statements, depth + 1);
+            }
             Body::FoldRange {
                 accumulator,
                 initial,
@@ -327,6 +372,21 @@ impl<'a> Adapter<'a> {
                     .map(|value| self.expr(value, depth + 1))
                     .collect::<Result<_>>()?;
                 ExprKind::Call(name, true, arguments)
+            }
+            Expr::LoadWord {
+                array,
+                index,
+                word,
+                order,
+            } => {
+                identifier(array, span)?;
+                ExprKind::WordAccess {
+                    array,
+                    index: child(index)?,
+                    word: *word,
+                    order: *order,
+                    value: None,
+                }
             }
             Expr::ExtractBits {
                 value,

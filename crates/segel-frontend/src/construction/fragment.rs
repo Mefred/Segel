@@ -79,6 +79,18 @@ fn convert(syntax: parse::Expr<'_>) -> Result<Expr> {
             value: Box::new(convert(*value)?),
             field: field.to_owned(),
         },
+        Ast::WordAccess {
+            array,
+            index,
+            word,
+            order,
+            value: None,
+        } => Expr::LoadWord {
+            array: array.to_owned(),
+            index: Box::new(convert(*index)?),
+            word,
+            order,
+        },
         Ast::Call(function, false, arguments) => Expr::Call {
             function: function.to_owned(),
             arguments: arguments.into_iter().map(convert).collect::<Result<_>>()?,

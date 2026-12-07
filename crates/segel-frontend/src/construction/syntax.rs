@@ -1,6 +1,6 @@
 //! The versioned authoring data, independent of the source parser and checked core.
 
-use segel_core::{Binary, Type, Unary};
+use segel_core::{Binary, ByteOrder, Type, Unary};
 use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Debug, Deserialize, Serialize)]
@@ -79,6 +79,19 @@ pub enum Body {
         value: Expr,
         next: Box<Body>,
     },
+    ByteBuffer {
+        name: String,
+        length: u32,
+        next: Box<Body>,
+    },
+    StoreWord {
+        array: String,
+        index: Expr,
+        word: Type,
+        order: ByteOrder,
+        value: Expr,
+        next: Box<Body>,
+    },
     FoldRange {
         accumulator: Binding,
         initial: Expr,
@@ -141,6 +154,12 @@ pub enum Expr {
         name: String,
         arguments: Vec<Expr>,
     },
+    LoadWord {
+        array: String,
+        index: Box<Expr>,
+        word: Type,
+        order: ByteOrder,
+    },
     ExtractBits {
         value: Box<Expr>,
         offset: u8,
@@ -175,11 +194,32 @@ pub enum Edit {
     },
 }
 
+#[derive(Clone, Copy, Debug, Serialize)]
+pub struct Buffer<'a> {
+    pub name: &'a str,
+    pub length: u32,
+}
+
+#[derive(Clone, Copy)]
+enum InScope<'a> {
+    Value(&'a Binding, bool),
+    Buffer(Buffer<'a>),
+}
+
+impl<'a> InScope<'a> {
+    fn name(self) -> &'a str {
+        match self {
+            Self::Value(binding, _) => &binding.name,
+            Self::Buffer(binding) => binding.name,
+        }
+    }
+}
+
 impl Body {
-    pub(super) fn walk<'a>(
+    fn walk<'a>(
         &'a self,
-        scope: &mut Vec<(&'a Binding, bool)>,
-        visit: &mut impl FnMut(&'a Expr, &[(&'a Binding, bool)]),
+        scope: &mut Vec<InScope<'a>>,
+        visit: &mut impl FnMut(&'a Expr, &[InScope<'a>]),
     ) {
         let mut expression = |value: &'a Expr| value.walk(&mut |node| visit(node, scope));
         match self {
@@ -196,7 +236,7 @@ impl Body {
                 mutable,
             } => {
                 expression(value);
-                scope.push((binding, *mutable));
+                scope.push(InScope::Value(binding, *mutable));
                 next.walk(scope, visit);
                 scope.pop();
             }
@@ -209,6 +249,21 @@ impl Body {
                 expression(value);
                 next.walk(scope, visit);
             }
+            Self::ByteBuffer { name, length, next } => {
+                scope.push(InScope::Buffer(Buffer {
+                    name,
+                    length: *length,
+                }));
+                next.walk(scope, visit);
+                scope.pop();
+            }
+            Self::StoreWord {
+                index, value, next, ..
+            } => {
+                expression(index);
+                expression(value);
+                next.walk(scope, visit);
+            }
             Self::FoldRange {
                 accumulator,
                 initial,
@@ -218,9 +273,9 @@ impl Body {
                 next,
             } => {
                 expression(initial);
-                scope.push((accumulator, true));
+                scope.push(InScope::Value(accumulator, true));
                 end.walk(&mut |node| visit(node, scope));
-                scope.push((index, false));
+                scope.push(InScope::Value(index, false));
                 for update in updates {
                     update.walk(&mut |node| visit(node, scope));
                 }
@@ -247,6 +302,13 @@ impl Body {
                 .hole_mut(id)
                 .or_else(|| value.hole_mut(id))
                 .or_else(|| next.hole_mut(id)),
+            Self::ByteBuffer { next, .. } => next.hole_mut(id),
+            Self::StoreWord {
+                index, value, next, ..
+            } => index
+                .hole_mut(id)
+                .or_else(|| value.hole_mut(id))
+                .or_else(|| next.hole_mut(id)),
             Self::FoldRange {
                 initial,
                 end,
@@ -266,7 +328,8 @@ impl Expr {
     fn walk<'a>(&'a self, visit: &mut impl FnMut(&'a Expr)) {
         visit(self);
         match self {
-            Self::Field { value, .. }
+            Self::LoadWord { index: value, .. }
+            | Self::Field { value, .. }
             | Self::Typed { value, .. }
             | Self::Unary { value, .. }
             | Self::Cast { value, .. }
@@ -298,7 +361,8 @@ impl Expr {
             return Some(self);
         }
         match self {
-            Self::Field { value, .. }
+            Self::LoadWord { index: value, .. }
+            | Self::Field { value, .. }
             | Self::Typed { value, .. }
             | Self::Unary { value, .. }
             | Self::Cast { value, .. }
@@ -336,7 +400,7 @@ impl Function {
             .interface
             .parameters
             .iter()
-            .map(|binding| (binding, false))
+            .map(|binding| InScope::Value(binding, false))
             .collect();
         self.body.walk(&mut scope, &mut |expr, scope| {
             if let Expr::Hole { id, ty } = expr
@@ -344,21 +408,28 @@ impl Function {
             {
                 let bindings = scope
                     .iter()
-                    .map(|&(binding, mutable)| (binding.name.as_str(), (binding, mutable)))
+                    .copied()
+                    .map(|item| (item.name(), item))
                     .collect::<std::collections::BTreeMap<_, _>>();
-                found = Some(Hole {
+                let mut hole = Hole {
                     id,
                     expected: *ty,
-                    writable: bindings
-                        .values()
-                        .filter(|(_, mutable)| *mutable)
-                        .map(|(binding, _)| binding.name.clone())
-                        .collect(),
-                    values: bindings
-                        .into_values()
-                        .map(|(binding, _)| binding.clone())
-                        .collect(),
-                });
+                    values: Vec::new(),
+                    writable: Vec::new(),
+                    buffers: Vec::new(),
+                };
+                for binding in bindings.into_values() {
+                    match binding {
+                        InScope::Value(binding, mutable) => {
+                            if mutable {
+                                hole.writable.push(binding.name.clone());
+                            }
+                            hole.values.push(binding.clone());
+                        }
+                        InScope::Buffer(buffer) => hole.buffers.push(buffer),
+                    }
+                }
+                found = Some(hole);
             }
         });
         found
@@ -382,4 +453,6 @@ pub struct Hole<'a> {
     pub values: Vec<Binding>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub writable: Vec<String>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub buffers: Vec<Buffer<'a>>,
 }

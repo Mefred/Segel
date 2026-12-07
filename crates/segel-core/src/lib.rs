@@ -4,7 +4,7 @@
 
 use serde::{Deserialize, Serialize};
 
-pub const FORMAT_VERSION: u32 = 4;
+pub const FORMAT_VERSION: u32 = 5;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Span {
@@ -135,6 +135,13 @@ pub enum Trap {
     IndexOutOfBounds,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ByteOrder {
+    Little,
+    Big,
+}
+
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct Expr {
     pub span: Span,
@@ -154,6 +161,12 @@ pub enum ExprKind {
     Element {
         array: ArrayBase,
         index: Box<Expr>,
+    },
+    LoadWord {
+        array: ArrayBase,
+        index: Box<Expr>,
+        word: Type,
+        order: ByteOrder,
     },
     #[serde(alias = "record")]
     Struct {
@@ -233,6 +246,13 @@ pub enum StmtKind {
         value: Expr,
         update: Option<Binary>,
         place_span: Span,
+    },
+    StoreWord {
+        array: ArrayBase,
+        index: Expr,
+        value: Expr,
+        word: Type,
+        order: ByteOrder,
     },
     SetField {
         place: StructPlace,
