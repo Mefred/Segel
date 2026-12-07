@@ -55,3 +55,7 @@ The frontend lowers copy iteration and exclusive per-element iteration over slic
 ## Fixed array authoring
 
 Local fixed arrays accept inferred lengths, repeat initializers and typed integer literals. Direct fixed-array iteration holds shared or exclusive permissions according to the loop form, and same-shape arrays of scalar elements support structural equality. Native repeat initialization evaluates its operand once and fills using a bounded loop. The paired histogram saves 21.1–22.2% of authored tokens on three vocabularies. [Authoring measurements](benchmarks/authoring/README.md).
+
+## Contextual range inference
+
+Free integer bounds infer an induction type from compatible uses, including typed calls, arithmetic contexts and array indices. Typed bounds retain priority. Conflicts diagnose the competing types, and the checker preserves explicit checked conversions between concrete integers. The sum example now passes its range index to `square` directly. [Authoring measurements](benchmarks/authoring/README.md).

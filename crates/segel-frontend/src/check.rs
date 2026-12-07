@@ -1,3 +1,5 @@
+mod range;
+
 use std::collections::HashMap;
 
 use segel_core::{
@@ -404,10 +406,10 @@ impl<'s> Body<'_, 's> {
                     }
                 }
                 Source::For(name, low, high, inner) => {
-                    let ty = self
-                        .hint(low)
-                        .or_else(|| self.hint(high))
-                        .unwrap_or(Type::Usize);
+                    let ty = match self.hint(low).or_else(|| self.hint(high)) {
+                        Some(bound_type) => bound_type,
+                        None => range::infer(self, name, low, high, inner)?,
+                    };
                     integer(ty, span)?;
                     let (low, _) = self.expr(low, Some(ty))?;
                     let (high, _) = self.expr(high, Some(ty))?;

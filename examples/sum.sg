@@ -5,7 +5,7 @@ pub fn main() -> i32 {
     for (value in 0..10) {
         if (value == 5) continue;
         if (value == 8) break;
-        sum += square(value as i32);
+        sum += square(value);
     }
     return sum;
 }

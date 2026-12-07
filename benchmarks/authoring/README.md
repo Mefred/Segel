@@ -12,3 +12,5 @@ The forms together save 21.1–22.2% of authored source tokens in this fixture. 
 ```sh
 python3 benchmarks/authoring/token_counts.py /tmp/segel-qwen3-4b-tokenizer.json
 ```
+
+In the paired sum programs, inferring the range index from the `square(i32)` call removes one cast. Counts fell from 77/77/82 to 74/74/78 across the same vocabularies. A bound anchored by an explicit integer type, an argument type, or a typed local stays concrete. The inference experiment measures authored syntax only.

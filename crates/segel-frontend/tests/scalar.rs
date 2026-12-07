@@ -357,3 +357,32 @@ fn fixed_array_authoring_forms_keep_types_and_values() {
         assert_eq!(check(source).err().unwrap().code, code, "{source}");
     }
 }
+
+#[test]
+fn range_types_come_from_bounds_or_consistent_integer_uses() {
+    assert_eq!(
+        execute(include_str!(
+            "../../../benchmarks/authoring/range-context.sg"
+        )),
+        execute(include_str!(
+            "../../../benchmarks/authoring/range-explicit.sg"
+        ))
+    );
+    let source = r#"
+        fn identity(x: i16) -> i16 = x;
+        pub fn main() -> i32 {
+            var total: i16 = 0;
+            for (i in -2..3) {
+                let alias = i;
+                { let i = true; assert(i); }
+                total += identity(alias + 1);
+            }
+            return total as i32;
+        }
+    "#;
+    assert_eq!(execute(source), Ok(Value::Int(Type::I32, 5)));
+    let conflict = "fn a(x: u8) -> () {} fn b(x: i16) -> () {} fn f() -> () { for (i in 0..4) { a(i); b(i); } }";
+    assert_eq!(check(conflict).err().unwrap().code, "S0113");
+    let typed = "fn a(x: u8) -> () {} fn f(end: i32) -> () { for (i in 0..end) { a(i); } }";
+    assert_eq!(check(typed).err().unwrap().code, "S0102");
+}
