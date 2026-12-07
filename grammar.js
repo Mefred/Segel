@@ -4,9 +4,9 @@
  * This grammar tracks the syntax accepted by the current `segel-frontend`
  * parser (crates/segel-frontend/src/{lex,parse}.rs). It intentionally accepts
  * a few spellings that the checker later rejects (for example chained
- * comparisons or a `.foo` field projection) so that editors can still build a
+ * comparisons) so that editors can still build a
  * useful tree while the user is typing. It does not accept features the parser
- * does not implement yet, such as imports, records, `use`, `struct` or effects
+ * does not implement yet, such as imports, `use` or effects
  * clauses.
  */
 
@@ -36,6 +36,7 @@ module.exports = grammar({
     source_file: $ => repeat(choice(
       $.function_declaration,
       $.enum_declaration,
+      $.record_declaration,
     )),
 
     // ---------------------------------------------------------------- modules
@@ -81,6 +82,16 @@ module.exports = grammar({
     ensures_clause: $ => seq('ensures', $.condition),
 
     // ------------------------------------------------------------------ enums
+
+    record_declaration: $ => seq(
+      optional('pub'), 'struct',
+      field('name', $.identifier),
+      '{',
+      optional(seq($.record_field, repeat(seq(',', $.record_field)), optional(','))),
+      '}',
+    ),
+
+    record_field: $ => seq(field('name', $.identifier), ':', field('type', $.type)),
 
     enum_declaration: $ => seq(
       optional('pub'),
@@ -416,7 +427,7 @@ module.exports = grammar({
       field('field', $.field_name),
     )),
 
-    field_name: _ => 'len',
+    field_name: _ => /[A-Za-z_][A-Za-z_0-9]*/,
 
     try_expression: $ => prec.left(13, seq(
       field('value', $.expression),
@@ -430,6 +441,7 @@ module.exports = grammar({
       $.unit_expression,
       $.parenthesized_expression,
       $.array_expression,
+      $.record_expression,
       $.contextual_variant_expression,
       $.qualified_call_expression,
       $.call_expression,
@@ -460,6 +472,15 @@ module.exports = grammar({
         ']',
       ),
     ),
+
+    record_expression: $ => seq(
+      field('name', $.identifier),
+      '{',
+      optional(seq($.record_initializer, repeat(seq(',', $.record_initializer)), optional(','))),
+      '}',
+    ),
+
+    record_initializer: $ => seq(field('name', $.identifier), ':', field('value', $.expression)),
 
     contextual_variant_expression: $ => seq(
       '.',

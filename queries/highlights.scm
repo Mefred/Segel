@@ -23,6 +23,7 @@
 "fn" @keyword
 "pub" @keyword
 "enum" @keyword
+"struct" @keyword
 "let" @keyword
 "var" @keyword
 "if" @keyword
@@ -73,6 +74,11 @@
 ;; Function names
 (function_declaration
   name: (identifier) @function)
+
+(record_declaration name: (identifier) @type.definition)
+(record_expression name: (identifier) @type)
+(record_field name: (identifier) @property)
+(record_initializer name: (identifier) @property)
 
 ;; Enum names
 (enum_declaration
