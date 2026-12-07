@@ -113,6 +113,10 @@ impl Loans {
                 for arg in arguments {
                     match arg {
                         Argument::Borrow { borrow } => {
+                            if let Some(range) = &borrow.range {
+                                self.expression(&range.start)?;
+                                self.expression(&range.end)?;
+                            }
                             self.check(borrow.base, borrow.mutable, borrow.span)?;
                             self.active.push((borrow.base, borrow.mutable));
                         }

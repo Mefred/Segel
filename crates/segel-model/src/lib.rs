@@ -3,8 +3,9 @@
 use std::{cell::RefCell, rc::Rc};
 
 use segel_core::{
-    Argument, ArrayBase, ArrayType, Binary, ByteOrder, Expr, ExprKind, FORMAT_VERSION, MatchArm,
-    Parameter, Program, Span, Stmt, StmtKind, StructPlace, Trap, Type, Unary, Value, ViewType,
+    Argument, ArrayBase, ArrayType, Binary, Borrow, ByteOrder, Expr, ExprKind, FORMAT_VERSION,
+    MatchArm, Parameter, Program, Span, Stmt, StmtKind, StructPlace, Trap, Type, Unary, Value,
+    ViewType,
 };
 
 mod integer;
@@ -55,7 +56,7 @@ pub fn evaluate(
     arguments: &[Value],
     limits: Limits,
 ) -> Result<Value, Failure> {
-    if !matches!(program.version, 1 | 2 | 3 | 4 | FORMAT_VERSION) {
+    if !matches!(program.version, 1 | 2 | 3 | 4 | 5 | FORMAT_VERSION) {
         return Err(Failure::UnsupportedVersion(program.version));
     }
     let mut evaluator = Evaluator {
@@ -100,6 +101,7 @@ type Memory = Rc<RefCell<Vec<Value>>>;
 struct View {
     memory: Memory,
     ty: ViewType,
+    range: std::ops::Range<usize>,
 }
 
 enum RuntimeArg {
@@ -297,12 +299,12 @@ impl Evaluator<'_> {
                     } else {
                         value
                     };
-                    let (array, ty) = array_memory(frame, *array)?;
-                    if !ty.mutable {
+                    let window = array_memory(frame, *array)?;
+                    if !window.ty.mutable {
                         return Err(Failure::InvalidCore("write through a shared view").into());
                     }
-                    validate(self.program, &value, ty.element, 0)?;
-                    array.borrow_mut()[index] = value;
+                    validate(self.program, &value, window.ty.element, 0)?;
+                    window.memory.borrow_mut()[window.range.start + index] = value;
                 }
                 StmtKind::StoreWord {
                     array,
@@ -452,6 +454,71 @@ impl Evaluator<'_> {
         Ok(Value::Int(word, u64::from_le_bytes(bytes)))
     }
 
+    fn call_expression(
+        &mut self,
+        frame: &mut Frame<'_>,
+        function: usize,
+        arguments: &[Argument],
+    ) -> Evaluation<Value> {
+        let mut args = Vec::with_capacity(arguments.len());
+        for arg in arguments {
+            let value = match arg {
+                Argument::Scalar(value) => RuntimeArg::Scalar(self.expr(value, frame)?),
+                Argument::Borrow { borrow } => {
+                    RuntimeArg::View(self.borrow_argument(borrow, frame)?)
+                }
+            };
+            args.push(value);
+        }
+        Ok(self.call(function, &args)?)
+    }
+
+    fn array_equal(&mut self, frame: &Frame<'_>, left: usize, right: usize) -> Evaluation<Value> {
+        let left = array_memory(frame, ArrayBase::Local(left))?;
+        let right = array_memory(frame, ArrayBase::Local(right))?;
+        if left.ty.element != right.ty.element || left.range.len() != right.range.len() {
+            return Err(Failure::InvalidCore("array equality type mismatch").into());
+        }
+        let left_values = left.memory.borrow();
+        let right_values = right.memory.borrow();
+        for (a, b) in left_values[left.range]
+            .iter()
+            .zip(&right_values[right.range])
+        {
+            self.tick()?;
+            if a != b {
+                return Ok(Value::Bool(false));
+            }
+        }
+        Ok(Value::Bool(true))
+    }
+
+    fn borrow_argument(&mut self, borrow: &Borrow, frame: &mut Frame<'_>) -> Evaluation<View> {
+        let subrange = if let Some(range) = &borrow.range {
+            let start = index_value(self.expr(&range.start, frame)?)?;
+            let end = index_value(self.expr(&range.end, frame)?)?;
+            Some(start..end)
+        } else {
+            None
+        };
+        let window = array_memory(frame, borrow.base)?;
+        if borrow.mutable && !window.ty.mutable {
+            return Err(Failure::InvalidCore("exclusive reborrow of a shared view").into());
+        }
+        let range = match subrange {
+            Some(range) => window.subrange(range, borrow.span)?,
+            None => window.range,
+        };
+        Ok(View {
+            memory: Rc::clone(window.memory),
+            range,
+            ty: ViewType {
+                element: window.ty.element,
+                mutable: borrow.mutable,
+            },
+        })
+    }
+
     fn make_struct(
         &mut self,
         ty: u32,
@@ -513,18 +580,15 @@ impl Evaluator<'_> {
                 span: site,
             } => {
                 let index = index_value(self.expr(index, frame)?)?;
-                let (memory, ty) = array_memory(frame, *array)?;
-                if !ty.mutable {
+                let window = array_memory(frame, *array)?;
+                if !window.ty.mutable {
                     return Err(Failure::InvalidCore("write through a shared view").into());
                 }
-                let memory = Rc::clone(memory);
+                let index = window.element(index, *site)?;
+                let memory = Rc::clone(window.memory);
                 let (old, ty) = {
                     let mut contents = memory.borrow_mut();
-                    let root = contents.get_mut(index).ok_or(Failure::Trap {
-                        kind: Trap::IndexOutOfBounds,
-                        span: *site,
-                    })?;
-                    let field = field_mut(root, fields)?;
+                    let field = field_mut(&mut contents[index], fields)?;
                     (update.map(|_| field.clone()), field.ty())
                 };
                 let value = self.update_field(frame, value, update.zip(old), ty, span)?;
@@ -656,25 +720,13 @@ impl Evaluator<'_> {
                     payload: bits,
                 })
             }
-            ExprKind::ArrayEqual { left, right } => {
-                let (left, a) = array_memory(frame, ArrayBase::Local(*left))?;
-                let (right, b) = array_memory(frame, ArrayBase::Local(*right))?;
-                let left = left.borrow();
-                let right = right.borrow();
-                if a.element != b.element || left.len() != right.len() {
-                    return Err(Failure::InvalidCore("array equality type mismatch").into());
-                }
-                for (a, b) in left.iter().zip(right.iter()) {
-                    self.tick()?;
-                    if a != b {
-                        return Ok(Value::Bool(false));
-                    }
-                }
-                Ok(Value::Bool(true))
-            }
+            ExprKind::ArrayEqual { left, right } => self.array_equal(frame, *left, *right),
             ExprKind::ViewLength { view } => {
-                let (memory, _) = array_memory(frame, ArrayBase::View { slot: *view })?;
-                Ok(Value::Int(Type::Usize, memory.borrow().len() as u64))
+                let view = frame
+                    .views
+                    .get(*view)
+                    .ok_or(Failure::InvalidCore("unknown view slot"))?;
+                Ok(Value::Int(Type::Usize, view.range.len() as u64))
             }
             ExprKind::Unary { operator, input } => {
                 Ok(unary(*operator, self.expr(input, frame)?, expr.span)?)
@@ -702,32 +754,7 @@ impl Evaluator<'_> {
             ExprKind::Call {
                 function,
                 arguments,
-            } => {
-                let mut args = Vec::with_capacity(arguments.len());
-                for arg in arguments {
-                    let value = match arg {
-                        Argument::Scalar(value) => RuntimeArg::Scalar(self.expr(value, frame)?),
-                        Argument::Borrow { borrow } => {
-                            let (memory, ty) = array_memory(frame, borrow.base)?;
-                            if borrow.mutable && !ty.mutable {
-                                return Err(Failure::InvalidCore(
-                                    "exclusive reborrow of a shared view",
-                                )
-                                .into());
-                            }
-                            RuntimeArg::View(View {
-                                memory: memory.clone(),
-                                ty: ViewType {
-                                    element: ty.element,
-                                    mutable: borrow.mutable,
-                                },
-                            })
-                        }
-                    };
-                    args.push(value);
-                }
-                Ok(self.call(*function, &args)?)
-            }
+            } => self.call_expression(frame, *function, arguments),
         }
     }
 }
@@ -798,10 +825,42 @@ fn index_value(value: Value) -> Result<usize, Failure> {
     }
 }
 
+struct MemoryWindow<'a> {
+    memory: &'a Memory,
+    ty: ViewType,
+    range: std::ops::Range<usize>,
+}
+
+impl MemoryWindow<'_> {
+    fn element(&self, index: usize, span: Span) -> Result<usize, Failure> {
+        if index >= self.range.len() {
+            return Err(Failure::Trap {
+                kind: Trap::IndexOutOfBounds,
+                span,
+            });
+        }
+        Ok(self.range.start + index)
+    }
+
+    fn subrange(
+        &self,
+        range: std::ops::Range<usize>,
+        span: Span,
+    ) -> Result<std::ops::Range<usize>, Failure> {
+        if range.start > range.end || range.end > self.range.len() {
+            return Err(Failure::Trap {
+                kind: Trap::IndexOutOfBounds,
+                span,
+            });
+        }
+        Ok(self.range.start + range.start..self.range.start + range.end)
+    }
+}
+
 fn array_memory<'frame>(
     frame: &'frame Frame<'_>,
     base: ArrayBase,
-) -> Result<(&'frame Memory, ViewType), Failure> {
+) -> Result<MemoryWindow<'frame>, Failure> {
     match base {
         ArrayBase::Local(slot) => {
             let memory = frame
@@ -809,20 +868,25 @@ fn array_memory<'frame>(
                 .get(slot)
                 .and_then(Option::as_ref)
                 .ok_or(Failure::InvalidCore("unknown or uninitialized array"))?;
-            Ok((
+            Ok(MemoryWindow {
                 memory,
-                ViewType {
+                range: 0..frame.array_types[slot].length as usize,
+                ty: ViewType {
                     element: frame.array_types[slot].element,
                     mutable: true,
                 },
-            ))
+            })
         }
         ArrayBase::View { slot } => {
             let view = frame
                 .views
                 .get(slot)
                 .ok_or(Failure::InvalidCore("unknown view slot"))?;
-            Ok((&view.memory, view.ty))
+            Ok(MemoryWindow {
+                memory: &view.memory,
+                range: view.range.clone(),
+                ty: view.ty,
+            })
         }
     }
 }
@@ -833,11 +897,9 @@ fn get_element(
     index: usize,
     span: Span,
 ) -> Result<Value, Failure> {
-    let (memory, _) = array_memory(frame, base)?;
-    memory.borrow().get(index).cloned().ok_or(Failure::Trap {
-        kind: Trap::IndexOutOfBounds,
-        span,
-    })
+    let window = array_memory(frame, base)?;
+    let index = window.element(index, span)?;
+    Ok(window.memory.borrow()[index].clone())
 }
 
 struct WordAccess {
@@ -854,24 +916,22 @@ fn word_storage(
     word: Type,
     span: Span,
 ) -> Result<(Memory, ViewType, std::ops::Range<usize>), Failure> {
-    let (memory, ty) = array_memory(frame, array)?;
+    let window = array_memory(frame, array)?;
     let size = match word {
         Type::U16 => 2,
         Type::U32 => 4,
         Type::U64 => 8,
         _ => return Err(Failure::InvalidCore("invalid word width")),
     };
-    if ty.element != Type::U8 {
+    if window.ty.element != Type::U8 {
         return Err(Failure::InvalidCore("word access requires byte storage"));
     }
-    let end = index
-        .checked_add(size)
-        .filter(|&end| end <= memory.borrow().len())
-        .ok_or(Failure::Trap {
-            kind: Trap::IndexOutOfBounds,
-            span,
-        })?;
-    Ok((Rc::clone(memory), ty, index..end))
+    let end = index.checked_add(size).ok_or(Failure::Trap {
+        kind: Trap::IndexOutOfBounds,
+        span,
+    })?;
+    let range = window.subrange(index..end, span)?;
+    Ok((Rc::clone(window.memory), window.ty, range))
 }
 
 fn boolean(value: &Value) -> Result<bool, Failure> {

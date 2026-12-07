@@ -113,13 +113,15 @@ data[0]                     // checked indexing
 data.len                    // static length
 &data                       // explicit borrow of named local array
 &mut data
+consume(&data[0..2]);       // checked half-open range at a slice argument
+consume(&*view[0..used]);    // reborrow a slice parameter within these bounds
 counts[sample] += 1;        // compound element assignment
 counts == expected          // structural equality (same shape, scalars)
 ```
 
 Fixed local arrays live on the stack, max 64 KiB per function. Slice
-parameters borrow named local arrays explicitly at the call site. Stored,
-returned, or split references are not implemented.
+parameters borrow named local arrays explicitly at the call site. Ranged
+borrows check `start <= end <= length` and retain the source root's loan.
 
 ## 8. Enums, matching, and `?`
 
@@ -163,11 +165,11 @@ traps at the cast site.
 
 ## 10. What is NOT implemented (do not generate)
 
-- `use` / imports, multiple modules, packages
+- External packages and grouped imports
 - Floats, strings/byte strings
 - Stored references, returned references, general lifetimes, generics
 - Concurrency, host capabilities/effects, FFI, user destructors
-- Temporary array-literal borrows, split views, dynamic arrays
+- Temporary array-literal borrows, simultaneous disjoint mutable views, dynamic arrays
 - `effects(...)` clauses
 
 If a program needs any of these, document the limitation instead of forcing

@@ -4,7 +4,7 @@
 
 use serde::{Deserialize, Serialize};
 
-pub const FORMAT_VERSION: u32 = 5;
+pub const FORMAT_VERSION: u32 = 6;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Span {
@@ -339,11 +339,19 @@ pub enum Argument {
     Scalar(Expr),
 }
 
-#[derive(Clone, Copy, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct Borrow {
     pub base: ArrayBase,
     pub mutable: bool,
     pub span: Span,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub range: Option<Box<BorrowRange>>,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct BorrowRange {
+    pub start: Expr,
+    pub end: Expr,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]

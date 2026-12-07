@@ -118,3 +118,7 @@ The CLI accepts a versioned local manifest through `check`, `eval` and `build`. 
 ## Endian byte buffers
 
 Source and semantic construction support checked, unaligned little- and big-endian word access. The native backend uses one word-sized memory operation and byte-swaps big-endian values. The reference evaluator implements byte ordering independently. Differential tests cover unaligned access, exact boundaries, maximal offsets, and store bounds failure before value evaluation. Graph holes can inspect local byte buffers and fill a load with an ordinary source fragment. [Byte buffer example](examples/byte-buffer.sg), [construction protocol](design/construction-specification.md#byte-buffers-and-word-access).
+
+## Ranged argument borrows
+
+Callers can lend a checked half-open window of a fixed array or parameter view. Native calls reuse the existing pointer and length pair with no buffer copy. The reference evaluator tracks bounds relative to the shared backing storage. Existing whole-root loan checks govern every subrange. The native tests exercise nested byte windows, aggregate-field mutation, bounds and trap order. General view parameters remain a source feature. [Buffer-window example](examples/buffer-window.sg), [ranged arguments](design/surface-specification.md#ranged-argument-borrows).

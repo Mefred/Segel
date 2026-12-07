@@ -680,3 +680,30 @@ fn typed_byte_access_rejects_invalid_types_and_conflicting_loans() {
         );
     }
 }
+
+#[test]
+fn ranged_borrows_check_bounds_types_permissions_and_root_loans() {
+    let functions = r#"
+        fn len(a: &[u8]) -> usize = a.len;
+        fn len_mut(a: &mut [u8]) -> usize = a.len;
+        fn two(a: &mut [u8], b: &[u8]) -> usize = a.len + b.len;
+        fn touch(a: &mut [u8]) -> usize { a[0] = 1; return 1; }
+    "#;
+    for (body, code) in [
+        ("len(&a[false..1])", "S0102"),
+        ("len(&a[0..1i32])", "S0102"),
+        ("len_mut(&a[0..1])", "S0111"),
+        ("two(&mut a[0..1], &a[1..2])", "S0112"),
+        ("two(&mut a[0..1], &a[0..touch(&mut a)])", "S0112"),
+    ] {
+        let source =
+            format!("{functions} fn check() -> usize {{ var a = [0u8; 2]; return {body}; }}");
+        assert_eq!(
+            segel_frontend::check(&source).err().unwrap().code,
+            code,
+            "{body}"
+        );
+    }
+    let source = format!("{functions} fn check(a: &[u8]) -> usize = len_mut(&mut *a[0..1]);");
+    assert_eq!(segel_frontend::check(&source).err().unwrap().code, "S0111");
+}

@@ -1,0 +1,19 @@
+fn add_payload_checksum(payload: &mut [u8]) -> () requires(payload.len == 3) {
+    let code = core::load_be::<u16>(payload, 0);
+    payload[2] = ((code & 0xff) as u8) ^ ((code >> 8) as u8);
+}
+
+fn decode(frame: &mut [u8]) -> u8 requires(frame.len >= 4) {
+    let used = frame[0] as usize;
+    if (used != 3) { return 0; }
+    add_payload_checksum(&mut *frame[1..1 + used]);
+    return frame[3];
+}
+
+pub fn main() -> i32 {
+    var storage = [0x7eu8, 3, 0x12, 0x34, 0, 0x7e];
+    let checksum = decode(&mut storage[1..5]);
+    assert(checksum == 0x26 && storage[4] == 0x26);
+    assert(storage[0] == 0x7e && storage[5] == 0x7e);
+    return 0;
+}

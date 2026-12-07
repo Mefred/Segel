@@ -5,8 +5,8 @@ use cranelift_frontend::{FunctionBuilder, Switch, Variable};
 use cranelift_module::{FuncId, Module};
 use cranelift_object::ObjectModule;
 use segel_core::{
-    Argument, ArrayBase, Binary, ByteOrder, Expr, ExprKind, Function, MatchArm, Parameter, Program,
-    Span, Stmt, StmtKind, StructPlace, Trap, Type, Unary, Value, ViewType,
+    Argument, ArrayBase, Binary, Borrow, ByteOrder, Expr, ExprKind, Function, MatchArm, Parameter,
+    Program, Span, Stmt, StmtKind, StructPlace, Trap, Type, Unary, Value, ViewType,
 };
 
 use crate::Optimization;
@@ -522,8 +522,7 @@ impl<'a, 'm> Lower<'a, 'm> {
                             }
                         }
                         Argument::Borrow { borrow } => {
-                            let (base, length, _) = self.array_address(borrow.base);
-                            args.extend([base, length]);
+                            args.extend(self.borrow_address(borrow));
                         }
                     }
                 }
@@ -888,6 +887,25 @@ impl<'a, 'm> Lower<'a, 'm> {
                 (address, length, ty.element)
             }
         }
+    }
+
+    fn borrow_address(&mut self, borrow: &Borrow) -> [IrValue; 2] {
+        let Some(range) = &borrow.range else {
+            let (base, length, _) = self.array_address(borrow.base);
+            return [base, length];
+        };
+        let start = self.expr(&range.start).0;
+        let end = self.expr(&range.end).0;
+        let (base, length, element) = self.array_address(borrow.base);
+        let reversed = self.ir.ins().icmp(IntCC::UnsignedGreaterThan, start, end);
+        let beyond = self.ir.ins().icmp(IntCC::UnsignedGreaterThan, end, length);
+        let invalid = self.ir.ins().bor(reversed, beyond);
+        self.guard(invalid, Trap::IndexOutOfBounds, borrow.span);
+        let stride = i64::from(self.program.layout(element).size);
+        let offset = self.ir.ins().imul_imm_u(start, stride);
+        let address = self.ir.ins().iadd(base, offset);
+        let length = self.ir.ins().isub(end, start);
+        [address, length]
     }
 
     fn element_address(&mut self, array: ArrayBase, index: &Expr, span: Span) -> (IrValue, Type) {

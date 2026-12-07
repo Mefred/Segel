@@ -4,9 +4,9 @@ pub(crate) mod structs;
 use std::collections::HashMap;
 
 use segel_core::{
-    Argument, ArrayBase, ArrayType, Binary, Borrow, EnumType, Expr, ExprKind, FORMAT_VERSION,
-    Function, MatchArm, Parameter, Postcondition, Program, Span, Stmt, StmtKind, StructPlace,
-    StructType, Type, Unary, Value, ViewType,
+    Argument, ArrayBase, ArrayType, Binary, Borrow, BorrowRange, EnumType, Expr, ExprKind,
+    FORMAT_VERSION, Function, MatchArm, Parameter, Postcondition, Program, Span, Stmt, StmtKind,
+    StructPlace, StructType, Type, Unary, Value, ViewType,
 };
 
 use crate::parse::LocalType;
@@ -1540,15 +1540,16 @@ impl<'f, 's> Body<'f, 's> {
         Ok((value, Type::Usize))
     }
 
-    fn borrow_argument(&self, arg: &parse::Expr<'s>, view: ViewType) -> Result<Argument> {
+    fn borrow_argument(&mut self, arg: &parse::Expr<'s>, view: ViewType) -> Result<Argument> {
         let span = arg.span;
-        let (name, mutable, reborrow) = match arg.kind {
+        let (name, mutable, reborrow, range) = match &arg.kind {
             parse::ExprKind::Borrow {
                 name,
                 mutable,
                 reborrow,
-            } => (name, mutable, reborrow),
-            parse::ExprKind::Name(name) => (name, view.mutable, true),
+                range,
+            } => (*name, *mutable, *reborrow, range.as_deref()),
+            parse::ExprKind::Name(name) => (*name, view.mutable, true, None),
             _ => {
                 return Err(error(
                     "S0111",
@@ -1574,11 +1575,20 @@ impl<'f, 's> Body<'f, 's> {
                 "the borrow does not grant the required slice permission",
             ));
         }
+        let range = if let Some((start, end)) = range {
+            Some(Box::new(BorrowRange {
+                start: self.expr(start, Some(Type::Usize))?.0,
+                end: self.expr(end, Some(Type::Usize))?.0,
+            }))
+        } else {
+            None
+        };
         Ok(Argument::Borrow {
             borrow: Borrow {
                 base: array.base,
                 mutable,
                 span,
+                range,
             },
         })
     }

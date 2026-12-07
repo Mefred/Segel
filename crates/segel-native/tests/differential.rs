@@ -763,3 +763,40 @@ fn unaligned_byte_words_agree_with_the_reference_and_trap_before_rhs() {
         compare(source);
     }
 }
+
+#[test]
+fn ranged_borrows_preserve_window_boundaries_and_check_order() {
+    compare(include_str!("../../../examples/buffer-window.sg"));
+    compare(
+        r#"
+        struct Slot { count: u32, ready: bool }
+        fn increment(slots: &mut [Slot]) -> () {
+            assert(slots.len == 1);
+            slots[0].count += 10;
+        }
+        fn size(slots: &[Slot]) -> usize = slots.len;
+        pub fn main() -> i32 {
+            var slots = [Slot { count: 4, ready: true }; 3];
+            increment(&mut slots[1..2]);
+            assert(slots[0].count == 4 && slots[1].count == 14 && slots[2].count == 4);
+            assert(size(&slots[3..3]) == 0);
+            return 0;
+        }
+    "#,
+    );
+    for body in [
+        "read(&bytes[2..1], 1 / 0)",
+        "read(&bytes[0..18446744073709551615], 1 / 0)",
+        "read(&bytes[1..2], 0)",
+        "read(&bytes[2..2], 0)",
+        "read(&bytes[1 / 0..1 << 64], 0)",
+        "read(&bytes[2..1 / 0], 0)",
+    ] {
+        compare(&format!(
+            r#"
+            fn read(data: &[u8], ignored: i32) -> i32 = core::load_le::<u16>(data, 0) as i32;
+            pub fn main() -> i32 {{ let bytes = [1u8, 2, 3]; return {body}; }}
+        "#
+        ));
+    }
+}

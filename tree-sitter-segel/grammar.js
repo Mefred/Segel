@@ -403,11 +403,12 @@ module.exports = grammar({
       field('operand', $.expression),
     )),
 
-    borrow_expression: $ => prec(12, seq(
+    borrow_expression: $ => prec.right(12, seq(
       '&',
       optional('mut'),
       optional('*'),
       field('name', $.identifier),
+      optional(seq('[', field('start', $.expression), '..', field('end', $.expression), ']')),
     )),
 
     deref_expression: $ => prec(12, seq(

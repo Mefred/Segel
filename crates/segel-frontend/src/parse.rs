@@ -48,6 +48,9 @@ impl<'s> Expr<'s> {
             ExprKind::WordAccess { index, value, .. } => index
                 .depth
                 .max(value.as_ref().map_or(0, |value| value.depth)),
+            ExprKind::Borrow {
+                range: Some(range), ..
+            } => range.0.depth.max(range.1.depth),
             _ => 0,
         };
         if depth > 128 {
@@ -93,6 +96,7 @@ pub(crate) enum ExprKind<'s> {
         name: &'s str,
         mutable: bool,
         reborrow: bool,
+        range: Option<Box<(Expr<'s>, Expr<'s>)>>,
     },
     Unary(Unary, Box<Expr<'s>>),
     Binary(Binary, Box<Expr<'s>>, Box<Expr<'s>>),
@@ -870,12 +874,22 @@ impl<'s> Parser<'_, 's> {
             let mutable = self.take("mut");
             let reborrow = self.take("*");
             let (name, _) = self.ident()?;
+            let range = if self.take("[") {
+                let start = self.expr(0)?;
+                self.expect("..")?;
+                let end = self.expr(0)?;
+                self.expect("]")?;
+                Some(Box::new((start, end)))
+            } else {
+                None
+            };
             return Expr::new(
                 token.span,
                 ExprKind::Borrow {
                     name,
                     mutable,
                     reborrow,
+                    range,
                 },
             );
         }

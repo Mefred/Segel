@@ -151,7 +151,7 @@ fn clamp(a: i8) -> i8 requires(a >= -10) ensures(result >= a) = a + 1;
 | Types | Fixed-width integers, `bool`, unit, fixed arrays, slice references, nominal enums, prelude `Option`/`Result`, copyable nested structs | Floats, strings/bytes, owned heap types, general generics, owned references |
 | Arithmetic and casts | Checked `+ - * / %`, unary `-`, `!`, `~`, bitwise operators, shifts, `as` checked casts, `core::wrapping_*` intrinsics | SIMD, bulk operations, broader numeric library |
 | Control flow | `if`/`else`, `while`, range `for`, shared and exclusive view iteration, `break`, `continue`, `match`, `assert`, single-transfer guards | General iterators, labels, effects |
-| Arrays and slices | Fixed local arrays up to 64 KiB/function, repeat literals, inferred lengths, equality, element mutation, slice parameters and reborrows | Dynamic arrays, split views, returned/stored references, temporary array-literal borrows |
+| Arrays and slices | Fixed local arrays up to 64 KiB/function, repeat literals, inferred lengths, equality, element mutation, slice parameters and checked ranged reborrows | Dynamic arrays, simultaneous disjoint mutable views, returned/stored references, temporary array-literal borrows |
 | Contracts | Scalar `requires`/`ensures`, `result` | Full effect and capability contracts |
 | Enums and errors | Nominal enums, scalar or payloadless-enum payloads, exhaustive statement/value matching, contextual constructors, `?` propagation | General payload aggregates, error conversion |
 | Tooling | `check`, `check --json`, `eval`, `build`, `build --no-opt`, JSON Lines session | Formatter, language server, package manager |
@@ -192,7 +192,7 @@ cargo fmt --all --check
 cargo clippy --workspace --all-targets --locked -- -D warnings
 ```
 
-At this snapshot the suite contains 44 tests: 20 frontend integration tests, 15 native differential tests, 5 core-fixture tests, 2 model tests and 2 CLI tests. The differential tests compare the reference evaluator with both native profiles for scalar control flow, calls, first-trap behavior, contracts, arrays, slices, enums, pattern matching, `?` propagation and deterministic ELF output. The frontend suite includes stable rejection codes, trap attribution and a 5,000-operation expression-depth regression.
+The differential suite compares the reference evaluator with both native profiles for scalar control flow, calls, first-trap behavior, contracts, structs, arrays, ranged slices, endian access, enums, pattern matching, `?` propagation and deterministic ELF output. The frontend suite includes stable rejection codes, trap attribution and a 5,000-operation expression-depth regression. CLI tests cover semantic transactions and legacy snapshot compatibility.
 
 The checked core format is versioned. The evaluator continues to read the original version 1 fixtures while the current interchange format is version 2. Core fixtures under [`fixtures/core`](fixtures/core) cover calls, short-circuiting, ordered traps, recursion and resource exhaustion.
 

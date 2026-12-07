@@ -125,6 +125,12 @@ impl<'s> Constraints<'_, '_, 's> {
                 self.constrain(expected, expr.span)?;
             }
             ExprKind::Index(_, index) => self.expression(index, Some(Type::Usize))?,
+            ExprKind::Borrow {
+                range: Some(range), ..
+            } => {
+                self.expression(&range.0, Some(Type::Usize))?;
+                self.expression(&range.1, Some(Type::Usize))?;
+            }
             ExprKind::WordAccess {
                 index, word, value, ..
             } => {
