@@ -45,6 +45,12 @@ pub(crate) fn check(body: &[Stmt]) -> Result<()> {
                 check(then_body)?;
                 check(else_body)?;
             }
+            StmtKind::Match { input, arms } => {
+                loans.expression(input)?;
+                for arm in arms {
+                    check(&arm.body)?;
+                }
+            }
             StmtKind::While { condition, body } => {
                 loans.expression(condition)?;
                 check(body)?;
@@ -55,7 +61,7 @@ pub(crate) fn check(body: &[Stmt]) -> Result<()> {
     Ok(())
 }
 
-#[derive(Default)]
+#[derive(Clone, Default)]
 struct Loans {
     active: Vec<(ArrayBase, bool)>,
     destination: Option<ArrayBase>,
@@ -102,6 +108,19 @@ impl Loans {
             ExprKind::Element { array, index } => {
                 self.expression(index)?;
                 self.check(*array, false, expr.span)?;
+            }
+            ExprKind::Match { input, arms, .. } => {
+                self.expression(input)?;
+                let original = self.clone();
+                for arm in arms {
+                    let mut lane = original.clone();
+                    lane.expression(&arm.body)?;
+                    for loan in lane.active.into_iter().skip(original.active.len()) {
+                        if !self.active.contains(&loan) {
+                            self.active.push(loan);
+                        }
+                    }
+                }
             }
             ExprKind::Variant { payload, .. } => {
                 if let Some(payload) = payload {

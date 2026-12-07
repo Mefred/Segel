@@ -308,3 +308,37 @@ fn contextual_and_qualified_frame_programs_agree() {
         "../../../benchmarks/authoring/enum-explicit.sg"
     ));
 }
+
+#[test]
+fn enum_matches_extract_payloads_and_evaluate_only_the_selected_arm() {
+    compare(
+        r#"
+        enum Fault { Missing, BadTag }
+        fn classify(result_value: Result<i32, Fault>) -> i32 =
+            match (result_value) {
+                .Ok(n) => n,
+                .Err(error) => match (error) {
+                    .Missing => 10,
+                    .BadTag => 20,
+                },
+            };
+        fn status(item: Option<u8>) -> u8 {
+            match (item) {
+                .Some(value) => { return value; }
+                .None => { return 0; }
+            }
+        }
+        pub fn main() -> i32 {
+            let missing: Result<i32, Fault> = .Err(.Missing);
+            assert(classify(missing) == 10);
+            assert(classify(.Ok(7)) == 7);
+            assert(status(.Some(3)) == 3);
+            let tagged: Option<i32> = .Some(12);
+            return match (tagged) {
+                .Some(value) => value,
+                _ => 1 / 0,
+            };
+        }
+    "#,
+    );
+}

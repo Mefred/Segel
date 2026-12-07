@@ -147,6 +147,11 @@ pub enum ExprKind {
         tag: u32,
         payload: Option<Box<Expr>>,
     },
+    Match {
+        input: Box<Expr>,
+        arms: Vec<MatchArm<Expr>>,
+        result: Type,
+    },
     ArrayEqual {
         left: usize,
         right: usize,
@@ -225,8 +230,20 @@ pub enum StmtKind {
         condition: Expr,
         body: Vec<Stmt>,
     },
+    Match {
+        input: Expr,
+        arms: Vec<MatchArm<Vec<Stmt>>>,
+    },
     Break,
     Continue,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct MatchArm<T> {
+    /// Absence selects the wildcard alternative.
+    pub tag: Option<u32>,
+    pub bind: Option<usize>,
+    pub body: T,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]

@@ -4,11 +4,16 @@ use std::collections::HashMap;
 
 use segel_core::{
     Argument, ArrayBase, ArrayType, Binary, Borrow, EnumType, Expr, ExprKind, FORMAT_VERSION,
-    Function, Parameter, Program, Span, Stmt, StmtKind, Type, Unary, Value, ViewType,
+    Function, MatchArm, Parameter, Program, Span, Stmt, StmtKind, Type, Unary, Value, ViewType,
 };
 
 use crate::parse::LocalType;
 use crate::{Diagnostic, Module, Result, Symbol, parse};
+
+struct ArmShape<'s> {
+    tag: Option<u32>,
+    payload: Option<(&'s str, Type)>,
+}
 
 struct Signature {
     id: usize,
@@ -186,7 +191,7 @@ impl<'s> Body<'_, 's> {
         })
     }
 
-    fn contract(&self, span: Span, source: &parse::Expr<'s>, post: bool) -> Result<Stmt> {
+    fn contract(&mut self, span: Span, source: &parse::Expr<'s>, post: bool) -> Result<Stmt> {
         ensure_total_contract(source)?;
         let (condition, _) = self.expr(source, Some(Type::Bool))?;
         Ok(stmt(StmtKind::Contract { condition, post }, span))
@@ -408,6 +413,29 @@ impl<'s> Body<'_, 's> {
                         condition,
                         then_body,
                         else_body,
+                    }
+                }
+                Source::Match(input, arms) => {
+                    let (input, ty) = self.expr(input, None)?;
+                    let shapes = self.match_shapes(ty, arms, span)?;
+                    let mut lowered = Vec::with_capacity(arms.len());
+                    let mut any_fallthrough = false;
+                    for ((_, arm), shape) in arms.iter().zip(shapes) {
+                        self.scopes.push(HashMap::new());
+                        let bind = self.arm_binding(&shape, span)?;
+                        let (body, falls) = self.statements(arm)?;
+                        self.scopes.pop();
+                        any_fallthrough |= falls;
+                        lowered.push(MatchArm {
+                            tag: shape.tag,
+                            bind,
+                            body,
+                        });
+                    }
+                    falls_through &= any_fallthrough;
+                    StmtKind::Match {
+                        input,
+                        arms: lowered,
                     }
                 }
                 Source::While(condition, inner) => {
@@ -645,7 +673,7 @@ impl<'s> Body<'_, 's> {
     }
 
     fn assignment_value(
-        &self,
+        &mut self,
         value: &parse::Expr<'s>,
         op: Option<Binary>,
         ty: Type,
@@ -678,7 +706,7 @@ impl<'s> Body<'_, 's> {
                 | LocalType::View(_)
                 | LocalType::MutableItem { .. } => None,
             },
-            Array(_) | Repeat(..) | Borrow { .. } => None,
+            Array(_) | Repeat(..) | Match(..) | Borrow { .. } => None,
             Deref(name) => self
                 .iteration_item(name, expression.span)
                 .ok()
@@ -696,7 +724,7 @@ impl<'s> Body<'_, 's> {
         }
     }
 
-    fn expr(&self, source: &parse::Expr<'s>, expected: Option<Type>) -> Result<(Expr, Type)> {
+    fn expr(&mut self, source: &parse::Expr<'s>, expected: Option<Type>) -> Result<(Expr, Type)> {
         use parse::ExprKind as Ast;
         let span = source.span;
         let (kind, ty) = match &source.kind {
@@ -721,6 +749,52 @@ impl<'s> Body<'_, 's> {
                     ));
                 };
                 (ExprKind::Local { slot: binding.slot }, ty)
+            }
+            Ast::Match(input, arms) => {
+                let (input, ty) = self.expr(input, None)?;
+                let shapes = self.match_shapes(ty, arms, span)?;
+                let mut context = expected;
+                for ((_, body), shape) in arms.iter().zip(&shapes) {
+                    if context.is_some() {
+                        break;
+                    }
+                    let mut names = HashMap::new();
+                    if let Some((name, ty)) = shape.payload {
+                        names.insert(
+                            name,
+                            Binding {
+                                slot: 0,
+                                ty: LocalType::Scalar(ty),
+                                mutable: false,
+                            },
+                        );
+                    }
+                    self.scopes.push(names);
+                    context = self.hint(body);
+                    self.scopes.pop();
+                }
+                let mut lowered = Vec::with_capacity(arms.len());
+                for ((_, body), shape) in arms.iter().zip(shapes) {
+                    self.scopes.push(HashMap::new());
+                    let bind = self.arm_binding(&shape, span)?;
+                    let (body, ty) = self.expr(body, context)?;
+                    self.scopes.pop();
+                    context = Some(ty);
+                    lowered.push(MatchArm {
+                        tag: shape.tag,
+                        bind,
+                        body,
+                    });
+                }
+                let result = context.expect("nonempty match");
+                (
+                    ExprKind::Match {
+                        input: Box::new(input),
+                        arms: lowered,
+                        result,
+                    },
+                    result,
+                )
             }
             Ast::Variant {
                 qualifier,
@@ -919,6 +993,95 @@ impl<'s> Body<'_, 's> {
         }
     }
 
+    fn arm_binding(&mut self, shape: &ArmShape<'s>, span: Span) -> Result<Option<usize>> {
+        shape
+            .payload
+            .map(|(name, ty)| self.bind(name, LocalType::Scalar(ty), false, span))
+            .transpose()
+    }
+
+    fn match_shapes<T>(
+        &self,
+        ty: Type,
+        arms: &[(parse::Pattern<'s>, T)],
+        span: Span,
+    ) -> Result<Vec<ArmShape<'s>>> {
+        let Type::Enum(id) = ty else {
+            return Err(error(
+                "S0122",
+                span,
+                "match requires a nominal enum scrutinee",
+            ));
+        };
+        let definition = &self.enums[id as usize];
+        let mut seen = vec![false; definition.variants.len()];
+        let mut shapes = Vec::with_capacity(arms.len());
+        for (index, (pattern, _)) in arms.iter().enumerate() {
+            let Some(name) = pattern.variant else {
+                if index + 1 != arms.len() || seen.iter().all(|v| *v) {
+                    return Err(error(
+                        "S0122",
+                        pattern.span,
+                        "wildcard must be the final arm and cover at least one variant",
+                    ));
+                }
+                seen.fill(true);
+                shapes.push(ArmShape {
+                    tag: None,
+                    payload: None,
+                });
+                continue;
+            };
+            if pattern
+                .qualifier
+                .is_some_and(|name| name != definition.name)
+            {
+                return Err(error(
+                    "S0122",
+                    pattern.span,
+                    "pattern qualifier does not match the scrutinee type",
+                ));
+            }
+            let (tag, variant) = definition
+                .variants
+                .iter()
+                .enumerate()
+                .find(|(_, v)| v.name == name)
+                .ok_or_else(|| error("S0121", pattern.span, format!("unknown variant `{name}`")))?;
+            if seen[tag] {
+                return Err(error(
+                    "S0122",
+                    pattern.span,
+                    format!("duplicate match arm for `{name}`"),
+                ));
+            }
+            if pattern.payload != variant.payload.is_some() {
+                return Err(error(
+                    "S0122",
+                    pattern.span,
+                    "pattern payload does not match the variant declaration",
+                ));
+            }
+            seen[tag] = true;
+            shapes.push(ArmShape {
+                tag: Some(tag as u32),
+                payload: pattern.binding.zip(variant.payload),
+            });
+        }
+        if let Some((_, missing)) = seen
+            .iter()
+            .zip(&definition.variants)
+            .find(|(seen, _)| !**seen)
+        {
+            return Err(error(
+                "S0122",
+                span,
+                format!("non-exhaustive match, missing `.{}`", missing.name),
+            ));
+        }
+        Ok(shapes)
+    }
+
     fn named_enum(&self, name: &str) -> Option<u32> {
         if matches!(name, "Option" | "Result") {
             return None;
@@ -1006,7 +1169,7 @@ impl<'s> Body<'_, 's> {
     }
 
     fn operation(
-        &self,
+        &mut self,
         op: Binary,
         left: &parse::Expr<'s>,
         right: &parse::Expr<'s>,

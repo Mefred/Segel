@@ -420,3 +420,26 @@ fn enum_context_uses_nominal_identity_and_checks_payload_arity() {
         assert_eq!(check(source).err().unwrap().code, code, "{source}");
     }
 }
+
+#[test]
+fn match_patterns_are_nominal_exhaustive_and_bind_payloads() {
+    let ok = r#"
+        fn choose(status: Option<u8>) -> u8 = match (status) { .None => 0, .Some(v) => v };
+        pub fn main() -> i32 = choose(.Some(12)) as i32;
+    "#;
+    assert_eq!(execute(ok), Ok(Value::Int(Type::I32, 12)));
+    for (body, code) in [
+        ("match (arg) { .None => 0 }", "S0122"),
+        (
+            "match (arg) { .None => 0, .None => 1, .Some(v) => v }",
+            "S0122",
+        ),
+        ("match (arg) { .None => 0, .Some => 1 }", "S0122"),
+        ("match (arg) { .None => 0, _ => 1, .Some(v) => v }", "S0122"),
+        ("match (arg) { .None => 0, Fault::Some(v) => v }", "S0122"),
+        ("match (arg) { .None => 0, .Some(_) => v }", "S0100"),
+    ] {
+        let source = format!("fn f(arg: Option<u8>) -> u8 = {body};");
+        assert_eq!(check(&source).err().unwrap().code, code, "{body}");
+    }
+}

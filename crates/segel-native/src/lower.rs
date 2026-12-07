@@ -1,12 +1,12 @@
 use cranelift_codegen::ir::{
     self, Block, FuncRef, InstBuilder, TrapCode, Value as IrValue, condcodes::IntCC, types,
 };
-use cranelift_frontend::{FunctionBuilder, Variable};
+use cranelift_frontend::{FunctionBuilder, Switch, Variable};
 use cranelift_module::{FuncId, Module};
 use cranelift_object::ObjectModule;
 use segel_core::{
-    Argument, ArrayBase, Binary, Expr, ExprKind, Function, Parameter, Program, Span, Stmt,
-    StmtKind, Trap, Type, Unary, Value, ViewType,
+    Argument, ArrayBase, Binary, Expr, ExprKind, Function, MatchArm, Parameter, Program, Span,
+    Stmt, StmtKind, Trap, Type, Unary, Value, ViewType,
 };
 
 pub(crate) struct Lower<'a, 'm> {
@@ -176,6 +176,24 @@ impl<'a, 'm> Lower<'a, 'm> {
                     }
                     self.ir.switch_to_block(join);
                 }
+                StmtKind::Match { input, arms } => {
+                    let value = self.expr(input).0;
+                    let (payload, branches) = self.dispatch(value, arms);
+                    let join = self.ir.create_block();
+                    let mut falls = false;
+                    for (arm, block) in arms.iter().zip(branches) {
+                        self.ir.switch_to_block(block);
+                        self.bind_payload(arm.bind, payload);
+                        if self.statements(&arm.body) {
+                            self.ir.ins().jump(join, &[]);
+                            falls = true;
+                        }
+                    }
+                    if !falls {
+                        return false;
+                    }
+                    self.ir.switch_to_block(join);
+                }
                 StmtKind::While { condition, body } => {
                     let head = self.ir.create_block();
                     let enter = self.ir.create_block();
@@ -245,6 +263,24 @@ impl<'a, 'm> Lower<'a, 'm> {
                     .ins()
                     .load(ir_type(ty), ir::MemFlagsData::new(), address, 0);
                 (value, ty)
+            }
+            ExprKind::Match {
+                input,
+                arms,
+                result,
+            } => {
+                let value = self.expr(input).0;
+                let (payload, branches) = self.dispatch(value, arms);
+                let join = self.ir.create_block();
+                let output = self.ir.append_block_param(join, ir_type(*result));
+                for (arm, block) in arms.iter().zip(branches) {
+                    self.ir.switch_to_block(block);
+                    self.bind_payload(arm.bind, payload);
+                    let value = self.expr(&arm.body).0;
+                    self.ir.ins().jump(join, &[value.into()]);
+                }
+                self.ir.switch_to_block(join);
+                (output, *result)
             }
             ExprKind::Variant { ty, tag, payload } => {
                 let low = if let Some(value) = payload {
@@ -326,6 +362,46 @@ impl<'a, 'm> Lower<'a, 'm> {
                 let b = self.expr(right).0;
                 self.binary(*operator, a, b, ty, span)
             }
+        }
+    }
+
+    fn dispatch<T>(&mut self, value: IrValue, arms: &[MatchArm<T>]) -> (IrValue, Vec<Block>) {
+        let (payload, tag) = self.ir.ins().isplit(value);
+        let mut switch = Switch::new();
+        let mut default = None;
+        let branches = arms
+            .iter()
+            .map(|arm| {
+                let block = self.ir.create_block();
+                if let Some(tag) = arm.tag {
+                    switch.set_entry(u128::from(tag), block);
+                } else {
+                    default = Some(block);
+                }
+                block
+            })
+            .collect();
+        let fallback = default.unwrap_or_else(|| self.ir.create_block());
+        switch.emit(&mut self.ir, tag, fallback);
+        if default.is_none() {
+            self.ir.switch_to_block(fallback);
+            self.ir.ins().trap(TrapCode::unwrap_user(2));
+        }
+        (payload, branches)
+    }
+
+    fn bind_payload(&mut self, bind: Option<usize>, payload: IrValue) {
+        if let Some(slot) = bind {
+            let (variable, ty) = self.locals[slot];
+            let value = match ty {
+                Type::Enum(_) => {
+                    let empty = self.ir.ins().iconst(types::I64, 0);
+                    self.ir.ins().iconcat(empty, payload)
+                }
+                ty if ir_type(ty) == types::I64 => payload,
+                _ => self.ir.ins().ireduce(ir_type(ty), payload),
+            };
+            self.ir.def_var(variable, value);
         }
     }
 

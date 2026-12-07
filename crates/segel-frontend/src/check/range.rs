@@ -88,7 +88,8 @@ impl<'s> Constraints<'_, '_, 's> {
             | ExprKind::Index(..)
             | ExprKind::Deref(_)
             | ExprKind::Borrow { .. }
-            | ExprKind::Variant { .. } => None,
+            | ExprKind::Variant { .. }
+            | ExprKind::Match(..) => None,
         }
     }
 
@@ -252,6 +253,12 @@ impl<'s> Constraints<'_, '_, 's> {
                     self.scoped(body, Some(name))?;
                 }
                 StmtKind::ForEach { name, body, .. } => self.scoped(body, Some(name))?,
+                StmtKind::Match(input, arms) => {
+                    self.expression(input, None)?;
+                    for (pattern, body) in arms {
+                        self.scoped(body, pattern.binding)?;
+                    }
+                }
                 StmtKind::Scope(body) => self.scoped(body, None)?,
                 StmtKind::Break | StmtKind::Continue => {}
             }

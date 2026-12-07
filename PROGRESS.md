@@ -63,3 +63,7 @@ Free integer bounds infer an induction type from compatible uses, including type
 ## Contextual enums
 
 Nominal enums and concrete prelude Option and Result applications can carry one scalar or payloadless enum. Context drives nested dotted constructors such as `.Err(.BadTag)`. Nullary constructors may omit parentheses. The interpreter and native profiles check the same frame program with both qualified and contextual spellings. The contextual form saves 17 tokens in each measured vocabulary. [Layout decision](design/decisions/011-nominal-enum-slice.md).
+
+## Nominal pattern matching
+
+Statement and value matches select one exhaustive enum arm and bind its scalar or payloadless-enum payload. The checker rejects duplicates, missing cases, incorrect payload shapes and qualifications for another enum. The native and reference tests cover nested error matches and confirm that only the selected arm runs.

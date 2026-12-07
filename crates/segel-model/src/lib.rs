@@ -3,8 +3,8 @@
 use std::{cell::RefCell, rc::Rc};
 
 use segel_core::{
-    Argument, ArrayBase, ArrayType, Binary, Expr, ExprKind, FORMAT_VERSION, Parameter, Program,
-    Span, Stmt, StmtKind, Trap, Type, Unary, Value, ViewType,
+    Argument, ArrayBase, ArrayType, Binary, Expr, ExprKind, FORMAT_VERSION, MatchArm, Parameter,
+    Program, Span, Stmt, StmtKind, Trap, Type, Unary, Value, ViewType,
 };
 
 mod integer;
@@ -302,6 +302,14 @@ impl Evaluator<'_> {
                         exit => return Ok(exit),
                     }
                 }
+                StmtKind::Match { input, arms } => {
+                    let value = self.expr(input, frame)?;
+                    let body = select_arm(self.program, value, arms, frame)?;
+                    match self.block(body, frame)? {
+                        Flow::Next => {}
+                        exit => return Ok(exit),
+                    }
+                }
                 StmtKind::While { condition, body } => {
                     while boolean(self.expr(condition, frame)?)? {
                         match self.block(body, frame)? {
@@ -318,11 +326,11 @@ impl Evaluator<'_> {
         Ok(Flow::Next)
     }
 
-    fn expr(&mut self, expr: &Expr, frame: &Frame<'_>) -> Result<Value, Failure> {
+    fn expr(&mut self, expr: &Expr, frame: &mut Frame<'_>) -> Result<Value, Failure> {
         self.nested(|this| this.expr_inner(expr, frame))
     }
 
-    fn expr_inner(&mut self, expr: &Expr, frame: &Frame<'_>) -> Result<Value, Failure> {
+    fn expr_inner(&mut self, expr: &Expr, frame: &mut Frame<'_>) -> Result<Value, Failure> {
         self.tick()?;
         match &expr.kind {
             ExprKind::Const { value } => {
@@ -341,6 +349,17 @@ impl Evaluator<'_> {
             ExprKind::Element { array, index } => {
                 let index = index_value(self.expr(index, frame)?)?;
                 get_element(frame, *array, index, expr.span)
+            }
+            ExprKind::Match {
+                input,
+                arms,
+                result,
+            } => {
+                let value = self.expr(input, frame)?;
+                let body = select_arm(self.program, value, arms, frame)?;
+                let value = self.expr(body, frame)?;
+                validate(value, *result)?;
+                Ok(value)
             }
             ExprKind::Variant { ty, tag, payload } => {
                 let variant = self
@@ -446,6 +465,51 @@ impl Evaluator<'_> {
             }
         }
     }
+}
+
+fn select_arm<'a, T>(
+    program: &Program,
+    value: Value,
+    arms: &'a [MatchArm<T>],
+    frame: &mut Frame<'_>,
+) -> Result<&'a T, Failure> {
+    let Value::Enum { ty, tag, payload } = value else {
+        return Err(Failure::InvalidCore("match expects an enum"));
+    };
+    let variant = program
+        .enums
+        .get(ty as usize)
+        .and_then(|definition| definition.variants.get(tag as usize))
+        .ok_or(Failure::InvalidCore("unknown match discriminant"))?;
+    let arm = arms
+        .iter()
+        .find(|arm| arm.tag.is_none_or(|expected| tag == expected))
+        .ok_or(Failure::InvalidCore("missing match arm"))?;
+    if let Some(slot) = arm.bind {
+        let ty = variant
+            .payload
+            .ok_or(Failure::InvalidCore("binding of a payloadless variant"))?;
+        if frame.types.get(slot) != Some(&ty) {
+            return Err(Failure::InvalidCore("match binding type mismatch"));
+        }
+        frame.locals[slot] = Some(payload_value(ty, payload)?);
+    }
+    Ok(&arm.body)
+}
+
+fn payload_value(ty: Type, payload: u64) -> Result<Value, Failure> {
+    let value = match ty {
+        Type::Unit => Value::Unit,
+        Type::Bool => Value::Bool(payload != 0),
+        Type::Enum(ty) => Value::Enum {
+            ty,
+            tag: payload as u32,
+            payload: 0,
+        },
+        ty => Value::Int(ty, payload),
+    };
+    validate(value, ty)?;
+    Ok(value)
 }
 
 fn index_value(value: Value) -> Result<usize, Failure> {

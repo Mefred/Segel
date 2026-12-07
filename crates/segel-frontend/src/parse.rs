@@ -29,6 +29,9 @@ impl<'s> Expr<'s> {
             | ExprKind::Variant { arguments, .. } => {
                 arguments.iter().map(|arg| arg.depth).max().unwrap_or(0)
             }
+            ExprKind::Match(input, arms) => input
+                .depth
+                .max(arms.iter().map(|(_, expr)| expr.depth).max().unwrap_or(0)),
             _ => 0,
         };
         if depth > 128 {
@@ -48,6 +51,7 @@ pub(crate) enum ExprKind<'s> {
     Bool(bool),
     Int(u64, Option<Type>),
     Name(&'s str),
+    Match(Box<Expr<'s>>, Vec<(Pattern<'s>, Expr<'s>)>),
     Variant {
         qualifier: Option<&'s str>,
         name: &'s str,
@@ -113,9 +117,24 @@ pub(crate) enum StmtKind<'s> {
         mutable: bool,
         body: Vec<Stmt<'s>>,
     },
+    Match(Expr<'s>, Vec<(Pattern<'s>, Vec<Stmt<'s>>)>),
     Scope(Vec<Stmt<'s>>),
     Break,
     Continue,
+}
+
+#[derive(Debug)]
+pub(crate) struct Pattern<'s> {
+    pub span: Span,
+    pub qualifier: Option<&'s str>,
+    pub variant: Option<&'s str>,
+    pub binding: Option<&'s str>,
+    pub payload: bool,
+}
+
+enum Arms<'s> {
+    Values(Vec<(Pattern<'s>, Expr<'s>)>),
+    Blocks(Vec<(Pattern<'s>, Vec<Stmt<'s>>)>),
 }
 
 pub(crate) struct Function<'s> {
@@ -605,6 +624,18 @@ impl<'s> Parser<'_, 's> {
             StmtKind::Assert(condition)
         } else if self.take("if") {
             self.if_statement()?
+        } else if self.take("match") {
+            let scrutinee = self.condition()?;
+            match self.match_arms()? {
+                Arms::Blocks(arms) => StmtKind::Match(scrutinee, arms),
+                Arms::Values(arms) => {
+                    self.expect(";")?;
+                    StmtKind::Evaluate(Expr::new(
+                        start,
+                        ExprKind::Match(Box::new(scrutinee), arms),
+                    )?)
+                }
+            }
         } else if self.take("while") {
             StmtKind::While(self.condition()?, self.block()?)
         } else if self.take("for") {
@@ -774,6 +805,18 @@ impl<'s> Parser<'_, 's> {
                     arguments: self.variant_arguments()?,
                 }
             }
+            Kind::Word("match") => {
+                self.advance();
+                let input = self.condition()?;
+                let Arms::Values(arms) = self.match_arms()? else {
+                    return Err(Diagnostic::new(
+                        "S0002",
+                        token.span,
+                        "a value match requires expression arms",
+                    ));
+                };
+                ExprKind::Match(Box::new(input), arms)
+            }
             Kind::Word("result") => {
                 self.advance();
                 ExprKind::Name("result")
@@ -826,6 +869,79 @@ impl<'s> Parser<'_, 's> {
         };
         let atom = Expr::new(token.span, kind)?;
         self.postfix(atom)
+    }
+
+    fn pattern(&mut self) -> Result<Pattern<'s>> {
+        let span = self.current().span;
+        if self.take("_") {
+            return Ok(Pattern {
+                span,
+                qualifier: None,
+                variant: None,
+                binding: None,
+                payload: false,
+            });
+        }
+        let qualifier = if self.take(".") {
+            None
+        } else {
+            let (qualifier, _) = self.ident()?;
+            self.expect("::")?;
+            Some(qualifier)
+        };
+        let (name, _) = self.ident()?;
+        let mut payload = false;
+        let mut binding = None;
+        if self.take("(") {
+            if !self.at(")") {
+                payload = true;
+                if !self.take("_") {
+                    binding = Some(self.ident()?.0);
+                }
+            }
+            self.expect(")")?;
+        }
+        Ok(Pattern {
+            span,
+            qualifier,
+            variant: Some(name),
+            binding,
+            payload,
+        })
+    }
+
+    fn match_arms(&mut self) -> Result<Arms<'s>> {
+        self.expect("{")?;
+        let mut pattern = self.pattern()?;
+        self.expect("=>")?;
+        if self.at("{") {
+            let mut arms = Vec::new();
+            loop {
+                arms.push((pattern, self.block()?));
+                self.take(",");
+                if self.take("}") {
+                    break;
+                }
+                pattern = self.pattern()?;
+                self.expect("=>")?;
+            }
+            Ok(Arms::Blocks(arms))
+        } else {
+            let mut arms = Vec::new();
+            loop {
+                arms.push((pattern, self.expr(0)?));
+                if self.take("}") {
+                    break;
+                }
+                self.expect(",")?;
+                if self.take("}") {
+                    break;
+                }
+                pattern = self.pattern()?;
+                self.expect("=>")?;
+            }
+            Ok(Arms::Values(arms))
+        }
     }
 
     fn variant_arguments(&mut self) -> Result<Vec<Expr<'s>>> {
