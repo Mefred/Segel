@@ -9,6 +9,50 @@ use segel_core::{
     Stmt, StmtKind, StructPlace, Trap, Type, Unary, Value, ViewType,
 };
 
+use crate::Optimization;
+
+#[derive(Clone, Copy)]
+enum IndexLimit {
+    Constant(u64),
+    View(usize),
+}
+
+#[derive(Clone, Copy)]
+struct IndexBound {
+    local: usize,
+    limit: IndexLimit,
+}
+
+impl IndexBound {
+    fn from_guard(condition: &Expr, continuing_when: bool) -> Option<Self> {
+        let ExprKind::Binary {
+            operator,
+            left,
+            right,
+        } = &condition.kind
+        else {
+            return None;
+        };
+        if !matches!(
+            (operator, continuing_when),
+            (Binary::Lt, true) | (Binary::Ge, false)
+        ) {
+            return None;
+        }
+        let ExprKind::Local { slot } = left.kind else {
+            return None;
+        };
+        let limit = match right.kind {
+            ExprKind::Const {
+                value: Value::Int(Type::Usize, length),
+            } => IndexLimit::Constant(length),
+            ExprKind::ViewLength { view } => IndexLimit::View(view),
+            _ => return None,
+        };
+        Some(Self { local: slot, limit })
+    }
+}
+
 pub(crate) struct Lower<'a, 'm> {
     ir: FunctionBuilder<'a>,
     module: &'m mut ObjectModule,
@@ -21,6 +65,8 @@ pub(crate) struct Lower<'a, 'm> {
     loop_head_exit: Option<(Block, Block)>,
     postcondition_exit: Option<Block>,
     return_storage: Option<IrValue>,
+    optimize_bounds: bool,
+    index_bound: Option<IndexBound>,
 }
 
 impl<'a, 'm> Lower<'a, 'm> {
@@ -31,6 +77,7 @@ impl<'a, 'm> Lower<'a, 'm> {
         ids: &'m [FuncId],
         trap: FuncRef,
         function: &Function,
+        optimization: Optimization,
     ) {
         let mut this = Self {
             ir,
@@ -44,6 +91,8 @@ impl<'a, 'm> Lower<'a, 'm> {
             loop_head_exit: None,
             postcondition_exit: None,
             return_storage: None,
+            optimize_bounds: matches!(optimization, Optimization::Speed),
+            index_bound: None,
         };
         let entry = this.ir.create_block();
         this.ir.append_block_params_for_function_params(entry);
@@ -106,6 +155,7 @@ impl<'a, 'm> Lower<'a, 'm> {
             this.return_value(unit, Type::Unit);
         }
         if let Some(post) = &function.postcondition {
+            this.index_bound = None;
             let exit = this.postcondition_exit.take().expect("contract exit block");
             this.ir.switch_to_block(exit);
             let value = this.ir.block_params(exit)[0];
@@ -124,6 +174,9 @@ impl<'a, 'm> Lower<'a, 'm> {
             match &stmt.kind {
                 StmtKind::Set { slot, value } => {
                     let value = self.expr(value).0;
+                    if self.index_bound.is_some_and(|bound| bound.local == *slot) {
+                        self.index_bound = None;
+                    }
                     let (variable, ty) = self.locals[*slot];
                     if matches!(ty, Type::Struct(_)) {
                         let target = self.ir.use_var(variable);
@@ -157,7 +210,6 @@ impl<'a, 'm> Lower<'a, 'm> {
                     update,
                     place_span,
                 } => {
-                    let index = self.expr(index).0;
                     let (address, ty) = self.element_address(*array, index, *place_span);
                     let flags = ir::MemFlagsData::new();
                     let old = update.map(|_| self.ir.ins().load(ir_type(ty), flags, address, 0));
@@ -181,7 +233,6 @@ impl<'a, 'm> Lower<'a, 'm> {
                             (self.ir.use_var(local), ty)
                         }
                         StructPlace::Element { array, index, span } => {
-                            let index = self.expr(index).0;
                             self.element_address(*array, index, *span)
                         }
                     };
@@ -222,6 +273,7 @@ impl<'a, 'm> Lower<'a, 'm> {
                     else_body,
                 } => {
                     let value = self.expr(condition).0;
+                    self.index_bound = None;
                     let yes = self.ir.create_block();
                     let no = self.ir.create_block();
                     let join = self.ir.create_block();
@@ -231,6 +283,7 @@ impl<'a, 'm> Lower<'a, 'm> {
                     if yes_falls {
                         self.ir.ins().jump(join, &[]);
                     }
+                    self.index_bound = None;
                     self.ir.switch_to_block(no);
                     let no_falls = self.statements(else_body);
                     if no_falls {
@@ -240,6 +293,14 @@ impl<'a, 'm> Lower<'a, 'm> {
                         return false;
                     }
                     self.ir.switch_to_block(join);
+                    self.index_bound = if self.optimize_bounds && !yes_falls && else_body.is_empty()
+                    {
+                        IndexBound::from_guard(condition, false)
+                    } else if self.optimize_bounds && !no_falls && then_body.is_empty() {
+                        IndexBound::from_guard(condition, true)
+                    } else {
+                        None
+                    };
                 }
                 StmtKind::Match { input, arms } => {
                     let value = self.expr(input).0;
@@ -247,6 +308,7 @@ impl<'a, 'm> Lower<'a, 'm> {
                     let join = self.ir.create_block();
                     let mut falls = false;
                     for (arm, block) in arms.iter().zip(branches) {
+                        self.index_bound = None;
                         self.ir.switch_to_block(block);
                         self.bind_payload(arm.bind, payload);
                         if self.statements(&arm.body) {
@@ -258,8 +320,10 @@ impl<'a, 'm> Lower<'a, 'm> {
                         return false;
                     }
                     self.ir.switch_to_block(join);
+                    self.index_bound = None;
                 }
                 StmtKind::While { condition, body } => {
+                    self.index_bound = None;
                     let head = self.ir.create_block();
                     let enter = self.ir.create_block();
                     let exit = self.ir.create_block();
@@ -274,6 +338,7 @@ impl<'a, 'm> Lower<'a, 'm> {
                     }
                     self.loop_head_exit = outer;
                     self.ir.switch_to_block(exit);
+                    self.index_bound = None;
                 }
                 StmtKind::Break | StmtKind::Continue => {
                     let (head, exit) = self.loop_head_exit.expect("checked loop control");
@@ -327,7 +392,6 @@ impl<'a, 'm> Lower<'a, 'm> {
                 (self.ir.use_var(slot), ty)
             }
             ExprKind::Element { array, index } => {
-                let index = self.expr(index).0;
                 let (address, ty) = self.element_address(*array, index, span);
                 if matches!(ty, Type::Struct(_)) {
                     // Later arguments can mutate the array after this value has been read.
@@ -799,13 +863,26 @@ impl<'a, 'm> Lower<'a, 'm> {
         }
     }
 
-    fn element_address(&mut self, array: ArrayBase, index: IrValue, span: Span) -> (IrValue, Type) {
+    fn element_address(&mut self, array: ArrayBase, index: &Expr, span: Span) -> (IrValue, Type) {
+        let proven = self.index_bound.is_some_and(|bound| {
+            matches!(index.kind, ExprKind::Local { slot } if slot == bound.local)
+                && match (bound.limit, array) {
+                    (IndexLimit::View(checked), ArrayBase::View { slot }) => checked == slot,
+                    (IndexLimit::Constant(limit), ArrayBase::Local(slot)) => {
+                        limit <= u64::from(self.arrays[slot].1.length)
+                    }
+                    _ => false,
+                }
+        });
+        let index = self.expr(index).0;
         let (base, length, element) = self.array_address(array);
-        let outside = self
-            .ir
-            .ins()
-            .icmp(IntCC::UnsignedGreaterThanOrEqual, index, length);
-        self.guard(outside, Trap::IndexOutOfBounds, span);
+        if !proven {
+            let outside = self
+                .ir
+                .ins()
+                .icmp(IntCC::UnsignedGreaterThanOrEqual, index, length);
+            self.guard(outside, Trap::IndexOutOfBounds, span);
+        }
         let stride = i64::from(self.program.layout(element).size);
         let offset = self.ir.ins().imul_imm_u(index, stride);
         (self.ir.ins().iadd(base, offset), element)
@@ -837,7 +914,6 @@ impl<'a, 'm> Lower<'a, 'm> {
     fn field_base(&mut self, expression: &Expr) -> (IrValue, Type, bool) {
         match &expression.kind {
             ExprKind::Element { array, index } => {
-                let index = self.expr(index).0;
                 let (value, ty) = self.element_address(*array, index, expression.span);
                 (value, ty, true)
             }

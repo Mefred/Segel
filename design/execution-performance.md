@@ -91,3 +91,7 @@ clang -O2 -march=x86-64 -S -emit-llvm loops.c -o loops.ll
 | `add_checked` | 40 | Scalar loop with explicit overflow test and failure branch |
 
 The two wrapping loops show the effect of stronger static domain restrictions on one LLVM version. An explicit overflow test remained in the checked loop despite the static alias fact. The probe establishes compiled decisions and symbol sizes for these inputs and tools. Runtime, correctness, and backend portability are follow-up measurements. Include matched in-range and overflowing, aliased and disjoint tests when translating the case to Segel. For early kernel comparisons, require equivalent traces and boundary inputs across available implementations of the same contract, then measure on hot working sets and streaming inputs. [Benchmark methodology](benchmarking.md).
+
+## Local index-guard reuse
+
+The speed backend remembers one bound on a continuing branch when its opposite branch transfers control. It recognizes unsigned local indices compared with a fixed length or the exact view's length. A write to the index, a new branch or loop, or an unmatched array keeps the ordinary bounds check. The unoptimized backend retains the guard at each access. The reference evaluator continues to check every access. Differential tests cover writes, loop edges and different views, and the packet-table benchmark records code size and paired timing. [Bounds-check results](../benchmarks/structs/README.md#paired-bounds-check-follow-up).

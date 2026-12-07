@@ -96,7 +96,15 @@ pub fn object(checked: &CheckedModule, optimization: Optimization) -> Result<Vec
             Function::with_name_signature(UserFuncName::user(0, index as u32), signature);
         let builder = FunctionBuilder::new(&mut context.func, &mut builder_context);
         let trap = module.declare_func_in_func(trap, builder.func);
-        Lower::function(builder, &mut module, program, &ids, trap, function);
+        Lower::function(
+            builder,
+            &mut module,
+            program,
+            &ids,
+            trap,
+            function,
+            optimization,
+        );
         module.define_function(id, &mut context)?;
         module.clear_context(&mut context);
     }

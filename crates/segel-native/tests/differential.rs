@@ -664,3 +664,73 @@ fn semantic_struct_fragments_build_the_same_native_behaviour() {
         assert!(result.stderr.is_empty());
     }
 }
+
+#[test]
+fn reused_index_guard_preserves_traps_after_writes_and_across_views() {
+    for source in [
+        r#"
+            fn read(index: usize, values: &[u32]) -> u32 {
+                if (index < values.len) {} else { return 0; }
+                return values[index];
+            }
+            pub fn main() -> i32 {
+                let values = [9u32, 11];
+                assert(read(1, &values) == 11 && read(2, &values) == 0);
+                return 0;
+            }
+        "#,
+        r#"
+            pub fn main() -> i32 {
+                let values = [9, 11];
+                var index = 1usize;
+                if (index >= values.len) return 0;
+                while (index != 0) {
+                    assert(values[index] == 11);
+                    index += 1;
+                }
+                return 0;
+            }
+        "#,
+        r#"
+            fn read(index: usize, values: &[u32]) -> u32 {
+                if (index >= values.len) return 0;
+                return values[index] + values[index];
+            }
+            pub fn main() -> i32 {
+                let values = [9u32, 11];
+                assert(read(1, &values) == 22 && read(2, &values) == 0);
+                return 0;
+            }
+        "#,
+        r#"
+            pub fn main() -> i32 {
+                let values = [9, 11];
+                var index = 1usize;
+                if (index >= values.len) return 0;
+                index += 2;
+                return values[index];
+            }
+        "#,
+        r#"
+            fn read(index: usize, first: &[u32], second: &[u32]) -> u32 {
+                if (index >= first.len) return 0;
+                return second[index];
+            }
+            pub fn main() -> i32 {
+                let first = [9u32, 11], second = [3u32];
+                return read(1, &first, &second) as i32;
+            }
+        "#,
+        r#"
+            pub fn main() -> i32 {
+                let values = [9, 11];
+                var index = 1usize;
+                if (index >= values.len) return 0;
+                if (values[index] == 11) { index += 2; }
+                return values[index];
+            }
+        "#,
+    ] {
+        compare(source);
+    }
+}

@@ -1,0 +1,65 @@
+"""Pair a baseline compiler and a compiler with local index-guard reuse."""
+
+import argparse
+import hashlib
+import json
+import os
+from pathlib import Path
+import random
+import tempfile
+
+from run import HERE, oracle, scalar
+
+
+def artifact(path):
+    data = path.read_bytes()
+    return {"sha256": hashlib.sha256(data).hexdigest(), "size": len(data)}
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    for name in ("before", "after", "output"):
+        parser.add_argument(f"--{name}", type=lambda p: Path(p).resolve(), required=True)
+    parser.add_argument("--samples", type=int, default=31)
+    parser.add_argument("--cpu", type=int, default=min(os.sched_getaffinity(0)))
+    args = parser.parse_args()
+    os.sched_setaffinity(0, {args.cpu})
+    binaries = {"before": args.before, "after": args.after}
+    source = HERE / "main.sg"
+    expected = oracle()
+    for values in (expected["totals"], expected["priorities"]):
+        assert ", ".join(map(str, values)) in source.read_text()
+    assert str(expected["accepted"]) in source.read_text()
+    result = {"cpu": args.cpu, "cpu_before": scalar.cpu_state(args.cpu), "expected": expected,
+              "compilers": {lane: hashlib.sha256(path.read_bytes()).hexdigest()
+                            for lane, path in binaries.items()},
+              "order": [], "samples": {"before": [], "after": []}, "artifacts": {}}
+    rng = random.Random(44728)
+    env = os.environ.copy()
+    with tempfile.TemporaryDirectory(prefix="segel-bounds-pair-") as temporary, tempfile.TemporaryFile() as log:
+        directory = Path(temporary)
+        no_opt = {}
+        for lane, compiler in binaries.items():
+            output = directory / lane
+            scalar.invoke([compiler, "build", "--no-opt", source, "-o", output], env, log)
+            scalar.invoke([output], env, log)
+            no_opt[lane] = artifact(output)
+        assert no_opt["before"] == no_opt["after"]
+        result["no_opt"] = no_opt["before"]
+        for block in range(args.samples + 1):
+            order = list(binaries)
+            rng.shuffle(order)
+            result["order"].append(order)
+            for lane in order:
+                output = directory / lane
+                build = scalar.invoke([binaries[lane], "build", source, "-o", output], env, log)
+                run = scalar.invoke([output], env, log)
+                if block:
+                    result["samples"][lane].append({"build": build, "run": run})
+        result["artifacts"] = {lane: artifact(directory / lane) for lane in binaries}
+    result["cpu_after"] = scalar.cpu_state(args.cpu)
+    args.output.write_text(json.dumps(result, indent=2) + "\n")
+
+
+if __name__ == "__main__":
+    main()

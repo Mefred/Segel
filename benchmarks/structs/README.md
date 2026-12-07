@@ -29,3 +29,11 @@ python3 benchmarks/structs/run.py --segel target/release/segel \
 ```
 
 The timed compiler binary was built from `e98c683`. Its hash and comparison toolchains are in the raw results.
+
+## Paired bounds-check follow-up
+
+Against the compiler at `39205f0`, retaining a local range proof after a terminating guard reduced the packet-table executable from 6,000 to 5,888 bytes. Its build and runtime medians moved from 8.064 to 7.911 ms and 5.517 to 5.401 ms respectively. The median paired runtime decrease was 0.165 ms over 31 blocks. These are small changes on one workload. The unoptimized executables were byte-identical and every timed run passed the full output oracle. [Raw paired results](bounds-results.json).
+
+```sh
+python3 benchmarks/structs/compare_bounds.py --before /path/to/baseline-segel   --after target/release/segel --output /tmp/segel-bounds-results.json
+```
