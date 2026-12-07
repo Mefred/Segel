@@ -1,0 +1,4 @@
+pub fn main() -> i32 {
+    if (false) { return 0; } else if (true) return 1;
+    return 2;
+}

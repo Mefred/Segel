@@ -26,15 +26,15 @@ braces and explicit `return`.
 - Reserved: `_ fn pub enum let var if else while for in break continue return
   assert as match use struct mut requires ensures effects result bool i8 i16
   i32 i64 isize u8 u16 u32 u64 usize`.
-- Integers: decimal digits; an adjacent type suffix fixes the literal type:
-  `12000000u32`, `1u32`, `3070329351u32`, `-128i8`. Untyped literals infer.
+- Integers use decimal digits or a `0x` prefix. Group digits with underscores. An adjacent suffix fixes the type:
+  `12_000_000u32`, `0xffu8`, `0xffff_ffffu32`, `-0x80i8`. Untyped literals infer.
 
 ## 3. Types (implemented scalar subset)
 
 ```segel
 i8 i16 i32 i64 isize u8 u16 u32 u64 usize bool
 ()                            // unit
-[T; N]                        // fixed array, N a decimal literal
+[T; N]                        // fixed array, N an unsuffixed integer literal
 [T; _]                        // fixed array, inferred length
 [T]                           // slice, only as &[T] or &mut [T] parameter
 Result<T, E>                  // prelude, two type args
@@ -90,6 +90,7 @@ group.
 
 ```segel
 if (cond) { ... } else { ... }
+if (cond) { ... } else if (other) { ... } // chained braced branches
 if (cond) return value;     // unbraced single-transfer guard (no else)
 if (cond) break;
 if (cond) continue;

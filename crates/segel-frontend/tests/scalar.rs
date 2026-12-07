@@ -216,6 +216,11 @@ fn unbraced_guards_reject_structural_errors_at_the_trigger() {
         ("if (true) ;", "S0002", ";"),
         ("if (true) return; else { return; }", "S0002", "else"),
         ("if (true) { return; } else return;", "S0002", "return"),
+        (
+            "if (true) { return; } else if (false) return;",
+            "S0002",
+            "return",
+        ),
         ("if (true) break;", "S0106", "break"),
         ("if (true) continue;", "S0106", "continue"),
     ] {
@@ -461,4 +466,34 @@ fn propagation_requires_the_prelude_result_and_exact_error_identity() {
             "S0123"
         );
     }
+}
+
+#[test]
+fn integer_literal_radices_share_checked_type_and_length_limits() {
+    assert_eq!(
+        execute(
+            "pub fn main() -> i32 { let a: [i8; 0x2] = [-0x80i8; 0x2]; return (a[1] as i32) + 1_2_8; }"
+        ),
+        Ok(Value::Int(Type::I32, 0))
+    );
+    for (literal, code) in [
+        ("0x", "S0001"),
+        ("0x_12", "S0001"),
+        ("0x5__6", "S0001"),
+        ("0x5_u32", "S0001"),
+        ("1_", "S0001"),
+        ("0X11", "S0001"),
+        ("0x1_0000_0000_0000_0000u64", "S0103"),
+        ("0x100u8", "S0103"),
+    ] {
+        let input = format!("fn f() -> () {{ let n = {literal}; }}");
+        assert_eq!(check(&input).err().unwrap().code, code, "{literal}");
+    }
+}
+
+#[test]
+fn rejects_excessive_else_if_nesting() {
+    let branches = "else if (false) {} ".repeat(129);
+    let source = format!("fn f() -> () {{ if (false) {{}} {branches} }}");
+    assert_eq!(check(&source).err().unwrap().code, "S0003");
 }

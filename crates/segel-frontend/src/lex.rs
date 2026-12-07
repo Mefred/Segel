@@ -43,7 +43,34 @@ pub(crate) fn scan(source: &str) -> Result<Vec<Token<'_>>> {
                 Kind::Word(&source[start..cursor])
             }
             b'0'..=b'9' => {
-                while bytes.get(cursor).is_some_and(u8::is_ascii_digit) {
+                let hex = first == b'0' && bytes.get(cursor) == Some(&b'x');
+                let is_digit = if hex {
+                    u8::is_ascii_hexdigit
+                } else {
+                    u8::is_ascii_digit
+                };
+                if hex {
+                    cursor += 1;
+                    if !bytes.get(cursor).is_some_and(is_digit) {
+                        return Err(Diagnostic::new(
+                            "S0001",
+                            span(start, cursor),
+                            "expected digits after `0x`",
+                        ));
+                    }
+                }
+                while let Some(byte) = bytes.get(cursor) {
+                    if *byte == b'_' {
+                        if !bytes.get(cursor + 1).is_some_and(is_digit) {
+                            return Err(Diagnostic::new(
+                                "S0001",
+                                span(cursor, cursor + 1),
+                                "an integer separator must be between digits",
+                            ));
+                        }
+                    } else if !is_digit(byte) {
+                        break;
+                    }
                     cursor += 1;
                 }
                 let end = cursor;

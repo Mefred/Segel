@@ -48,6 +48,7 @@ fn compare(source: &str) {
 #[test]
 fn native_scalar_control_and_calls() {
     compare(include_str!("../../../examples/sum.sg"));
+    compare(include_str!("../../../examples/frame-word.sg"));
     compare(
         r#"
         fn f(a: i32) -> i32 {
@@ -64,6 +65,18 @@ fn native_scalar_control_and_calls() {
         }
     "#,
     );
+}
+
+#[test]
+fn chained_branches_skip_later_conditions_and_preserve_the_first_trap() {
+    for choice in [0, 1, 2] {
+        compare(&format!(
+            "fn choose(x: i32) -> i32 {{ if (x == 0) {{ return 0; }} \
+             else if (x == 1) {{ return -0x80i32 + 128; }} \
+             else if (1 / (x - 2) == 0) {{ return 3; }} else {{ return 4; }} }} \
+             pub fn main() -> i32 = choose({choice});"
+        ));
+    }
 }
 
 #[test]

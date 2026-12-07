@@ -412,16 +412,18 @@ impl<'s> Parser<'_, 's> {
             return Err(Diagnostic::new(
                 "S0002",
                 token.span,
-                "expected a decimal array length",
+                "expected an unsuffixed integer array length",
             ));
         };
-        count.parse().map_err(|_| {
-            Diagnostic::new(
-                "S0003",
-                token.span,
-                "array length exceeds the profile limit",
-            )
-        })
+        integer_value(count)
+            .and_then(|value| u32::try_from(value).ok())
+            .ok_or_else(|| {
+                Diagnostic::new(
+                    "S0003",
+                    token.span,
+                    "array length exceeds the profile limit",
+                )
+            })
     }
 
     fn parameter_type(&mut self) -> Result<Parameter> {
@@ -562,22 +564,31 @@ impl<'s> Parser<'_, 's> {
         }))
     }
 
-    fn if_statement(&mut self) -> Result<StmtKind<'s>> {
+    fn if_statement(&mut self, allow_guard: bool) -> Result<StmtKind<'s>> {
         let condition = self.condition()?;
         if self.at("{") {
             let yes = self.block()?;
             let no = if self.take("else") {
-                self.block()?
+                let span = self.current().span;
+                if self.take("if") {
+                    let kind = self.nested(|this| this.if_statement(false))?;
+                    vec![Stmt { span, kind }]
+                } else {
+                    self.block()?
+                }
             } else {
                 Vec::new()
             };
             return Ok(StmtKind::If(condition, yes, no));
         }
+        if !allow_guard {
+            return Err(self.error("an `else if` arm requires a braced body"));
+        }
         let transfer = self.control_transfer()?.ok_or_else(|| {
             self.error("expected `{`, `return`, `break`, or `continue` after the condition")
         })?;
         if self.at("else") {
-            return Err(self.error("an `if` with `else` requires braces around both branches"));
+            return Err(self.error("an `if` with `else` requires a braced body"));
         }
         Ok(StmtKind::If(condition, vec![transfer], Vec::new()))
     }
@@ -625,7 +636,7 @@ impl<'s> Parser<'_, 's> {
             self.expect(";")?;
             StmtKind::Assert(condition)
         } else if self.take("if") {
-            self.if_statement()?
+            self.if_statement(true)?
         } else if self.take("match") {
             let scrutinee = self.condition()?;
             match self.match_arms()? {
@@ -764,7 +775,7 @@ impl<'s> Parser<'_, 's> {
                     Kind::TypedNumber(_, ty) => Some(ty),
                     _ => None,
                 };
-                let value = value.parse().map_err(|_| {
+                let value = integer_value(value).ok_or_else(|| {
                     Diagnostic::new("S0103", token.span, "integer literal exceeds 64 bits")
                 })?;
                 ExprKind::Int(value, ty)
@@ -981,6 +992,23 @@ impl<'s> Parser<'_, 's> {
         }
         Ok(atom)
     }
+}
+
+fn integer_value(text: &str) -> Option<u64> {
+    let (digits, base) = text
+        .strip_prefix("0x")
+        .map_or((text, 10), |digits| (digits, 16));
+    if !digits.contains('_') {
+        return u64::from_str_radix(digits, base).ok();
+    }
+    digits
+        .chars()
+        .filter(|&digit| digit != '_')
+        .try_fold(0u64, |value, digit| {
+            value
+                .checked_mul(u64::from(base))?
+                .checked_add(u64::from(digit.to_digit(base)?))
+        })
 }
 
 fn reserved(name: &str) -> bool {

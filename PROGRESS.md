@@ -93,3 +93,7 @@ Postfix `?` unwraps a prelude `Result` on success and returns its error when the
 ## Editor and conformance baseline
 
 The supporting branch added binary search and bit manipulation examples, C and Rust references, an agent programming reference, and Zed and Tree-sitter integration. The merged grammar tests verify valid and invalid source files, compile all queries, and check outline and runnable captures. CI reproduces the C parser and verifies that Zed pins the exact canonical grammar tree published on `segel-grammar`. [Editor workflow](editors/zed/README.md).
+
+## Binary literal and branch authoring
+
+Decimal and hexadecimal integer tokens accept separators between digits and share the same checked representability rules. Unsuffixed forms also work for array lengths. Chained `else if` uses the existing branch representation and requires braces on each arm. The [packed frame decoder](examples/frame-word.sg) exercises both features, and differential tests cover overflow, malformed literals, skipped conditions, and trap order.

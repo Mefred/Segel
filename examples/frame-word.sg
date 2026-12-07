@@ -1,0 +1,20 @@
+fn decode(word: u32, length: u32) -> u32 {
+    let tag = word & 0xff;
+    let low = (word >> 8) & 0xff, high = (word >> 16) & 0xff;
+    if (length != 4) {
+        return 0x1_0000;
+    } else if (tag != 0xa7) {
+        return 0x1_0001;
+    } else if ((word >> 24) != (tag ^ low ^ high)) {
+        return 0x1_0002;
+    }
+    return low | (high << 8);
+}
+
+pub fn main() -> i32 {
+    assert(decode(0x81_12_34_a7, 4) == 0x1234);
+    assert(decode(0x80_12_34_a7, 4) == 65538);
+    assert(decode(0x81_12_34_a6, 4) == 65537);
+    assert(decode(0xffff_ffff, 0xffff_ffff) == 65536);
+    return 0;
+}
