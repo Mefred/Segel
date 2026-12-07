@@ -445,6 +445,7 @@ module.exports = grammar({
       $.integer_literal,
       $.typed_integer_literal,
       $.byte_string_literal,
+      $.byte_literal,
       $.unit_expression,
       $.parenthesized_expression,
       $.array_expression,
@@ -469,6 +470,12 @@ module.exports = grammar({
       /\\[0nrt\\"]/,
       /\\x[0-9a-fA-F]{2}/,
     )), '"')),
+
+    byte_literal: _ => token(seq("b'", choice(
+      /[\x20-\x26\x28-\x5b\x5d-\x7e]/,
+      /\\[0nrt\\']/,
+      /\\x[0-9a-fA-F]{2}/,
+    ), "'")),
 
     unit_expression: _ => seq('(', ')'),
 
