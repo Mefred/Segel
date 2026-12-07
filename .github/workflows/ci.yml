@@ -1,0 +1,61 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Rust
+        uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: stable
+          components: rustfmt, clippy
+
+      - name: Build compiler (release)
+        run: cargo build --release --locked -p segel
+
+      - name: Run workspace tests
+        run: cargo test --workspace --locked
+
+      - name: Formatting check
+        run: cargo fmt --all --check
+
+      - name: Clippy (deny warnings)
+        run: cargo clippy --workspace --all-targets --locked -- -D warnings
+
+      - name: Verify all Segel examples check and eval
+        run: |
+          set -e
+          for f in examples/*.sg; do
+            ./target/release/segel check "$f" >/dev/null
+            ./target/release/segel eval "$f" >/dev/null
+            echo "ok   $f"
+          done
+
+      - name: Verify reference implementations match Segel examples
+        run: |
+          set -e
+          gcc -O2 -Wall -Wextra -o /tmp/ref-search benchmarks/reference/search.c
+          gcc -O2 -Wall -Wextra -o /tmp/ref-bits benchmarks/reference/bits.c
+          rustc --edition=2024 -O -o /tmp/ref-search-rs benchmarks/reference/search.rs
+          rustc --edition=2024 -O -o /tmp/ref-bits-rs benchmarks/reference/bits.rs
+          ./target/release/segel build examples/search.sg -o /tmp/segel-search
+          ./target/release/segel build examples/bits.sg -o /tmp/segel-bits
+          [ "$(/tmp/ref-search; echo $?)" = "14" ] || { echo "FAIL ref-search.c"; exit 1; }
+          [ "$(/tmp/ref-search-rs; echo $?)" = "14" ] || { echo "FAIL ref-search.rs"; exit 1; }
+          [ "$(/tmp/segel-search; echo $?)" = "14" ] || { echo "FAIL segel-search"; exit 1; }
+          [ "$(/tmp/ref-bits; echo $?)" = "54" ] || { echo "FAIL ref-bits.c"; exit 1; }
+          [ "$(/tmp/ref-bits-rs; echo $?)" = "54" ] || { echo "FAIL ref-bits.rs"; exit 1; }
+          [ "$(/tmp/segel-bits; echo $?)" = "54" ] || { echo "FAIL segel-bits"; exit 1; }
+          echo "ok   reference implementations match Segel examples"

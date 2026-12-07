@@ -1,0 +1,27 @@
+fn search(data: &[i32], key: i32) -> i32 {
+    // Binary search over a sorted slice. Returns the index of `key` or the
+    // slice length when absent. Uses only the implemented scalar subset.
+    var lo: usize = 0;
+    var hi: usize = data.len;
+    var found: usize = data.len;
+    while (lo < hi) {
+        let mid: usize = (lo + hi) / 2;
+        if (data[mid] == key) {
+            found = mid;
+            break;
+        } else {
+            if (data[mid] < key) {
+                lo = mid + 1;
+            } else {
+                hi = mid;
+            }
+        }
+    }
+    return found as i32;
+}
+
+pub fn main() -> i32 {
+    let sorted: [i32; _] = [3, 8, 13, 18, 23, 28, 33, 38, 43, 48];
+    // 23 is present at index 4; 99 is absent, so the result is length (10).
+    return search(&sorted, 23) + search(&sorted, 99);
+}

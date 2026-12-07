@@ -1,0 +1,184 @@
+# Segel LLM reference
+
+Compact, implementation-grounded reference for generating valid Segel
+programs. All spellings below use the **newest implemented surface syntax** and
+are validated against `crates/segel-frontend` (the reference compiler) and the
+examples in `examples/`.
+
+Segel is an **early research prototype**: single `.sg` module, x86-64 Linux,
+fixed-width integers only (no floats/strings), no imports, no records, no
+concurrency. `pub fn main() -> i32` is required. See `PROGRESS.md` for the
+exact implemented subset.
+
+## 1. Minimal program
+
+```segel
+pub fn main() -> i32 = 42;
+```
+
+Expression body: `fn name(params) -> Type = expression;`. A block body uses
+braces and explicit `return`.
+
+## 2. Lexical
+
+- Comments: `// line comment` only. No block comments.
+- Identifiers: `[A-Za-z_][A-Za-z0-9_]*`.
+- Reserved: `_ fn pub enum let var if else while for in break continue return
+  assert as match use struct mut requires ensures effects result bool i8 i16
+  i32 i64 isize u8 u16 u32 u64 usize`.
+- Integers: decimal digits; an adjacent type suffix fixes the literal type:
+  `12000000u32`, `1u32`, `3070329351u32`, `-128i8`. Untyped literals infer.
+
+## 3. Types (implemented scalar subset)
+
+```segel
+i8 i16 i32 i64 isize u8 u16 u32 u64 usize bool
+()                            // unit
+[T; N]                        // fixed array, N a decimal literal
+[T; _]                        // fixed array, inferred length
+[T]                           // slice, only as &[T] or &mut [T] parameter
+Result<T, E>                  // prelude, two type args
+Option<T>                     // prelude, one type arg
+```
+
+Nominal enums:
+
+```segel
+enum DecodeError { Truncated, BadTag }
+```
+
+Variant payload: one scalar or one payloadless enum:
+`enum Inner { A, B }` then `enum Outer { X(Inner), Y(i32) }`.
+
+## 4. Functions
+
+Signature and body:
+
+```segel
+pub fn main() -> i32 { ... }
+fn square(value: i32) -> i32 = value * value;
+fn read(bytes: &[u8], index: usize) -> Result<u32, DecodeError> { ... }
+```
+
+Parameters: `name: Type`. Shared slice: `&[T]`. Exclusive slice: `&mut [T]`.
+Contracts:
+
+```segel
+fn clamp(a: i8) -> i8 requires(a >= -10) ensures(result >= a) = a + 1;
+```
+
+`result` names the returned value in `ensures`. `requires`/`ensures` use a
+restricted total scalar fragment (parameters, literals, comparisons,
+`result`).
+
+## 5. Bindings and assignment
+
+```segel
+let x = 5;                  // immutable, inferred
+var x = 5;                  // mutable
+let x: i32 = 5;             // explicit type
+let a = [1, 2, 3], b = [4]; // grouped declarations (sequential)
+var counts = [0u32; 4];       // repeat initializer
+let samples: [usize; _] = [0, 3, 1, 1, 0, 2]; // inferred length
+x += 1;                     // compound assignment: += -= *= /= %= &= |= ^= <<= >>=
+```
+
+Each initializer runs once; a failing one skips later initializers in the
+group.
+
+## 6. Control flow
+
+```segel
+if (cond) { ... } else { ... }
+if (cond) return value;     // unbraced single-transfer guard (no else)
+if (cond) break;
+if (cond) continue;
+while (cond) { ... }
+for (i in 0..10) { ... }    // range; lo then hi evaluated once
+for (value in view) { ... }   // shared iteration over array/slice
+for (&mut item in view) { ... } // exclusive per-element iteration
+break;
+continue;
+assert(cond);
+```
+
+Empty/reversed ranges do nothing. `break`/`continue` only in the innermost loop.
+
+## 7. Arrays and slices
+
+```segel
+let data: [u8; _] = [7, 52, 18];
+data[0]                     // checked indexing
+data.len                    // static length
+&data                       // explicit borrow of named local array
+&mut data
+counts[sample] += 1;        // compound element assignment
+counts == expected          // structural equality (same shape, scalars)
+```
+
+Fixed local arrays live on the stack, max 64 KiB per function. Slice
+parameters borrow named local arrays explicitly at the call site. Stored,
+returned, or split references are not implemented.
+
+## 8. Enums, matching, and `?`
+
+Constructors (contextual, leading dot; type inferred from context):
+
+```segel
+.Err(.Truncated)
+.Ok(value)
+.Ok(bytes[index] as u32)
+.Err(error)                 // nullary parens optional
+```
+
+Match must be exhaustive. Statement form:
+
+```segel
+match (decode(bytes)) {
+    .Ok(value) => value,
+    .Err(error) => match (error) {
+        .Truncated => 65536,
+        .BadTag => 65537,
+    },
+};
+```
+
+Value form (expression arms) and statement-block arms are both supported; the
+token after the first `=>` distinguishes them.
+
+`?` propagation: `read(bytes, 0)?` unwraps `Ok` or returns the `Err` through the
+enclosing function (same error type). No error conversion or catch.
+
+## 9. Casts and intrinsics
+
+```segel
+bytes[index] as u32                 // checked cast
+core::wrapping_add(hash, i)         // wrapping arithmetic intrinsic
+core::len(data)                   // length query
+```
+
+`as` is a checked conversion between concrete integer types; range failure
+traps at the cast site.
+
+## 10. What is NOT implemented (do not generate)
+
+- `use` / imports, multiple modules, packages
+- `struct` / records, floats, strings/byte strings
+- Stored references, returned references, general lifetimes, generics
+- Concurrency, host capabilities/effects, FFI, user destructors
+- Temporary array-literal borrows, split views, dynamic arrays
+- `effects(...)` clauses
+
+If a program needs any of these, document the limitation instead of forcing
+the example.
+
+## 11. Validation
+
+```sh
+cargo build --release --locked -p segel
+target/release/segel check file.sg
+target/release/segel eval file.sg      # prints main's i32 result
+target/release/segel build file.sg -o /tmp/prog
+```
+
+`check --json` emits structured diagnostics keyed to source spans.

@@ -1,0 +1,99 @@
+# Segel — llms.txt
+
+This index orients humans and LLM agents to the Segel repository. Segel is a
+research programming language and compiler for LLM-generated native systems
+software. The implementation is an early research prototype: a single-module
+scalar subset on x86-64 Linux. See the implementation log for what works.
+
+## Core repository
+
+| Path | Purpose |
+| ---- | ------- |
+| `README.md` | Compelling introduction, quick start, language tour, implemented-vs-planned table, measured results, validation commands, repository layout. |
+| `PROGRESS.md` | Authoritative implementation log: exactly what is implemented, verified, and its limits. The source of truth for feature scope. |
+| `AGENTS.md` | Engineering instructions for contributors and agents working on Segel. |
+| `Cargo.toml` | Rust workspace: `segel-core`, `segel-model`, `segel-frontend`, `segel-native`, `segel-cli`. |
+
+## Design and specification (normative target v0)
+
+| Path | Purpose |
+| ---- | ------- |
+| `design/language-specification.md` | Semantic core: types, expressions, statements, values, traps, ownership. |
+| `design/surface-specification.md` | Normative surface grammar and elaboration (broader than implemented). |
+| `design/syntax.md` | Surface-syntax design study (token counts, ambiguity). |
+| `design/type-system-and-semantics.md` | Static typing, inference, effects, contracts, memory/concurrency safety. |
+| `design/memory-efficiency.md` | Regions, data stacks, ownership inference, escape analysis. |
+| `design/compilation-performance.md` | Fast builds, incremental compilation, dependency tracking. |
+| `design/compiler-architecture.md` | IR, optimization, code generation, self-hosting path. |
+| `design/runtime-and-standard-library.md` | Runtime overhead, standard library costs. |
+| `design/security-and-correctness.md` | Capabilities, effect tracking, verification, guarantees. |
+| `design/benchmarking.md` | Reproducible comparison protocol against Goose/Rust/C++/C/Zig. |
+| `design/review.md` | Cross-disciplinary review, trade-offs, unresolved evidence. |
+| `design/roadmap.md` | Milestones, dependencies, acceptance gates. |
+| `design/llm-integration.md` | Grammar-constrained generation, semantic editing, session protocol. |
+| `design/architecture.md` | Integrated language/compiler/runtime/LLM-workflow architecture. |
+| `design/decisions/README.md` | Consequential decisions, alternatives, reopening conditions. |
+
+## Implementation
+
+| Path | Purpose |
+| ---- | ------- |
+| `crates/segel-core/src/lib.rs` | Versioned checked-core representation (types, expressions, values, traps). |
+| `crates/segel-frontend/src/lib.rs` | Public `check(source)` API, `Module`, `Symbol`, `Diagnostic`, `MAX_SOURCE_BYTES`. |
+| `crates/segel-frontend/src/lex.rs` | Lexer: tokens, integer suffixes (`0u32`), comments. |
+| `crates/segel-frontend/src/parse.rs` | Parser: expression/statement/enum grammar, precedence, depth/nesting limits. |
+| `crates/segel-frontend/src/check.rs` | Type, ownership, borrow, contract checking; elaboration to core. |
+| `crates/segel-frontend/src/borrowck.rs` | Borrow checking. |
+| `crates/segel-frontend/src/check/range.rs` | Contextual range-index type inference. |
+| `crates/segel-model/src/lib.rs` | Independent tree-walking reference evaluator with fuel/depth limits. |
+| `crates/segel-native/src/lib.rs` | Cranelift x86-64 object generation, static ELF linking via `cc`. |
+| `crates/segel-cli/src/main.rs` | CLI: `check`, `eval`, `build [--no-opt]`, `session`. |
+| `crates/segel-cli/src/session.rs` | JSON Lines session server (protocol 1): `open`, `check`, `symbols`, `edit`. |
+| `crates/segel-frontend/tests/scalar.rs` | 20 frontend integration tests. |
+| `crates/segel-native/tests/differential.rs` | 15 native differential tests (reference vs both profiles). |
+| `crates/segel-model/tests/core_fixtures.rs` | 5 core-fixture tests. |
+
+## Examples (all use the newest surface syntax)
+
+| Path | Purpose |
+| ---- | ------- |
+| `examples/sum.sg` | Range sum, expression body, `continue`/`break`, inferred range index. Exits 115. |
+| `examples/histogram.sg` | Inferred array length, repeat initializer, view iteration, structural equality. |
+| `examples/frame.sg` | Enums, slice parameters, `.Ok`/`.Err` constructors, `?` propagation, nested match. |
+
+## Tooling
+
+| Path | Purpose |
+| ---- | ------- |
+| `tree-sitter-segel/` | Reusable Tree-sitter grammar tracking the frontend syntax. Includes generated parser, queries, and corpus tests. |
+| `editors/zed/` | Zed extension: `.sg` recognition, highlighting, indentation, brackets, outlines, snippets. |
+| `benchmarks/scalar/` | Scalar checksum pilot vs Rust/Goose/C/C++/Zig/LLVM/QBE. |
+| `benchmarks/session/` | Session check pilot (fresh/edited/cached). |
+| `benchmarks/authoring/` | Authored source-token pairs across three tokenizers. |
+| `benchmarks/generation/` | LLM generation tooling (model lane not run; no Ollama available). |
+| `design/experiments/` | Surface-program token study and controls. |
+| `fixtures/core/` | Versioned core conformance fixtures. |
+
+## Verification commands
+
+```sh
+cargo build --release --locked -p segel
+cargo test --workspace --locked
+cargo fmt --all --check
+cargo clippy --workspace --all-targets --locked -- -D warnings
+target/release/segel check examples/sum.sg
+target/release/segel eval examples/sum.sg      # prints 115
+target/release/segel build examples/sum.sg -o /tmp/segel-sum
+```
+
+## Surface syntax (newest implemented forms)
+
+A compact, LLM-oriented reference is at `docs/llm-reference.md`. It contains
+enough information to generate valid Segel programs with minimal context.
+
+## Status
+
+Early research prototype, not production-ready. Packages/imports, records,
+host capabilities, concurrency, floats, strings, stored/returned references,
+and general generics are not implemented. No end-to-end LLM advantage has been
+measured. The local-model generation lane has not been run.
