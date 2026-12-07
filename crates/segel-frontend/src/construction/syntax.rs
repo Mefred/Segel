@@ -7,8 +7,8 @@ use serde::{Deserialize, Serialize};
 #[serde(deny_unknown_fields)]
 pub struct Snapshot {
     pub format: u32,
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub records: Vec<RecordDecl>,
+    #[serde(default, alias = "records", skip_serializing_if = "Vec::is_empty")]
+    pub structs: Vec<StructDecl>,
     pub functions: Vec<Function>,
 }
 
@@ -40,7 +40,7 @@ pub struct Binding {
 
 #[derive(Clone, Debug, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
-pub struct RecordDecl {
+pub struct StructDecl {
     pub id: String,
     pub fields: Vec<Binding>,
 }
@@ -127,8 +127,10 @@ pub enum Expr {
         function: String,
         arguments: Vec<Expr>,
     },
-    Record {
-        record: String,
+    #[serde(alias = "record")]
+    Struct {
+        #[serde(rename = "struct", alias = "record")]
+        structure: String,
         fields: Vec<Member>,
     },
     Field {
@@ -152,8 +154,10 @@ pub enum Edit {
     Declare {
         interface: Interface,
     },
-    DeclareRecord {
-        record: RecordDecl,
+    #[serde(alias = "declare_record")]
+    DeclareStruct {
+        #[serde(rename = "struct", alias = "record")]
+        structure: StructDecl,
     },
     ReplaceBody {
         function: String,
@@ -271,7 +275,7 @@ impl Expr {
                 left.walk(visit);
                 right.walk(visit);
             }
-            Self::Record { fields, .. } => {
+            Self::Struct { fields, .. } => {
                 for field in fields {
                     field.value.walk(visit);
                 }
@@ -300,7 +304,7 @@ impl Expr {
             | Self::Cast { value, .. }
             | Self::ExtractBits { value, .. } => value.hole_mut(id),
             Self::Binary { left, right, .. } => left.hole_mut(id).or_else(|| right.hole_mut(id)),
-            Self::Record { fields, .. } => {
+            Self::Struct { fields, .. } => {
                 fields.iter_mut().find_map(|field| field.value.hole_mut(id))
             }
             Self::Call { arguments, .. } | Self::Intrinsic { arguments, .. } => {

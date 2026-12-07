@@ -6,7 +6,7 @@ mod syntax;
 
 use std::collections::{BTreeMap, BTreeSet, HashMap, VecDeque};
 
-use segel_core::{Parameter, RecordField, RecordType, Type};
+use segel_core::{Parameter, StructField, StructType, Type};
 use serde::Serialize;
 
 use crate::{
@@ -14,7 +14,7 @@ use crate::{
     check::{self, Signature},
 };
 pub use syntax::{
-    Binding, Body, Edit, Expr, Function, Hole, Interface, Member, RecordDecl, Snapshot,
+    Binding, Body, Edit, Expr, Function, Hole, Interface, Member, Snapshot, StructDecl,
 };
 
 pub const FORMAT: u32 = 1;
@@ -61,8 +61,8 @@ type Result<T> = std::result::Result<T, Failure>;
 #[derive(Default)]
 pub struct Workspace {
     revision: u64,
-    functions: BTreeMap<String, Record>,
-    types: Vec<RecordType>,
+    functions: BTreeMap<String, FunctionState>,
+    types: Vec<StructType>,
     signatures: HashMap<String, Signature>,
     by_result: HashMap<Type, BTreeSet<String>>,
     consumers: BTreeMap<String, BTreeSet<String>>,
@@ -70,7 +70,7 @@ pub struct Workspace {
     nodes: u32,
 }
 
-struct Record {
+struct FunctionState {
     function: Function,
     holes: usize,
     nodes: u32,
@@ -98,7 +98,7 @@ pub struct Context<'a> {
     pub intent_operations: &'static [&'static str],
     pub after: Option<&'a str>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub expected_record: Option<&'a RecordType>,
+    pub expected_struct: Option<&'a StructType>,
 }
 
 #[derive(Serialize)]
@@ -130,7 +130,7 @@ impl Workspace {
                 return Err(Failure::in_function("duplicate_function", &id));
             }
         }
-        workspace.publish(pending, snapshot.records, 0)?;
+        workspace.publish(pending, snapshot.structs, 0)?;
         Ok(workspace)
     }
 
@@ -163,12 +163,12 @@ impl Workspace {
     pub fn snapshot(&self) -> Snapshot {
         Snapshot {
             format: FORMAT,
-            records: self
+            structs: self
                 .types
                 .iter()
-                .map(|record| RecordDecl {
-                    id: record.name.clone(),
-                    fields: record
+                .map(|structure| StructDecl {
+                    id: structure.name.clone(),
+                    fields: structure
                         .fields
                         .iter()
                         .map(|field| Binding {
@@ -181,7 +181,7 @@ impl Workspace {
             functions: self
                 .functions
                 .values()
-                .map(|record| record.function.clone())
+                .map(|state| state.function.clone())
                 .collect(),
         }
     }
@@ -202,7 +202,7 @@ impl Workspace {
         let mut types = Vec::new();
         for edit in edits {
             match edit {
-                Edit::DeclareRecord { record } => types.push(record),
+                Edit::DeclareStruct { structure } => types.push(structure),
                 Edit::Declare { interface } => {
                     let id = interface.id.clone();
                     if self.functions.contains_key(&id) || pending.contains_key(&id) {
@@ -277,8 +277,8 @@ impl Workspace {
         match pending.entry(id) {
             Entry::Occupied(entry) => Ok(entry.into_mut()),
             Entry::Vacant(entry) => {
-                let record = self.record(entry.key())?;
-                Ok(entry.insert(record.function.clone()))
+                let state = self.function_state(entry.key())?;
+                Ok(entry.insert(state.function.clone()))
             }
         }
     }
@@ -286,7 +286,7 @@ impl Workspace {
     fn publish(
         &mut self,
         pending: BTreeMap<String, Function>,
-        types: Vec<RecordDecl>,
+        types: Vec<StructDecl>,
         revision: u64,
     ) -> Result<()> {
         let new_types = if types.is_empty() {
@@ -336,7 +336,7 @@ impl Workspace {
             total_nodes -= self.functions.get(&id).map_or(0, |previous| previous.nodes);
             checked.insert(
                 id,
-                Record {
+                FunctionState {
                     function,
                     holes,
                     dependencies,
@@ -347,9 +347,9 @@ impl Workspace {
         if total_nodes > MAX_WORKSPACE_NODES {
             return Err(Failure::new("workspace_node_limit"));
         }
-        for (id, record) in checked {
+        for (id, state) in checked {
             if let Some(previous) = self.functions.remove(&id) {
-                for call in previous.dependencies.difference(&record.dependencies) {
+                for call in previous.dependencies.difference(&state.dependencies) {
                     let callers = self.consumers.get_mut(call).expect("indexed dependency");
                     callers.remove(&id);
                     if callers.is_empty() {
@@ -358,14 +358,14 @@ impl Workspace {
                 }
                 self.open_holes -= previous.holes;
             }
-            for call in &record.dependencies {
+            for call in &state.dependencies {
                 self.consumers
                     .entry(call.clone())
                     .or_default()
                     .insert(id.clone());
             }
-            self.open_holes += record.holes;
-            self.functions.insert(id, record);
+            self.open_holes += state.holes;
+            self.functions.insert(id, state);
         }
         for (id, signature) in additions {
             self.by_result
@@ -382,20 +382,20 @@ impl Workspace {
         Ok(())
     }
 
-    pub fn inspect_record(&self, ordinal: u32) -> Result<&RecordType> {
+    pub fn inspect_struct(&self, ordinal: u32) -> Result<&StructType> {
         self.types
             .get(ordinal as usize)
-            .ok_or_else(|| Failure::new("unknown_record"))
+            .ok_or_else(|| Failure::new("unknown_struct"))
     }
 
     pub fn inspect(&self, id: &str) -> Result<&Function> {
-        Ok(&self.record(id)?.function)
+        Ok(&self.function_state(id)?.function)
     }
 
     pub fn context<'a>(&'a self, id: &str, hole: &str, after: Option<&str>) -> Result<Context<'a>> {
         use std::ops::Bound::{Excluded, Unbounded};
-        let record = self.record(id)?;
-        let Some(hole) = record.function.hole(hole) else {
+        let state = self.function_state(id)?;
+        let Some(hole) = state.function.hole(hole) else {
             return Err(Failure::in_function("unknown_hole", id));
         };
         let lower = after.map_or(Unbounded, Excluded);
@@ -422,32 +422,32 @@ impl Workspace {
         } else {
             &[]
         };
-        let expected_record = if let Type::Record(id) = hole.expected {
-            Some(self.inspect_record(id)?)
+        let expected_struct = if let Type::Struct(id) = hole.expected {
+            Some(self.inspect_struct(id)?)
         } else {
             None
         };
         Ok(Context {
             hole,
-            interface: &record.function.interface,
+            interface: &state.function.interface,
             effects: [],
             heap_allocation: false,
-            ownership: if expected_record.is_some() {
-                "copy_record"
+            ownership: if expected_struct.is_some() {
+                "copy_struct"
             } else {
                 "copy_scalars"
             },
             obligations: ["typecheck", "close_all_holes", "validate_task_behavior"],
-            dependencies: &record.dependencies,
+            dependencies: &state.dependencies,
             calls,
             intent_operations,
             after,
-            expected_record,
+            expected_struct,
         })
     }
 
     pub fn relationships(&self, id: &str) -> Result<Relationships<'_>> {
-        let record = self.record(id)?;
+        let state = self.function_state(id)?;
         let mut affected = BTreeSet::new();
         let mut next = VecDeque::from([id]);
         while let Some(callee) = next.pop_front() {
@@ -460,7 +460,7 @@ impl Workspace {
             }
         }
         Ok(Relationships {
-            dependencies: &record.dependencies,
+            dependencies: &state.dependencies,
             affected,
         })
     }
@@ -480,8 +480,8 @@ impl Workspace {
         let functions = self
             .functions
             .iter()
-            .map(|(id, record)| {
-                adapter::function(&record.function, self.types.len())
+            .map(|(id, state)| {
+                adapter::function(&state.function, self.types.len())
                     .map(|(syntax, _)| syntax)
                     .map_err(|error| Failure::rejected(id, error))
             })
@@ -489,7 +489,7 @@ impl Workspace {
         check::check(crate::parse::File {
             functions,
             enums: Vec::new(),
-            records: self.types.clone(),
+            structs: self.types.clone(),
         })
         .map_err(|diagnostic| Failure {
             diagnostic: Some(diagnostic),
@@ -497,39 +497,43 @@ impl Workspace {
         })
     }
 
-    fn record(&self, id: &str) -> Result<&Record> {
+    fn function_state(&self, id: &str) -> Result<&FunctionState> {
         self.functions
             .get(id)
             .ok_or_else(|| Failure::in_function("unknown_function", id))
     }
 }
 
-fn stage_types(existing: &[RecordType], declarations: Vec<RecordDecl>) -> Result<Vec<RecordType>> {
+fn stage_types(existing: &[StructType], declarations: Vec<StructDecl>) -> Result<Vec<StructType>> {
     if existing.len() + declarations.len() > 4096 {
-        return Err(Failure::new("too_many_records"));
+        return Err(Failure::new("too_many_structs"));
     }
-    let mut names: BTreeSet<_> = existing.iter().map(|record| record.name.clone()).collect();
+    let mut names: BTreeSet<_> = existing
+        .iter()
+        .map(|structure| structure.name.clone())
+        .collect();
     let mut types = existing.to_vec();
-    for record in declarations {
-        if !adapter::valid_id(&record.id) || matches!(record.id.as_str(), "Option" | "Result") {
-            return Err(Failure::new("invalid_record_name"));
+    for structure in declarations {
+        if !adapter::valid_id(&structure.id) || matches!(structure.id.as_str(), "Option" | "Result")
+        {
+            return Err(Failure::new("invalid_struct_name"));
         }
-        if !names.insert(record.id.clone()) {
-            return Err(Failure::new("duplicate_record"));
+        if !names.insert(structure.id.clone()) {
+            return Err(Failure::new("duplicate_struct"));
         }
-        if record
+        if structure
             .fields
             .iter()
             .any(|field| !adapter::valid_id(&field.name))
         {
-            return Err(Failure::new("invalid_record_field"));
+            return Err(Failure::new("invalid_struct_field"));
         }
-        types.push(RecordType {
-            name: record.id,
-            fields: record
+        types.push(StructType {
+            name: structure.id,
+            fields: structure
                 .fields
                 .into_iter()
-                .map(|field| RecordField {
+                .map(|field| StructField {
                     name: field.name,
                     ty: field.ty,
                     offset: 0,
@@ -539,9 +543,9 @@ fn stage_types(existing: &[RecordType], declarations: Vec<RecordDecl>) -> Result
             align: 0,
         });
     }
-    check::records::finish(&mut types).map_err(|diagnostic| Failure {
+    check::structs::finish(&mut types).map_err(|diagnostic| Failure {
         diagnostic: Some(diagnostic),
-        ..Failure::new("invalid_records")
+        ..Failure::new("invalid_structs")
     })?;
     Ok(types)
 }

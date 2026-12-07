@@ -4,7 +4,7 @@ use std::{cell::RefCell, rc::Rc};
 
 use segel_core::{
     Argument, ArrayBase, ArrayType, Binary, Expr, ExprKind, FORMAT_VERSION, MatchArm, Parameter,
-    Program, RecordPlace, Span, Stmt, StmtKind, Trap, Type, Unary, Value, ViewType,
+    Program, Span, Stmt, StmtKind, StructPlace, Trap, Type, Unary, Value, ViewType,
 };
 
 mod integer;
@@ -377,7 +377,7 @@ impl Evaluator<'_> {
         Ok(Flow::Next)
     }
 
-    fn record(
+    fn make_struct(
         &mut self,
         ty: u32,
         fields: &[(usize, Expr)],
@@ -385,16 +385,16 @@ impl Evaluator<'_> {
     ) -> Evaluation<Value> {
         let definition = self
             .program
-            .records
+            .structs
             .get(ty as usize)
-            .ok_or(Failure::InvalidCore("unknown record type"))?;
+            .ok_or(Failure::InvalidCore("unknown struct type"))?;
         let mut slots = vec![None; definition.fields.len()];
         for (field, value) in fields {
             let slot = slots
                 .get_mut(*field)
-                .ok_or(Failure::InvalidCore("unknown record field"))?;
+                .ok_or(Failure::InvalidCore("unknown struct field"))?;
             if slot.is_some() {
-                return Err(Failure::InvalidCore("duplicate record initializer").into());
+                return Err(Failure::InvalidCore("duplicate struct initializer").into());
             }
             let value = self.expr(value, frame)?;
             validate(self.program, &value, definition.fields[*field].ty, 0)?;
@@ -403,26 +403,26 @@ impl Evaluator<'_> {
         let fields = slots
             .into_iter()
             .collect::<Option<Vec<_>>>()
-            .ok_or(Failure::InvalidCore("record initializer is missing fields"))?;
-        Ok(Value::Record { ty, fields })
+            .ok_or(Failure::InvalidCore("struct initializer is missing fields"))?;
+        Ok(Value::Struct { ty, fields })
     }
 
     fn set_field(
         &mut self,
         frame: &mut Frame<'_>,
-        place: &RecordPlace,
+        place: &StructPlace,
         fields: &[usize],
         value: &Expr,
         update: Option<Binary>,
         span: Span,
     ) -> Evaluation<()> {
         match place {
-            RecordPlace::Local { slot } => {
+            StructPlace::Local { slot } => {
                 let root = frame
                     .locals
                     .get_mut(*slot)
                     .and_then(Option::as_mut)
-                    .ok_or(Failure::InvalidCore("unknown record local"))?;
+                    .ok_or(Failure::InvalidCore("unknown struct local"))?;
                 let field = field_mut(root, fields)?;
                 let ty = field.ty();
                 let old = update.map(|_| field.clone());
@@ -432,7 +432,7 @@ impl Evaluator<'_> {
                     fields,
                 )? = value;
             }
-            RecordPlace::Element {
+            StructPlace::Element {
                 array,
                 index,
                 span: site,
@@ -500,13 +500,13 @@ impl Evaluator<'_> {
                 let index = index_value(self.expr(index, frame)?)?;
                 Ok(get_element(frame, *array, index, expr.span)?)
             }
-            ExprKind::Record { ty, fields } => self.record(*ty, fields, frame),
+            ExprKind::Struct { ty, fields } => self.make_struct(*ty, fields, frame),
             ExprKind::Field { base, field } => {
-                let Value::Record { mut fields, .. } = self.expr(base, frame)? else {
-                    return Err(Failure::InvalidCore("field base is not a record").into());
+                let Value::Struct { mut fields, .. } = self.expr(base, frame)? else {
+                    return Err(Failure::InvalidCore("field base is not a struct").into());
                 };
                 if *field >= fields.len() {
-                    return Err(Failure::InvalidCore("unknown record field").into());
+                    return Err(Failure::InvalidCore("unknown struct field").into());
                 }
                 Ok(fields.swap_remove(*field))
             }
@@ -554,9 +554,9 @@ impl Evaluator<'_> {
                             Value::Bool(x) => u64::from(x),
                             Value::Int(_, bits) => bits,
                             Value::Enum { tag, .. } => u64::from(tag),
-                            Value::Record { .. } => {
+                            Value::Struct { .. } => {
                                 return Err(
-                                    Failure::InvalidCore("unexpected record payload").into()
+                                    Failure::InvalidCore("unexpected struct payload").into()
                                 );
                             }
                         }
@@ -653,12 +653,12 @@ impl Evaluator<'_> {
 
 fn field_mut<'a>(mut root: &'a mut Value, path: &[usize]) -> Result<&'a mut Value, Failure> {
     for index in path {
-        let Value::Record { fields, .. } = root else {
-            return Err(Failure::InvalidCore("field base is not a record"));
+        let Value::Struct { fields, .. } = root else {
+            return Err(Failure::InvalidCore("field base is not a struct"));
         };
         root = fields
             .get_mut(*index)
-            .ok_or(Failure::InvalidCore("unknown record field"))?;
+            .ok_or(Failure::InvalidCore("unknown struct field"))?;
     }
     Ok(root)
 }
@@ -777,16 +777,16 @@ fn unary(op: Unary, value: Value, span: Span) -> Result<Value, Failure> {
 
 fn validate(program: &Program, value: &Value, ty: Type, depth: usize) -> Result<(), Failure> {
     validate_scalar(value, ty)?;
-    if let Value::Record { ty, fields } = value {
+    if let Value::Struct { ty, fields } = value {
         if depth >= 32 {
-            return Err(Failure::InvalidCore("record exceeds maximum nesting"));
+            return Err(Failure::InvalidCore("struct exceeds maximum nesting"));
         }
         let definition = program
-            .records
+            .structs
             .get(*ty as usize)
-            .ok_or(Failure::InvalidCore("unknown record type"))?;
+            .ok_or(Failure::InvalidCore("unknown struct type"))?;
         if definition.fields.len() != fields.len() {
-            return Err(Failure::InvalidCore("unexpected number of record fields"));
+            return Err(Failure::InvalidCore("unexpected number of struct fields"));
         }
         for (field, value) in definition.fields.iter().zip(fields) {
             validate(program, value, field.ty, depth + 1)?;

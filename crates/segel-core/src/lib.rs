@@ -28,7 +28,8 @@ pub enum Type {
     U64,
     Usize,
     Enum(u32),
-    Record(u32),
+    #[serde(alias = "record")]
+    Struct(u32),
 }
 
 impl Type {
@@ -38,7 +39,7 @@ impl Type {
             Self::I16 | Self::U16 => Some(16),
             Self::I32 | Self::U32 => Some(32),
             Self::I64 | Self::Isize | Self::U64 | Self::Usize => Some(64),
-            Self::Unit | Self::Bool | Self::Enum(_) | Self::Record(_) => None,
+            Self::Unit | Self::Bool | Self::Enum(_) | Self::Struct(_) => None,
         }
     }
 
@@ -62,7 +63,8 @@ pub enum Value {
         tag: u32,
         payload: u64,
     },
-    Record {
+    #[serde(alias = "record")]
+    Struct {
         ty: u32,
         fields: Vec<Value>,
     },
@@ -75,7 +77,7 @@ impl Value {
             Self::Bool(_) => Type::Bool,
             Self::Int(ty, _) => *ty,
             Self::Enum { ty, .. } => Type::Enum(*ty),
-            Self::Record { ty, .. } => Type::Record(*ty),
+            Self::Struct { ty, .. } => Type::Struct(*ty),
         }
     }
 }
@@ -153,7 +155,8 @@ pub enum ExprKind {
         array: ArrayBase,
         index: Box<Expr>,
     },
-    Record {
+    #[serde(alias = "record")]
+    Struct {
         ty: u32,
         fields: Vec<(usize, Expr)>,
     },
@@ -232,7 +235,7 @@ pub enum StmtKind {
         place_span: Span,
     },
     SetField {
-        place: RecordPlace,
+        place: StructPlace,
         fields: Vec<usize>,
         value: Expr,
         update: Option<Binary>,
@@ -270,7 +273,7 @@ pub enum StmtKind {
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
-pub enum RecordPlace {
+pub enum StructPlace {
     Local {
         slot: usize,
     },
@@ -364,16 +367,16 @@ pub struct EnumType {
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
-pub struct RecordField {
+pub struct StructField {
     pub name: String,
     pub ty: Type,
     pub offset: u32,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
-pub struct RecordType {
+pub struct StructType {
     pub name: String,
-    pub fields: Vec<RecordField>,
+    pub fields: Vec<StructField>,
     pub size: u32,
     pub align: u32,
 }
@@ -400,18 +403,18 @@ pub struct Program {
     pub version: u32,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub enums: Vec<EnumType>,
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub records: Vec<RecordType>,
+    #[serde(default, alias = "records", skip_serializing_if = "Vec::is_empty")]
+    pub structs: Vec<StructType>,
     pub functions: Vec<Function>,
 }
 
 impl Program {
     pub fn layout(&self, ty: Type) -> Layout {
-        if let Type::Record(id) = ty {
-            let record = &self.records[id as usize];
+        if let Type::Struct(id) = ty {
+            let structure = &self.structs[id as usize];
             Layout {
-                size: record.size,
-                align: record.align,
+                size: structure.size,
+                align: structure.align,
             }
         } else {
             Layout::scalar(ty)

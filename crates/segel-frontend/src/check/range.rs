@@ -85,7 +85,7 @@ impl<'s> Constraints<'_, '_, 's> {
             | ExprKind::Cast(..)
             | ExprKind::Call(..)
             | ExprKind::Field(..)
-            | ExprKind::Record(..) => self.checker.hint(expression),
+            | ExprKind::Struct(..) => self.checker.hint(expression),
             ExprKind::Array(_)
             | ExprKind::Repeat(..)
             | ExprKind::Index(..)

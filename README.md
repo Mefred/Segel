@@ -4,7 +4,7 @@ Segel is a research programming language and compiler for LLM-generated native s
 
 The repository contains the language design, a Rust implementation of an initial checked subset, an independent reference evaluator, a native x86-64 backend, and reproducible benchmarks. Segel source files use the `.sg` extension.
 
-**Project status:** early research prototype, not production-ready. The compiler implements a single-module scalar and copyable-record subset of the v0 design on x86-64 Linux. Packages, host capabilities, concurrency and several other specified features are not implemented yet. No end-to-end LLM-generation advantage has been measured. The [implementation log](PROGRESS.md) is the authoritative list of what works.
+**Project status:** early research prototype, not production-ready. The compiler implements a single-module scalar and copyable-struct subset of the v0 design on x86-64 Linux. Packages, host capabilities, concurrency and several other specified features are not implemented yet. No end-to-end LLM-generation advantage has been measured. The [implementation log](PROGRESS.md) is the authoritative list of what works.
 
 The experimental construction interface lets a client declare and inspect typed holes, apply atomic semantic edits, and build a closed snapshot with `segel build-graph`. Ordinary Segel expressions can fill a hole directly. The research track compares that workflow with strong source controls before changing canonical project storage. [Protocol](design/construction-specification.md), [reassessment](design/llm-native-reassessment.md), [executable experiments](benchmarks/construction/README.md).
 
@@ -138,7 +138,7 @@ fn clamp(a: i8) -> i8 requires(a >= -10) ensures(result >= a) = a + 1;
 | Area | Implemented in this snapshot | Specified target or planned |
 | --- | --- | --- |
 | Source module | One `.sg` file; free functions and enums; `pub fn main() -> i32` | Multi-file packages, imports, visibility rules |
-| Types | Fixed-width integers, `bool`, unit, fixed arrays, slice references, nominal enums, prelude `Option`/`Result` | Records/structs, floats, strings/bytes, owned heap types, general generics, owned references |
+| Types | Fixed-width integers, `bool`, unit, fixed arrays, slice references, nominal enums, prelude `Option`/`Result`, copyable nested structs | Floats, strings/bytes, owned heap types, general generics, owned references |
 | Arithmetic and casts | Checked `+ - * / %`, unary `-`, `!`, `~`, bitwise operators, shifts, `as` checked casts, `core::wrapping_*` intrinsics | SIMD, bulk operations, broader numeric library |
 | Control flow | `if`/`else`, `while`, range `for`, shared and exclusive view iteration, `break`, `continue`, `match`, `assert`, single-transfer guards | General iterators, labels, effects |
 | Arrays and slices | Fixed local arrays up to 64 KiB/function, repeat literals, inferred lengths, equality, element mutation, slice parameters and reborrows | Dynamic arrays, split views, returned/stored references, temporary array-literal borrows |

@@ -1,12 +1,12 @@
 mod range;
-pub(crate) mod records;
+pub(crate) mod structs;
 
 use std::collections::HashMap;
 
 use segel_core::{
     Argument, ArrayBase, ArrayType, Binary, Borrow, EnumType, Expr, ExprKind, FORMAT_VERSION,
-    Function, MatchArm, Parameter, Postcondition, Program, RecordPlace, RecordType, Span, Stmt,
-    StmtKind, Type, Unary, Value, ViewType,
+    Function, MatchArm, Parameter, Postcondition, Program, Span, Stmt, StmtKind, StructPlace,
+    StructType, Type, Unary, Value, ViewType,
 };
 
 use crate::parse::LocalType;
@@ -28,19 +28,19 @@ type SignatureLookup<'a> = dyn Fn(&str) -> Option<&'a Signature> + 'a;
 pub(crate) fn validate_partial<'a>(
     function: parse::Function<'_>,
     signature: &'a SignatureLookup<'a>,
-    records: &'a [RecordType],
+    structs: &'a [StructType],
 ) -> Result<()> {
     // The probe can express unknown scalar values. Its temporary core is never published.
-    Body::lower(function, signature, &[], records, true).map(drop)
+    Body::lower(function, signature, &[], structs, true).map(drop)
 }
 
 pub(crate) fn check(file: parse::File<'_>) -> Result<Module> {
     let parse::File {
         functions: syntax,
         enums,
-        mut records,
+        mut structs,
     } = file;
-    records::finish(&mut records)?;
+    structs::finish(&mut structs)?;
     let mut signatures = HashMap::with_capacity(syntax.len());
     let mut entry = None;
     for (id, function) in syntax.iter().enumerate() {
@@ -82,7 +82,7 @@ pub(crate) fn check(file: parse::File<'_>) -> Result<Module> {
             function,
             &|name| signatures.get(name),
             &enums,
-            &records,
+            &structs,
             false,
         )?);
     }
@@ -90,7 +90,7 @@ pub(crate) fn check(file: parse::File<'_>) -> Result<Module> {
         program: Program {
             version: FORMAT_VERSION,
             enums,
-            records,
+            structs,
             functions,
         },
         entry,
@@ -121,7 +121,7 @@ enum Loop {
 struct Body<'f, 's> {
     signature: &'f SignatureLookup<'f>,
     enums: &'f [EnumType],
-    records: &'f [RecordType],
+    structs: &'f [StructType],
     scopes: Vec<HashMap<&'s str, Binding>>,
     locals: Vec<Type>,
     arrays: Vec<ArrayType>,
@@ -138,13 +138,13 @@ impl<'f, 's> Body<'f, 's> {
         function: parse::Function<'s>,
         signature: &'f SignatureLookup<'f>,
         enums: &'f [EnumType],
-        records: &'f [RecordType],
+        structs: &'f [StructType],
         partial: bool,
     ) -> Result<Function> {
         let mut this = Body {
             signature,
             enums,
-            records,
+            structs,
             scopes: vec![HashMap::new()],
             locals: Vec::new(),
             arrays: Vec::new(),
@@ -223,10 +223,10 @@ impl<'f, 's> Body<'f, 's> {
     fn expect_type(&self, got: Type, expected: Option<Type>, span: Span) -> Result<()> {
         if let Some(expected) = expected
             && expected != got
-            && (matches!(got, Type::Record(_)) || matches!(expected, Type::Record(_)))
+            && (matches!(got, Type::Struct(_)) || matches!(expected, Type::Struct(_)))
         {
             let name = |ty| match ty {
-                Type::Record(id) => self.records[id as usize].name.as_str(),
+                Type::Struct(id) => self.structs[id as usize].name.as_str(),
                 _ => display(ty),
             };
             return Err(error(
@@ -247,27 +247,27 @@ impl<'f, 's> Body<'f, 's> {
         Ok(())
     }
 
-    fn reserve_record(&mut self, ty: Type, span: Span) -> Result<()> {
-        if matches!(ty, Type::Record(_)) {
-            let layout = records::layout(self.records, ty);
+    fn reserve_struct(&mut self, ty: Type, span: Span) -> Result<()> {
+        if matches!(ty, Type::Struct(_)) {
+            let layout = structs::layout(self.structs, ty);
             self.reserve(layout.size + layout.align - 1, span)?;
         }
         Ok(())
     }
 
-    fn record_type(&self, name: &str, span: Span) -> Result<Type> {
-        self.records
+    fn struct_type(&self, name: &str, span: Span) -> Result<Type> {
+        self.structs
             .iter()
-            .position(|record| record.name == name)
-            .map(|id| Type::Record(id as u32))
-            .ok_or_else(|| error("S0125", span, format!("unknown record `{name}`")))
+            .position(|structure| structure.name == name)
+            .map(|id| Type::Struct(id as u32))
+            .ok_or_else(|| error("S0125", span, format!("unknown struct `{name}`")))
     }
 
     fn field(&self, ty: Type, name: &str, span: Span) -> Result<(usize, Type)> {
-        let Type::Record(id) = ty else {
-            return Err(error("S0125", span, "field access requires a record"));
+        let Type::Struct(id) = ty else {
+            return Err(error("S0125", span, "field access requires a struct"));
         };
-        self.records[id as usize]
+        self.structs[id as usize]
             .fields
             .iter()
             .enumerate()
@@ -276,17 +276,17 @@ impl<'f, 's> Body<'f, 's> {
             .ok_or_else(|| error("S0125", span, format!("unknown field `{name}`")))
     }
 
-    fn record_value(
+    fn struct_value(
         &mut self,
         name: &str,
         fields: &[(&str, Span, parse::Expr<'s>)],
         expected: Option<Type>,
         span: Span,
     ) -> Result<(Expr, Type)> {
-        let ty = self.record_type(name, span)?;
+        let ty = self.struct_type(name, span)?;
         self.expect_type(ty, expected, span)?;
-        let Type::Record(id) = ty else { unreachable!() };
-        let size = self.records[id as usize].fields.len();
+        let Type::Struct(id) = ty else { unreachable!() };
+        let size = self.structs[id as usize].fields.len();
         let mut initialized = vec![false; size];
         let mut values = Vec::with_capacity(size);
         for &(field, site, ref value) in fields {
@@ -301,18 +301,18 @@ impl<'f, 's> Body<'f, 's> {
             values.push((slot, self.expr(value, Some(ty))?.0));
         }
         if let Some(missing) = initialized.iter().position(|initialized| !initialized) {
-            let field = &self.records[id as usize].fields[missing].name;
+            let field = &self.structs[id as usize].fields[missing].name;
             return Err(error(
                 "S0125",
                 span,
-                format!("record literal is missing field `{field}`"),
+                format!("struct literal is missing field `{field}`"),
             ));
         }
-        self.reserve_record(ty, span)?;
+        self.reserve_struct(ty, span)?;
         Ok((
             Expr {
                 span,
-                kind: ExprKind::Record {
+                kind: ExprKind::Struct {
                     ty: id,
                     fields: values,
                 },
@@ -330,9 +330,9 @@ impl<'f, 's> Body<'f, 's> {
     ) -> Result<StmtKind> {
         let mut base = target;
         let mut names = Vec::new();
-        while let parse::ExprKind::Field(record, name) = &base.kind {
+        while let parse::ExprKind::Field(structure, name) = &base.kind {
             names.push((*name, base.span));
-            base = record;
+            base = structure;
         }
         let (place, mut ty) = match &base.kind {
             parse::ExprKind::Name(name) => {
@@ -342,10 +342,10 @@ impl<'f, 's> Body<'f, 's> {
                     return Err(error(
                         "S0125",
                         base.span,
-                        "field assignment requires record storage",
+                        "field assignment requires struct storage",
                     ));
                 };
-                (RecordPlace::Local { slot: binding.slot }, ty)
+                (StructPlace::Local { slot: binding.slot }, ty)
             }
             parse::ExprKind::Index(name, index) => {
                 let array = self.array(name, base.span)?;
@@ -354,7 +354,7 @@ impl<'f, 's> Body<'f, 's> {
                 }
                 let (index, _) = self.expr(index, Some(Type::Usize))?;
                 (
-                    RecordPlace::Element {
+                    StructPlace::Element {
                         array: array.base,
                         index,
                         span: base.span,
@@ -365,7 +365,7 @@ impl<'f, 's> Body<'f, 's> {
             parse::ExprKind::Deref(name) => {
                 let (array, slot, ty) = self.iteration_item(name, base.span)?;
                 (
-                    RecordPlace::Element {
+                    StructPlace::Element {
                         array,
                         index: local(slot, base.span),
                         span: base.span,
@@ -417,7 +417,7 @@ impl<'f, 's> Body<'f, 's> {
         }
         let slot = match ty {
             LocalType::Scalar(ty) => {
-                self.reserve_record(ty, span)?;
+                self.reserve_struct(ty, span)?;
                 self.slot(ty)
             }
             LocalType::MutableItem { index, .. } => index,
@@ -435,7 +435,7 @@ impl<'f, 's> Body<'f, 's> {
                         "enum elements are outside the current fixed-array layout profile",
                     ));
                 }
-                let layout = records::layout(self.records, ty.element);
+                let layout = structs::layout(self.structs, ty.element);
                 let bytes = ty
                     .length
                     .checked_mul(layout.size)
@@ -737,7 +737,7 @@ impl<'f, 's> Body<'f, 's> {
                     };
                     let item_slot = self.bind(name, item, false, span)?;
                     if !*mutable {
-                        self.reserve_record(array.element, span)?;
+                        self.reserve_struct(array.element, span)?;
                     }
                     let loop_kind = Loop::For {
                         slot: index,
@@ -924,7 +924,7 @@ impl<'f, 's> Body<'f, 's> {
                     })
                 }
             }
-            Record(name, _) => self.record_type(name, expression.span).ok(),
+            Struct(name, _) => self.struct_type(name, expression.span).ok(),
             Call("len", true, _) => Some(Type::Usize),
             Unary(_, input) => self.hint(input),
             Binary(op, ..) if comparison(*op) || logical(*op) => Some(Type::Bool),
@@ -1113,7 +1113,7 @@ impl<'f, 's> Body<'f, 's> {
             Ast::Index(name, index) => {
                 let array = self.array(name, span)?;
                 let (index, _) = self.expr(index, Some(Type::Usize))?;
-                self.reserve_record(array.element, span)?;
+                self.reserve_struct(array.element, span)?;
                 (
                     ExprKind::Element {
                         array: array.base,
@@ -1122,7 +1122,7 @@ impl<'f, 's> Body<'f, 's> {
                     array.element,
                 )
             }
-            Ast::Record(name, fields) => return self.record_value(name, fields, expected, span),
+            Ast::Struct(name, fields) => return self.struct_value(name, fields, expected, span),
             Ast::Field(base, field) => {
                 if *field == "len"
                     && let Ast::Name(name) = base.kind
@@ -1146,7 +1146,7 @@ impl<'f, 's> Body<'f, 's> {
             }
             Ast::Deref(name) => {
                 let (array, index, element) = self.iteration_item(name, span)?;
-                self.reserve_record(element, span)?;
+                self.reserve_struct(element, span)?;
                 (
                     ExprKind::Element {
                         array,
@@ -1256,7 +1256,7 @@ impl<'f, 's> Body<'f, 's> {
                         format!("`{name}` expects {} arguments", signature.parameters.len()),
                     ));
                 }
-                self.reserve_record(signature.result, span)?;
+                self.reserve_struct(signature.result, span)?;
                 let arguments = arguments
                     .iter()
                     .zip(&signature.parameters)
@@ -1488,7 +1488,7 @@ impl<'f, 's> Body<'f, 's> {
         {
             if !matches!(op, Binary::Eq | Binary::Ne)
                 || left_type != right_type
-                || matches!(left_type.element, Type::Record(_))
+                || matches!(left_type.element, Type::Struct(_))
             {
                 return Err(error(
                     "S0102",
@@ -1743,7 +1743,7 @@ fn display(ty: Type) -> &'static str {
         Type::U64 => "u64",
         Type::Usize => "usize",
         Type::Enum(_) => "enum",
-        Type::Record(_) => "record",
+        Type::Struct(_) => "struct",
     }
 }
 fn logical(op: Binary) -> bool {

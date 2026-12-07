@@ -5,8 +5,8 @@ use cranelift_frontend::{FunctionBuilder, Switch, Variable};
 use cranelift_module::{FuncId, Module};
 use cranelift_object::ObjectModule;
 use segel_core::{
-    Argument, ArrayBase, Binary, Expr, ExprKind, Function, MatchArm, Parameter, Program,
-    RecordPlace, Span, Stmt, StmtKind, Trap, Type, Unary, Value, ViewType,
+    Argument, ArrayBase, Binary, Expr, ExprKind, Function, MatchArm, Parameter, Program, Span,
+    Stmt, StmtKind, StructPlace, Trap, Type, Unary, Value, ViewType,
 };
 
 pub(crate) struct Lower<'a, 'm> {
@@ -62,7 +62,7 @@ impl<'a, 'm> Lower<'a, 'm> {
         let post_slot = function.postcondition.as_ref().map(|post| post.slot);
         for (index, &ty) in function.locals.iter().enumerate() {
             let var = this.ir.declare_var(ir_type(ty));
-            if matches!(ty, Type::Record(_)) && index >= parameters && Some(index) != post_slot {
+            if matches!(ty, Type::Struct(_)) && index >= parameters && Some(index) != post_slot {
                 let address = this.temporary(ty);
                 this.ir.def_var(var, address);
             }
@@ -79,7 +79,7 @@ impl<'a, 'm> Lower<'a, 'm> {
             this.arrays.push((slot, ty));
         }
         let mut args = this.ir.block_params(entry).to_vec().into_iter();
-        if matches!(function.result, Type::Record(_)) {
+        if matches!(function.result, Type::Struct(_)) {
             this.return_storage = args.next();
         }
         let mut scalar = 0;
@@ -125,7 +125,7 @@ impl<'a, 'm> Lower<'a, 'm> {
                 StmtKind::Set { slot, value } => {
                     let value = self.expr(value).0;
                     let (variable, ty) = self.locals[*slot];
-                    if matches!(ty, Type::Record(_)) {
+                    if matches!(ty, Type::Struct(_)) {
                         let target = self.ir.use_var(variable);
                         self.store_value(target, value, ty, 0);
                     } else {
@@ -138,7 +138,7 @@ impl<'a, 'm> Lower<'a, 'm> {
                     for (index, element) in elements.iter().enumerate() {
                         let value = self.expr(element).0;
                         let offset = index as i32 * stride;
-                        if matches!(ty.element, Type::Record(_)) {
+                        if matches!(ty.element, Type::Struct(_)) {
                             let target = self.ir.ins().stack_addr(types::I64, slot, offset);
                             self.store_value(target, value, ty.element, 0);
                         } else {
@@ -176,11 +176,11 @@ impl<'a, 'm> Lower<'a, 'm> {
                     update,
                 } => {
                     let (address, ty) = match place {
-                        RecordPlace::Local { slot } => {
+                        StructPlace::Local { slot } => {
                             let (local, ty) = self.locals[*slot];
                             (self.ir.use_var(local), ty)
                         }
-                        RecordPlace::Element { array, index, span } => {
+                        StructPlace::Element { array, index, span } => {
                             let index = self.expr(index).0;
                             self.element_address(*array, index, *span)
                         }
@@ -293,8 +293,8 @@ impl<'a, 'm> Lower<'a, 'm> {
     fn return_value(&mut self, value: IrValue, ty: Type) {
         if let Some(exit) = self.postcondition_exit {
             self.ir.ins().jump(exit, &[value.into()]);
-        } else if matches!(ty, Type::Record(_)) {
-            let target = self.return_storage.expect("record result storage");
+        } else if matches!(ty, Type::Struct(_)) {
+            let target = self.return_storage.expect("struct result storage");
             self.store_value(target, value, ty, 0);
             self.ir.ins().return_(&[]);
         } else if matches!(ty, Type::Enum(_)) {
@@ -318,7 +318,7 @@ impl<'a, 'm> Lower<'a, 'm> {
                     Value::Unit => 0,
                     Value::Bool(x) => i64::from(*x),
                     Value::Int(_, x) => *x as i64,
-                    Value::Enum { .. } | Value::Record { .. } => unreachable!("checked constant"),
+                    Value::Enum { .. } | Value::Struct { .. } => unreachable!("checked constant"),
                 };
                 (self.ir.ins().iconst(ir_type(value.ty()), bits), value.ty())
             }
@@ -329,7 +329,7 @@ impl<'a, 'm> Lower<'a, 'm> {
             ExprKind::Element { array, index } => {
                 let index = self.expr(index).0;
                 let (address, ty) = self.element_address(*array, index, span);
-                if matches!(ty, Type::Record(_)) {
+                if matches!(ty, Type::Struct(_)) {
                     // Later arguments can mutate the array after this value has been read.
                     let snapshot = self.temporary(ty);
                     self.store_value(snapshot, address, ty, 0);
@@ -338,8 +338,8 @@ impl<'a, 'm> Lower<'a, 'm> {
                     (self.load_value(address, ty, 0), ty)
                 }
             }
-            ExprKind::Record { ty, fields } => {
-                let ty = Type::Record(*ty);
+            ExprKind::Struct { ty, fields } => {
+                let ty = Type::Struct(*ty);
                 let address = self.temporary(ty);
                 for (field, expr) in fields {
                     let (offset, ty) = self.field_layout(ty, &[*field]);
@@ -352,7 +352,7 @@ impl<'a, 'm> Lower<'a, 'm> {
                 let (base, ty, array_backed) = self.field_base(base);
                 let (offset, ty) = self.field_layout(ty, &[*field]);
                 let value = self.load_value(base, ty, offset);
-                if array_backed && matches!(ty, Type::Record(_)) {
+                if array_backed && matches!(ty, Type::Struct(_)) {
                     let snapshot = self.temporary(ty);
                     self.store_value(snapshot, value, ty, 0);
                     (snapshot, ty)
@@ -415,7 +415,7 @@ impl<'a, 'm> Lower<'a, 'm> {
                 arguments,
             } => {
                 let ty = self.program.functions[*function].result;
-                let destination = matches!(ty, Type::Record(_)).then(|| self.temporary(ty));
+                let destination = matches!(ty, Type::Struct(_)).then(|| self.temporary(ty));
                 let mut args =
                     Vec::with_capacity(arguments.len() + usize::from(destination.is_some()));
                 args.extend(destination);
@@ -824,10 +824,10 @@ impl<'a, 'm> Lower<'a, 'm> {
     fn field_layout(&self, mut ty: Type, fields: &[usize]) -> (i32, Type) {
         let mut offset = 0;
         for &index in fields {
-            let Type::Record(id) = ty else {
+            let Type::Struct(id) = ty else {
                 unreachable!("checked field path")
             };
-            let field = &self.program.records[id as usize].fields[index];
+            let field = &self.program.structs[id as usize].fields[index];
             offset += field.offset as i32;
             ty = field.ty;
         }
@@ -854,7 +854,7 @@ impl<'a, 'm> Lower<'a, 'm> {
     }
 
     fn load_value(&mut self, address: IrValue, ty: Type, offset: i32) -> IrValue {
-        if matches!(ty, Type::Record(_)) {
+        if matches!(ty, Type::Struct(_)) {
             self.ir.ins().iadd_imm_s(address, i64::from(offset))
         } else {
             self.ir
@@ -864,9 +864,9 @@ impl<'a, 'm> Lower<'a, 'm> {
     }
 
     fn store_value(&mut self, destination: IrValue, value: IrValue, ty: Type, offset: i32) {
-        if let Type::Record(id) = ty {
+        if let Type::Struct(id) = ty {
             let new_base = self.ir.ins().iadd_imm_s(destination, i64::from(offset));
-            self.copy_record(new_base, value, id, 0);
+            self.copy_struct(new_base, value, id, 0);
         } else {
             self.ir
                 .ins()
@@ -874,12 +874,12 @@ impl<'a, 'm> Lower<'a, 'm> {
         }
     }
 
-    fn copy_record(&mut self, destination: IrValue, source: IrValue, id: u32, base: i32) {
+    fn copy_struct(&mut self, destination: IrValue, source: IrValue, id: u32, base: i32) {
         let program = self.program;
-        for field in &program.records[id as usize].fields {
+        for field in &program.structs[id as usize].fields {
             let offset = base + field.offset as i32;
-            if let Type::Record(id) = field.ty {
-                self.copy_record(destination, source, id, offset);
+            if let Type::Struct(id) = field.ty {
+                self.copy_struct(destination, source, id, offset);
             } else {
                 let value = self.load_value(source, field.ty, offset);
                 self.store_value(destination, value, field.ty, offset);
@@ -906,7 +906,7 @@ pub(crate) fn ir_type(ty: Type) -> ir::Type {
     if matches!(ty, Type::Enum(_)) {
         return types::I128;
     }
-    if matches!(ty, Type::Record(_)) {
+    if matches!(ty, Type::Struct(_)) {
         return types::I64;
     }
     match ty.width().unwrap_or(8) {

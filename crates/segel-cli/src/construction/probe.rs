@@ -34,8 +34,8 @@ pub(super) fn check(
         .iter()
         .map(|binding| binding.ty)
         .collect();
-    if boundaries && parameters.iter().any(|ty| matches!(ty, Type::Record(_))) {
-        return Err(error("record_boundary_requires_explicit_cases"));
+    if boundaries && parameters.iter().any(|ty| matches!(ty, Type::Struct(_))) {
+        return Err(error("struct_boundary_requires_explicit_cases"));
     }
     let module = workspace.validation_module()?;
     for case in &cases {
@@ -109,10 +109,10 @@ fn valid(program: &Program, value: &Value, ty: Type) -> bool {
         && match value {
             Value::Int(_, bits) => ty.width().is_some_and(|w| w == 64 || *bits < (1_u64 << w)),
             Value::Enum { .. } => false,
-            Value::Record { ty, fields } => {
-                program.records.get(*ty as usize).is_some_and(|record| {
-                    record.fields.len() == fields.len()
-                        && record
+            Value::Struct { ty, fields } => {
+                program.structs.get(*ty as usize).is_some_and(|structure| {
+                    structure.fields.len() == fields.len()
+                        && structure
                             .fields
                             .iter()
                             .zip(fields)

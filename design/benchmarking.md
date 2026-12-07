@@ -18,7 +18,7 @@ Freeze fixtures, permissible algorithms, outcomes and budgets before evaluation.
 | --- | --- | --- |
 | Checked array sum, search, byte filtering | Empty, short, non-multiple of SIMD width, hot cache and larger-than-cache data. Overlap and disjoint cases have explicit separate contracts. | Exact scalar results and first overflow location. A checked i32 sum starting with [2147483647, 1, -1] traps before its last item. |
 | Length-prefixed binary frames | Parse into caller-owned storage. Exercise truncation, zero-length payloads, oversized lengths and malformed trailing records. | Separate byte-state machine with exact byte order, quota and malformed-input behavior. |
-| Tagged event queue | Enum, separate arrays, compact records or relative IDs, with mixed variants and round trips. | Ordered event trace and invalid or stale handle rejection. |
+| Tagged event queue | Enum, separate arrays, compact structs or relative IDs, with mixed variants and round trips. | Ordered event trace and invalid or stale handle rejection. |
 | Graph build and walk | CSR and pointer/ID adjacency lanes, cyclic and duplicate edges, varying graph size and degree. | Independently computed reachability and distance vector. Match construction and cleanup boundaries. |
 | Retained objects and scratch | Interleave short-lived scratch and independently retained or removed objects. | Live-object trace, allocation charge, retained and peak memory, and separately mapped address space. |
 | Streaming CLI filter | Bounded caller buffers, partial reads/writes, absent authority and explicit I/O errors. | Exact outputs and host-call policy trace. Never assume a write is complete. |

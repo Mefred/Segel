@@ -1,6 +1,6 @@
 //! Conflicts involving temporary whole-array/view loans.
 
-use segel_core::{Argument, ArrayBase, Expr, ExprKind, RecordPlace, Span, Stmt, StmtKind};
+use segel_core::{Argument, ArrayBase, Expr, ExprKind, Span, Stmt, StmtKind, StructPlace};
 
 use crate::{Diagnostic, Result};
 
@@ -29,8 +29,8 @@ pub(crate) fn check(body: &[Stmt]) -> Result<()> {
                 loans.assignment(*array, index, value, *place_span)?;
             }
             StmtKind::SetField { place, value, .. } => match place {
-                RecordPlace::Local { .. } => loans.expression(value)?,
-                RecordPlace::Element { array, index, span } => {
+                StructPlace::Local { .. } => loans.expression(value)?,
+                StructPlace::Element { array, index, span } => {
                     loans.assignment(*array, index, value, *span)?
                 }
             },
@@ -122,7 +122,7 @@ impl Loans {
             | ExprKind::Cast { input, .. }
             | ExprKind::Field { base: input, .. }
             | ExprKind::Propagate { input, .. } => self.expression(input)?,
-            ExprKind::Record { fields, .. } => {
+            ExprKind::Struct { fields, .. } => {
                 for (_, value) in fields {
                     self.expression(value)?;
                 }

@@ -75,10 +75,10 @@
 (function_declaration
   name: (identifier) @function)
 
-(record_declaration name: (identifier) @type.definition)
-(record_expression name: (identifier) @type)
-(record_field name: (identifier) @property)
-(record_initializer name: (identifier) @property)
+(struct_declaration name: (identifier) @type.definition)
+(struct_expression name: (identifier) @type)
+(struct_field name: (identifier) @property)
+(struct_initializer name: (identifier) @property)
 
 ;; Enum names
 (enum_declaration

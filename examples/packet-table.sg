@@ -1,4 +1,4 @@
-// Decode an unsigned word into a routing update and apply it to a fixed table.
+// Decode an unsigned word into a nested struct and apply it to a fixed table.
 struct Address { port: usize, priority: u16 }
 struct Update { route: Address, bytes: u16 }
 struct Counter { amount: u32, priority: u16, seen: bool }

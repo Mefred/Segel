@@ -1,7 +1,7 @@
 use std::collections::HashMap;
 
 use segel_core::{
-    ArrayBase, ArrayType, Binary, EnumType, EnumVariant, Parameter, RecordField, RecordType, Span,
+    ArrayBase, ArrayType, Binary, EnumType, EnumVariant, Parameter, Span, StructField, StructType,
     Type, Unary, ViewType,
 };
 
@@ -36,7 +36,7 @@ impl<'s> Expr<'s> {
             ExprKind::Match(input, arms) => input
                 .depth
                 .max(arms.iter().map(|(_, expr)| expr.depth).max().unwrap_or(0)),
-            ExprKind::Record(_, fields) => fields
+            ExprKind::Struct(_, fields) => fields
                 .iter()
                 .map(|(_, _, value)| value.depth)
                 .max()
@@ -73,7 +73,7 @@ pub(crate) enum ExprKind<'s> {
     Try(Box<Expr<'s>>),
     Index(&'s str, Box<Expr<'s>>),
     Field(Box<Expr<'s>>, &'s str),
-    Record(&'s str, Vec<(&'s str, Span, Expr<'s>)>),
+    Struct(&'s str, Vec<(&'s str, Span, Expr<'s>)>),
     Deref(&'s str),
     Borrow {
         name: &'s str,
@@ -165,12 +165,12 @@ pub(crate) struct Function<'s> {
 pub(crate) struct File<'s> {
     pub functions: Vec<Function<'s>>,
     pub enums: Vec<EnumType>,
-    pub records: Vec<RecordType>,
+    pub structs: Vec<StructType>,
 }
 
 pub(crate) fn parse<'s>(tokens: &[Token<'s>]) -> Result<File<'s>> {
     let mut names = HashMap::new();
-    let mut records = HashMap::new();
+    let mut structs = HashMap::new();
     let mut depth = 0usize;
     for pair in tokens.windows(2) {
         match pair[0].kind {
@@ -185,7 +185,7 @@ pub(crate) fn parse<'s>(tokens: &[Token<'s>]) -> Result<File<'s>> {
                             "this name belongs to a prelude enum",
                         ));
                     }
-                    if names.contains_key(name) || records.contains_key(name) {
+                    if names.contains_key(name) || structs.contains_key(name) {
                         return Err(Diagnostic::new(
                             "S0101",
                             pair[1].span,
@@ -195,7 +195,7 @@ pub(crate) fn parse<'s>(tokens: &[Token<'s>]) -> Result<File<'s>> {
                     let table = if declaration == "enum" {
                         &mut names
                     } else {
-                        &mut records
+                        &mut structs
                     };
                     table.insert(name, table.len() as u32);
                 }
@@ -208,9 +208,9 @@ pub(crate) fn parse<'s>(tokens: &[Token<'s>]) -> Result<File<'s>> {
         cursor: 0,
         nesting: 0,
         enums: names,
-        records,
+        structs,
         definitions: Vec::new(),
-        record_definitions: Vec::new(),
+        struct_definitions: Vec::new(),
         applications: HashMap::new(),
     };
     let mut functions = Vec::new();
@@ -222,7 +222,7 @@ pub(crate) fn parse<'s>(tokens: &[Token<'s>]) -> Result<File<'s>> {
         } else if parser.at("struct")
             || (parser.at("pub") && parser.tokens[parser.cursor + 1].kind == Kind::Word("struct"))
         {
-            parser.record_declaration()?;
+            parser.struct_declaration()?;
         } else {
             functions.push(parser.function()?);
         }
@@ -255,18 +255,18 @@ pub(crate) fn parse<'s>(tokens: &[Token<'s>]) -> Result<File<'s>> {
     Ok(File {
         functions,
         enums,
-        records: parser.record_definitions,
+        structs: parser.struct_definitions,
     })
 }
 
 fn validate_enum_layouts(enums: &[EnumType]) -> Result<()> {
     for definition in enums {
         for variant in &definition.variants {
-            if matches!(variant.payload, Some(Type::Record(_))) {
+            if matches!(variant.payload, Some(Type::Struct(_))) {
                 return Err(Diagnostic::new(
                     "S0004",
                     Span::default(),
-                    "record enum payloads are outside this profile",
+                    "struct enum payloads are outside this profile",
                 ));
             }
             if let Some(Type::Enum(id)) = variant.payload
@@ -294,9 +294,9 @@ struct Parser<'t, 's> {
     cursor: usize,
     nesting: u16,
     enums: HashMap<&'s str, u32>,
-    records: HashMap<&'s str, u32>,
+    structs: HashMap<&'s str, u32>,
     definitions: Vec<EnumType>,
-    record_definitions: Vec<RecordType>,
+    struct_definitions: Vec<StructType>,
     applications: HashMap<(&'s str, Type, Option<Type>), u32>,
 }
 
@@ -306,9 +306,9 @@ pub(crate) fn scalar_fragment<'s>(tokens: &[Token<'s>]) -> Result<Expr<'s>> {
         cursor: 0,
         nesting: 0,
         enums: HashMap::new(),
-        records: HashMap::new(),
+        structs: HashMap::new(),
         definitions: Vec::new(),
-        record_definitions: Vec::new(),
+        struct_definitions: Vec::new(),
         applications: HashMap::new(),
     };
     let expression = parser.expr(0)?;
@@ -380,8 +380,8 @@ impl<'s> Parser<'_, 's> {
         if let Some(&id) = self.enums.get(name) {
             return Ok(Type::Enum(id));
         }
-        if let Some(&id) = self.records.get(name) {
-            return Ok(Type::Record(id));
+        if let Some(&id) = self.structs.get(name) {
+            return Ok(Type::Struct(id));
         }
         if matches!(name, "Option" | "Result") {
             self.expect("<")?;
@@ -446,7 +446,7 @@ impl<'s> Parser<'_, 's> {
         Ok(())
     }
 
-    fn record_declaration(&mut self) -> Result<()> {
+    fn struct_declaration(&mut self) -> Result<()> {
         self.take("pub");
         self.expect("struct")?;
         let (name, _) = self.ident()?;
@@ -455,7 +455,7 @@ impl<'s> Parser<'_, 's> {
         while !self.at("}") {
             let (name, _) = self.ident()?;
             self.expect(":")?;
-            fields.push(RecordField {
+            fields.push(StructField {
                 name: name.to_owned(),
                 ty: self.ty()?,
                 offset: 0,
@@ -465,7 +465,7 @@ impl<'s> Parser<'_, 's> {
             }
         }
         self.expect("}")?;
-        self.record_definitions.push(RecordType {
+        self.struct_definitions.push(StructType {
             name: name.to_owned(),
             fields,
             size: 0,
@@ -970,7 +970,7 @@ impl<'s> Parser<'_, 's> {
                         }
                     }
                     self.expect("}")?;
-                    ExprKind::Record(name, fields)
+                    ExprKind::Struct(name, fields)
                 } else if intrinsic {
                     return Err(self.error("expected a call to the intrinsic"));
                 } else {

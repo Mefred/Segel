@@ -63,8 +63,8 @@ fn convert(syntax: parse::Expr<'_>) -> Result<Expr> {
             ty,
             value: Box::new(convert(*value)?),
         },
-        Ast::Record(name, fields) => Expr::Record {
-            record: name.to_owned(),
+        Ast::Struct(name, fields) => Expr::Struct {
+            structure: name.to_owned(),
             fields: fields
                 .into_iter()
                 .map(|(name, _, value)| {

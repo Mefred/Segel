@@ -24,11 +24,11 @@ pub(super) fn valid_id(id: &str) -> bool {
         && id.bytes().all(|c| c.is_ascii_alphanumeric() || c == b'_')
 }
 
-pub(super) fn function(function: &Function, records: usize) -> Result<(parse::Function<'_>, u32)> {
+pub(super) fn function(function: &Function, structs: usize) -> Result<(parse::Function<'_>, u32)> {
     let mut lower = Adapter {
         node: 0,
         holes: HashSet::new(),
-        records,
+        structs,
     };
     let interface = &function.interface;
     let span = lower.site()?;
@@ -94,13 +94,13 @@ fn identifier(id: &str, span: Span) -> Result<()> {
 struct Adapter<'a> {
     node: u32,
     holes: HashSet<&'a str>,
-    records: usize,
+    structs: usize,
 }
 
 impl<'a> Adapter<'a> {
     fn check_type(&self, ty: Type, span: Span) -> Result<()> {
         if matches!(ty, Type::Enum(_))
-            || matches!(ty, Type::Record(id) if id as usize >= self.records)
+            || matches!(ty, Type::Struct(id) if id as usize >= self.structs)
         {
             return Err(Diagnostic::new(
                 "S0202",
@@ -303,8 +303,8 @@ impl<'a> Adapter<'a> {
                     .collect::<Result<_>>()?;
                 ExprKind::Call(function, false, arguments)
             }
-            Expr::Record { record, fields } => {
-                identifier(record, span)?;
+            Expr::Struct { structure, fields } => {
+                identifier(structure, span)?;
                 let fields = fields
                     .iter()
                     .map(|field| {
@@ -313,7 +313,7 @@ impl<'a> Adapter<'a> {
                         Ok((field.name.as_str(), value.span, value))
                     })
                     .collect::<Result<_>>()?;
-                ExprKind::Record(record, fields)
+                ExprKind::Struct(structure, fields)
             }
             Expr::Field { value, field } => {
                 identifier(field, span)?;

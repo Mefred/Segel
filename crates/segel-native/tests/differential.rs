@@ -537,7 +537,7 @@ fn standalone_vm_runs_with_caller_owned_memory() {
 }
 
 #[test]
-fn nested_record_values_arrays_views_and_returns_match_model() {
+fn nested_struct_values_arrays_views_and_returns_match_model() {
     compare(
         r#"
         struct State { active: bool, data: Cell, len: u16 }
@@ -568,7 +568,7 @@ fn nested_record_values_arrays_views_and_returns_match_model() {
             let output = step(initial, &mut frame);
             assert(output.active && output.data.total == 405 && initial.data.total == 400);
             assert(frame[1].data.total == 400);
-            // Reading a record argument snapshots it before the later argument mutates the array.
+            // Reading a struct argument snapshots it before the later argument mutates the array.
             assert(digest(frame[0], rewrite(&mut frame)) == 408);
             assert(frame[0].data.total == 900);
             frame[0].data.total = 405;
@@ -604,9 +604,9 @@ fn nested_record_values_arrays_views_and_returns_match_model() {
 }
 
 #[test]
-fn semantic_record_fragments_build_the_same_native_behaviour() {
+fn semantic_struct_fragments_build_the_same_native_behaviour() {
     use segel_core::Type;
-    use segel_frontend::construction::{Binding, Edit, Interface, RecordDecl, Workspace};
+    use segel_frontend::construction::{Binding, Edit, Interface, StructDecl, Workspace};
 
     let mut workspace = Workspace::default();
     let declare = |id: &str, result| Edit::Declare {
@@ -627,8 +627,8 @@ fn semantic_record_fragments_build_the_same_native_behaviour() {
         .apply(
             0,
             vec![
-                Edit::DeclareRecord {
-                    record: RecordDecl {
+                Edit::DeclareStruct {
+                    structure: StructDecl {
                         id: "Count".to_owned(),
                         fields: vec![Binding {
                             name: "amount".to_owned(),
@@ -636,7 +636,7 @@ fn semantic_record_fragments_build_the_same_native_behaviour() {
                         }],
                     },
                 },
-                declare("entry_count", Type::Record(0)),
+                declare("entry_count", Type::Struct(0)),
                 declare("main", Type::I32),
                 fill("entry_count", "Count { amount: 33 }"),
                 fill("main", "(entry_count().amount + 9) as i32"),

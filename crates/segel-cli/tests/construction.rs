@@ -262,35 +262,69 @@ fn scalar_fragments_use_the_same_binary_intrinsics_as_source() {
 }
 
 #[test]
-fn typed_record_holes_are_inspectable_and_keep_nominal_identity() {
-    let pair = json!({"record":0});
+fn typed_struct_holes_are_inspectable_and_keep_nominal_identity() {
+    let pair = json!({"struct":0});
     let replies = exchange(vec![
         json!({"revision":0,"op":"apply","edits":[
-            {"op":"declare_record","record":{"id":"Pair","fields":[{"name":"first","ty":"u8"},{"name":"second","ty":"u32"}]}},
+            {"op":"declare_struct","struct":{"id":"Pair","fields":[{"name":"first","ty":"u8"},{"name":"second","ty":"u32"}]}},
             {"op":"declare","interface":{"id":"pair","result":pair,"parameters":[]}}
         ]}),
         json!({"revision":1,"op":"context","function":"pair","hole":"body"}),
-        json!({"revision":1,"op":"inspect_record","record":0}),
+        json!({"revision":1,"op":"inspect_struct","struct":0}),
         json!({"revision":1,"op":"apply","edits":[
-            {"op":"declare_record","record":{"id":"Other","fields":[{"name":"first","ty":"u8"},{"name":"second","ty":"u32"}]}},
+            {"op":"declare_struct","struct":{"id":"Other","fields":[{"name":"first","ty":"u8"},{"name":"second","ty":"u32"}]}},
             {"op":"fill_source","function":"pair","hole":"body","source":"Other {first: 1, second: 9}"}
         ]}),
         json!({"revision":1,"op":"apply","edits":[
             {"op":"fill_source","function":"pair","hole":"body","source":"Pair {second: 17, first: 1}"}
         ]}),
         json!({"revision":2,"op":"probe","function":"pair","cases":[{"arguments":[],"expected":
-            {"kind":"record","value":{"ty":0,"fields":[{"kind":"int","value":["u8",1]},{"kind":"int","value":["u32",17]}]}}
+            {"kind":"struct","value":{"ty":0,"fields":[{"kind":"int","value":["u8",1]},{"kind":"int","value":["u32",17]}]}}
         }]}),
         json!({"revision":2,"op":"snapshot"}),
     ]);
-    assert_eq!(replies[1]["result"]["expected_record"]["name"], "Pair");
+    assert_eq!(replies[1]["result"]["expected_struct"]["name"], "Pair");
     assert_eq!(replies[2]["result"]["fields"][1]["offset"], 4);
     assert_eq!(replies[3]["error"]["diagnostic"]["code"], "S0102");
     assert_eq!(replies[5]["result"]["assertions_passed"], 1);
-    assert_eq!(replies[6]["result"]["records"].as_array().unwrap().len(), 1);
+    assert_eq!(replies[6]["result"]["structs"].as_array().unwrap().len(), 1);
     let reopened = exchange(vec![
         json!({"revision":0,"op":"open","snapshot":replies[6]["result"]}),
         json!({"revision":1,"op":"snapshot"}),
     ]);
     assert_eq!(reopened[1]["result"], replies[6]["result"]);
+}
+
+#[test]
+fn legacy_struct_spellings_load_and_export_canonical_names() {
+    let replies = exchange(vec![
+        json!({"revision":0,"op":"open","snapshot":{
+            "format":1,
+            "records":[{"id":"Byte","fields":[{"name":"value","ty":"u8"}]}],
+            "functions":[{
+                "interface":{"id":"byte","result":{"record":0},"parameters":[]},
+                "body":{"op":"return","value":{"op":"record","record":"Byte",
+                        "fields":[{"name":"value","value":{"op":"int","value":7}}]}}
+            }]
+        }}),
+        json!({"revision":1,"op":"inspect_record","record":0}),
+        json!({"revision":1,"op":"apply","edits":[
+            {"op":"declare_record","record":{"id":"Empty","fields":[]}}
+        ]}),
+        json!({"revision":2,"op":"probe","function":"byte","cases":[{
+            "arguments":[],"expected":{"kind":"record","value":{
+                "ty":0,"fields":[{"kind":"int","value":["u8",7]}]
+            }}
+        }]}),
+        json!({"revision":2,"op":"snapshot"}),
+    ]);
+    assert_eq!(replies[1]["result"]["name"], "Byte");
+    assert_eq!(replies[3]["result"]["assertions_passed"], 1);
+    let exported = &replies[4]["result"];
+    assert!(exported.get("records").is_none());
+    assert_eq!(exported["structs"][1]["id"], "Empty");
+    let function = &exported["functions"][0];
+    assert_eq!(function["interface"]["result"], json!({"struct":0}));
+    assert_eq!(function["body"]["value"]["op"], "struct");
+    assert_eq!(function["body"]["value"]["struct"], "Byte");
 }

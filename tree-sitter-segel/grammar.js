@@ -36,7 +36,7 @@ module.exports = grammar({
     source_file: $ => repeat(choice(
       $.function_declaration,
       $.enum_declaration,
-      $.record_declaration,
+      $.struct_declaration,
     )),
 
     // ---------------------------------------------------------------- modules
@@ -83,15 +83,15 @@ module.exports = grammar({
 
     // ------------------------------------------------------------------ enums
 
-    record_declaration: $ => seq(
+    struct_declaration: $ => seq(
       optional('pub'), 'struct',
       field('name', $.identifier),
       '{',
-      optional(seq($.record_field, repeat(seq(',', $.record_field)), optional(','))),
+      optional(seq($.struct_field, repeat(seq(',', $.struct_field)), optional(','))),
       '}',
     ),
 
-    record_field: $ => seq(field('name', $.identifier), ':', field('type', $.type)),
+    struct_field: $ => seq(field('name', $.identifier), ':', field('type', $.type)),
 
     enum_declaration: $ => seq(
       optional('pub'),
@@ -441,7 +441,7 @@ module.exports = grammar({
       $.unit_expression,
       $.parenthesized_expression,
       $.array_expression,
-      $.record_expression,
+      $.struct_expression,
       $.contextual_variant_expression,
       $.qualified_call_expression,
       $.call_expression,
@@ -473,14 +473,14 @@ module.exports = grammar({
       ),
     ),
 
-    record_expression: $ => seq(
+    struct_expression: $ => seq(
       field('name', $.identifier),
       '{',
-      optional(seq($.record_initializer, repeat(seq(',', $.record_initializer)), optional(','))),
+      optional(seq($.struct_initializer, repeat(seq(',', $.struct_initializer)), optional(','))),
       '}',
     ),
 
-    record_initializer: $ => seq(field('name', $.identifier), ':', field('value', $.expression)),
+    struct_initializer: $ => seq(field('name', $.identifier), ':', field('value', $.expression)),
 
     contextual_variant_expression: $ => seq(
       '.',
