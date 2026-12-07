@@ -134,3 +134,7 @@ Truncating and bit-preserving casts join checked numeric casts. The compiler val
 ## Hosted standard streams
 
 Local manifests can grant stdin and stdout. Hosted functions pass opaque stream references and declare `effects(io)`. The stream filter uses a bounded stack buffer, a separate transformation module, and checked subranges for partial writes. Reference tests script interruptions and short replies. Native tests cover closed pipes, invalid bounds and exact binary output. Owned file handles and allocation remain open. [Stream project](examples/stream-project/project.sgproject), [stream pilot](benchmarks/streams/README.md).
+
+## Checked project sessions
+
+`segel session project.sgproject` loads a project with its stream authority, serves batched function context from a revision-local index, and validates atomic edits across modules. Project diagnostics and context use module-local offsets. Tests cover a rejected provider-only rename, the accepted provider-and-callers rename, and stale revision rejection. Each edit still rechecks the whole project. [Session protocol](design/llm-integration.md#implemented-local-session-protocol).

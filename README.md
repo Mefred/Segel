@@ -67,7 +67,7 @@ echo $?
 target/release/segel check --json examples/frame.sg
 ```
 
-For editor or agent integration, `segel session` serves JSON Lines requests over standard input and output. It maintains one in-memory document, caches successful checks, and commits edits only after the candidate text checks:
+For editor or agent integration, `segel session` serves JSON Lines requests over standard input and output. It caches validation and publishes changes only after checking:
 
 ```sh
 printf '%s\n' \
@@ -77,6 +77,13 @@ printf '%s\n' \
 ```
 
 The protocol is documented in [the LLM integration study](design/llm-integration.md#implemented-local-session-protocol).
+
+Pass a manifest to load a project and retrieve only the function context a task needs. Project edits can change several modules in one checked revision.
+
+```sh
+printf '%s\n' '{"protocol":1,"op":"context","version":1,"names":["app::filter"],"bodies":true}' \
+  | target/release/segel session examples/stream-project/project.sgproject
+```
 
 ## Language tour
 

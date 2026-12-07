@@ -9,7 +9,7 @@ use segel_frontend::{Diagnostic, Module};
 use segel_model::{Failure, Limits};
 use segel_native::Optimization;
 
-const USAGE: &str = "Usage: segel check [--json] <file.sg|project.sgproject>\n       segel eval <file.sg|project.sgproject>\n       segel build [--no-opt] <file.sg|project.sgproject> -o <executable>\n       segel session\n       segel construct\n       segel build-graph [--no-opt] <snapshot.json> -o <executable>";
+const USAGE: &str = "Usage: segel check [--json] <file.sg|project.sgproject>\n       segel eval <file.sg|project.sgproject>\n       segel build [--no-opt] <file.sg|project.sgproject> -o <executable>\n       segel session [project.sgproject]\n       segel construct\n       segel build-graph [--no-opt] <snapshot.json> -o <executable>";
 
 fn main() -> ExitCode {
     match run(env::args_os().skip(1).collect()) {
@@ -19,6 +19,17 @@ fn main() -> ExitCode {
 }
 
 fn run(args: Vec<std::ffi::OsString>) -> Result<(), u8> {
+    if let [command, path] = args.as_slice()
+        && command == "session"
+    {
+        let path = Path::new(path);
+        let project = project::Project::read(path).map_err(|error| {
+            eprintln!("{}: {error}", path.display());
+            2
+        })?;
+        return session::serve_project(project, std::io::stdin().lock(), std::io::stdout().lock())
+            .map_err(session_failure);
+    }
     if let [command] = args.as_slice()
         && (command == "session" || command == "construct")
     {
@@ -29,10 +40,7 @@ fn run(args: Vec<std::ffi::OsString>) -> Result<(), u8> {
         } else {
             construction::serve(input, output)
         };
-        return result.map_err(|error| {
-            eprintln!("session transport failed: {error}");
-            2
-        });
+        return result.map_err(session_failure);
     }
     if let [command, arguments @ ..] = args.as_slice()
         && (command == "build" || command == "build-graph")
@@ -88,6 +96,11 @@ fn run(args: Vec<std::ffi::OsString>) -> Result<(), u8> {
             Err(1)
         }
     }
+}
+
+fn session_failure(error: std::io::Error) -> u8 {
+    eprintln!("session transport failed: {error}");
+    2
 }
 
 fn build(args: &[std::ffi::OsString], graph: bool) -> Result<(), u8> {

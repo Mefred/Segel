@@ -85,3 +85,86 @@ fn checks_and_evaluates_the_packet_project() {
         assert_eq!(output.stdout, expected);
     }
 }
+
+#[test]
+fn project_sessions_retrieve_focused_context_and_commit_cross_module_edits_atomically() {
+    use serde_json::{Value, json};
+    use std::{io::Write, process::Stdio};
+
+    let manifest = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../examples/stream-project/project.sgproject");
+    let app = include_str!("../../../examples/stream-project/main.sg");
+    let library = include_str!("../../../examples/stream-project/ascii.sg");
+    let rename = |module, start| {
+        json!({
+            "module": module, "start": start, "end": start + "uppercase".len(),
+            "expected": "uppercase", "replacement": "transform"
+        })
+    };
+    let provider = rename("ascii", library.find("uppercase").unwrap());
+    let uses: Vec<_> = app
+        .match_indices("uppercase")
+        .map(|(start, _)| rename("app", start))
+        .collect();
+    let batch =
+        |version, edits| json!({"protocol":1,"op":"edit_project","version":version,"edits":edits});
+    let context = |version, names, bodies| json!({"protocol":1,"op":"context","version":version,"names":names,"bodies":bodies});
+    let mut session = Command::new(env!("CARGO_BIN_EXE_segel"))
+        .arg("session")
+        .arg(&manifest)
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .spawn()
+        .unwrap();
+    let mut input = session.stdin.take().unwrap();
+    for request in [
+        context(1, vec!["ascii::uppercase", "app::main"], true),
+        batch(1, vec![provider.clone()]),
+        context(1, vec!["ascii::uppercase"], false),
+        batch(1, [vec![provider], uses].concat()),
+        context(1, vec!["ascii::uppercase"], false),
+        context(2, vec!["ascii::transform", "app::filter"], true),
+        json!({"protocol":1,"op":"check","version":2}),
+    ] {
+        writeln!(input, "{request}").unwrap();
+    }
+    drop(input);
+    let output = session.wait_with_output().unwrap();
+    assert!(output.status.success());
+    let replies: Vec<Value> = std::str::from_utf8(&output.stdout)
+        .unwrap()
+        .lines()
+        .map(|line| serde_json::from_str(line).unwrap())
+        .collect();
+    let original = &replies[0]["functions"][0];
+    assert_eq!(
+        original["header"],
+        "pub fn uppercase(bytes: &mut [u8]) -> ()"
+    );
+    assert_eq!(original["module"], "ascii");
+    let offset = original["body_span"]["start"].as_u64().unwrap() as usize;
+    assert_eq!(offset, library.find('{').unwrap());
+    assert!(
+        replies[0]["functions"][1]["header"]
+            .as_str()
+            .unwrap()
+            .contains("effects(io)")
+    );
+    assert_eq!(replies[1]["status"], "rejected");
+    assert_eq!(replies[1]["version"], 1);
+    assert_eq!(replies[1]["candidate_diagnostic"]["module"], "app");
+    assert!(replies[2]["functions"][0].get("body").is_none());
+    assert_eq!(replies[3]["version"], 2);
+    assert_eq!(replies[4]["code"], "stale_version");
+    assert_eq!(
+        replies[5]["functions"][0]["header"],
+        "pub fn transform(bytes: &mut [u8]) -> ()"
+    );
+    assert!(
+        replies[5]["functions"][1]["body"]
+            .as_str()
+            .unwrap()
+            .contains("transform(")
+    );
+    assert_eq!(replies[6]["valid"], true);
+}

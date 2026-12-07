@@ -3,6 +3,7 @@ use std::{
     fs::{self, File},
     io::{self, Read},
     path::{Component, Path, PathBuf},
+    sync::Arc,
 };
 
 use segel_core::{Span, Stream};
@@ -28,16 +29,18 @@ struct Declaration {
     path: PathBuf,
 }
 
+#[derive(Clone)]
 pub(crate) struct Project {
     root: String,
     sources: Vec<Source>,
     streams: Vec<Stream>,
 }
 
+#[derive(Clone)]
 struct Source {
     module: String,
     path: PathBuf,
-    text: String,
+    text: Arc<str>,
 }
 
 pub(crate) fn is_manifest(path: &Path) -> bool {
@@ -92,7 +95,7 @@ impl Project {
             sources.push(Source {
                 module: module.name,
                 path,
-                text,
+                text: text.into(),
             });
         }
         Ok(Self {
@@ -115,13 +118,22 @@ impl Project {
     }
 
     pub(crate) fn location(&self, span: Span) -> (&Path, &str, Span) {
+        let (source, span) = self.source_location(span);
+        (&source.path, &source.text, span)
+    }
+
+    pub(crate) fn module_location(&self, span: Span) -> (&str, &str, Span) {
+        let (source, span) = self.source_location(span);
+        (&source.module, &source.text, span)
+    }
+
+    fn source_location(&self, span: Span) -> (&Source, Span) {
         let mut base = 0;
         for source in &self.sources {
             let end = base + source.text.len() as u32;
             if span.start <= end {
                 return (
-                    &source.path,
-                    &source.text,
+                    source,
                     Span {
                         start: span.start - base,
                         end: span.end.min(end) - base,
@@ -130,8 +142,15 @@ impl Project {
             }
             base = end + 1;
         }
-        let fallback = &self.sources[0];
-        (&fallback.path, &fallback.text, Span::default())
+        (&self.sources[0], Span::default())
+    }
+
+    pub(crate) fn module_text_mut(&mut self, name: &str) -> Option<&mut Arc<str>> {
+        let index = self
+            .sources
+            .binary_search_by(|source| source.module.as_str().cmp(name))
+            .ok()?;
+        Some(&mut self.sources[index].text)
     }
 
     pub(crate) fn includes(&self, output: &Path) -> bool {

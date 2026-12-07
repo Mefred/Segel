@@ -183,6 +183,7 @@ pub(crate) struct Function<'s> {
     pub module: usize,
     pub name: &'s str,
     pub span: Span,
+    pub declaration_start: u32,
     pub body_span: Span,
     pub public: bool,
     pub parameters: Vec<(&'s str, Span, Parameter)>,
@@ -626,6 +627,7 @@ impl<'s> Parser<'_, 's> {
     }
 
     fn function(&mut self) -> Result<Function<'s>> {
+        let declaration_start = self.current().span.start;
         let public = self.take("pub");
         if !self.at("fn") {
             return Err(
@@ -671,6 +673,7 @@ impl<'s> Parser<'_, 's> {
             module: 0,
             name,
             span,
+            declaration_start,
             body_span: Span {
                 start: body_start,
                 end: self.tokens[self.cursor - 1].span.end,

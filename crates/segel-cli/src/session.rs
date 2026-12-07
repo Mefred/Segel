@@ -1,6 +1,13 @@
-use std::io::{self, BufRead, Read, Write};
+use std::{
+    cell::OnceCell,
+    collections::BTreeMap,
+    io::{self, BufRead, Read, Write},
+};
 
+use segel_core::Span;
 use segel_frontend::{Diagnostic, MAX_SOURCE_BYTES, Module};
+
+use crate::project::Project;
 use serde::Deserialize;
 use serde_json::{Value, json};
 
@@ -18,10 +25,29 @@ struct Request {
 #[derive(Deserialize)]
 #[serde(tag = "op", rename_all = "snake_case")]
 enum Command {
-    Open { source: String },
-    Check { version: u64 },
-    Symbols { version: u64 },
-    Edit { version: u64, edits: Vec<Edit> },
+    Open {
+        source: String,
+    },
+    Check {
+        version: u64,
+    },
+    Symbols {
+        version: u64,
+    },
+    Edit {
+        version: u64,
+        edits: Vec<Edit>,
+    },
+    EditProject {
+        version: u64,
+        edits: Vec<ProjectEdit>,
+    },
+    Context {
+        version: u64,
+        names: Vec<String>,
+        #[serde(default)]
+        bodies: bool,
+    },
 }
 
 #[derive(Deserialize)]
@@ -32,19 +58,93 @@ struct Edit {
     replacement: String,
 }
 
+#[derive(Deserialize)]
+struct ProjectEdit {
+    module: String,
+    #[serde(flatten)]
+    edit: Edit,
+}
+
 #[derive(Default)]
 struct Session {
     version: u64,
     document: Option<Document>,
 }
 
+enum Sources {
+    Single(String),
+    Project(Project),
+}
+
+impl Sources {
+    fn check(&self) -> Result<Module, Diagnostic> {
+        match self {
+            Self::Single(source) => segel_frontend::check(source),
+            Self::Project(project) => project.check(),
+        }
+    }
+
+    fn location(&self, span: Span) -> (Option<&str>, &str, Span) {
+        match self {
+            Self::Single(source) => (None, source, span),
+            Self::Project(project) => {
+                let (module, source, span) = project.module_location(span);
+                (Some(module), source, span)
+            }
+        }
+    }
+
+    fn diagnostic(&self, diagnostic: &Diagnostic) -> Value {
+        let (module, _, span) = self.location(diagnostic.span);
+        let mut mapped = json!(Diagnostic {
+            span,
+            ..diagnostic.clone()
+        });
+        if let Some(module) = module {
+            mapped["module"] = json!(module);
+        }
+        mapped
+    }
+}
+
 struct Document {
-    source: String,
+    sources: Sources,
     checked: Result<Module, Diagnostic>,
+    symbol_index: OnceCell<Vec<usize>>,
+}
+
+impl Document {
+    fn new(sources: Sources, checked: Result<Module, Diagnostic>) -> Self {
+        Self {
+            sources,
+            checked,
+            symbol_index: OnceCell::new(),
+        }
+    }
 }
 
 pub(crate) fn serve(input: impl BufRead, output: impl Write) -> io::Result<()> {
-    let mut session = Session::default();
+    serve_session(Session::default(), input, output)
+}
+
+pub(crate) fn serve_project(
+    project: Project,
+    input: impl BufRead,
+    output: impl Write,
+) -> io::Result<()> {
+    let checked = project.check();
+    let document = Document::new(Sources::Project(project), checked);
+    serve_session(
+        Session {
+            version: 1,
+            document: Some(document),
+        },
+        input,
+        output,
+    )
+}
+
+fn serve_session(mut session: Session, input: impl BufRead, output: impl Write) -> io::Result<()> {
     serve_frames(input, output, |frame| match frame {
         Some(frame) => match serde_json::from_slice(frame) {
             Ok(request) => session.request(request),
@@ -101,7 +201,7 @@ impl Session {
             }
             Err(diagnostic) => {
                 report["valid"] = json!(false);
-                report["diagnostic"] = json!(diagnostic);
+                report["diagnostic"] = document.sources.diagnostic(diagnostic);
             }
         }
         report
@@ -111,96 +211,194 @@ impl Session {
         if request.protocol != PROTOCOL {
             return self.error("unsupported_protocol");
         }
+        if let Command::Open { source } = request.command {
+            return self.open(source);
+        }
+        let version = match &request.command {
+            Command::Check { version }
+            | Command::Symbols { version }
+            | Command::Edit { version, .. }
+            | Command::EditProject { version, .. }
+            | Command::Context { version, .. } => *version,
+            Command::Open { .. } => unreachable!(),
+        };
+        if version != self.version {
+            return self.error("stale_version");
+        }
         match request.command {
-            Command::Open { source } => {
-                if source.len() > MAX_SOURCE_BYTES {
-                    return self.error("source_too_large");
-                }
-                if self
-                    .document
-                    .as_ref()
-                    .is_some_and(|doc| doc.source == source)
-                {
-                    return self.report(false);
-                }
-                let Some(version) = self.version.checked_add(1) else {
-                    return self.error("version_exhausted");
-                };
-                let checked = segel_frontend::check(&source);
-                self.document = Some(Document { source, checked });
-                self.version = version;
-                self.report(false)
-            }
-            Command::Check { version } | Command::Symbols { version } => {
-                if version != self.version {
-                    return self.error("stale_version");
-                }
-                self.report(matches!(request.command, Command::Symbols { .. }))
-            }
-            Command::Edit { version, edits } => {
-                if version != self.version {
-                    return self.error("stale_version");
-                }
-                self.edit(edits)
-            }
+            Command::Check { .. } => self.report(false),
+            Command::Symbols { .. } => self.report(true),
+            Command::Context { names, bodies, .. } => self.context(names, bodies),
+            Command::Edit { edits, .. } => self.edit(edits),
+            Command::EditProject { edits, .. } => self.edit_project(edits),
+            Command::Open { .. } => unreachable!(),
         }
     }
 
-    fn edit(&mut self, mut edits: Vec<Edit>) -> Value {
+    fn open(&mut self, source: String) -> Value {
+        if source.len() > MAX_SOURCE_BYTES {
+            return self.error("source_too_large");
+        }
+        if let Some(document) = &self.document {
+            match &document.sources {
+                Sources::Single(current) if *current == source => return self.report(false),
+                Sources::Project(_) => return self.error("project_session"),
+                _ => {}
+            }
+        }
+        let Some(version) = self.version.checked_add(1) else {
+            return self.error("version_exhausted");
+        };
+        let sources = Sources::Single(source);
+        let checked = sources.check();
+        self.document = Some(Document::new(sources, checked));
+        self.version = version;
+        self.report(false)
+    }
+
+    fn context(&self, names: Vec<String>, bodies: bool) -> Value {
         let Some(document) = &self.document else {
             return self.error("no_document");
+        };
+        if names.len() > 32 {
+            return self.error("too_many_context_names");
+        }
+        let Ok(module) = &document.checked else {
+            return self.report(false);
+        };
+        let symbols = module.symbols();
+        let index = document.symbol_index.get_or_init(|| {
+            let mut index: Vec<_> = (0..symbols.len()).collect();
+            index.sort_unstable_by(|&left, &right| symbols[left].name.cmp(&symbols[right].name));
+            index
+        });
+        let mut functions = Vec::with_capacity(names.len());
+        let mut bytes = 0;
+        for name in names {
+            let Ok(found) = index.binary_search_by(|&slot| symbols[slot].name.cmp(&name)) else {
+                let mut reply = self.error("unknown_function");
+                reply["name"] = json!(name);
+                return reply;
+            };
+            let symbol = &symbols[index[found]];
+            let (module, source, span) = document.sources.location(symbol.body_span);
+            let base = symbol.body_span.start - span.start;
+            let header =
+                source[(symbol.declaration_start - base) as usize..span.start as usize].trim_end();
+            let body = &source[span.start as usize..span.end as usize];
+            bytes += header.len() + if bodies { body.len() } else { 0 };
+            if bytes > 64 * 1024 {
+                return self.error("context_too_large");
+            }
+            let mut function = json!({"name": name, "header": header, "body_span": span});
+            if let Some(module) = module {
+                function["module"] = json!(module);
+            }
+            if bodies {
+                function["body"] = json!(body);
+            }
+            functions.push(function);
+        }
+        json!({"protocol": PROTOCOL, "version": self.version, "status": "ok", "functions": functions})
+    }
+
+    fn edit(&mut self, edits: Vec<Edit>) -> Value {
+        let Some(document) = &self.document else {
+            return self.error("no_document");
+        };
+        let Sources::Single(source) = &document.sources else {
+            return self.error("project_session");
+        };
+        match edit_source(source, edits) {
+            Ok(candidate) if candidate == *source => self.report(false),
+            Ok(candidate) => self.apply(Sources::Single(candidate)),
+            Err(code) => self.error(code),
+        }
+    }
+
+    fn edit_project(&mut self, edits: Vec<ProjectEdit>) -> Value {
+        let Some(document) = &self.document else {
+            return self.error("no_document");
+        };
+        let Sources::Project(project) = &document.sources else {
+            return self.error("no_project");
         };
         if edits.len() > MAX_EDITS {
             return self.error("too_many_edits");
         }
-        edits.sort_unstable_by_key(|edit| edit.start);
-        let mut end = 0;
-        let mut previous_start = None;
-        let mut size = document.source.len();
-        for edit in &edits {
-            if edit.start < end || previous_start == Some(edit.start) {
-                return self.error("overlapping_edits");
-            }
-            let Some(current) = document.source.get(edit.start..edit.end) else {
-                return self.error("invalid_range");
+        let mut grouped: BTreeMap<String, Vec<Edit>> = BTreeMap::new();
+        for item in edits {
+            grouped.entry(item.module).or_default().push(item.edit);
+        }
+        let mut candidate = project.clone();
+        let mut changed = false;
+        for (name, edits) in grouped {
+            let Some(source) = candidate.module_text_mut(&name) else {
+                return self.error("unknown_module");
             };
-            if current != edit.expected {
-                return self.error("text_mismatch");
+            match edit_source(source, edits) {
+                Ok(updated) if updated != **source => {
+                    *source = updated.into();
+                    changed = true;
+                }
+                Ok(_) => {}
+                Err(code) => return self.error(code),
             }
-            size = size - current.len() + edit.replacement.len();
-            end = edit.end;
-            previous_start = Some(edit.start);
         }
-        if size > MAX_SOURCE_BYTES {
-            return self.error("source_too_large");
-        }
-        let mut source = String::with_capacity(size);
-        end = 0;
-        for edit in edits {
-            source.push_str(&document.source[end..edit.start]);
-            source.push_str(&edit.replacement);
-            end = edit.end;
-        }
-        source.push_str(&document.source[end..]);
-        if source == document.source {
-            return self.report(false);
-        }
-        match segel_frontend::check(&source) {
-            Ok(module) => {
-                let Some(version) = self.version.checked_add(1) else {
-                    return self.error("version_exhausted");
-                };
-                self.document = Some(Document {
-                    source,
-                    checked: Ok(module),
-                });
-                self.version = version;
-                self.report(false)
-            }
-            Err(diagnostic) => {
-                json!({"protocol": PROTOCOL, "version": self.version, "status": "rejected",
-                "candidate_diagnostic": diagnostic})
-            }
+        if changed {
+            self.apply(Sources::Project(candidate))
+        } else {
+            self.report(false)
         }
     }
+
+    fn apply(&mut self, sources: Sources) -> Value {
+        let checked = sources.check();
+        if let Err(diagnostic) = &checked {
+            return json!({"protocol": PROTOCOL, "version": self.version, "status": "rejected",
+                "candidate_diagnostic": sources.diagnostic(diagnostic)});
+        }
+        let Some(version) = self.version.checked_add(1) else {
+            return self.error("version_exhausted");
+        };
+        self.document = Some(Document::new(sources, checked));
+        self.version = version;
+        self.report(false)
+    }
+}
+
+fn edit_source(source: &str, mut edits: Vec<Edit>) -> Result<String, &'static str> {
+    if edits.len() > MAX_EDITS {
+        return Err("too_many_edits");
+    }
+    edits.sort_unstable_by_key(|edit| edit.start);
+    let mut end = 0;
+    let mut previous_start = None;
+    let mut size = source.len();
+    for edit in &edits {
+        if edit.start < end || previous_start == Some(edit.start) {
+            return Err("overlapping_edits");
+        }
+        let Some(current) = source.get(edit.start..edit.end) else {
+            return Err("invalid_range");
+        };
+        if current != edit.expected {
+            return Err("text_mismatch");
+        }
+        size = size - current.len() + edit.replacement.len();
+        end = edit.end;
+        previous_start = Some(edit.start);
+    }
+    if size > MAX_SOURCE_BYTES {
+        return Err("source_too_large");
+    }
+    let mut candidate = String::with_capacity(size);
+    end = 0;
+    for edit in edits {
+        candidate.push_str(&source[end..edit.start]);
+        candidate.push_str(&edit.replacement);
+        end = edit.end;
+    }
+    candidate.push_str(&source[end..]);
+    Ok(candidate)
 }

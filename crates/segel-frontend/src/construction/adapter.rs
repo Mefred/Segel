@@ -68,6 +68,7 @@ pub(super) fn function(function: &Function, structs: usize) -> Result<(parse::Fu
             module: 0,
             name: &interface.id,
             span,
+            declaration_start: span.start,
             body_span,
             public: interface.id == "main",
             parameters,

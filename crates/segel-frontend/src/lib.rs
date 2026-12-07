@@ -32,6 +32,8 @@ pub(crate) type Result<T> = std::result::Result<T, Diagnostic>;
 pub struct Symbol {
     pub name: String,
     pub name_span: Span,
+    #[serde(skip_serializing)]
+    pub declaration_start: u32,
     pub body_span: Span,
     pub parameters: Vec<Parameter>,
     pub result: Type,

@@ -133,6 +133,7 @@ pub(crate) fn check(file: parse::File<'_>, streams: &[Stream]) -> Result<Module>
         symbols.push(Symbol {
             name: name.clone().unwrap_or_else(|| function.name.to_owned()),
             name_span: function.span,
+            declaration_start: function.declaration_start,
             body_span: function.body_span,
             parameters: function.parameters.iter().map(|&(_, _, ty)| ty).collect(),
             result: function.result,
