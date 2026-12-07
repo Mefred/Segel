@@ -1,83 +1,129 @@
-;; Tree-sitter queries for the Segel programming language.
+;; ============================================================================
+;; Tree-sitter syntax highlighting for the Segel programming language.
 ;;
-;; Highlighting targets follow the compiler's lexical categories where
-;; possible, while staying theme-compatible with popular dark/light themes.
+;; Covers the implemented surface syntax using node types that exist in the
+;; grammar. Keywords are matched as string literals; variable/type names are
+;; matched via the generic `identifier` node.
+;; ============================================================================
 
-;; ---------------------------------------------------------------- keywords
+;; ---------------------------------------------------------------------------
+;; Reserved keywords (matched as string literals)
+;; Note: `use`, `struct`, `effects`, `result` are reserved by the lexer but
+;; rejected by the parser, so they don't appear as token types.
+;; ---------------------------------------------------------------------------
 
-; Reserved words that introduce declarations or control flow.
-(keyword) @keyword [
-  "fn"
-  "pub"
-  "enum"
-  "let"
-  "var"
-  "if"
-  "else"
-  "while"
-  "for"
-  "in"
-  "break"
-  "continue"
-  "return"
-  "assert"
-  "as"
-  "match"
-  "use"
-  "struct"
-  "mut"
-  "requires"
-  "ensures"
-  "effects"
-  "result"
-]
+"fn" @keyword
+"pub" @keyword
+"enum" @keyword
+"let" @keyword
+"var" @keyword
+"if" @keyword
+"else" @keyword
+"while" @keyword
+"for" @keyword
+"in" @keyword
+"break" @keyword
+"continue" @keyword
+"return" @keyword
+"assert" @keyword
+"as" @keyword
+"match" @keyword
+"mut" @keyword
+"requires" @keyword
+"ensures" @keyword
 
-;; Boolean literals.
+;; ---------------------------------------------------------------------------
+;; Boolean literals
+;; ---------------------------------------------------------------------------
+
 (boolean_literal) @constant.builtin [
   "true"
   "false"
 ]
 
-;; Primitive type names.
+;; ---------------------------------------------------------------------------
+;; Types (primitive type names are tokenized as Word nodes)
+;; ---------------------------------------------------------------------------
+
 (primitive_type) @type.builtin
 
-;; ---------------------------------------------------------------- literals
+;; ---------------------------------------------------------------------------
+;; Literals
+;; ---------------------------------------------------------------------------
 
 (integer_literal) @number
 (typed_integer_literal) @number
 
-;; ---------------------------------------------------------------- names
+;; ---------------------------------------------------------------------------
+;; Names (all identifiers use the same highlight; specific roles like
+;; function names, parameters, variants share the `identifier` node)
+;; ---------------------------------------------------------------------------
 
 (identifier) @variable
-(parameter.name) @variable.parameter
-(function_declaration.name) @function
-(enum_declaration.name) @type
-(enum_variant.name) @type.definition
-(contextual_variant_expression.variant) @function.builtin
-(variant_pattern.path) @function.builtin
 
-;; ---------------------------------------------------------------- punctuation
+;; ---------------------------------------------------------------------------
+;; Punctuation
+;; ---------------------------------------------------------------------------
 
-(punctuation.bracket) @punctuation.bracket [
-  "(" ")" "{" "}" "[" "]"
-]
+"(" @punctuation.bracket
+")" @punctuation.bracket
+"{" @punctuation.bracket
+"}" @punctuation.bracket
+"[" @punctuation.bracket
+"]" @punctuation.bracket
 
-(punctuation.delimiter) @punctuation.delimiter [
-  "," ";" ":"
-]
+"," @punctuation.delimiter
+";" @punctuation.delimiter
+":" @punctuation.delimiter
 
-(assignment_operator) @operator [
-  "=" "+=" "-=" "*=" "/=" "%="
-  "&=" "|=" "^=" "<<=" ">>="
-]
+;; ---------------------------------------------------------------------------
+;; Operators
+;; ---------------------------------------------------------------------------
 
-(binary_expression.operator) @operator
+;; Assignment operator symbols
+"=" @operator
+"+=" @operator
+"-=" @operator
+"*=" @operator
+"/=" @operator
+"%=" @operator
+"&=" @operator
+"|=" @operator
+"^=" @operator
+"<<=" @operator
+">>=" @operator
 
-(unary_expression.operator) @operator
+;; Binary operator symbols
+"||" @operator
+"&&" @operator
+"==" @operator
+"!=" @operator
+"<" @operator
+"<=" @operator
+">" @operator
+">=" @operator
+"|" @operator
+"^" @operator
+"&" @operator
+"<<" @operator
+">>" @operator
+"+" @operator
+"-" @operator
+"*" @operator
+"/" @operator
+"%" @operator
 
-(field_expression.field) @property
-(field_name) @property
+;; Unary operator symbols
+"-" @operator
+"!" @operator
+"~" @operator
 
-;; ---------------------------------------------------------------- comments
+;; ---------------------------------------------------------------------------
+;; Comments
+;; ---------------------------------------------------------------------------
 
 (line_comment) @comment
+
+;; ============================================================================
+;; End of highlights.scm
+;; ============================================================================
