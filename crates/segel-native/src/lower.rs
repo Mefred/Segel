@@ -11,13 +11,13 @@ use segel_core::{
 
 use crate::Optimization;
 
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, PartialEq, Eq)]
 enum IndexLimit {
     Constant(u64),
     View(usize),
 }
 
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, PartialEq, Eq)]
 struct IndexBound {
     local: usize,
     limit: IndexLimit,
@@ -297,19 +297,21 @@ impl<'a, 'm> Lower<'a, 'm> {
                     else_body,
                 } => {
                     let value = self.expr(condition).0;
-                    self.index_bound = None;
+                    let incoming = self.index_bound;
                     let yes = self.ir.create_block();
                     let no = self.ir.create_block();
                     let join = self.ir.create_block();
                     self.ir.ins().brif(value, yes, &[], no, &[]);
                     self.ir.switch_to_block(yes);
                     let yes_falls = self.statements(then_body);
+                    let yes_bound = self.index_bound;
                     if yes_falls {
                         self.ir.ins().jump(join, &[]);
                     }
-                    self.index_bound = None;
+                    self.index_bound = incoming;
                     self.ir.switch_to_block(no);
                     let no_falls = self.statements(else_body);
+                    let no_bound = self.index_bound;
                     if no_falls {
                         self.ir.ins().jump(join, &[]);
                     }
@@ -317,14 +319,22 @@ impl<'a, 'm> Lower<'a, 'm> {
                         return false;
                     }
                     self.ir.switch_to_block(join);
-                    self.index_bound = if self.optimize_bounds && !yes_falls && else_body.is_empty()
-                    {
+                    let guard = if self.optimize_bounds && !yes_falls && else_body.is_empty() {
                         IndexBound::from_guard(condition, false)
                     } else if self.optimize_bounds && !no_falls && then_body.is_empty() {
                         IndexBound::from_guard(condition, true)
                     } else {
                         None
                     };
+                    self.index_bound = guard.or_else(|| {
+                        if !yes_falls || yes_bound == no_bound {
+                            no_bound
+                        } else if !no_falls {
+                            yes_bound
+                        } else {
+                            None
+                        }
+                    });
                 }
                 StmtKind::Match { input, arms } => {
                     let value = self.expr(input).0;
@@ -356,6 +366,9 @@ impl<'a, 'm> Lower<'a, 'm> {
                     let keep_going = self.expr(condition).0;
                     self.ir.ins().brif(keep_going, enter, &[], exit, &[]);
                     self.ir.switch_to_block(enter);
+                    if self.optimize_bounds {
+                        self.index_bound = IndexBound::from_guard(condition, true);
+                    }
                     let outer = self.loop_head_exit.replace((head, exit));
                     if self.statements(body) {
                         self.ir.ins().jump(head, &[]);

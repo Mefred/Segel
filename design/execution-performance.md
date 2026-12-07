@@ -110,3 +110,7 @@ fn read(bytes: &[u8], offset: usize) -> u32 =
     ((bytes[offset] as u32) << 24) | ((bytes[offset + 1] as u32) << 16) |
     ((bytes[offset + 2] as u32) << 8) | (bytes[offset + 3] as u32);
 ```
+
+## Bounds carried by loop guards
+
+On loop entry, a continuing unsigned comparison against a fixed size or the exact borrowed view length proves the index is in bounds along that edge. Collection iteration uses its immutable type or view length as the loop bound, which makes this fact visible to the backend. Conditional branches start with the incoming fact and a merge keeps facts that agree on all continuing paths. Assigning the index clears its fact. An unmatched view or a loop exit still requires the ordinary guard. The independent reference evaluator and unoptimized native builds retain bounds checks. [Paired stream results](../benchmarks/streams/README.md#loop-bounds-follow-up).

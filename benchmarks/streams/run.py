@@ -67,6 +67,7 @@ def main():
     parser.add_argument("--segel", type=lambda name: Path(name).resolve(), required=True)
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--peak-rss", type=lambda name: Path(name).resolve())
+    parser.add_argument("--baseline", type=lambda name: Path(name).resolve())
     parser.add_argument("--samples", type=int, default=15)
     parser.add_argument("--cpu", type=int, default=min(os.sched_getaffinity(0)))
     args = parser.parse_args()
@@ -83,6 +84,8 @@ def main():
         "cpp": ["g++", "-x", "c++", "-std=c++20", "-O2", HERE / "main.c"],
         "rust": ["rustc", "--edition=2024", "-C", "opt-level=2", "-C", "overflow-checks=yes", HERE / "main.rs"],
     }
+    if args.baseline:
+        lanes = {"before": [args.baseline, "build", manifest], "after": lanes["segel"]}
     report = {
         "platform": platform.platform(),
         "cpu": args.cpu,
@@ -101,6 +104,8 @@ def main():
         "partial_write": {},
         "peak_rss_kib": {},
     }
+    if args.baseline:
+        report["baseline_sha256"] = hashlib.sha256(args.baseline.read_bytes()).hexdigest()
     with tempfile.TemporaryDirectory() as staging, tempfile.TemporaryFile() as payload, \
          tempfile.TemporaryFile() as result, tempfile.TemporaryFile() as log:
         payload.write(data)

@@ -834,7 +834,7 @@ impl<'f, 's> Body<'f, 's> {
                         ));
                     }
                     let index = self.slot(Type::Usize);
-                    let bound = self.slot(Type::Usize);
+                    let length = self.array_length(source, span)?.0;
                     body.push(stmt(
                         StmtKind::Set {
                             slot: index,
@@ -843,16 +843,6 @@ impl<'f, 's> Body<'f, 's> {
                                 kind: ExprKind::Const {
                                     value: Value::Int(Type::Usize, 0),
                                 },
-                            },
-                        },
-                        span,
-                    ));
-                    body.push(stmt(
-                        StmtKind::Set {
-                            slot: bound,
-                            value: Expr {
-                                span,
-                                kind: self.array_length(source, span)?.0,
                             },
                         },
                         span,
@@ -906,7 +896,12 @@ impl<'f, 's> Body<'f, 's> {
                         inner.push(latch(loop_kind).unwrap());
                     }
                     StmtKind::While {
-                        condition: binary(Binary::Lt, local(index, span), local(bound, span), span),
+                        condition: binary(
+                            Binary::Lt,
+                            local(index, span),
+                            Expr { span, kind: length },
+                            span,
+                        ),
                         body: inner,
                     }
                 }

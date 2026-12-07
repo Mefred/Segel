@@ -20,3 +20,12 @@ cc -std=c23 -O2 -Wall -Wextra benchmarks/tools/peak-rss.c -o /tmp/segel-peak-rss
 python3 benchmarks/streams/run.py --segel target/release/segel \
   --peak-rss /tmp/segel-peak-rss --output /tmp/segel-streams.json
 ```
+
+## Loop bounds follow-up
+
+The same 8 MiB fixture compared two Segel builds over 25 shuffled pairs. Using the continuing loop guard to prove each indexed access removed both repeated bounds branches from the ASCII transform. The build median moved from 14.055 to 13.998 ms and the run median from 37.079 to 36.252 ms. The median paired runtime decrease was 0.889 ms. Both linked artifacts occupy 9,096 bytes. The fixture still has a large gap to the vectorized Rust control. [Raw paired samples](loop-bounds.json).
+
+```sh
+python3 benchmarks/streams/run.py --segel target/release/segel \
+  --baseline /path/to/pre-loop-proof-segel --samples 25 --output /tmp/segel-loop-pairs.json
+```

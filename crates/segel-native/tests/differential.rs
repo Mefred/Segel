@@ -737,6 +737,45 @@ fn reused_index_guard_preserves_traps_after_writes_and_across_views() {
 }
 
 #[test]
+fn loop_index_facts_follow_only_valid_edges_and_the_matching_view() {
+    for source in [
+        r#"
+        fn read(data: &[u8], change: bool) -> u8 {
+            var index: usize = 0;
+            while (index < data.len) {
+                if (change) { index = data.len; }
+                return data[index];
+            }
+            return 0;
+        }
+        fn main() -> i32 { let data = b"X"; return read(&data, true) as i32; }
+        "#,
+        r#"
+        fn read(first: &[u8], second: &[u8]) -> u8 {
+            var index: usize = 0;
+            while (index < first.len) {
+                return second[index];
+            }
+            return 0;
+        }
+        fn main() -> i32 { let first = b"X", empty = b""; return read(&first, &empty) as i32; }
+        "#,
+        r#"
+        fn read(data: &[u8]) -> u8 {
+            var index: usize = 0;
+            while (index < data.len) {
+                index = data.len;
+            }
+            return data[index];
+        }
+        fn main() -> i32 { let data = b"X"; return read(&data) as i32; }
+        "#,
+    ] {
+        compare(source);
+    }
+}
+
+#[test]
 fn unaligned_byte_words_agree_with_the_reference_and_trap_before_rhs() {
     compare(include_str!("../../../examples/byte-buffer.sg"));
     for source in [
