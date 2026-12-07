@@ -242,3 +242,21 @@ fn pages_only_callables_with_the_requested_result_type() {
     );
     assert_eq!(replies[2]["result"]["after"], Value::Null);
 }
+
+#[test]
+fn scalar_fragments_use_the_same_binary_intrinsics_as_source() {
+    let replies = exchange(vec![
+        json!({"revision":0,"op":"apply","edits":[
+            {"op":"declare","interface":{"id":"rewrite","result":"u16",
+                                          "parameters":[{"name":"word","ty":"u16"}]}},
+            {"op":"fill_source","function":"rewrite","hole":"body",
+             "source":"core::insert_bits(core::rotate_right(word, 4), 7, 4, 3)"}
+        ]}),
+        json!({"revision":1,"op":"probe","function":"rewrite","cases":[
+            {"arguments":[{"kind":"int","value":["u16",0x8123]}],
+             "expected":{"kind":"int","value":["u16",0x3872]}}
+        ]}),
+    ]);
+    assert_eq!(replies[0]["result"]["open_holes"], 0);
+    assert_eq!(replies[1]["result"]["assertions_passed"], 1);
+}

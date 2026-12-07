@@ -183,3 +183,8 @@ target/release/segel build file.sg -o /tmp/prog
 ```
 
 `check --json` emits structured diagnostics keyed to source spans.
+
+
+### Binary operations
+
+Use `core::extract_bits(word, 12, 4)` for a four-bit unsigned field, or `core::insert_bits(word, field, 12, 4)` to replace it with the low four bits of a same-typed value. Offset and width must be literals and the field must fit. Use `core::rotate_left(word, count)` and `core::rotate_right(word, count)` with a `usize` count, `core::pop_count(word)` for population count, and `core::saturating_add` or `core::saturating_sub` for clamped arithmetic. These calls are also available in scalar construction fragments.

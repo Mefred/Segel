@@ -497,3 +497,39 @@ fn rejects_excessive_else_if_nesting() {
     let source = format!("fn f() -> () {{ if (false) {{}} {branches} }}");
     assert_eq!(check(&source).err().unwrap().code, "S0003");
 }
+
+#[test]
+fn rejects_dynamic_invalid_and_signed_bit_fields() {
+    for (source, code) in [
+        (
+            "fn f(x: u16, n: usize) -> u16 = core::extract_bits(x, n, 1);",
+            "S0205",
+        ),
+        (
+            "fn f(x: u16) -> u16 = core::extract_bits(x, 16, 1);",
+            "S0205",
+        ),
+        (
+            "fn f(x: u16) -> u16 = core::extract_bits(x, 0, 0);",
+            "S0205",
+        ),
+        (
+            "fn f(x: u64) -> u64 = core::insert_bits(x, x, 1, 64);",
+            "S0205",
+        ),
+        (
+            "fn f(x: i16) -> i16 = core::extract_bits(x, 0, 1);",
+            "S0102",
+        ),
+        (
+            "fn f(x: u16, y: u32) -> u16 = core::insert_bits(x, y, 0, 1);",
+            "S0102",
+        ),
+    ] {
+        assert_eq!(
+            segel_frontend::check(source).err().unwrap().code,
+            code,
+            "{source}"
+        );
+    }
+}

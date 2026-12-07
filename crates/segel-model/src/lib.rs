@@ -55,7 +55,7 @@ pub fn evaluate(
     arguments: &[Value],
     limits: Limits,
 ) -> Result<Value, Failure> {
-    if !matches!(program.version, 1 | FORMAT_VERSION) {
+    if !matches!(program.version, 1 | 2 | FORMAT_VERSION) {
         return Err(Failure::UnsupportedVersion(program.version));
     }
     let mut evaluator = Evaluator {
@@ -636,6 +636,7 @@ fn unary(op: Unary, value: Value, span: Span) -> Result<Value, Failure> {
     match op {
         Unary::Not => Ok(Value::Bool(!boolean(value)?)),
         Unary::BitNot => integer::bit_not(value),
+        Unary::PopCount => integer::pop_count(value),
         Unary::Neg => integer::negate(value, span),
     }
 }

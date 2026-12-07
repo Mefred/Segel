@@ -4,7 +4,7 @@
 
 use serde::{Deserialize, Serialize};
 
-pub const FORMAT_VERSION: u32 = 2;
+pub const FORMAT_VERSION: u32 = 3;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Span {
@@ -80,6 +80,7 @@ pub enum Unary {
     Neg,
     Not,
     BitNot,
+    PopCount,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -93,11 +94,15 @@ pub enum Binary {
     WrappingAdd,
     WrappingSub,
     WrappingMul,
+    SaturatingAdd,
+    SaturatingSub,
     BitAnd,
     BitOr,
     BitXor,
     Shl,
     Shr,
+    RotateLeft,
+    RotateRight,
     Eq,
     Ne,
     Lt,

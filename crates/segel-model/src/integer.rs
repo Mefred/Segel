@@ -58,6 +58,11 @@ pub(crate) fn bit_not(value: Value) -> Result<Value, Failure> {
     Ok(x.with_bits(!x.bits))
 }
 
+pub(crate) fn pop_count(value: Value) -> Result<Value, Failure> {
+    let x = Integer::read(value)?;
+    Ok(x.with_bits(u64::from(x.bits.count_ones())))
+}
+
 pub(crate) fn negate(value: Value, span: Span) -> Result<Value, Failure> {
     let x = Integer::read(value)?;
     checked(-x.number(), x.ty, Trap::ArithmeticOverflow, span)
@@ -91,9 +96,22 @@ pub(crate) fn binary(op: Binary, a: Value, b: Value, span: Span) -> Result<Value
     }
     let a = Integer::read(a)?;
     let b = Integer::read(b)?;
-    if matches!(op, Binary::Shl | Binary::Shr) {
+    if matches!(
+        op,
+        Binary::Shl | Binary::Shr | Binary::RotateLeft | Binary::RotateRight
+    ) {
         if b.ty != Type::Usize {
             return Err(Failure::InvalidCore("expected usize shift count"));
+        }
+        if matches!(op, Binary::RotateLeft | Binary::RotateRight) {
+            let count = (b.bits % u64::from(a.width)) as u32;
+            let left = if op == Binary::RotateLeft {
+                count
+            } else {
+                (a.width - count) % a.width
+            };
+            let right = (a.width - left) % a.width;
+            return Ok(a.with_bits((a.bits << left) | (a.bits >> right)));
         }
         if b.bits >= u64::from(a.width) {
             return Err(Failure::Trap {
@@ -126,6 +144,20 @@ pub(crate) fn binary(op: Binary, a: Value, b: Value, span: Span) -> Result<Value
         Binary::WrappingAdd => a.with_bits(a.bits.wrapping_add(b.bits)),
         Binary::WrappingSub => a.with_bits(a.bits.wrapping_sub(b.bits)),
         Binary::WrappingMul => a.with_bits(a.bits.wrapping_mul(b.bits)),
+        Binary::SaturatingAdd | Binary::SaturatingSub => {
+            let (low, high) = if a.ty.signed() {
+                let limit = 1_i128 << (a.width - 1);
+                (-limit, limit - 1)
+            } else {
+                (0, (1_i128 << a.width) - 1)
+            };
+            let number = if op == Binary::SaturatingAdd {
+                n + m
+            } else {
+                n - m
+            };
+            a.with_bits(number.clamp(low, high) as u64)
+        }
         Binary::Add => return checked(n + m, a.ty, Trap::ArithmeticOverflow, span),
         Binary::Sub => return checked(n - m, a.ty, Trap::ArithmeticOverflow, span),
         // The unsigned product can exceed i128 even though both operands fit.

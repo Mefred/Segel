@@ -2,7 +2,7 @@
 
 use std::collections::HashSet;
 
-use segel_core::{Binary, Parameter, Span, Type};
+use segel_core::{Parameter, Span, Type};
 
 use super::{Binding, Body, Expr, Function};
 use crate::{
@@ -285,6 +285,14 @@ impl<'a> Adapter<'a> {
                     .collect::<Result<_>>()?;
                 ExprKind::Call(function, false, arguments)
             }
+            Expr::Intrinsic { name, arguments } => {
+                identifier(name, span)?;
+                let arguments = arguments
+                    .iter()
+                    .map(|value| self.expr(value, depth + 1))
+                    .collect::<Result<_>>()?;
+                ExprKind::Call(name, true, arguments)
+            }
             Expr::ExtractBits {
                 value,
                 offset,
@@ -300,13 +308,9 @@ impl<'a> Adapter<'a> {
                 let input = parse::Expr::new(span, ExprKind::Ascribe(Type::U32, child(value)?))?;
                 let count =
                     parse::Expr::new(span, ExprKind::Int(u64::from(*offset), Some(Type::Usize)))?;
-                let mask =
-                    parse::Expr::new(span, ExprKind::Int((1_u64 << *width) - 1, Some(Type::U32)))?;
-                let shifted = parse::Expr::new(
-                    span,
-                    ExprKind::Binary(Binary::Shr, Box::new(input), Box::new(count)),
-                )?;
-                ExprKind::Binary(Binary::BitAnd, Box::new(shifted), Box::new(mask))
+                let width =
+                    parse::Expr::new(span, ExprKind::Int(u64::from(*width), Some(Type::Usize)))?;
+                ExprKind::Call("extract_bits", true, vec![input, count, width])
             }
         };
         parse::Expr::new(span, kind)

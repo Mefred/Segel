@@ -487,3 +487,51 @@ fn constructed_bits_match_source_model_and_both_native_modes() {
         assert!(run.stderr.is_empty());
     }
 }
+
+#[test]
+fn bit_fields_rotations_counts_and_saturation_match_model() {
+    compare(
+        r#"
+        fn add(a: i64, b: i64) -> i64 = core::saturating_add(a, b);
+        fn sub(a: i8, b: i8) -> i8 = core::saturating_sub(a, b);
+        fn rotate(a: u8, n: usize) -> u8 = core::rotate_left(a, n);
+        fn rotate_back(a: i16, n: usize) -> i16 = core::rotate_right(a, n);
+        fn count(a: i16) -> i16 = core::pop_count(a);
+        fn uadd(a: u64, b: u64) -> u64 = core::saturating_add(a, b);
+        fn usub(a: u8, b: u8) -> u8 = core::saturating_sub(a, b);
+        fn patch(a: u64, b: u64) -> u64 = core::insert_bits(a, b, 60, 4);
+        pub fn main() -> i32 {
+            assert(add(9223372036854775807, 1) == 9223372036854775807);
+            assert(add(-9223372036854775808, -1) == -9223372036854775808);
+            assert(sub(126, -2) == 127);
+            assert(sub(-128, 1) == -128);
+            assert(uadd(0xffffffffffffffff, 1) == 0xffffffffffffffff);
+            assert(usub(3, 4) == 0);
+            assert(rotate(129, 65) == 3);
+            assert(rotate(129, 64) == 129);
+            assert(rotate_back(-32768, 1) == 16384);
+            assert(count(-1) == 16);
+            let patched = patch(0x1000000000000001, 0x2f);
+            assert(core::extract_bits(patched, 0, 64) == 0xf000000000000001);
+            assert(core::extract_bits(patched, 63, 1) == 1);
+            assert(core::insert_bits(0u16, 65535u16, 0, 16) == 65535u16);
+            return 0;
+        }
+    "#,
+    );
+    compare(
+        r#"
+        fn first() -> u32 = 1 / 0;
+        fn second(n: u16) -> u32 = ((n + 1) as u32);
+        pub fn main() -> i32 {
+            core::insert_bits(first(), second(65535), 0, 5);
+            return 0;
+        }
+    "#,
+    );
+}
+
+#[test]
+fn standalone_vm_runs_with_caller_owned_memory() {
+    compare(include_str!("../../../examples/vm.sg"));
+}

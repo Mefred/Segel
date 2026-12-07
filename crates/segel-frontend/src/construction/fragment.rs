@@ -67,6 +67,10 @@ fn convert(syntax: parse::Expr<'_>) -> Result<Expr> {
             function: function.to_owned(),
             arguments: arguments.into_iter().map(convert).collect::<Result<_>>()?,
         },
+        Ast::Call(name, true, arguments) => Expr::Intrinsic {
+            name: name.to_owned(),
+            arguments: arguments.into_iter().map(convert).collect::<Result<_>>()?,
+        },
         _ => {
             return Err(Diagnostic::new(
                 "S0206",

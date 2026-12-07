@@ -951,6 +951,23 @@ impl<'f, 's> Body<'f, 's> {
                 };
                 self.array_length(name, span)?
             }
+            Ast::Call("pop_count", true, args) => {
+                let [input] = args.as_slice() else {
+                    return Err(error("S0105", span, "pop_count expects one operand"));
+                };
+                let (input, ty) = self.expr(input, expected)?;
+                integer(ty, span)?;
+                (
+                    ExprKind::Unary {
+                        operator: Unary::PopCount,
+                        input: Box::new(input),
+                    },
+                    ty,
+                )
+            }
+            Ast::Call(name @ ("extract_bits" | "insert_bits"), true, args) => {
+                return self.bit_field(*name == "insert_bits", args, expected, span);
+            }
             Ast::Unary(Unary::Neg, input) if matches!(input.kind, Ast::Int(..)) => {
                 let Ast::Int(bits, suffix) = input.kind else {
                     unreachable!()
@@ -1288,6 +1305,72 @@ impl<'f, 's> Body<'f, 's> {
         exact(ty, expected, span)?;
         Ok((binary(op, left, right, span), ty))
     }
+
+    fn bit_field(
+        &mut self,
+        insert: bool,
+        args: &[parse::Expr<'s>],
+        expected: Option<Type>,
+        span: Span,
+    ) -> Result<(Expr, Type)> {
+        let (base, field, offset, count) = match (insert, args) {
+            (false, [base, offset, count]) => (base, None, offset, count),
+            (true, [base, field, offset, count]) => (base, Some(field), offset, count),
+            _ => {
+                return Err(error(
+                    "S0105",
+                    span,
+                    "extract_bits expects three operands and insert_bits expects four",
+                ));
+            }
+        };
+        let expected = expected.or_else(|| field.and_then(|field| self.hint(field)));
+        let (base, ty) = self.expr(base, expected)?;
+        let width = u64::from(integer(ty, span)?);
+        if ty.signed() {
+            return Err(error(
+                "S0102",
+                span,
+                "bit fields require an unsigned integer",
+            ));
+        }
+        let immediate = |expr: &parse::Expr<'_>| match expr.kind {
+            parse::ExprKind::Int(value, None | Some(Type::Usize)) => Ok(value),
+            _ => Err(error(
+                "S0205",
+                expr.span,
+                "bit field offset and width must be usize literals",
+            )),
+        };
+        let offset = immediate(offset)?;
+        let count = immediate(count)?;
+        if offset >= width || count == 0 || count > width - offset {
+            return Err(error(
+                "S0205",
+                span,
+                format!("bit field requires 0 < width and offset + width <= {width}"),
+            ));
+        }
+        let constant = |ty, bits| Expr {
+            span,
+            kind: ExprKind::Const {
+                value: Value::Int(ty, bits),
+            },
+        };
+        let mask = u64::MAX >> (64 - count);
+        let output = if let Some(field) = field {
+            let (field, _) = self.expr(field, Some(ty))?;
+            let keep = (u64::MAX >> (64 - width)) ^ (mask << offset);
+            let kept = binary(Binary::BitAnd, base, constant(ty, keep), span);
+            let field = binary(Binary::BitAnd, field, constant(ty, mask), span);
+            let field = binary(Binary::Shl, field, constant(Type::Usize, offset), span);
+            binary(Binary::BitOr, kept, field, span)
+        } else {
+            let shifted = binary(Binary::Shr, base, constant(Type::Usize, offset), span);
+            binary(Binary::BitAnd, shifted, constant(ty, mask), span)
+        };
+        Ok((output, ty))
+    }
 }
 
 fn writable(binding: Binding, name: &str, span: Span) -> Result<()> {
@@ -1434,7 +1517,10 @@ fn logical(op: Binary) -> bool {
     matches!(op, Binary::And | Binary::Or)
 }
 fn is_shift(op: Binary) -> bool {
-    matches!(op, Binary::Shl | Binary::Shr)
+    matches!(
+        op,
+        Binary::Shl | Binary::Shr | Binary::RotateLeft | Binary::RotateRight
+    )
 }
 fn comparison(op: Binary) -> bool {
     matches!(
@@ -1452,6 +1538,10 @@ fn intrinsic(name: &str) -> Option<Binary> {
         "wrapping_add" => WrappingAdd,
         "wrapping_sub" => WrappingSub,
         "wrapping_mul" => WrappingMul,
+        "saturating_add" => SaturatingAdd,
+        "saturating_sub" => SaturatingSub,
+        "rotate_left" => RotateLeft,
+        "rotate_right" => RotateRight,
         "bit_and" => BitAnd,
         "bit_or" => BitOr,
         "bit_xor" => BitXor,

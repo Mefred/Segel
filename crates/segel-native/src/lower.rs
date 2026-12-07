@@ -378,6 +378,7 @@ impl<'a, 'm> Lower<'a, 'm> {
                 let result = match operator {
                     Unary::Not => self.ir.ins().icmp_imm_s(IntCC::Equal, value, 0),
                     Unary::BitNot => self.ir.ins().bnot(value),
+                    Unary::PopCount => self.ir.ins().popcnt(value),
                     Unary::Neg => {
                         let zero = self.ir.ins().iconst(ir_type(ty), 0);
                         self.checked(Binary::Sub, zero, value, ty, span)
@@ -504,9 +505,22 @@ impl<'a, 'm> Lower<'a, 'm> {
             WrappingAdd => self.ir.ins().iadd(a, b),
             WrappingSub => self.ir.ins().isub(a, b),
             WrappingMul => self.ir.ins().imul(a, b),
+            SaturatingAdd | SaturatingSub => self.saturating(op, a, b, ty),
             BitAnd => self.ir.ins().band(a, b),
             BitOr => self.ir.ins().bor(a, b),
             BitXor => self.ir.ins().bxor(a, b),
+            RotateLeft | RotateRight => {
+                let b = if ty.width() == Some(64) {
+                    b
+                } else {
+                    self.ir.ins().ireduce(ir_type(ty), b)
+                };
+                if op == RotateLeft {
+                    self.ir.ins().rotl(a, b)
+                } else {
+                    self.ir.ins().rotr(a, b)
+                }
+            }
             Shl | Shr => {
                 let width = ty.width().expect("checked integer");
                 let bad = self.ir.ins().icmp_imm_u(
@@ -549,7 +563,13 @@ impl<'a, 'm> Lower<'a, 'm> {
     }
 
     fn checked(&mut self, op: Binary, a: IrValue, b: IrValue, ty: Type, span: Span) -> IrValue {
-        let (value, overflow) = match (op, ty.signed()) {
+        let (value, overflow) = self.overflowing(op, a, b, ty);
+        self.guard(overflow, Trap::ArithmeticOverflow, span);
+        value
+    }
+
+    fn overflowing(&mut self, op: Binary, a: IrValue, b: IrValue, ty: Type) -> (IrValue, IrValue) {
+        match (op, ty.signed()) {
             (Binary::Add, true) => self.ir.ins().sadd_overflow(a, b),
             (Binary::Add, false) => self.ir.ins().uadd_overflow(a, b),
             (Binary::Sub, true) => self.ir.ins().ssub_overflow(a, b),
@@ -557,9 +577,29 @@ impl<'a, 'm> Lower<'a, 'm> {
             (Binary::Mul, true) => self.ir.ins().smul_overflow(a, b),
             (Binary::Mul, false) => self.ir.ins().umul_overflow(a, b),
             _ => unreachable!("checked arithmetic operator"),
+        }
+    }
+
+    fn saturating(&mut self, op: Binary, a: IrValue, b: IrValue, ty: Type) -> IrValue {
+        let ordinary = if op == Binary::SaturatingAdd {
+            Binary::Add
+        } else {
+            Binary::Sub
         };
-        self.guard(overflow, Trap::ArithmeticOverflow, span);
-        value
+        let (value, overflow) = self.overflowing(ordinary, a, b, ty);
+        let ir_ty = ir_type(ty);
+        let width = ty.width().expect("checked integer");
+        let endpoint = if ty.signed() {
+            let negative = self.ir.ins().icmp_imm_s(IntCC::SignedLessThan, a, 0);
+            let min = self.ir.ins().iconst(ir_ty, i64::MIN >> (64 - width));
+            let max = self.ir.ins().iconst(ir_ty, i64::MAX >> (64 - width));
+            self.ir.ins().select(negative, min, max)
+        } else {
+            self.ir
+                .ins()
+                .iconst(ir_ty, if ordinary == Binary::Add { -1 } else { 0 })
+        };
+        self.ir.ins().select(overflow, endpoint, value)
     }
 
     fn cast(&mut self, value: IrValue, src: Type, dst: Type, span: Span) -> IrValue {

@@ -1,0 +1,84 @@
+// A word-addressed interpreter with sixteen registers and caller-owned RAM.
+// Word format: opcode at 12, destination at 8, source at 4, immediate at 0.
+enum VmError { MissingInstruction, InvalidOpcode, Address, Budget }
+
+fn execute(code: &[u16], memory: &mut [u16], fuel: usize) -> Result<u16, VmError> {
+    var regs: [u16; 16] = [0; 16];
+    var pc = 0usize, remaining = fuel;
+    while (remaining != 0) {
+        if (pc >= code.len) return .Err(.MissingInstruction);
+        let word = code[pc];
+        pc += 1;
+        remaining -= 1;
+        let op = core::extract_bits(word, 12, 4);
+        let dst = core::extract_bits(word, 8, 4) as usize;
+        let src = core::extract_bits(word, 4, 4) as usize;
+        let imm = core::extract_bits(word, 0, 8);
+        if (op == 0) {
+            return .Ok(regs[dst]);
+        } else if (op == 1) {
+            regs[dst] = imm;
+        } else if (op == 2) {
+            regs[dst] = regs[src];
+        } else if (op == 3) {
+            regs[dst] = core::wrapping_add(regs[dst], regs[src]);
+        } else if (op == 4) {
+            regs[dst] = core::saturating_add(regs[dst], regs[src]);
+        } else if (op == 5) {
+            regs[dst] = core::rotate_left(regs[dst], imm as usize);
+        } else if (op == 6) {
+            let address = regs[src] as usize;
+            if (address >= memory.len) return .Err(.Address);
+            memory[address] = regs[dst];
+        } else if (op == 7) {
+            let address = regs[src] as usize;
+            if (address >= memory.len) return .Err(.Address);
+            regs[dst] = memory[address];
+        } else if (op == 8) {
+            if (regs[dst] != 0) { pc = imm as usize; }
+        } else if (op == 9) {
+            regs[dst] = core::saturating_sub(regs[dst], 1);
+        } else if (op == 10) {
+            regs[dst] = core::pop_count(regs[src]);
+        } else if (op == 11) {
+            regs[dst] ^= regs[src];
+        } else {
+            return .Err(.InvalidOpcode);
+        }
+    }
+    return .Err(.Budget);
+}
+
+fn run_code(code: &[u16], memory: &mut [u16], fuel: usize) -> u32 {
+    return match (execute(code, memory, fuel)) {
+        .Ok(value) => value as u32,
+        .Err(error) => match (error) {
+            .MissingInstruction => 65536,
+            .InvalidOpcode => 65537,
+            .Address => 65538,
+            .Budget => 65539,
+        },
+    };
+}
+
+pub fn main() -> i32 {
+    var memory: [u16; 8] = [0; 8];
+
+    // Accumulate 10 + ... + 1, then exercise rotate, store, load and popcount.
+    let sum: [u16; _] = [0x100a, 0x1100, 0x3100, 0x9000, 0x8002,
+                         0x5101, 0x6100, 0x7200, 0xa320, 0x0300];
+    assert(run_code(&sum, &mut memory, 128) == 5);
+    assert(memory[0] == 110);
+
+    let saturation: [u16; _] = [0x10ff, 0x5008, 0x11ff, 0x4010, 0x0000];
+    assert(run_code(&saturation, &mut memory, 5) == 65535);
+
+    let invalid: [u16; _] = [0xf000];
+    let address: [u16; _] = [0x1008, 0x7100];
+    let empty: [u16; _] = [];
+    assert(run_code(&invalid, &mut memory, 1) == 65537);
+    assert(run_code(&address, &mut memory, 2) == 65538);
+    assert(run_code(&empty, &mut memory, 1) == 65536);
+    assert(run_code(&invalid, &mut memory, 0) == 65539);
+    return 0;
+}

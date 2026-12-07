@@ -101,3 +101,8 @@ The supporting branch added binary search and bit manipulation examples, C and R
 ## Binary literal and branch authoring
 
 Decimal and hexadecimal integer tokens accept separators between digits and share the same checked representability rules. Unsuffixed forms also work for array lengths. Chained `else if` uses the existing branch representation and requires braces on each arm. The [packed frame decoder](examples/frame-word.sg) exercises both features, and differential tests cover overflow, malformed literals, skipped conditions, and trap order.
+
+
+## Binary operations and word-addressed VM
+
+Source and semantic fragments share checked bit extraction and insertion, wrapping and saturating arithmetic, full-width rotations and population count. The word-addressed VM has 16 registers, caller-owned RAM, typed failures and a bounded instruction budget. It exercises fetched instruction decoding, register and memory mutation, taken and untaken branches, and typed propagation across function calls. The native binary and reference evaluator agree on its success and error fixtures. [VM example](examples/vm.sg), [operation semantics](design/surface-specification.md#bit-operations-and-saturation).

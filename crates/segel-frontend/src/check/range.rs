@@ -141,6 +141,16 @@ impl<'s> Constraints<'_, '_, 's> {
             ExprKind::Call(name, true, args) => {
                 if let (Some(operator), [a, b]) = (super::intrinsic(name), args.as_slice()) {
                     self.operands(operator, a, b, expected)?;
+                } else if matches!(*name, "extract_bits" | "insert_bits" | "pop_count") {
+                    let values = if *name == "insert_bits" { 2 } else { 1 };
+                    let hint = expected.or_else(|| {
+                        args.iter()
+                            .take(values)
+                            .find_map(|value| self.anchor(value))
+                    });
+                    for value in args.iter().take(values) {
+                        self.expression(value, hint)?;
+                    }
                 }
             }
             ExprKind::Array(items)

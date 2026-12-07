@@ -92,3 +92,10 @@ Conformance covers an ended loan on one branch and a live loan on another, a rej
 Reductions and memory bulk operations start as named library constructs, with ordinary call and permission rules. Their fallback is the ordered scalar core and the compiler may recognize equivalent structured kernels after proof. [Runtime API design](runtime-and-standard-library.md) and [optimization constraints](execution-performance.md).
 
 General reduction or bulk-expression syntax, lazy iterator protocols, custom operator dispatch, generalized iterators beyond bounded views, returned loans and two-phase borrows need additional decisions and conformance. Grouping applies to imports and initialized local declarations in this revision. Signatures continue to give each parameter's type explicitly.
+
+
+### Bit operations and saturation
+
+`core::extract_bits(word, offset, width)` and `core::insert_bits(word, value, offset, width)` accept unsigned integer words. Insertion takes a second operand of the same type, replaces the selected field with its low bits, and preserves every other bit. Offsets count from the least significant bit. Both bounds are literal magnitudes with optional `usize` suffixes. The width is positive and the entire field must fit the word. Operands are strict, evaluated once from left to right. Valid fields require no dynamic range discovery.
+
+`core::rotate_left(word, count)` and `core::rotate_right(word, count)` rotate the bit pattern by the `usize` count modulo the word width, including for signed input. `core::pop_count(word)` returns the number of set bits in the input integer type. `core::saturating_add(a, b)` and `core::saturating_sub(a, b)` clamp the exact mathematical result to the shared operand type. Ordinary arithmetic, wrapping operations, shifts, and casts retain their existing policies.

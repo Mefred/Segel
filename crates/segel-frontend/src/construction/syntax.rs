@@ -100,6 +100,10 @@ pub enum Expr {
         function: String,
         arguments: Vec<Expr>,
     },
+    Intrinsic {
+        name: String,
+        arguments: Vec<Expr>,
+    },
     ExtractBits {
         value: Box<Expr>,
         offset: u8,
@@ -210,7 +214,7 @@ impl Expr {
                 left.walk(visit);
                 right.walk(visit);
             }
-            Self::Call { arguments, .. } => {
+            Self::Call { arguments, .. } | Self::Intrinsic { arguments, .. } => {
                 for argument in arguments {
                     argument.walk(visit);
                 }
@@ -233,7 +237,9 @@ impl Expr {
             | Self::Cast { value, .. }
             | Self::ExtractBits { value, .. } => value.hole_mut(id),
             Self::Binary { left, right, .. } => left.hole_mut(id).or_else(|| right.hole_mut(id)),
-            Self::Call { arguments, .. } => arguments.iter_mut().find_map(|node| node.hole_mut(id)),
+            Self::Call { arguments, .. } | Self::Intrinsic { arguments, .. } => {
+                arguments.iter_mut().find_map(|node| node.hole_mut(id))
+            }
             Self::Hole { .. }
             | Self::Value { .. }
             | Self::Unit
