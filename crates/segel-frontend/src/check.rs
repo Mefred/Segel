@@ -6,7 +6,7 @@ use segel_core::{
 };
 
 use crate::parse::LocalType;
-use crate::{Diagnostic, Module, Result, parse};
+use crate::{Diagnostic, Module, Result, Symbol, parse};
 
 struct Signature {
     id: usize,
@@ -42,7 +42,16 @@ pub(crate) fn check(syntax: Vec<parse::Function<'_>>) -> Result<Module> {
         }
     }
     let mut functions = Vec::with_capacity(syntax.len());
+    let mut symbols = Vec::with_capacity(syntax.len());
     for function in syntax {
+        symbols.push(Symbol {
+            name: function.name.to_owned(),
+            name_span: function.span,
+            body_span: function.body_span,
+            parameters: function.parameters.iter().map(|&(_, _, ty)| ty).collect(),
+            result: function.result,
+            public: function.public,
+        });
         functions.push(Body::lower(function, &signatures)?);
     }
     Ok(Module {
@@ -51,6 +60,7 @@ pub(crate) fn check(syntax: Vec<parse::Function<'_>>) -> Result<Module> {
             functions,
         },
         entry,
+        symbols,
     })
 }
 

@@ -410,6 +410,7 @@ dependencies = [
  "segel-frontend",
  "segel-model",
  "segel-native",
+ "serde",
  "serde_json",
 ]
 

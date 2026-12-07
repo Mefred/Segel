@@ -47,3 +47,7 @@ Shared and mutable slice parameters now borrow fixed local arrays, with typed fo
 ## Bounded view iteration
 
 The frontend lowers copy iteration and exclusive per-element iteration over slice parameters to cached-length counted loops. An exclusive loop suspends the original view, and a shared loop disallows extending mutation authority through the source. An iteration reference cannot escape its body. Both the original core and surface mask-and-sum corpus programs now pass the reference and both native profiles.
+
+## Versioned compiler session
+
+`segel session` provides validated in-memory edit transactions, structured diagnostics and function symbols with UTF-8 byte ranges. It rejects stale revisions and malformed or mismatched ranges without changing the document. Hot checks reuse the validated snapshot. On the generated 1,001-function pilot, fresh checks took 1.515 ms median and cached checks took 0.027 ms median. Checked edits still rechecked the whole document and took 0.742 ms median. [Session protocol](design/llm-integration.md#implemented-local-session-protocol), [raw measurements](benchmarks/session/README.md).

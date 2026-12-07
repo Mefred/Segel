@@ -107,6 +107,7 @@ pub(crate) enum StmtKind<'s> {
 pub(crate) struct Function<'s> {
     pub name: &'s str,
     pub span: Span,
+    pub body_span: Span,
     pub public: bool,
     pub parameters: Vec<(&'s str, Span, Parameter)>,
     pub result: Type,
@@ -274,6 +275,7 @@ impl<'s> Parser<'_, 's> {
         }
         let pre = self.contract("requires")?;
         let post = self.contract("ensures")?;
+        let body_start = self.current().span.start;
         let body = if self.take("=") {
             let value = self.expr(0)?;
             self.expect(";")?;
@@ -287,6 +289,10 @@ impl<'s> Parser<'_, 's> {
         Ok(Function {
             name,
             span,
+            body_span: Span {
+                start: body_start,
+                end: self.tokens[self.cursor - 1].span.end,
+            },
             public,
             parameters,
             result,

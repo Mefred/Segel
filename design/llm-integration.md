@@ -41,3 +41,14 @@ Project the compiler's index into a deterministic text view of requested symbols
 ## Feasibility and acceptance
 
 Build the deterministic check, diagnostics, and snapshot query interface on the shared frontend. Add the transaction layer once source spans and symbol resolution are stable. Consider a server or daemon only when measurements justify maintaining concurrent snapshots and memory limits. For each addition use the same task and correctness checks in paired baseline runs over pinned models. Measure parse/type/test success, repair count, edit conflicts, generated diff size, relevant-symbol recall, tool wall time and peak memory, and end-to-end token usage and latency. Require zero stale edits applied in the transaction oracle and stable diagnostic codes on the same input revision. Compare whole-file text, a scoped text fragment, and a semantic transaction independently from source grammar masking. Reuse the [compilation plan](compilation-performance.md) and [benchmark protocol](benchmarking.md).
+
+## Implemented local session protocol
+
+`segel session` serves JSON Lines on standard input and output. Every request specifies `protocol: 1` and an `op`. It manages one in-memory source document. Responses include the current revision, a tagged status, and a structured diagnostic or result.
+
+- `open` takes `source`, checks it and returns a revision and validity. Reopening identical text returns the existing revision.
+- `check` takes `version` and returns the stored check result.
+- `symbols` takes `version` and returns the validated function names, signatures, source byte ranges and body byte ranges.
+- `edit` takes `version` and a list of `{start, end, expected, replacement}` UTF-8 byte-range changes. Begin/end offsets apply to the old revision. A transaction verifies the expected text and forbids overlapping ranges, then checks the candidate. The new revision is published only if checking succeeds. A rejected diagnostic points into the candidate.
+
+This initial protocol exposes the in-memory document only. It tracks 256 edits per request, a 4 MiB source limit and a 32 MiB wire frame. Epochs and original-text preconditions prevent stale application. Whole-document check caching already saves work for repeated queries. Measure body-level dependency tracking separately before introducing it. [Session benchmark](../benchmarks/session/README.md).

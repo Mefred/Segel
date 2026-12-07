@@ -1,3 +1,5 @@
+mod session;
+
 use std::{env, fs, path::Path, process::ExitCode};
 
 use segel_core::Value;
@@ -5,7 +7,7 @@ use segel_frontend::Diagnostic;
 use segel_model::{Failure, Limits};
 use segel_native::Optimization;
 
-const USAGE: &str = "Usage: segel check [--json] <file.sg>\n       segel eval <file.sg>\n       segel build [--no-opt] <file.sg> -o <executable>";
+const USAGE: &str = "Usage: segel check [--json] <file.sg>\n       segel eval <file.sg>\n       segel build [--no-opt] <file.sg> -o <executable>\n       segel session";
 
 fn main() -> ExitCode {
     match run(env::args_os().skip(1).collect()) {
@@ -15,6 +17,16 @@ fn main() -> ExitCode {
 }
 
 fn run(args: Vec<std::ffi::OsString>) -> Result<(), u8> {
+    if let [command] = args.as_slice()
+        && command == "session"
+    {
+        return session::serve(std::io::stdin().lock(), std::io::stdout().lock()).map_err(
+            |error| {
+                eprintln!("session transport failed: {error}");
+                2
+            },
+        );
+    }
     if let [command, arguments @ ..] = args.as_slice()
         && command == "build"
     {
