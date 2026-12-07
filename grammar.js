@@ -5,9 +5,7 @@
  * parser (crates/segel-frontend/src/{lex,parse}.rs). It intentionally accepts
  * a few spellings that the checker later rejects (for example chained
  * comparisons) so that editors can still build a
- * useful tree while the user is typing. It does not accept features the parser
- * does not implement yet, such as effects
- * clauses.
+ * useful tree while the user is typing.
  */
 
 function binary($, precedence, operators) {
@@ -49,6 +47,7 @@ module.exports = grammar({
       field('parameters', $.parameters),
       '->',
       field('result', $.type),
+      optional($.effects_clause),
       optional($.requires_clause),
       optional($.ensures_clause),
       choice(
@@ -76,7 +75,12 @@ module.exports = grammar({
     parameter_type: $ => choice(
       $.type,
       seq('&', optional('mut'), '[', field('element', $.type), ']'),
+      seq('&', 'mut', field('capability', $.stream_type)),
     ),
+
+    stream_type: _ => seq('host', '::', choice('Reader', 'Writer')),
+
+    effects_clause: _ => seq('effects', '(', 'io', ')'),
 
     requires_clause: $ => seq('requires', $.condition),
 
