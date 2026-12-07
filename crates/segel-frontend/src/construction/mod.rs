@@ -1,6 +1,7 @@
 //! Experimental semantic construction with atomic, revisioned scalar edits.
 
 mod adapter;
+mod fragment;
 mod syntax;
 
 use std::collections::{BTreeMap, BTreeSet, HashMap, VecDeque};
@@ -60,6 +61,7 @@ pub struct Workspace {
     revision: u64,
     functions: BTreeMap<String, Record>,
     signatures: HashMap<String, Signature>,
+    by_result: HashMap<Type, BTreeSet<String>>,
     consumers: BTreeMap<String, BTreeSet<String>>,
     open_holes: usize,
     nodes: u32,
@@ -204,22 +206,44 @@ impl Workspace {
                     hole,
                     value,
                 } => {
-                    let edited = self.editable(&mut pending, function.clone())?;
-                    let Some(target @ Expr::Hole { .. }) = edited.body.hole_mut(&hole) else {
-                        return Err(Failure::in_function("unknown_hole", &function));
-                    };
-                    let Expr::Hole { ty, .. } = *target else {
-                        unreachable!()
-                    };
-                    *target = Expr::Typed {
-                        ty,
-                        value: Box::new(value),
-                    };
+                    self.fill(&mut pending, function, &hole, value)?;
+                }
+                Edit::FillSource {
+                    function,
+                    hole,
+                    source,
+                } => {
+                    let value = fragment::expression(&source).map_err(|diagnostic| Failure {
+                        diagnostic: Some(diagnostic),
+                        ..Failure::in_function("invalid_source_fragment", &function)
+                    })?;
+                    self.fill(&mut pending, function, &hole, value)?;
                 }
             }
         }
         self.publish(pending, next)?;
         Ok(self.summary())
+    }
+
+    fn fill(
+        &self,
+        pending: &mut BTreeMap<String, Function>,
+        id: String,
+        hole: &str,
+        value: Expr,
+    ) -> Result<()> {
+        let edited = self.editable(pending, id.clone())?;
+        let Some(target @ Expr::Hole { .. }) = edited.body.hole_mut(hole) else {
+            return Err(Failure::in_function("unknown_hole", &id));
+        };
+        let Expr::Hole { ty, .. } = *target else {
+            unreachable!()
+        };
+        *target = Expr::Typed {
+            ty,
+            value: Box::new(value),
+        };
+        Ok(())
     }
 
     fn editable<'a>(
@@ -310,7 +334,13 @@ impl Workspace {
             self.open_holes += record.holes;
             self.functions.insert(id, record);
         }
-        self.signatures.extend(additions);
+        for (id, signature) in additions {
+            self.by_result
+                .entry(signature.result)
+                .or_default()
+                .insert(id.clone());
+            self.signatures.insert(id, signature);
+        }
         self.nodes = total_nodes;
         self.revision = revision;
         Ok(())
@@ -328,10 +358,11 @@ impl Workspace {
         };
         let lower = after.map_or(Unbounded, Excluded);
         let mut candidates = self
-            .functions
-            .range::<str, _>((lower, Unbounded))
-            .map(|(_, record)| &record.function.interface)
-            .filter(|interface| interface.result == hole.expected);
+            .by_result
+            .get(&hole.expected)
+            .into_iter()
+            .flat_map(|ids| ids.range::<str, _>((lower, Unbounded)))
+            .map(|id| &self.functions[id].function.interface);
         let calls: Vec<_> = candidates
             .by_ref()
             .take(MAX_CANDIDATES)
@@ -383,11 +414,16 @@ impl Workspace {
     }
 
     pub fn closed_module(&self) -> Result<Module> {
+        if !self.functions.contains_key("main") && self.open_holes == 0 {
+            return Err(Failure::new("missing_entry"));
+        }
+        self.validation_module()
+    }
+
+    /// Check a hole-free workspace for the reference evaluator, even without an executable entry.
+    pub fn validation_module(&self) -> Result<Module> {
         if self.open_holes != 0 {
             return Err(Failure::new("unresolved_holes"));
-        }
-        if !self.functions.contains_key("main") {
-            return Err(Failure::new("missing_entry"));
         }
         let functions = self
             .functions

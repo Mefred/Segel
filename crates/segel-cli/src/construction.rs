@@ -13,6 +13,8 @@ use serde_json::{Value, json};
 
 use crate::session::{MAX_REQUEST_BYTES, serve_frames};
 
+mod probe;
+
 const PROTOCOL: u32 = 1;
 
 #[derive(Deserialize)]
@@ -42,6 +44,13 @@ enum Command {
     },
     Relationships {
         function: String,
+    },
+    Probe {
+        function: String,
+        #[serde(default)]
+        cases: Vec<probe::Case>,
+        #[serde(default)]
+        boundaries: bool,
     },
     Validate,
     Snapshot,
@@ -83,6 +92,11 @@ fn dispatch(request: Request, workspace: &mut Workspace) -> Result<Value, Failur
             after,
         } => json!(workspace.context(&function, &hole, after.as_deref())?),
         Command::Relationships { function } => json!(workspace.relationships(&function)?),
+        Command::Probe {
+            function,
+            cases,
+            boundaries,
+        } => probe::check(workspace, &function, cases, boundaries)?,
         Command::Validate => json!(workspace.summary()),
         Command::Snapshot => json!(workspace.snapshot()),
     })

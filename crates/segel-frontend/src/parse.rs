@@ -265,6 +265,22 @@ struct Parser<'t, 's> {
     applications: HashMap<(&'s str, Type, Option<Type>), u32>,
 }
 
+pub(crate) fn scalar_fragment<'s>(tokens: &[Token<'s>]) -> Result<Expr<'s>> {
+    let mut parser = Parser {
+        tokens,
+        cursor: 0,
+        nesting: 0,
+        enums: HashMap::new(),
+        definitions: Vec::new(),
+        applications: HashMap::new(),
+    };
+    let expression = parser.expr(0)?;
+    if parser.current().kind != Kind::Eof {
+        return Err(parser.error("expected end of expression fragment"));
+    }
+    Ok(expression)
+}
+
 impl<'s> Parser<'_, 's> {
     fn current(&self) -> Token<'s> {
         self.tokens[self.cursor]

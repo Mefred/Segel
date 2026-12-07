@@ -1,5 +1,7 @@
 # Type system and semantics
 
+The experimental authoring judgment adds a typed unknown to a scalar lexical scope. The hole's type is invariant under filling, including when surrounding inference could otherwise accept a new type. Mutable loans and ownership effects at unknown boundaries require input and exit judgments before extending this profile. [Partial program rules](construction-specification.md), [next systems experiment](llm-native-reassessment.md#next-systems-experiment).
+
 ## Core
 
 Use static, nominal typing for records and variants, first-order parametric generics, and function-local bidirectional inference. Signatures specify parameter and result types, ownership modes, generic parameters and applicable constraints. Check generic bodies under declared constraints. Resolve calls to one declaration before inferring its type arguments. In an underconstrained call the author supplies type arguments or a local annotation. Limit the first release to the constraints and generic operations needed by its library. Keep overload ranking, implicit numeric widening, higher-kinded types, compile-time user execution, and polymorphic recursion outside the initial design.

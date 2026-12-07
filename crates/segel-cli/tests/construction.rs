@@ -104,3 +104,141 @@ fn filling_a_hole_preserves_its_contextual_type() {
     assert_eq!(replies[1]["error"]["code"], "rejected");
     assert_eq!(replies[2]["result"]["open_holes"], 2);
 }
+
+#[test]
+fn parses_local_source_fragments_and_reports_bounded_witnesses() {
+    let apply = |revision, edits| json!({"revision":revision,"op":"apply","edits":edits});
+    let fragment = |function, source| json!({"op":"fill_source","function":function,"hole":"body","source":source});
+    let probe = |revision, fields: Value| {
+        let mut request = json!({"revision":revision,"op":"probe","function":"increase"});
+        request
+            .as_object_mut()
+            .unwrap()
+            .extend(fields.as_object().unwrap().clone());
+        request
+    };
+    let replies = exchange(vec![
+        apply(
+            0,
+            vec![
+                json!({"op":"declare","interface":{"id":"increase","result":"u8",
+                                              "parameters":[{"name":"x","ty":"u8"}]}}),
+                json!({"op":"declare","interface":{"id":"minimum","result":"i8","parameters":[]}}),
+            ],
+        ),
+        probe(1, json!({"boundaries":true})),
+        apply(1, vec![fragment("increase", "x + 1; x")]),
+        apply(
+            1,
+            vec![fragment("increase", "x + 1"), fragment("minimum", "-128i8")],
+        ),
+        json!({"revision":2,"op":"probe","function":"minimum","cases":[
+            {"arguments":[],"expected":{"kind":"int","value":["i8",128]}}
+        ]}),
+        probe(
+            2,
+            json!({"cases":[{"arguments":[{"kind":"int","value":["u8",5]}],
+                                 "expected":{"kind":"int","value":["u8",7]}}]}),
+        ),
+        probe(2, json!({"boundaries":true})),
+        probe(
+            2,
+            json!({"cases":[{"arguments":[{"kind":"int","value":["u8",256]}]}]}),
+        ),
+    ]);
+    assert_eq!(replies[1]["error"]["code"], "unresolved_holes");
+    assert_eq!(replies[2]["error"]["code"], "invalid_source_fragment");
+    assert_eq!(replies[3]["result"]["open_holes"], 0);
+    assert_eq!(replies[4]["result"]["assertions_passed"], 1);
+    assert_eq!(replies[5]["result"]["outcome"], "mismatch");
+    assert_eq!(
+        replies[5]["result"]["witness"]["observed"]["value"]["value"],
+        json!(["u8", 6])
+    );
+    assert_eq!(replies[6]["result"]["outcome"], "trap");
+    assert_eq!(
+        replies[6]["result"]["witness"]["arguments"][0]["value"],
+        json!(["u8", 255])
+    );
+    assert_eq!(
+        replies[6]["result"]["witness"]["observed"]["trap"],
+        "arithmetic_overflow"
+    );
+    assert_eq!(replies[7]["error"]["code"], "invalid_probe_value");
+}
+
+#[test]
+fn checks_fold_scope_and_snapshots_its_bound() {
+    let replies = exchange(vec![
+        json!({"revision":0,"op":"apply","edits":[
+            {"op":"declare","interface":{"id":"fold","parameters":[],"result":"u32"}},
+            {"op":"replace_body","function":"fold","body":{
+                "op":"fold_range","accumulator":{"name":"sum","ty":"u32"},
+                "initial":{"op":"int","value":3},
+                "index":{"name":"index","ty":"u32"},
+                "end":{"op":"value","name":"sum"},
+                "updates":[{"op":"hole","id":"step","ty":"u32"}],
+                "next":{"op":"return","value":{"op":"hole","id":"output","ty":"u32"}}
+            }}
+        ]}),
+        json!({"revision":1,"op":"context","function":"fold","hole":"step"}),
+        json!({"revision":1,"op":"context","function":"fold","hole":"output"}),
+        json!({"revision":1,"op":"apply","edits":[
+            {"op":"fill_source","function":"fold","hole":"step","source":"sum + index + 1"},
+            {"op":"fill_source","function":"fold","hole":"output","source":"sum"}
+        ]}),
+        json!({"revision":2,"op":"probe","function":"fold","cases":[
+            {"arguments":[],"expected":{"kind":"int","value":["u32",9]}}
+        ]}),
+    ]);
+    assert_eq!(replies[0]["result"]["open_holes"], 2);
+    assert_eq!(
+        replies[1]["result"]["hole"]["values"],
+        json!([
+            {"name":"index","ty":"u32"}, {"name":"sum","ty":"u32"}
+        ])
+    );
+    assert_eq!(
+        replies[2]["result"]["hole"]["values"],
+        json!([{"name":"sum","ty":"u32"}])
+    );
+    assert_eq!(replies[3]["result"]["open_holes"], 0);
+    assert_eq!(replies[4]["result"]["assertions_passed"], 1);
+}
+
+#[test]
+fn pages_only_callables_with_the_requested_result_type() {
+    let mut edits = vec![json!({"op":"declare","interface":{
+        "id":"main","parameters":[],"result":"i32"
+    }})];
+    for index in 0..35 {
+        edits.push(json!({"op":"declare","interface":{
+            "id":format!("candidate_{index:02}"),"parameters":[],"result":"i32"
+        }}));
+        edits.push(json!({"op":"declare","interface":{
+            "id":format!("ignored_{index:02}"),"parameters":[],"result":"bool"
+        }}));
+    }
+    let replies = exchange(vec![
+        json!({"revision":0,"op":"apply","edits":edits}),
+        json!({"revision":1,"op":"context","function":"main","hole":"body"}),
+        json!({"revision":1,"op":"context","function":"main","hole":"body","after":"candidate_31"}),
+    ]);
+    let ids = |index: usize| -> Vec<&str> {
+        replies[index]["result"]["calls"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|call| call["id"].as_str().unwrap())
+            .collect()
+    };
+    let first = ids(1);
+    assert_eq!(first.len(), 32);
+    assert_eq!(first[0], "candidate_00");
+    assert_eq!(replies[1]["result"]["after"], "candidate_31");
+    assert_eq!(
+        ids(2),
+        ["candidate_32", "candidate_33", "candidate_34", "main"]
+    );
+    assert_eq!(replies[2]["result"]["after"], Value::Null);
+}

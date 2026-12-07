@@ -121,18 +121,18 @@ def sandbox():
             "--tmpfs", "/tmp"]
 
 
-def limits():
+def limits(cpu_seconds=20):
     resource.setrlimit(resource.RLIMIT_CORE, (0, 0))
     resource.setrlimit(resource.RLIMIT_FSIZE, (256 * 1024**2,) * 2)
     resource.setrlimit(resource.RLIMIT_AS, (6 * 1024**3,) * 2)
-    resource.setrlimit(resource.RLIMIT_CPU, (20, 20))
+    resource.setrlimit(resource.RLIMIT_CPU, (cpu_seconds, cpu_seconds))
 
 
-def invoke(command, timeout):
+def invoke(command, timeout, cpu_seconds=20):
     with tempfile.TemporaryFile() as log:
         start = time.monotonic_ns()
         proc = subprocess.Popen(command, stdin=subprocess.DEVNULL, stdout=log, stderr=log,
-                                start_new_session=True, preexec_fn=limits)
+                                start_new_session=True, preexec_fn=lambda: limits(cpu_seconds))
         deadline = start + timeout * 10**9
         timed_out = False
         while True:
@@ -154,7 +154,7 @@ def invoke(command, timeout):
         }
 
 
-def build_and_test(args, lane, source):
+def build_and_test(args, lane, source, *, timeout=30, cpu_seconds=20):
     ext = EXTENSIONS[lane]
     commands = {
         "segel": ["/toolchain/segel", "build", f"candidate.{ext}", "-o", "program"],
@@ -178,7 +178,7 @@ def build_and_test(args, lane, source):
                            "--setenv", "ZIG_LOCAL_CACHE_DIR", "/tmp/zig-local"]
         if lane in toolchains:
             cmd += ["--ro-bind", str(toolchains[lane]), f"/toolchain/{lane}"]
-        compiled = invoke(cmd + ["--", *commands[lane]], timeout=30)
+        compiled = invoke(cmd + ["--", *commands[lane]], timeout=timeout, cpu_seconds=cpu_seconds)
         result = {"command": commands[lane], "build": compiled}
         executable = work / "program"
         if compiled["status"] == 0 and executable.is_file() and not executable.is_symlink():

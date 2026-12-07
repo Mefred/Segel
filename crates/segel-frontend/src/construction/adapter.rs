@@ -178,6 +178,57 @@ impl<'a> Adapter<'a> {
                 });
                 return self.body(next, statements, depth + 1);
             }
+            Body::FoldRange {
+                accumulator,
+                initial,
+                index,
+                end,
+                updates,
+                next,
+            } => {
+                let (name, accumulator_ty) = self.binding(accumulator, span)?;
+                let (index, index_ty) = self.binding(index, span)?;
+                if name == index || index_ty.width().is_none() || updates.is_empty() {
+                    return Err(Diagnostic::new(
+                        "S0207",
+                        span,
+                        "fold_range requires a distinct integer index and at least one update",
+                    ));
+                }
+                statements.push(Stmt {
+                    span,
+                    kind: StmtKind::Let {
+                        name,
+                        mutable: true,
+                        ty: Some(LocalType::Scalar(accumulator_ty)),
+                        value: self.expr(initial, depth + 1)?,
+                    },
+                });
+                let zero = parse::Expr::new(span, ExprKind::Int(0, Some(index_ty)))?;
+                let end = self.expr(end, depth + 1)?;
+                let end = parse::Expr::new(end.span, ExprKind::Ascribe(index_ty, Box::new(end)))?;
+                let updates = updates
+                    .iter()
+                    .map(|update| {
+                        let value = self.expr(update, depth + 1)?;
+                        let span = value.span;
+                        let place = parse::Expr::new(span, ExprKind::Name(name))?;
+                        Ok(Stmt {
+                            span,
+                            kind: StmtKind::Assign {
+                                place,
+                                op: None,
+                                value,
+                            },
+                        })
+                    })
+                    .collect::<Result<_>>()?;
+                statements.push(Stmt {
+                    span,
+                    kind: StmtKind::For(index, zero, end, updates),
+                });
+                return self.body(next, statements, depth + 1);
+            }
         };
         statements.push(Stmt { span, kind });
         Ok(())

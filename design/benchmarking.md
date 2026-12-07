@@ -27,6 +27,8 @@ Freeze fixtures, permissible algorithms, outcomes and budgets before evaluation.
 
 Use seeded property tests, mutation testing of the oracle and hidden boundary tests maintained independently from generated solutions. Keep private variants to reduce leakage. A test pass establishes evidence within its coverage. [EvalPlus](https://proceedings.neurips.cc/paper_files/paper/2023/hash/43e9d647ccd3e4b7b5baab53f0368686-Abstract.html) and [SWE-bench](https://arxiv.org/abs/2310.06770).
 
+The construction study compares two full-function tasks across all six source languages and a prefix graph lane. A separate matched sketch trial compares source expression substitution with revisioned semantic filling. Publish both results separately. Supplied outlines and trusted runner code have different roles from model-authored solutions. Charge the exact outline, model-facing projection and diagnostics included in the prompt. Keep whole module, focused source and graph context counts separate. [Experiment protocol and raw samples](../benchmarks/construction/README.md).
+
 ## Baselines and fairness
 
 Pin source revisions and executable digests for Segel, aardappel/Goose, Rust, C++, C and Zig, together with the target/features, standard libraries and linker. Use the same Clang family release for the primary C/C++ pair and cross-check GCC where a major conclusion depends on backend behavior. Publish exact invocation and input conditions.

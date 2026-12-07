@@ -2,6 +2,8 @@
 
 Use familiar surface forms that communicate intent and reduce unnecessary editing work. The [normative surface](surface-specification.md) deterministically elaborates into the [semantic core](language-specification.md). A minimal core is valuable for correctness tests, deterministic lowering, and machine-code optimization. Its explicit loads, moves, branches, loans and effects can be too repetitive as the primary language an LLM writes.
 
+The current experimental semantic format can store fragments independently of .sg and accept a single familiar expression at a named obligation. Treat the compact prefix projection and typed JSON as separate hypotheses with independent token counts and generation outcomes. [Construction profile](construction-specification.md), [authoring measurements](../benchmarks/construction/README.md).
+
 ## Architecture alternatives
 
 | Approach | Advantages and trade-offs |

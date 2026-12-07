@@ -2,6 +2,8 @@
 
 Segel should make common safe native programs expose enough information for inexpensive, local optimization. The most promising leverage is combining explicit ownership with explicit data layout and bounded, compiler-visible work. A programmer or model should express data and ordering requirements a compiler can check, leaving instruction selection to the target backend. Removing a required check demands a proof that covers every execution reaching it.
 
+Structured `extract_bits` and `fold_range` operations lower to explicit scalar core computations. The former checks its immediate bit range at construction and evaluates its operand once. The latter inherits range-latch proofs and preserves check and update order. Neither requires runtime dispatch. A future fused or SIMD lowering needs an exact observable equivalence rule and measurements on representative data. [Native construction pilot](../benchmarks/construction/README.md).
+
 ## Architectural alternatives
 
 | Approach | Opportunity | Limit and decision |

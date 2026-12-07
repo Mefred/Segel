@@ -10,7 +10,7 @@ The workspace tests, formatting check and clippy check pass. The scalar checksum
 
 ## Semantic construction
 
-The experimental `segel construct` session accepts typed incomplete snapshots and validated edits to named entities. `segel build-graph` reopens a closed snapshot and compiles it through the existing native backend. The first profile supports scalar computations, calls, conditional branches, checked contracts and a bounded bitfield extraction operation. [Construction specification](design/construction-specification.md), [architecture reassessment](design/llm-native-reassessment.md).
+The experimental `segel construct` session accepts typed incomplete snapshots and validated edits to named entities. `segel build-graph` reopens a closed snapshot and compiles it through the existing native backend. The profile supports scalar computations, calls, conditional branches, ordered range folds, checked contracts and bitfield extraction. A model can fill a typed hole with an ordinary scalar expression, and a bounded reference probe can report concrete mismatches and runtime traps. Indexed result-type queries and body-local checking have paired measurements. The sustained native kernel produces the same optimized ELF as the source lane. [Construction benchmarks](benchmarks/construction/README.md). [Construction specification](design/construction-specification.md), [architecture reassessment](design/llm-native-reassessment.md).
 
 ## Design baseline
 

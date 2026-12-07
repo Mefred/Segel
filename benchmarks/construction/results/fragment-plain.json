@@ -1,0 +1,960 @@
+{
+  "system": "Linux-7.2.11-arch1-1-x86_64-with-glibc2.44",
+  "cpu": "Intel(R) Core(TM) Ultra 5 125H",
+  "options": {
+    "seed": 84273,
+    "temperature": 0,
+    "num_ctx": 4096,
+    "num_predict": 384,
+    "num_thread": 8,
+    "num_gpu": 0
+  },
+  "order": [
+    [
+      "frame",
+      "source-fragment"
+    ],
+    [
+      "frame",
+      "graph-fragment"
+    ],
+    [
+      "saturate",
+      "source-fragment"
+    ],
+    [
+      "saturate",
+      "graph-fragment"
+    ]
+  ],
+  "build_limits": {
+    "wall_seconds": 30,
+    "cpu_seconds": 20
+  },
+  "case_counts": {
+    "frame": 160,
+    "saturate": 160
+  },
+  "controls": {
+    "frame/source-fragment": {
+      "command": [
+        "/toolchain/segel",
+        "build",
+        "candidate.sg",
+        "-o",
+        "program"
+      ],
+      "build": {
+        "status": 0,
+        "timed_out": false,
+        "wall_ns": 20494866,
+        "cpu_seconds": 0.001759,
+        "max_rss_kib": 16760,
+        "output": ""
+      },
+      "executable_bytes": 10664,
+      "validate": {
+        "status": 0,
+        "timed_out": false,
+        "wall_ns": 5678160,
+        "cpu_seconds": 0.00202,
+        "max_rss_kib": 16760,
+        "output": ""
+      }
+    },
+    "frame/graph-fragment": {
+      "command": [
+        "/segel",
+        "build-graph",
+        "snapshot.json",
+        "-o",
+        "program"
+      ],
+      "build": {
+        "status": 0,
+        "timed_out": false,
+        "wall_ns": 19926382,
+        "cpu_seconds": 0.0018319999999999999,
+        "max_rss_kib": 17196,
+        "output": ""
+      },
+      "executable_bytes": 11560,
+      "validate": {
+        "status": 0,
+        "timed_out": false,
+        "wall_ns": 5667807,
+        "cpu_seconds": 0.001846,
+        "max_rss_kib": 17196,
+        "output": ""
+      }
+    },
+    "saturate/source-fragment": {
+      "command": [
+        "/toolchain/segel",
+        "build",
+        "candidate.sg",
+        "-o",
+        "program"
+      ],
+      "build": {
+        "status": 0,
+        "timed_out": false,
+        "wall_ns": 19866218,
+        "cpu_seconds": 0.001864,
+        "max_rss_kib": 17196,
+        "output": ""
+      },
+      "executable_bytes": 10648,
+      "validate": {
+        "status": 0,
+        "timed_out": false,
+        "wall_ns": 5566408,
+        "cpu_seconds": 0.001986,
+        "max_rss_kib": 17196,
+        "output": ""
+      }
+    },
+    "saturate/graph-fragment": {
+      "command": [
+        "/segel",
+        "build-graph",
+        "snapshot.json",
+        "-o",
+        "program"
+      ],
+      "build": {
+        "status": 0,
+        "timed_out": false,
+        "wall_ns": 21879169,
+        "cpu_seconds": 0.002088,
+        "max_rss_kib": 17196,
+        "output": ""
+      },
+      "executable_bytes": 11552,
+      "validate": {
+        "status": 0,
+        "timed_out": false,
+        "wall_ns": 3469784,
+        "cpu_seconds": 0.001694,
+        "max_rss_kib": 17196,
+        "output": ""
+      }
+    }
+  },
+  "results": {
+    "frame/source-fragment": {
+      "attempts": [
+        {
+          "attempt": 1,
+          "request": {
+            "model": "qwen2.5-coder:1.5b",
+            "stream": false,
+            "keep_alive": "10m",
+            "prompt": "Decode a packed four-byte record. The least-significant byte is byte 0.\nEvaluate these rules in order and return exactly the specified unsigned integer:\n1. If length is not 4, return 65536.\n2. If byte 0 is not 167, return 65537.\n3. If byte 3 does not equal the bitwise XOR of bytes 0, 1 and 2, return 65538.\n4. Return the unsigned little-endian 16-bit value formed by bytes 1 and 2.\nThe function must handle all 32-bit inputs, use no I/O or allocation, and avoid\nout-of-range shifts or lossy conversions.\nThis trusted Segel sketch has one missing expression. Reply with only one Segel expression for HOLE. HOLE expects u32.\nfn decode(word: u32, length: u32) -> u32 {\n\n    if (length != 4) { return 65536; }\n    let tag = word & 255;\n    if (tag != 167) { return 65537; }\n    let low = (word >> 8) & 255;\n    let high = (word >> 16) & 255;\n    if (((word >> 24) & 255) != (tag ^ low ^ high)) { return 65538; }\n    return HOLE;\n}\n",
+            "options": {
+              "seed": 84273,
+              "temperature": 0,
+              "num_ctx": 4096,
+              "num_predict": 384,
+              "num_thread": 8,
+              "num_gpu": 0
+            }
+          },
+          "request_wall_ns": 10563700533,
+          "candidate": "fn decode(word: u32, length: u32) -> u32 {\n    if (length != 4) { return 65536; }\n    let tag = word & 255;\n    if (tag != 167) { return 65537; }\n    let low = (word >> 8) & 255;\n    let high = (word >> 16) & 255;\n    if (((word >> 24) & 255) != (tag ^ low ^ high)) { return 65538; }\n    ((low as u16) << 8) | (high as u16)\n}",
+          "response": {
+            "model": "qwen2.5-coder:1.5b",
+            "created_at": "2026-12-07T08:12:20.490374233Z",
+            "response": "```rust\nfn decode(word: u32, length: u32) -> u32 {\n    if (length != 4) { return 65536; }\n    let tag = word & 255;\n    if (tag != 167) { return 65537; }\n    let low = (word >> 8) & 255;\n    let high = (word >> 16) & 255;\n    if (((word >> 24) & 255) != (tag ^ low ^ high)) { return 65538; }\n    ((low as u16) << 8) | (high as u16)\n}\n```",
+            "done": true,
+            "done_reason": "stop",
+            "total_duration": 10554464304,
+            "load_duration": 95510247,
+            "prompt_eval_count": 348,
+            "prompt_eval_duration": 4395058574,
+            "eval_count": 160,
+            "eval_duration": 5812220412
+          },
+          "success": false,
+          "feedback": "expected one Segel expression, without statements, braces, comments, or Markdown"
+        },
+        {
+          "attempt": 2,
+          "request": {
+            "model": "qwen2.5-coder:1.5b",
+            "stream": false,
+            "keep_alive": "10m",
+            "prompt": "Decode a packed four-byte record. The least-significant byte is byte 0.\nEvaluate these rules in order and return exactly the specified unsigned integer:\n1. If length is not 4, return 65536.\n2. If byte 0 is not 167, return 65537.\n3. If byte 3 does not equal the bitwise XOR of bytes 0, 1 and 2, return 65538.\n4. Return the unsigned little-endian 16-bit value formed by bytes 1 and 2.\nThe function must handle all 32-bit inputs, use no I/O or allocation, and avoid\nout-of-range shifts or lossy conversions.\nThis trusted Segel sketch has one missing expression. Reply with only one Segel expression for HOLE. HOLE expects u32.\nfn decode(word: u32, length: u32) -> u32 {\n\n    if (length != 4) { return 65536; }\n    let tag = word & 255;\n    if (tag != 167) { return 65537; }\n    let low = (word >> 8) & 255;\n    let high = (word >> 16) & 255;\n    if (((word >> 24) & 255) != (tag ^ low ^ high)) { return 65538; }\n    return HOLE;\n}\n\nPrevious expression: fn decode(word: u32, length: u32) -> u32 {\n    if (length != 4) { return 65536; }\n    let tag = word & 255;\n    if (tag != 167) { return 65537; }\n    let low = (word >> 8) & 255;\n    let high = (word >> 16) & 255;\n    if (((word >> 24) & 255) != (tag ^ low ^ high)) { return 65538; }\n    ((low as u16) << 8) | (high as u16)\n}\nexpected one Segel expression, without statements, braces, comments, or Markdown",
+            "options": {
+              "seed": 84273,
+              "temperature": 0,
+              "num_ctx": 4096,
+              "num_predict": 384,
+              "num_thread": 8,
+              "num_gpu": 0
+            }
+          },
+          "request_wall_ns": 3660256532,
+          "candidate": "if (((word >> 24) & 255) != (tag ^ low ^ high)) { return 65538; }",
+          "response": {
+            "model": "qwen2.5-coder:1.5b",
+            "created_at": "2026-12-07T08:12:24.151044074Z",
+            "response": "```rust\nif (((word >> 24) & 255) != (tag ^ low ^ high)) { return 65538; }\n```",
+            "done": true,
+            "done_reason": "stop",
+            "total_duration": 3650323468,
+            "load_duration": 105745665,
+            "prompt_eval_count": 521,
+            "prompt_eval_duration": 2347821200,
+            "eval_count": 37,
+            "eval_duration": 1133213489
+          },
+          "success": false,
+          "feedback": "expected one Segel expression, without statements, braces, comments, or Markdown"
+        }
+      ],
+      "success": false,
+      "elapsed_ns": 14224474130,
+      "compiler_exchange": []
+    },
+    "frame/graph-fragment": {
+      "attempts": [
+        {
+          "attempt": 1,
+          "request": {
+            "model": "qwen2.5-coder:1.5b",
+            "stream": false,
+            "keep_alive": "10m",
+            "prompt": "Decode a packed four-byte record. The least-significant byte is byte 0.\nEvaluate these rules in order and return exactly the specified unsigned integer:\n1. If length is not 4, return 65536.\n2. If byte 0 is not 167, return 65537.\n3. If byte 3 does not equal the bitwise XOR of bytes 0, 1 and 2, return 65538.\n4. Return the unsigned little-endian 16-bit value formed by bytes 1 and 2.\nThe function must handle all 32-bit inputs, use no I/O or allocation, and avoid\nout-of-range shifts or lossy conversions.\nThis trusted Segel sketch has one missing expression. Reply with only one Segel expression for HOLE. HOLE expects u32. Local values: high: u32, length: u32, low: u32, tag: u32, word: u32.\nfn decode(word: u32, length: u32) -> u32 {\n\n    if (length != 4) { return 65536; }\n    let tag = word & 255;\n    if (tag != 167) { return 65537; }\n    let low = (word >> 8) & 255;\n    let high = (word >> 16) & 255;\n    if (((word >> 24) & 255) != (tag ^ low ^ high)) { return 65538; }\n    return HOLE;\n}\n",
+            "options": {
+              "seed": 84273,
+              "temperature": 0,
+              "num_ctx": 4096,
+              "num_predict": 384,
+              "num_thread": 8,
+              "num_gpu": 0
+            }
+          },
+          "request_wall_ns": 7678569315,
+          "candidate": "fn decode(word: u32, length: u32) -> u32 {\n    if (length != 4) { return 65536; }\n    let tag = word & 255;\n    if (tag != 167) { return 65537; }\n    let low = (word >> 8) & 255;\n    let high = (word >> 16) & 255;\n    if (((word >> 24) & 255) != (tag ^ low ^ high)) { return 65538; }\n    ((low as u16) << 8) | (high as u16)\n}",
+          "response": {
+            "model": "qwen2.5-coder:1.5b",
+            "created_at": "2026-12-07T08:12:31.835265454Z",
+            "response": "```rust\nfn decode(word: u32, length: u32) -> u32 {\n    if (length != 4) { return 65536; }\n    let tag = word & 255;\n    if (tag != 167) { return 65537; }\n    let low = (word >> 8) & 255;\n    let high = (word >> 16) & 255;\n    if (((word >> 24) & 255) != (tag ^ low ^ high)) { return 65538; }\n    ((low as u16) << 8) | (high as u16)\n}\n```",
+            "done": true,
+            "done_reason": "stop",
+            "total_duration": 7668604376,
+            "load_duration": 105481648,
+            "prompt_eval_count": 381,
+            "prompt_eval_duration": 2269796266,
+            "eval_count": 160,
+            "eval_duration": 5065789548
+          },
+          "success": false,
+          "feedback": "expected one Segel expression, without statements, braces, comments, or Markdown"
+        },
+        {
+          "attempt": 2,
+          "request": {
+            "model": "qwen2.5-coder:1.5b",
+            "stream": false,
+            "keep_alive": "10m",
+            "prompt": "Decode a packed four-byte record. The least-significant byte is byte 0.\nEvaluate these rules in order and return exactly the specified unsigned integer:\n1. If length is not 4, return 65536.\n2. If byte 0 is not 167, return 65537.\n3. If byte 3 does not equal the bitwise XOR of bytes 0, 1 and 2, return 65538.\n4. Return the unsigned little-endian 16-bit value formed by bytes 1 and 2.\nThe function must handle all 32-bit inputs, use no I/O or allocation, and avoid\nout-of-range shifts or lossy conversions.\nThis trusted Segel sketch has one missing expression. Reply with only one Segel expression for HOLE. HOLE expects u32. Local values: high: u32, length: u32, low: u32, tag: u32, word: u32.\nfn decode(word: u32, length: u32) -> u32 {\n\n    if (length != 4) { return 65536; }\n    let tag = word & 255;\n    if (tag != 167) { return 65537; }\n    let low = (word >> 8) & 255;\n    let high = (word >> 16) & 255;\n    if (((word >> 24) & 255) != (tag ^ low ^ high)) { return 65538; }\n    return HOLE;\n}\n\nPrevious expression: fn decode(word: u32, length: u32) -> u32 {\n    if (length != 4) { return 65536; }\n    let tag = word & 255;\n    if (tag != 167) { return 65537; }\n    let low = (word >> 8) & 255;\n    let high = (word >> 16) & 255;\n    if (((word >> 24) & 255) != (tag ^ low ^ high)) { return 65538; }\n    ((low as u16) << 8) | (high as u16)\n}\nexpected one Segel expression, without statements, braces, comments, or Markdown",
+            "options": {
+              "seed": 84273,
+              "temperature": 0,
+              "num_ctx": 4096,
+              "num_predict": 384,
+              "num_thread": 8,
+              "num_gpu": 0
+            }
+          },
+          "request_wall_ns": 3722584094,
+          "candidate": "if (((word >> 24) & 255) != (tag ^ low ^ high)) { return 65538; }",
+          "response": {
+            "model": "qwen2.5-coder:1.5b",
+            "created_at": "2026-12-07T08:12:35.557457803Z",
+            "response": "```rust\nif (((word >> 24) & 255) != (tag ^ low ^ high)) { return 65538; }\n```",
+            "done": true,
+            "done_reason": "stop",
+            "total_duration": 3712655839,
+            "load_duration": 105684020,
+            "prompt_eval_count": 554,
+            "prompt_eval_duration": 2413254367,
+            "eval_count": 37,
+            "eval_duration": 1133728143
+          },
+          "success": false,
+          "feedback": "expected one Segel expression, without statements, braces, comments, or Markdown"
+        }
+      ],
+      "success": false,
+      "elapsed_ns": 11405720907,
+      "compiler_exchange": [
+        {
+          "request": {
+            "protocol": 1,
+            "revision": 0,
+            "op": "apply",
+            "edits": [
+              {
+                "op": "declare",
+                "interface": {
+                  "id": "decode",
+                  "parameters": [
+                    {
+                      "name": "word",
+                      "ty": "u32"
+                    },
+                    {
+                      "name": "length",
+                      "ty": "u32"
+                    }
+                  ],
+                  "result": "u32"
+                }
+              },
+              {
+                "op": "replace_body",
+                "function": "decode",
+                "body": {
+                  "op": "if",
+                  "condition": {
+                    "op": "binary",
+                    "operator": "ne",
+                    "left": {
+                      "op": "value",
+                      "name": "length"
+                    },
+                    "right": {
+                      "op": "int",
+                      "value": 4
+                    }
+                  },
+                  "yes": {
+                    "op": "return",
+                    "value": {
+                      "op": "int",
+                      "value": 65536
+                    }
+                  },
+                  "no": {
+                    "op": "let",
+                    "binding": {
+                      "name": "tag",
+                      "ty": "u32"
+                    },
+                    "value": {
+                      "op": "extract_bits",
+                      "value": {
+                        "op": "value",
+                        "name": "word"
+                      },
+                      "offset": 0,
+                      "width": 8
+                    },
+                    "next": {
+                      "op": "if",
+                      "condition": {
+                        "op": "binary",
+                        "operator": "ne",
+                        "left": {
+                          "op": "value",
+                          "name": "tag"
+                        },
+                        "right": {
+                          "op": "int",
+                          "value": 167
+                        }
+                      },
+                      "yes": {
+                        "op": "return",
+                        "value": {
+                          "op": "int",
+                          "value": 65537
+                        }
+                      },
+                      "no": {
+                        "op": "let",
+                        "binding": {
+                          "name": "low",
+                          "ty": "u32"
+                        },
+                        "value": {
+                          "op": "extract_bits",
+                          "value": {
+                            "op": "value",
+                            "name": "word"
+                          },
+                          "offset": 8,
+                          "width": 8
+                        },
+                        "next": {
+                          "op": "let",
+                          "binding": {
+                            "name": "high",
+                            "ty": "u32"
+                          },
+                          "value": {
+                            "op": "extract_bits",
+                            "value": {
+                              "op": "value",
+                              "name": "word"
+                            },
+                            "offset": 16,
+                            "width": 8
+                          },
+                          "next": {
+                            "op": "if",
+                            "condition": {
+                              "op": "binary",
+                              "operator": "ne",
+                              "left": {
+                                "op": "extract_bits",
+                                "value": {
+                                  "op": "value",
+                                  "name": "word"
+                                },
+                                "offset": 24,
+                                "width": 8
+                              },
+                              "right": {
+                                "op": "binary",
+                                "operator": "bit_xor",
+                                "left": {
+                                  "op": "binary",
+                                  "operator": "bit_xor",
+                                  "left": {
+                                    "op": "value",
+                                    "name": "tag"
+                                  },
+                                  "right": {
+                                    "op": "value",
+                                    "name": "low"
+                                  }
+                                },
+                                "right": {
+                                  "op": "value",
+                                  "name": "high"
+                                }
+                              }
+                            },
+                            "yes": {
+                              "op": "return",
+                              "value": {
+                                "op": "int",
+                                "value": 65538
+                              }
+                            },
+                            "no": {
+                              "op": "return",
+                              "value": {
+                                "op": "hole",
+                                "id": "target",
+                                "ty": "u32"
+                              }
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            ]
+          },
+          "reply": {
+            "protocol": 1,
+            "result": {
+              "functions": 1,
+              "open_holes": 1,
+              "ready_to_build": false,
+              "revision": 1
+            },
+            "revision": 1,
+            "status": "ok"
+          },
+          "request_bytes": 1504,
+          "reply_bytes": 118,
+          "wall_ns": 4000734
+        },
+        {
+          "request": {
+            "protocol": 1,
+            "revision": 1,
+            "op": "context",
+            "function": "decode",
+            "hole": "target"
+          },
+          "reply": {
+            "protocol": 1,
+            "result": {
+              "after": null,
+              "calls": [
+                {
+                  "has_contract": false,
+                  "id": "decode",
+                  "parameters": [
+                    {
+                      "name": "word",
+                      "ty": "u32"
+                    },
+                    {
+                      "name": "length",
+                      "ty": "u32"
+                    }
+                  ]
+                }
+              ],
+              "dependencies": [],
+              "effects": [],
+              "heap_allocation": false,
+              "hole": {
+                "expected": "u32",
+                "id": "target",
+                "values": [
+                  {
+                    "name": "high",
+                    "ty": "u32"
+                  },
+                  {
+                    "name": "length",
+                    "ty": "u32"
+                  },
+                  {
+                    "name": "low",
+                    "ty": "u32"
+                  },
+                  {
+                    "name": "tag",
+                    "ty": "u32"
+                  },
+                  {
+                    "name": "word",
+                    "ty": "u32"
+                  }
+                ]
+              },
+              "intent_operations": [
+                "extract_bits"
+              ],
+              "interface": {
+                "id": "decode",
+                "parameters": [
+                  {
+                    "name": "word",
+                    "ty": "u32"
+                  },
+                  {
+                    "name": "length",
+                    "ty": "u32"
+                  }
+                ],
+                "result": "u32"
+              },
+              "obligations": [
+                "typecheck",
+                "close_all_holes",
+                "validate_task_behavior"
+              ],
+              "ownership": "copy_scalars"
+            },
+            "revision": 1,
+            "status": "ok"
+          },
+          "request_bytes": 79,
+          "reply_bytes": 674,
+          "wall_ns": 114694
+        }
+      ]
+    },
+    "saturate/source-fragment": {
+      "attempts": [
+        {
+          "attempt": 1,
+          "request": {
+            "model": "qwen2.5-coder:1.5b",
+            "stream": false,
+            "keep_alive": "10m",
+            "prompt": "Return the sum of word and length capped at 1000. Both arguments are arbitrary u32 values. Handle all inputs without overflow, wrapping, lossy casts, I/O or allocation.\nThis trusted Segel sketch has one missing expression. Reply with only one Segel expression for HOLE. HOLE expects u32.\nfn decode(word: u32, length: u32) -> u32 {\n    if (length > 1000) { return 1000; }\n    if (word > HOLE) { return 1000; }\n    return word + length;\n}\n",
+            "options": {
+              "seed": 84273,
+              "temperature": 0,
+              "num_ctx": 4096,
+              "num_predict": 384,
+              "num_thread": 8,
+              "num_gpu": 0
+            }
+          },
+          "request_wall_ns": 2019090401,
+          "candidate": "HOLE = 1000 - length",
+          "response": {
+            "model": "qwen2.5-coder:1.5b",
+            "created_at": "2026-12-07T08:12:37.579316242Z",
+            "response": "HOLE = 1000 - length",
+            "done": true,
+            "done_reason": "stop",
+            "total_duration": 2010269478,
+            "load_duration": 116727030,
+            "prompt_eval_count": 161,
+            "prompt_eval_duration": 1578578392,
+            "eval_count": 11,
+            "eval_duration": 293727739
+          },
+          "success": false,
+          "command": [
+            "/toolchain/segel",
+            "build",
+            "candidate.sg",
+            "-o",
+            "program"
+          ],
+          "build": {
+            "status": 1,
+            "timed_out": false,
+            "wall_ns": 8387790,
+            "cpu_seconds": 0.002927,
+            "max_rss_kib": 22892,
+            "output": "candidate.sg:3:22: [S0002] expected `)`\n"
+          }
+        },
+        {
+          "attempt": 2,
+          "request": {
+            "model": "qwen2.5-coder:1.5b",
+            "stream": false,
+            "keep_alive": "10m",
+            "prompt": "Return the sum of word and length capped at 1000. Both arguments are arbitrary u32 values. Handle all inputs without overflow, wrapping, lossy casts, I/O or allocation.\nThis trusted Segel sketch has one missing expression. Reply with only one Segel expression for HOLE. HOLE expects u32.\nfn decode(word: u32, length: u32) -> u32 {\n    if (length > 1000) { return 1000; }\n    if (word > HOLE) { return 1000; }\n    return word + length;\n}\n\nPrevious expression: HOLE = 1000 - length\ncandidate.sg:3:22: [S0002] expected `)`\n",
+            "options": {
+              "seed": 84273,
+              "temperature": 0,
+              "num_ctx": 4096,
+              "num_predict": 384,
+              "num_thread": 8,
+              "num_gpu": 0
+            }
+          },
+          "request_wall_ns": 902384156,
+          "candidate": "HOLE = 1000 - word",
+          "response": {
+            "model": "qwen2.5-coder:1.5b",
+            "created_at": "2026-12-07T08:12:38.490650265Z",
+            "response": "HOLE = 1000 - word",
+            "done": true,
+            "done_reason": "stop",
+            "total_duration": 893225615,
+            "load_duration": 103416710,
+            "prompt_eval_count": 193,
+            "prompt_eval_duration": 462512591,
+            "eval_count": 11,
+            "eval_duration": 305963094
+          },
+          "success": false,
+          "command": [
+            "/toolchain/segel",
+            "build",
+            "candidate.sg",
+            "-o",
+            "program"
+          ],
+          "build": {
+            "status": 1,
+            "timed_out": false,
+            "wall_ns": 8420874,
+            "cpu_seconds": 0.002822,
+            "max_rss_kib": 23584,
+            "output": "candidate.sg:3:22: [S0002] expected `)`\n"
+          }
+        }
+      ],
+      "success": false,
+      "elapsed_ns": 2939997680,
+      "compiler_exchange": []
+    },
+    "saturate/graph-fragment": {
+      "attempts": [
+        {
+          "attempt": 1,
+          "request": {
+            "model": "qwen2.5-coder:1.5b",
+            "stream": false,
+            "keep_alive": "10m",
+            "prompt": "Return the sum of word and length capped at 1000. Both arguments are arbitrary u32 values. Handle all inputs without overflow, wrapping, lossy casts, I/O or allocation.\nThis trusted Segel sketch has one missing expression. Reply with only one Segel expression for HOLE. HOLE expects u32. Local values: length: u32, word: u32.\nfn decode(word: u32, length: u32) -> u32 {\n    if (length > 1000) { return 1000; }\n    if (word > HOLE) { return 1000; }\n    return word + length;\n}\n",
+            "options": {
+              "seed": 84273,
+              "temperature": 0,
+              "num_ctx": 4096,
+              "num_predict": 384,
+              "num_thread": 8,
+              "num_gpu": 0
+            }
+          },
+          "request_wall_ns": 3390271678,
+          "candidate": "fn decode(word: u32, length: u32) -> u32 {\n    if (length > 1000) { return 1000; }\n    if (word > HOLE) { return 1000; }\n    word + length\n}",
+          "response": {
+            "model": "qwen2.5-coder:1.5b",
+            "created_at": "2026-12-07T08:12:41.894917801Z",
+            "response": "```rust\nfn decode(word: u32, length: u32) -> u32 {\n    if (length > 1000) { return 1000; }\n    if (word > HOLE) { return 1000; }\n    word + length\n}\n```",
+            "done": true,
+            "done_reason": "stop",
+            "total_duration": 3381112365,
+            "load_duration": 106321334,
+            "prompt_eval_count": 176,
+            "prompt_eval_duration": 988138051,
+            "eval_count": 67,
+            "eval_duration": 2176224805
+          },
+          "success": false,
+          "feedback": "expected one Segel expression, without statements, braces, comments, or Markdown"
+        },
+        {
+          "attempt": 2,
+          "request": {
+            "model": "qwen2.5-coder:1.5b",
+            "stream": false,
+            "keep_alive": "10m",
+            "prompt": "Return the sum of word and length capped at 1000. Both arguments are arbitrary u32 values. Handle all inputs without overflow, wrapping, lossy casts, I/O or allocation.\nThis trusted Segel sketch has one missing expression. Reply with only one Segel expression for HOLE. HOLE expects u32. Local values: length: u32, word: u32.\nfn decode(word: u32, length: u32) -> u32 {\n    if (length > 1000) { return 1000; }\n    if (word > HOLE) { return 1000; }\n    return word + length;\n}\n\nPrevious expression: fn decode(word: u32, length: u32) -> u32 {\n    if (length > 1000) { return 1000; }\n    if (word > HOLE) { return 1000; }\n    word + length\n}\nexpected one Segel expression, without statements, braces, comments, or Markdown",
+            "options": {
+              "seed": 84273,
+              "temperature": 0,
+              "num_ctx": 4096,
+              "num_predict": 384,
+              "num_thread": 8,
+              "num_gpu": 0
+            }
+          },
+          "request_wall_ns": 3298913280,
+          "candidate": "fn decode(word: u32, length: u32) -> u32 {\n    if (length > 1000) { return 1000; }\n    if (word > HOLE) { return 1000; }\n    word + length\n}",
+          "response": {
+            "model": "qwen2.5-coder:1.5b",
+            "created_at": "2026-12-07T08:12:45.193778469Z",
+            "response": "```rust\nfn decode(word: u32, length: u32) -> u32 {\n    if (length > 1000) { return 1000; }\n    if (word > HOLE) { return 1000; }\n    word + length\n}\n```",
+            "done": true,
+            "done_reason": "stop",
+            "total_duration": 3288240344,
+            "load_duration": 111221473,
+            "prompt_eval_count": 256,
+            "prompt_eval_duration": 1038279436,
+            "eval_count": 67,
+            "eval_duration": 2033288097
+          },
+          "success": false,
+          "feedback": "expected one Segel expression, without statements, braces, comments, or Markdown"
+        }
+      ],
+      "success": false,
+      "elapsed_ns": 6692874668,
+      "compiler_exchange": [
+        {
+          "request": {
+            "protocol": 1,
+            "revision": 0,
+            "op": "apply",
+            "edits": [
+              {
+                "op": "declare",
+                "interface": {
+                  "id": "decode",
+                  "parameters": [
+                    {
+                      "name": "word",
+                      "ty": "u32"
+                    },
+                    {
+                      "name": "length",
+                      "ty": "u32"
+                    }
+                  ],
+                  "result": "u32"
+                }
+              },
+              {
+                "op": "replace_body",
+                "function": "decode",
+                "body": {
+                  "op": "if",
+                  "condition": {
+                    "op": "binary",
+                    "operator": "gt",
+                    "left": {
+                      "op": "value",
+                      "name": "length"
+                    },
+                    "right": {
+                      "op": "int",
+                      "value": 1000
+                    }
+                  },
+                  "yes": {
+                    "op": "return",
+                    "value": {
+                      "op": "int",
+                      "value": 1000
+                    }
+                  },
+                  "no": {
+                    "op": "if",
+                    "condition": {
+                      "op": "binary",
+                      "operator": "gt",
+                      "left": {
+                        "op": "value",
+                        "name": "word"
+                      },
+                      "right": {
+                        "op": "hole",
+                        "id": "target",
+                        "ty": "u32"
+                      }
+                    },
+                    "yes": {
+                      "op": "return",
+                      "value": {
+                        "op": "int",
+                        "value": 1000
+                      }
+                    },
+                    "no": {
+                      "op": "return",
+                      "value": {
+                        "op": "binary",
+                        "operator": "add",
+                        "left": {
+                          "op": "value",
+                          "name": "word"
+                        },
+                        "right": {
+                          "op": "value",
+                          "name": "length"
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            ]
+          },
+          "reply": {
+            "protocol": 1,
+            "result": {
+              "functions": 1,
+              "open_holes": 1,
+              "ready_to_build": false,
+              "revision": 1
+            },
+            "revision": 1,
+            "status": "ok"
+          },
+          "request_bytes": 752,
+          "reply_bytes": 118,
+          "wall_ns": 3286871
+        },
+        {
+          "request": {
+            "protocol": 1,
+            "revision": 1,
+            "op": "context",
+            "function": "decode",
+            "hole": "target"
+          },
+          "reply": {
+            "protocol": 1,
+            "result": {
+              "after": null,
+              "calls": [
+                {
+                  "has_contract": false,
+                  "id": "decode",
+                  "parameters": [
+                    {
+                      "name": "word",
+                      "ty": "u32"
+                    },
+                    {
+                      "name": "length",
+                      "ty": "u32"
+                    }
+                  ]
+                }
+              ],
+              "dependencies": [],
+              "effects": [],
+              "heap_allocation": false,
+              "hole": {
+                "expected": "u32",
+                "id": "target",
+                "values": [
+                  {
+                    "name": "length",
+                    "ty": "u32"
+                  },
+                  {
+                    "name": "word",
+                    "ty": "u32"
+                  }
+                ]
+              },
+              "intent_operations": [
+                "extract_bits"
+              ],
+              "interface": {
+                "id": "decode",
+                "parameters": [
+                  {
+                    "name": "word",
+                    "ty": "u32"
+                  },
+                  {
+                    "name": "length",
+                    "ty": "u32"
+                  }
+                ],
+                "result": "u32"
+              },
+              "obligations": [
+                "typecheck",
+                "close_all_holes",
+                "validate_task_behavior"
+              ],
+              "ownership": "copy_scalars"
+            },
+            "revision": 1,
+            "status": "ok"
+          },
+          "request_bytes": 79,
+          "reply_bytes": 595,
+          "wall_ns": 77939
+        }
+      ]
+    }
+  },
+  "toolchains": {
+    "segel_sha256": "967cd691af858118c17ae4187ad5c0503a7862f411b50c5fa25541f5f8eb63a3",
+    "rust": "rustc 1.99.0 (b940084d7 2026-09-28)",
+    "goose": "goose v2026.5 (runtime e5a0f153665a)",
+    "zig": "0.17.1",
+    "c": "16.2.1",
+    "cpp": "16.2.1",
+    "sandbox": "bubblewrap 0.13.1"
+  },
+  "model": {
+    "name": "qwen2.5-coder:1.5b",
+    "model": "qwen2.5-coder:1.5b",
+    "modified_at": "2026-12-07T00:05:41.114148766-08:00",
+    "size": 986062089,
+    "digest": "d7372fd828518a4d38b1eb196c673c31a85f2ed302b3d1e406c4c2d1b64a0668",
+    "details": {
+      "parent_model": "",
+      "format": "gguf",
+      "family": "qwen2",
+      "families": [
+        "qwen2"
+      ],
+      "parameter_size": "1.5B",
+      "quantization_level": "Q4_K_M"
+    }
+  },
+  "server": {
+    "version": "0.24.0"
+  }
+}

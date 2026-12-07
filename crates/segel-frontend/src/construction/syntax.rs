@@ -52,6 +52,14 @@ pub enum Body {
         value: Expr,
         next: Box<Body>,
     },
+    FoldRange {
+        accumulator: Binding,
+        initial: Expr,
+        index: Binding,
+        end: Expr,
+        updates: Vec<Expr>,
+        next: Box<Body>,
+    },
 }
 
 #[derive(Clone, Debug, Deserialize, Serialize)]
@@ -114,6 +122,11 @@ pub enum Edit {
         hole: String,
         value: Expr,
     },
+    FillSource {
+        function: String,
+        hole: String,
+        source: String,
+    },
 }
 
 impl Body {
@@ -140,6 +153,25 @@ impl Body {
                 next.walk(scope, visit);
                 scope.pop();
             }
+            Self::FoldRange {
+                accumulator,
+                initial,
+                index,
+                end,
+                updates,
+                next,
+            } => {
+                expression(initial);
+                scope.push(accumulator);
+                end.walk(&mut |node| visit(node, scope));
+                scope.push(index);
+                for update in updates {
+                    update.walk(&mut |node| visit(node, scope));
+                }
+                scope.pop();
+                next.walk(scope, visit);
+                scope.pop();
+            }
         }
     }
 
@@ -151,6 +183,17 @@ impl Body {
                 .or_else(|| yes.hole_mut(id))
                 .or_else(|| no.hole_mut(id)),
             Self::Let { value, next, .. } => value.hole_mut(id).or_else(|| next.hole_mut(id)),
+            Self::FoldRange {
+                initial,
+                end,
+                updates,
+                next,
+                ..
+            } => initial
+                .hole_mut(id)
+                .or_else(|| end.hole_mut(id))
+                .or_else(|| updates.iter_mut().find_map(|expr| expr.hole_mut(id)))
+                .or_else(|| next.hole_mut(id)),
         }
     }
 }

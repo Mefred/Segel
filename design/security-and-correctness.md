@@ -1,5 +1,7 @@
 # Security and correctness
 
+Development validity admits typed holes under the scalar profile. The complete workspace must be hole-free before admission to either executable lowering or reference probes. A ready build certifies compiler admission. Independent tests, typed contracts and resource checks provide distinct evidence about behavior. No model output or contract proposal acquires authority during a query. [Construction rules](construction-specification.md).
+
 ## Scope of guarantees
 
 Assume generated source and its transitive dependencies can contain bugs or request authority beyond the task. Safe source is required to preserve spatial and temporal memory safety, initialized typed values, and loan exclusivity. V0 safe source is sequential. Future concurrency must preserve the same invariants at each synchronization boundary. Misuse of a safe operation traps or returns a typed error as specified. Invalid unsafe foreign code, runtime and compiler defects, hardware failures, host resource failures, and OS enforcement are separate trust assumptions. Safe source can still implement the wrong algorithm or exhaust resources.

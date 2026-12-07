@@ -2,6 +2,8 @@
 
 The compiler has to preserve source-level safety and observation order while keeping a typical edit local. Its own performance is part of the language design. The first implementation is a Rust native AOT compiler for Linux x86-64 ELF. One target and one production backend make it possible to isolate language, lowering, and backend defects before multiplying ABI and optimization combinations. The [integrated architecture](architecture.md) is authoritative for release scope.
 
+The semantic construction adapter accepts a separate versioned authoring input and builds shared frontend nodes without an intervening .sg file. A partial check uses typed unknown scalars that never escape into a checked module. A closed build rechecks the assembled program and enters the same checked-core, reference and Cranelift pipeline. The source and graph paths remain independently testable against each other and against the reference evaluator. [Construction profile](construction-specification.md).
+
 ## Architecture alternatives
 
 | Architecture | Advantage | Cost and failure mode | Decision |

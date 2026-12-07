@@ -2,6 +2,8 @@
 
 Minimize wall time, CPU work, and peak memory for a fresh executable, a private body edit, an exported API change, and an LLM check-and-repair loop. Treat parsing, semantic queries, ownership checking, optimization, object writing, and linking as distinct budgets. The same checked program model serves diagnostic and native build requests. A fast semantic check may return diagnostics without requesting machine code. Only a validated, linked executable counts toward task completion.
 
+The construction workspace implements a narrow incremental rule. Function interfaces stay immutable and successful transactions recheck only staged bodies against the combined signature environment. A reverse call index reports semantic consumers. Fresh snapshots and final builds check the complete program from persisted inputs. Body-only validity is separate from native invalidation, which may depend on callee bodies, link order or debug provenance. The initial graph storage pays additional JSON decode and initial validation cost. [Construction scale measurements](../benchmarks/construction/README.md).
+
 ## Alternatives and initial design
 
 | Approach | Benefit | Cost and resolution |
