@@ -51,3 +51,7 @@ The frontend lowers copy iteration and exclusive per-element iteration over slic
 ## Versioned compiler session
 
 `segel session` provides validated in-memory edit transactions, structured diagnostics and function symbols with UTF-8 byte ranges. It rejects stale revisions and malformed or mismatched ranges without changing the document. Hot checks reuse the validated snapshot. On the generated 1,001-function pilot, fresh checks took 1.515 ms median and cached checks took 0.027 ms median. Checked edits still rechecked the whole document and took 0.742 ms median. [Session protocol](design/llm-integration.md#implemented-local-session-protocol), [raw measurements](benchmarks/session/README.md).
+
+## Fixed array authoring
+
+Local fixed arrays accept inferred lengths, repeat initializers and typed integer literals. Direct fixed-array iteration holds shared or exclusive permissions according to the loop form, and same-shape arrays of scalar elements support structural equality. Native repeat initialization evaluates its operand once and fills using a bounded loop. The paired histogram saves 21.1–22.2% of authored tokens on three vocabularies. [Authoring measurements](benchmarks/authoring/README.md).

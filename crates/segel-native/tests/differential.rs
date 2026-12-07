@@ -251,3 +251,29 @@ fn original_surface_mask_sum_runs_as_designed() {
     "#,
     );
 }
+
+#[test]
+fn fixed_array_fill_iteration_and_equality_match_the_model() {
+    compare(include_str!(
+        "../../../benchmarks/authoring/array-explicit.sg"
+    ));
+    compare(include_str!(
+        "../../../benchmarks/authoring/array-context.sg"
+    ));
+    compare(
+        r#"
+        fn bump(s: &mut [u32]) -> u32 { s[0] += 1; return s[0]; }
+        pub fn main() -> i32 {
+            var counter = [0u32; 1];
+            var a: [u32; _] = [bump(&mut counter); 257];
+            assert(counter[0] == 1);
+            let b = [2u32; 257];
+            assert(a != b);
+            for (&mut x in a) { *x += 1; }
+            assert(a == b);
+            return (a[256] + counter[0]) as i32;
+        }
+    "#,
+    );
+    compare("fn f() -> i32 = 1 / 0; pub fn main() -> i32 { let a = [f(); 0]; return 0; }");
+}

@@ -226,6 +226,20 @@ impl Evaluator<'_> {
                     }
                     frame.arrays[*array] = Some(Rc::new(RefCell::new(values)));
                 }
+                StmtKind::FillArray { array, value } => {
+                    let ty = *frame
+                        .array_types
+                        .get(*array)
+                        .ok_or(Failure::InvalidCore("unknown array slot"))?;
+                    let value = self.expr(value, frame)?;
+                    validate(value, ty.element)?;
+                    self.fuel = self
+                        .fuel
+                        .checked_sub(u64::from(ty.length))
+                        .ok_or(Failure::FuelExhausted)?;
+                    frame.arrays[*array] =
+                        Some(Rc::new(RefCell::new(vec![value; ty.length as usize])));
+                }
                 StmtKind::SetElement {
                     array,
                     index,
@@ -327,6 +341,22 @@ impl Evaluator<'_> {
             ExprKind::Element { array, index } => {
                 let index = index_value(self.expr(index, frame)?)?;
                 get_element(frame, *array, index, expr.span)
+            }
+            ExprKind::ArrayEqual { left, right } => {
+                let (left, a) = array_memory(frame, ArrayBase::Local(*left))?;
+                let (right, b) = array_memory(frame, ArrayBase::Local(*right))?;
+                let left = left.borrow();
+                let right = right.borrow();
+                if a.element != b.element || left.len() != right.len() {
+                    return Err(Failure::InvalidCore("array equality type mismatch"));
+                }
+                for (&a, &b) in left.iter().zip(right.iter()) {
+                    self.tick()?;
+                    if a != b {
+                        return Ok(Value::Bool(false));
+                    }
+                }
+                Ok(Value::Bool(true))
             }
             ExprKind::ViewLength { view } => {
                 let (memory, _) = array_memory(frame, ArrayBase::View { slot: *view })?;

@@ -10,7 +10,8 @@ pub(crate) fn check(body: &[Stmt]) -> Result<()> {
         match &item.kind {
             StmtKind::Set { value, .. }
             | StmtKind::Return { value }
-            | StmtKind::Evaluate { value } => {
+            | StmtKind::Evaluate { value }
+            | StmtKind::FillArray { value, .. } => {
                 loans.expression(value)?;
             }
             StmtKind::InitArray { elements, .. } => {
@@ -101,6 +102,10 @@ impl Loans {
             ExprKind::Element { array, index } => {
                 self.expression(index)?;
                 self.check(*array, false, expr.span)?;
+            }
+            ExprKind::ArrayEqual { left, right } => {
+                self.check(ArrayBase::Local(*left), false, expr.span)?;
+                self.check(ArrayBase::Local(*right), false, expr.span)?;
             }
             ExprKind::ViewLength { view } => {
                 self.check(ArrayBase::View { slot: *view }, false, expr.span)?

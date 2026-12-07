@@ -135,6 +135,10 @@ pub enum ExprKind {
         array: ArrayBase,
         index: Box<Expr>,
     },
+    ArrayEqual {
+        left: usize,
+        right: usize,
+    },
     ViewLength {
         view: usize,
     },
@@ -174,6 +178,10 @@ pub enum StmtKind {
     InitArray {
         array: usize,
         elements: Vec<Expr>,
+    },
+    FillArray {
+        array: usize,
+        value: Expr,
     },
     SetElement {
         array: ArrayBase,

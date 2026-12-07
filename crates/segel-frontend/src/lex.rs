@@ -6,6 +6,7 @@ use crate::{Diagnostic, Result};
 pub(crate) enum Kind<'s> {
     Word(&'s str),
     Number(&'s str),
+    TypedNumber(&'s str, segel_core::Type),
     Symbol(&'s str),
     Eof,
 }
@@ -45,7 +46,24 @@ pub(crate) fn scan(source: &str) -> Result<Vec<Token<'_>>> {
                 while bytes.get(cursor).is_some_and(u8::is_ascii_digit) {
                     cursor += 1;
                 }
-                Kind::Number(&source[start..cursor])
+                let end = cursor;
+                while bytes
+                    .get(cursor)
+                    .is_some_and(|b| b.is_ascii_alphanumeric() || *b == b'_')
+                {
+                    cursor += 1;
+                }
+                if cursor == end {
+                    Kind::Number(&source[start..end])
+                } else if let Some(ty) = integer_type(&source[end..cursor]) {
+                    Kind::TypedNumber(&source[start..end], ty)
+                } else {
+                    return Err(Diagnostic::new(
+                        "S0001",
+                        span(end, cursor),
+                        "invalid integer suffix",
+                    ));
+                }
             }
             b'(' | b')' | b'{' | b'}' | b'[' | b']' | b'+' | b'-' | b'*' | b'/' | b'%' | b'<'
             | b'>' | b'=' | b'!' | b'&' | b'|' | b'^' | b'~' | b':' | b',' | b';' | b'.' | b'?' => {
@@ -87,4 +105,21 @@ fn span(start: usize, end: usize) -> Span {
         start: start as u32,
         end: end as u32,
     }
+}
+
+pub(crate) fn integer_type(name: &str) -> Option<segel_core::Type> {
+    use segel_core::Type::*;
+    Some(match name {
+        "i8" => I8,
+        "i16" => I16,
+        "i32" => I32,
+        "i64" => I64,
+        "isize" => Isize,
+        "u8" => U8,
+        "u16" => U16,
+        "u32" => U32,
+        "u64" => U64,
+        "usize" => Usize,
+        _ => return None,
+    })
 }

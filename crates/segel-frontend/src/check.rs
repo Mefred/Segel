@@ -216,6 +216,7 @@ impl<'s> Body<'_, 's> {
                 self.view_count += 1;
                 slot
             }
+            LocalType::InferredArray(_) => unreachable!("array length resolved before binding"),
             LocalType::Array(ty) => {
                 self.array_bytes = ty
                     .length
@@ -252,11 +253,13 @@ impl<'s> Body<'_, 's> {
                 length: None,
                 mutable: ty.mutable,
             }),
-            LocalType::Scalar(_) | LocalType::MutableItem { .. } => Err(error(
-                "S0102",
-                span,
-                format!("`{name}` is not an array or slice view"),
-            )),
+            LocalType::Scalar(_) | LocalType::MutableItem { .. } | LocalType::InferredArray(_) => {
+                Err(error(
+                    "S0102",
+                    span,
+                    format!("`{name}` is not an array or slice view"),
+                ))
+            }
         }?;
         for &(base, exclusive) in &self.iteration_loans {
             if base == array.base {
@@ -300,77 +303,7 @@ impl<'s> Body<'_, 's> {
                     mutable,
                     ty,
                     value,
-                } => {
-                    if let parse::ExprKind::Array(elements) = &value.kind {
-                        let array_type = match ty {
-                            Some(LocalType::Array(ty)) => *ty,
-                            Some(
-                                LocalType::Scalar(_)
-                                | LocalType::View(_)
-                                | LocalType::MutableItem { .. },
-                            ) => {
-                                return Err(error(
-                                    "S0102",
-                                    span,
-                                    "an array literal requires an array type",
-                                ));
-                            }
-                            None if elements.is_empty() => {
-                                return Err(error(
-                                    "S0102",
-                                    span,
-                                    "empty array needs an element type",
-                                ));
-                            }
-                            None => ArrayType {
-                                element: elements
-                                    .iter()
-                                    .find_map(|element| self.hint(element))
-                                    .unwrap_or(Type::I32),
-                                length: elements.len() as u32,
-                            },
-                        };
-                        if elements.len() != array_type.length as usize {
-                            return Err(error(
-                                "S0110",
-                                span,
-                                format!(
-                                    "expected {} array elements, found {}",
-                                    array_type.length,
-                                    elements.len()
-                                ),
-                            ));
-                        }
-                        let elements = elements
-                            .iter()
-                            .map(|element| {
-                                self.expr(element, Some(array_type.element)).map(|v| v.0)
-                            })
-                            .collect::<Result<_>>()?;
-                        let array =
-                            self.bind(name, LocalType::Array(array_type), *mutable, span)?;
-                        StmtKind::InitArray { array, elements }
-                    } else {
-                        let expected = match ty {
-                            Some(LocalType::Scalar(ty)) => Some(*ty),
-                            Some(
-                                LocalType::Array(_)
-                                | LocalType::View(_)
-                                | LocalType::MutableItem { .. },
-                            ) => {
-                                return Err(error(
-                                    "S0004",
-                                    span,
-                                    "fixed array declarations require an array literal in this profile",
-                                ));
-                            }
-                            None => None,
-                        };
-                        let (value, ty) = self.expr(value, expected)?;
-                        let slot = self.bind(name, LocalType::Scalar(ty), *mutable, span)?;
-                        StmtKind::Set { slot, value }
-                    }
-                }
+                } => self.declaration(name, *mutable, *ty, value, span)?,
                 Source::Assign { place, op, value } => match &place.kind {
                     parse::ExprKind::Name(name) => {
                         let binding = self.lookup(name, place.span)?;
@@ -522,18 +455,11 @@ impl<'s> Body<'_, 's> {
                     body: inner,
                 } => {
                     let array = self.array(source, span)?;
-                    let ArrayBase::View { slot: view } = array.base else {
-                        return Err(error(
-                            "S0111",
-                            span,
-                            "element iteration requires an existing slice reference",
-                        ));
-                    };
                     if *mutable && !array.mutable {
                         return Err(error(
                             "S0111",
                             span,
-                            "mutable iteration requires an exclusive slice reference",
+                            "mutable iteration requires a mutable array or exclusive slice reference",
                         ));
                     }
                     let index = self.slot(Type::Usize);
@@ -555,7 +481,7 @@ impl<'s> Body<'_, 's> {
                             slot: bound,
                             value: Expr {
                                 span,
-                                kind: ExprKind::ViewLength { view },
+                                kind: self.array_length(source, span)?.0,
                             },
                         },
                         span,
@@ -628,6 +554,79 @@ impl<'s> Body<'_, 's> {
         Ok((body, falls_through))
     }
 
+    fn declaration(
+        &mut self,
+        name: &'s str,
+        mutable: bool,
+        annotation: Option<LocalType>,
+        value: &parse::Expr<'s>,
+        span: Span,
+    ) -> Result<StmtKind> {
+        use parse::ExprKind as Ast;
+        let (length, inferred) = match &value.kind {
+            Ast::Array(elements) => (
+                elements.len() as u32,
+                elements.iter().find_map(|e| self.hint(e)),
+            ),
+            Ast::Repeat(value, count) => (*count, self.hint(value).or(Some(Type::I32))),
+            _ => {
+                let expected = match annotation {
+                    Some(LocalType::Scalar(ty)) => Some(ty),
+                    None => None,
+                    _ => {
+                        return Err(error(
+                            "S0004",
+                            span,
+                            "fixed array declarations require an array literal",
+                        ));
+                    }
+                };
+                let (value, ty) = self.expr(value, expected)?;
+                let slot = self.bind(name, LocalType::Scalar(ty), mutable, span)?;
+                return Ok(StmtKind::Set { slot, value });
+            }
+        };
+        let element = match annotation {
+            Some(LocalType::Array(ty)) => {
+                if ty.length != length {
+                    return Err(error(
+                        "S0110",
+                        span,
+                        format!("expected {} array elements, found {length}", ty.length),
+                    ));
+                }
+                ty.element
+            }
+            Some(LocalType::InferredArray(element)) => element,
+            None if length > 0 || inferred.is_some() => inferred.unwrap_or(Type::I32),
+            None => return Err(error("S0102", span, "empty array needs an element type")),
+            _ => {
+                return Err(error(
+                    "S0102",
+                    span,
+                    "an array literal requires an array type",
+                ));
+            }
+        };
+        let ty = LocalType::Array(ArrayType { element, length });
+        match &value.kind {
+            Ast::Array(elements) => {
+                let elements = elements
+                    .iter()
+                    .map(|value| self.expr(value, Some(element)).map(|v| v.0))
+                    .collect::<Result<_>>()?;
+                let array = self.bind(name, ty, mutable, span)?;
+                Ok(StmtKind::InitArray { array, elements })
+            }
+            Ast::Repeat(value, _) => {
+                let (value, _) = self.expr(value, Some(element))?;
+                let array = self.bind(name, ty, mutable, span)?;
+                Ok(StmtKind::FillArray { array, value })
+            }
+            _ => unreachable!(),
+        }
+    }
+
     fn assignment_value(
         &self,
         value: &parse::Expr<'s>,
@@ -651,12 +650,15 @@ impl<'s> Body<'_, 's> {
         match &expression.kind {
             Unit => Some(Type::Unit),
             Bool(_) | Unary(segel_core::Unary::Not, _) => Some(Type::Bool),
-            Int(_) => None,
+            Int(_, ty) => *ty,
             Name(name) => match self.lookup(name, expression.span).ok()?.ty {
                 LocalType::Scalar(ty) => Some(ty),
-                LocalType::Array(_) | LocalType::View(_) | LocalType::MutableItem { .. } => None,
+                LocalType::Array(_)
+                | LocalType::InferredArray(_)
+                | LocalType::View(_)
+                | LocalType::MutableItem { .. } => None,
             },
-            Array(_) | Borrow { .. } => None,
+            Array(_) | Repeat(..) | Borrow { .. } => None,
             Deref(name) => self
                 .iteration_item(name, expression.span)
                 .ok()
@@ -685,8 +687,8 @@ impl<'s> Body<'_, 's> {
                 },
                 Type::Bool,
             ),
-            Ast::Int(value) => {
-                let ty = expected.unwrap_or(Type::I32);
+            Ast::Int(value, suffix) => {
+                let ty = suffix.or(expected).unwrap_or(Type::I32);
                 (literal(*value, false, ty, span)?, ty)
             }
             Ast::Name(name) => {
@@ -700,7 +702,7 @@ impl<'s> Body<'_, 's> {
                 };
                 (ExprKind::Local { slot: binding.slot }, ty)
             }
-            Ast::Array(_) => {
+            Ast::Array(_) | Ast::Repeat(..) => {
                 return Err(error(
                     "S0004",
                     span,
@@ -752,11 +754,11 @@ impl<'s> Body<'_, 's> {
                 };
                 self.array_length(name, span)?
             }
-            Ast::Unary(Unary::Neg, input) if matches!(input.kind, Ast::Int(_)) => {
-                let Ast::Int(bits) = input.kind else {
+            Ast::Unary(Unary::Neg, input) if matches!(input.kind, Ast::Int(..)) => {
+                let Ast::Int(bits, suffix) = input.kind else {
                     unreachable!()
                 };
-                let ty = expected.unwrap_or(Type::I32);
+                let ty = suffix.or(expected).unwrap_or(Type::I32);
                 (literal(bits, true, ty, span)?, ty)
             }
             Ast::Unary(operator, input) => {
@@ -918,6 +920,42 @@ impl<'s> Body<'_, 's> {
         expected: Option<Type>,
         span: Span,
     ) -> Result<(Expr, Type)> {
+        if let (parse::ExprKind::Name(a), parse::ExprKind::Name(b)) = (&left.kind, &right.kind)
+            && let (Ok(left_binding), Ok(right_binding)) =
+                (self.lookup(a, left.span), self.lookup(b, right.span))
+            && let (LocalType::Array(left_type), LocalType::Array(right_type)) =
+                (left_binding.ty, right_binding.ty)
+        {
+            if !matches!(op, Binary::Eq | Binary::Ne) || left_type != right_type {
+                return Err(error(
+                    "S0102",
+                    span,
+                    "array equality requires arrays of the same type and length",
+                ));
+            }
+            self.array(a, left.span)?;
+            self.array(b, right.span)?;
+            exact(Type::Bool, expected, span)?;
+            let equality = Expr {
+                span,
+                kind: ExprKind::ArrayEqual {
+                    left: left_binding.slot,
+                    right: right_binding.slot,
+                },
+            };
+            let result = if op == Binary::Ne {
+                Expr {
+                    span,
+                    kind: ExprKind::Unary {
+                        operator: Unary::Not,
+                        input: Box::new(equality),
+                    },
+                }
+            } else {
+                equality
+            };
+            return Ok((result, Type::Bool));
+        }
         let hint = if logical(op) {
             Some(Type::Bool)
         } else {
@@ -948,8 +986,8 @@ fn writable(binding: Binding, name: &str, span: Span) -> Result<()> {
 fn ensure_total_contract(expr: &parse::Expr<'_>) -> Result<()> {
     use parse::ExprKind::*;
     match &expr.kind {
-        Bool(_) | Int(_) | Name(_) => Ok(()),
-        Unary(segel_core::Unary::Neg, operand) if matches!(operand.kind, Int(_)) => Ok(()),
+        Bool(_) | Int(..) | Name(_) => Ok(()),
+        Unary(segel_core::Unary::Neg, operand) if matches!(operand.kind, Int(..)) => Ok(()),
         Unary(segel_core::Unary::Not, operand) => ensure_total_contract(operand),
         Binary(op, left, right) if comparison(*op) || logical(*op) => {
             ensure_total_contract(left)?;

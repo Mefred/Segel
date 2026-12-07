@@ -16,9 +16,10 @@ impl<'s> Expr<'s> {
     fn new(span: Span, kind: ExprKind<'s>) -> Result<Self> {
         let depth = 1 + match &kind {
             ExprKind::Binary(_, left, right) => left.depth.max(right.depth),
-            ExprKind::Unary(_, input) | ExprKind::Cast(_, input) | ExprKind::Index(_, input) => {
-                input.depth
-            }
+            ExprKind::Unary(_, input)
+            | ExprKind::Cast(_, input)
+            | ExprKind::Index(_, input)
+            | ExprKind::Repeat(input, _) => input.depth,
             ExprKind::Call(_, _, arguments) | ExprKind::Array(arguments) => {
                 arguments.iter().map(|arg| arg.depth).max().unwrap_or(0)
             }
@@ -39,9 +40,10 @@ impl<'s> Expr<'s> {
 pub(crate) enum ExprKind<'s> {
     Unit,
     Bool(bool),
-    Int(u64),
+    Int(u64, Option<Type>),
     Name(&'s str),
     Array(Vec<Expr<'s>>),
+    Repeat(Box<Expr<'s>>, u32),
     Index(&'s str, Box<Expr<'s>>),
     Length(&'s str),
     Deref(&'s str),
@@ -60,6 +62,7 @@ pub(crate) enum ExprKind<'s> {
 pub(crate) enum LocalType {
     Scalar(Type),
     Array(ArrayType),
+    InferredArray(Type),
     View(ViewType),
     MutableItem {
         base: ArrayBase,
@@ -213,26 +216,37 @@ impl<'s> Parser<'_, 's> {
         if self.take("[") {
             let element = self.ty()?;
             self.expect(";")?;
-            let token = self.advance();
-            let Kind::Number(length) = token.kind else {
-                return Err(Diagnostic::new(
-                    "S0002",
-                    token.span,
-                    "expected a fixed array length",
-                ));
+            let ty = if self.take("_") {
+                LocalType::InferredArray(element)
+            } else {
+                LocalType::Array(ArrayType {
+                    element,
+                    length: self.array_count()?,
+                })
             };
-            let length = length.parse().map_err(|_| {
-                Diagnostic::new(
-                    "S0003",
-                    token.span,
-                    "array length exceeds the profile limit",
-                )
-            })?;
             self.expect("]")?;
-            Ok(LocalType::Array(ArrayType { element, length }))
+            Ok(ty)
         } else {
             self.ty().map(LocalType::Scalar)
         }
+    }
+
+    fn array_count(&mut self) -> Result<u32> {
+        let token = self.advance();
+        let Kind::Number(count) = token.kind else {
+            return Err(Diagnostic::new(
+                "S0002",
+                token.span,
+                "expected a decimal array length",
+            ));
+        };
+        count.parse().map_err(|_| {
+            Diagnostic::new(
+                "S0003",
+                token.span,
+                "array length exceeds the profile limit",
+            )
+        })
     }
 
     fn parameter_type(&mut self) -> Result<Parameter> {
@@ -552,23 +566,35 @@ impl<'s> Parser<'_, 's> {
                 self.advance();
                 ExprKind::Bool(token.kind == Kind::Word("true"))
             }
-            Kind::Number(value) => {
+            Kind::Number(value) | Kind::TypedNumber(value, _) => {
                 self.advance();
-                ExprKind::Int(value.parse().map_err(|_| {
+                let ty = match token.kind {
+                    Kind::TypedNumber(_, ty) => Some(ty),
+                    _ => None,
+                };
+                let value = value.parse().map_err(|_| {
                     Diagnostic::new("S0103", token.span, "integer literal exceeds 64 bits")
-                })?)
+                })?;
+                ExprKind::Int(value, ty)
             }
             Kind::Symbol("[") => {
                 self.advance();
-                let mut elements = Vec::new();
-                while !self.at("]") {
-                    elements.push(self.expr(0)?);
-                    if !self.take(",") {
-                        break;
-                    }
+                if self.take("]") {
+                    return Expr::new(token.span, ExprKind::Array(Vec::new()));
                 }
-                self.expect("]")?;
-                ExprKind::Array(elements)
+                let first = self.expr(0)?;
+                if self.take(";") {
+                    let count = self.array_count()?;
+                    self.expect("]")?;
+                    ExprKind::Repeat(Box::new(first), count)
+                } else {
+                    let mut elements = vec![first];
+                    while self.take(",") && !self.at("]") {
+                        elements.push(self.expr(0)?);
+                    }
+                    self.expect("]")?;
+                    ExprKind::Array(elements)
+                }
             }
             Kind::Symbol("(") => {
                 self.advance();

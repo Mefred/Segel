@@ -1,0 +1,14 @@
+# Source authoring pairs
+
+The two histogram programs implement the same operation and verify the same result. Both pass the reference evaluator and optimized and unoptimized native tests.
+
+| Form | Bytes | o200k_base | cl100k_base | Qwen3-4B |
+| --- | ---: | ---: | ---: | ---: |
+| Explicit indexing, initialization and comparison | 277 | 126 | 126 | 128 |
+| Direct iteration, repeat, inferred length and equality | 242 | 98 | 98 | 101 |
+
+The forms together save 21.1–22.2% of authored source tokens in this fixture. The measurements use ordinary source text and cover neither generated attempts nor runtime performance. Tokenizers and Qwen input are pinned as in the [original study](../../design/experiments/surface-study.md).
+
+```sh
+python3 benchmarks/authoring/token_counts.py /tmp/segel-qwen3-4b-tokenizer.json
+```

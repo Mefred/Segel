@@ -324,3 +324,36 @@ fn scoped_view_iteration_preserves_permissions_and_loop_flow() {
         assert_eq!(check(source).err().unwrap().code, code, "{source}");
     }
 }
+
+#[test]
+fn fixed_array_authoring_forms_keep_types_and_values() {
+    let explicit = include_str!("../../../benchmarks/authoring/array-explicit.sg");
+    let concise = include_str!("../../../benchmarks/authoring/array-context.sg");
+    assert_eq!(execute(explicit), Ok(Value::Int(Type::I32, 0)));
+    assert_eq!(execute(concise), execute(explicit));
+    assert_eq!(
+        execute(
+            "pub fn main() -> i32 { let a: [u8; _] = []; let b = [1u8; 0]; assert(a == b); return 0; }"
+        ),
+        Ok(Value::Int(Type::I32, 0))
+    );
+    for (source, code) in [
+        ("fn f() -> () { let a: [u8; 2] = [1; 3]; }", "S0110"),
+        ("fn f() -> () { let a: [u8; _] = [1u16; 2]; }", "S0102"),
+        ("fn f() -> () { let a = [0u64; 4294967295]; }", "S0003"),
+        (
+            "fn f() -> () { let a = [1; 2]; let b = [1; 1]; assert(a == b); }",
+            "S0102",
+        ),
+        (
+            "fn f() -> () { var a = [1; 2]; for (x in a) { a[0] = x; } }",
+            "S0104",
+        ),
+        (
+            "fn f() -> () { var a = [1; 2]; for (&mut x in a) { *x = a[0]; } }",
+            "S0112",
+        ),
+    ] {
+        assert_eq!(check(source).err().unwrap().code, code, "{source}");
+    }
+}

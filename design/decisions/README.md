@@ -13,3 +13,4 @@ These records identify selected v0 decisions, staged alternatives, evidence and 
 | [007](007-evidence-and-release-gates.md) | Safety-constrained end-to-end evaluation |
 | [008](008-initial-native-profile.md) | Initial native scalar profile |
 | [009](009-single-transfer-guards.md) | Single-transfer conditional guards |
+| [010](010-fixed-array-authoring.md) | Fixed array authoring |

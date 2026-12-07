@@ -1,0 +1,3 @@
+source,bytes,o200k_base,cl100k_base,qwen3_4b
+array-context.sg,242,98,98,101
+array-explicit.sg,277,126,126,128

@@ -100,6 +100,10 @@ impl<'a, 'm> Lower<'a, 'm> {
                         );
                     }
                 }
+                StmtKind::FillArray { array, value } => {
+                    let value = self.expr(value).0;
+                    self.fill_array(*array, value);
+                }
                 StmtKind::SetElement {
                     array,
                     index,
@@ -222,6 +226,7 @@ impl<'a, 'm> Lower<'a, 'm> {
                     .load(ir_type(ty), ir::MemFlagsData::new(), address, 0);
                 (value, ty)
             }
+            ExprKind::ArrayEqual { left, right } => (self.array_equal(*left, *right), Type::Bool),
             ExprKind::ViewLength { view } => (self.views[*view].1, Type::Usize),
             ExprKind::Call {
                 function,
@@ -415,6 +420,72 @@ impl<'a, 'm> Lower<'a, 'm> {
         } else {
             self.ir.ins().uextend(ir_type(dst), value)
         }
+    }
+
+    fn fill_array(&mut self, array: usize, value: IrValue) {
+        let ty = self.arrays[array].1;
+        if ty.length == 0 {
+            return;
+        }
+        let (base, limit, _) = self.array_address(ArrayBase::Local(array));
+        let head = self.ir.create_block();
+        let done = self.ir.create_block();
+        let index = self.ir.append_block_param(head, types::I64);
+        let zero = self.ir.ins().iconst(types::I64, 0);
+        self.ir.ins().jump(head, &[zero.into()]);
+        self.ir.switch_to_block(head);
+        let offset = self
+            .ir
+            .ins()
+            .imul_imm_u(index, i64::from(ty.element_bytes()));
+        let address = self.ir.ins().iadd(base, offset);
+        self.ir
+            .ins()
+            .store(ir::MemFlagsData::new(), value, address, 0);
+        let next = self.ir.ins().iadd_imm_u(index, 1);
+        let complete = self.ir.ins().icmp(IntCC::Equal, next, limit);
+        self.ir
+            .ins()
+            .brif(complete, done, &[], head, &[next.into()]);
+        self.ir.switch_to_block(done);
+    }
+
+    fn array_equal(&mut self, left: usize, right: usize) -> IrValue {
+        let ty = self.arrays[left].1;
+        let yes = self.ir.ins().iconst(types::I8, 1);
+        if ty.length == 0 || left == right {
+            return yes;
+        }
+        let no = self.ir.ins().iconst(types::I8, 0);
+        let (a, limit, _) = self.array_address(ArrayBase::Local(left));
+        let (b, _, _) = self.array_address(ArrayBase::Local(right));
+        let head = self.ir.create_block();
+        let advance = self.ir.create_block();
+        let done = self.ir.create_block();
+        let index = self.ir.append_block_param(head, types::I64);
+        let result = self.ir.append_block_param(done, types::I8);
+        let zero = self.ir.ins().iconst(types::I64, 0);
+        self.ir.ins().jump(head, &[zero.into()]);
+        self.ir.switch_to_block(head);
+        let offset = self
+            .ir
+            .ins()
+            .imul_imm_u(index, i64::from(ty.element_bytes()));
+        let left = self.ir.ins().iadd(a, offset);
+        let right = self.ir.ins().iadd(b, offset);
+        let flags = ir::MemFlagsData::new();
+        let a = self.ir.ins().load(ir_type(ty.element), flags, left, 0);
+        let b = self.ir.ins().load(ir_type(ty.element), flags, right, 0);
+        let same = self.ir.ins().icmp(IntCC::Equal, a, b);
+        self.ir.ins().brif(same, advance, &[], done, &[no.into()]);
+        self.ir.switch_to_block(advance);
+        let next = self.ir.ins().iadd_imm_u(index, 1);
+        let complete = self.ir.ins().icmp(IntCC::Equal, next, limit);
+        self.ir
+            .ins()
+            .brif(complete, done, &[yes.into()], head, &[next.into()]);
+        self.ir.switch_to_block(done);
+        result
     }
 
     fn array_address(&mut self, array: ArrayBase) -> (IrValue, IrValue, Type) {
