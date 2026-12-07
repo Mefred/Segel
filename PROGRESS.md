@@ -27,3 +27,7 @@ The checker accepts total scalar `requires` and `ensures` clauses. It evaluates 
 ## Fixed local arrays
 
 The source frontend, reference evaluator and native backend support fixed local arrays of scalar elements, including empty arrays, checked indexing, statically known lengths and compound element assignment. The native backend bounds-checks before address calculation and before evaluating the right-hand side of a write. Array slots are stack-resident in native code, with a checked 64 KiB per-function array storage limit. Differential tests exercise empty bounds, overflowing updates and trap precedence. [Histogram example](examples/histogram.sg).
+
+## Single-transfer guards
+
+The parser accepts one unbraced `return`, `continue`, or `break` after a parenthesized `if` condition and uses the existing checked branch representation. Braces are required for conditional `else` branches and other bodies. Reference and native differential tests cover early returns, skipped traps, loop latches and the invalid structural forms. Two complete authored examples saved two source tokens per guard across each measured tokenizer.

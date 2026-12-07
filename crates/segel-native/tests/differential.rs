@@ -147,3 +147,27 @@ fn array_addresses_are_guarded_and_compound_traps_are_ordered() {
         "pub fn main() -> i32 { var data: [u64; 3] = [1, 2, 3]; let n: usize = 2; data[n] <<= 3; return data[n] as i32; }",
     );
 }
+
+#[test]
+fn concise_guard_uses_normal_return_latch_and_trap_order() {
+    compare(
+        r#"
+        fn bad(divisor: i32) -> i32 = 1 / divisor;
+        fn confirm(valid: bool) -> i32 ensures(result > 0) {
+            if (valid) return 8;
+            return bad(0);
+        }
+        pub fn main() -> i32 {
+            var sum = confirm(true);
+            for (i in 0..5) {
+                if (i == 1) continue;
+                if (i == 4) break;
+                sum += i as i32;
+            }
+            if (false) return bad(0);
+            return sum;
+        }
+    "#,
+    );
+    compare("pub fn main() -> i32 { if (true) return 5 / 0; return 0; }");
+}

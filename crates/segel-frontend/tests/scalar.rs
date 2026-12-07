@@ -173,3 +173,61 @@ fn indexed_place_traps_before_rhs_and_index_is_evaluated_first() {
         }),
     );
 }
+
+#[test]
+fn unbraced_guards_lower_like_braced_branches() {
+    let short = r#"
+        fn choose(stop: bool) -> i32 {
+            if (stop) return 10;
+            return 0;
+        }
+        fn only_if(flag: bool) -> () {
+            if (flag) return;
+            assert(false);
+        }
+        pub fn main() -> i32 {
+            var n = choose(true);
+            for (i in 0..4) {
+                if (i == 1) continue;
+                if (i == 3) break;
+                n += i as i32;
+            }
+            only_if(true);
+            if (false) return 5 / choose(false);
+            return n;
+        }
+    "#;
+    let braced = short
+        .replace("return 10;", "{ return 10; }")
+        .replace("return;", "{ return; }")
+        .replace("continue;", "{ continue; }")
+        .replace("break;", "{ break; }")
+        .replace("return 5 / choose(false);", "{ return 5 / choose(false); }");
+    assert_eq!(execute(short), Ok(Value::Int(Type::I32, 12)));
+    assert_eq!(execute(short), execute(&braced));
+}
+
+#[test]
+fn unbraced_guards_reject_structural_errors_at_the_trigger() {
+    for (body, code, highlight) in [
+        ("if (true) if (false) return;", "S0002", "if"),
+        ("if (true) f();", "S0002", "f"),
+        ("if (true) let v = 0;", "S0002", "let"),
+        ("if (true) ;", "S0002", ";"),
+        ("if (true) return; else { return; }", "S0002", "else"),
+        ("if (true) { return; } else return;", "S0002", "return"),
+        ("if (true) break;", "S0106", "break"),
+        ("if (true) continue;", "S0106", "continue"),
+    ] {
+        let source = format!("fn f() -> () {{ {body} }}");
+        let error = check(&source).err().unwrap();
+        assert_eq!(error.code, code, "{body}");
+        assert_eq!(
+            &source[error.span.start as usize..error.span.end as usize],
+            highlight,
+            "{body}"
+        );
+    }
+    let missing_terminator = check("fn f() -> () { if (true) return }").err().unwrap();
+    assert_eq!(missing_terminator.message, "expected `;`");
+}

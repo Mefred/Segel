@@ -3,8 +3,8 @@ fn square(value: i32) -> i32 = value * value;
 pub fn main() -> i32 {
     var sum = 0;
     for (value in 0..10) {
-        if (value == 5) { continue; }
-        if (value == 8) { break; }
+        if (value == 5) continue;
+        if (value == 8) break;
         sum += square(value as i32);
     }
     return sum;

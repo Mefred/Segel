@@ -302,7 +302,60 @@ impl<'s> Parser<'_, 's> {
         self.expect(")")?;
         Ok(expr)
     }
+    fn control_transfer(&mut self) -> Result<Option<Stmt<'s>>> {
+        let token = self.current();
+        let kind = match token.kind {
+            Kind::Word("return") => {
+                self.advance();
+                let value = if matches!(self.current().kind, Kind::Symbol(";" | "}") | Kind::Eof) {
+                    Expr::new(token.span, ExprKind::Unit)?
+                } else {
+                    self.expr(0)?
+                };
+                StmtKind::Return(value)
+            }
+            Kind::Word("break") => {
+                self.advance();
+                StmtKind::Break
+            }
+            Kind::Word("continue") => {
+                self.advance();
+                StmtKind::Continue
+            }
+            _ => return Ok(None),
+        };
+        self.expect(";")?;
+        Ok(Some(Stmt {
+            span: token.span,
+            kind,
+        }))
+    }
+
+    fn if_statement(&mut self) -> Result<StmtKind<'s>> {
+        let condition = self.condition()?;
+        if self.at("{") {
+            let yes = self.block()?;
+            let no = if self.take("else") {
+                self.block()?
+            } else {
+                Vec::new()
+            };
+            return Ok(StmtKind::If(condition, yes, no));
+        }
+        let transfer = self.control_transfer()?.ok_or_else(|| {
+            self.error("expected `{`, `return`, `break`, or `continue` after the condition")
+        })?;
+        if self.at("else") {
+            return Err(self.error("an `if` with `else` requires braces around both branches"));
+        }
+        Ok(StmtKind::If(condition, vec![transfer], Vec::new()))
+    }
+
     fn statement(&mut self, block: &mut Vec<Stmt<'s>>) -> Result<()> {
+        if let Some(transfer) = self.control_transfer()? {
+            block.push(transfer);
+            return Ok(());
+        }
         let start = self.current().span;
         let kind = if self.at("let") || self.at("var") {
             let mutable = self.take("var");
@@ -336,27 +389,12 @@ impl<'s> Parser<'_, 's> {
             }
             self.expect(";")?;
             return Ok(());
-        } else if self.take("return") {
-            let value = if self.at(";") {
-                Expr::new(start, ExprKind::Unit)?
-            } else {
-                self.expr(0)?
-            };
-            self.expect(";")?;
-            StmtKind::Return(value)
         } else if self.take("assert") {
             let condition = self.condition()?;
             self.expect(";")?;
             StmtKind::Assert(condition)
         } else if self.take("if") {
-            let condition = self.condition()?;
-            let yes = self.block()?;
-            let no = if self.take("else") {
-                self.block()?
-            } else {
-                Vec::new()
-            };
-            StmtKind::If(condition, yes, no)
+            self.if_statement()?
         } else if self.take("while") {
             StmtKind::While(self.condition()?, self.block()?)
         } else if self.take("for") {
@@ -370,17 +408,6 @@ impl<'s> Parser<'_, 's> {
             StmtKind::For(name, lo, hi, self.block()?)
         } else if self.at("{") {
             StmtKind::Scope(self.block()?)
-        } else if self.at("break") || self.at("continue") {
-            let stop = self.take("break");
-            if !stop {
-                self.advance();
-            }
-            self.expect(";")?;
-            if stop {
-                StmtKind::Break
-            } else {
-                StmtKind::Continue
-            }
         } else {
             let expr = self.expr(0)?;
             let compound = assignment_operator(self.current().kind);
