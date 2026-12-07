@@ -14,12 +14,12 @@ version = "0.7.0"
 
 [grammars.segel]
 # The grammar source lives in the Segel monorepo under tree-sitter-segel/ and
-# is the authoritative copy. A pre-built wasm is vendored under grammars/ so
-# Zed can load it locally. When published separately, replace this with a git
-# repository/rev.
-repository = "file:///home/fred/Segel/tree-sitter-segel"
+# is the authoritative copy. Zed clones it from this local path and builds
+# the tree-sitter grammar. A pre-built wasm is also vendored under
+# grammars/. When published separately, replace this with a git repository/rev.
+repository = "/home/fred/Segel/tree-sitter-segel.git"
 rev = "aed186efd0c056a357eae49f870895a042db165f"
 
-[language_servers.segel-lsp]
-name = "Segel Language Server"
-languages = ["Segel"]
+# The Segel language server is not yet implemented (task 4, owned by the
+# primary compiler agent). Declared here as a placeholder for future work;
+# no LSP binary is provided in this snapshot.

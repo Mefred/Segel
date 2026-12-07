@@ -2,3 +2,5 @@
 /.segel/
 __pycache__/
 host/target/
+tree-sitter-segel.git/
+tree-sitter-segel/tree-sitter-segel.wasm
