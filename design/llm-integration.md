@@ -1,5 +1,7 @@
 # LLM integration
 
+[Semantic construction](construction-specification.md) exposes typed partial revisions beside the implemented source session. Ordinary text-model clients can translate a compact fragment into a structured transaction. Constrained clients can use parser masks, query compatible operations and validate at semantic fragment boundaries. Query selection and presentation remain model-facing design parameters. Charge the full prompt, serialized replies that enter it, work on rejected edits, and every model interaction. [Reassessment and research](llm-native-reassessment.md).
+
 Use the compiler as an inspectable service for generation, editing, and repair. The initial workflow uses canonical source, bounded semantic queries, and a compiler check that ends before native code generation. Let constrained generation and higher-level editing compete against ordinary text replacement on the same tasks.
 
 ## Generation and validation

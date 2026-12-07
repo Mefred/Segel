@@ -397,3 +397,93 @@ fn result_propagation_preserves_order_and_runs_postconditions() {
         "#,
     );
 }
+
+#[test]
+fn constructed_bits_match_source_model_and_both_native_modes() {
+    use segel_core::Type;
+    use segel_frontend::construction::{Body, Edit, Expr, Interface, Workspace};
+
+    let mut workspace = Workspace::default();
+    let destination = tempfile::tempdir().unwrap();
+    let output = destination.path().join("program");
+    workspace
+        .apply(
+            0,
+            vec![Edit::Declare {
+                interface: Interface {
+                    id: "main".to_owned(),
+                    parameters: vec![],
+                    result: Type::I32,
+                    requires: None,
+                    ensures: None,
+                },
+            }],
+        )
+        .unwrap();
+    assert_eq!(
+        workspace.closed_module().err().unwrap().code,
+        "unresolved_holes"
+    );
+    assert!(!output.exists());
+
+    let source =
+        segel_frontend::check("pub fn main() -> i32 = (((0xABCDEF01u32 >> 24) & 255) as i32);")
+            .unwrap();
+    let expected = evaluate(
+        source.program(),
+        source.entry().unwrap(),
+        &[],
+        Limits::default(),
+    )
+    .unwrap();
+
+    let value = |offset, width| Expr::Cast {
+        ty: Type::I32,
+        value: Box::new(Expr::ExtractBits {
+            value: Box::new(Expr::Int { value: 0xABCD_EF01 }),
+            offset,
+            width,
+        }),
+    };
+    let invalid = workspace
+        .apply(
+            1,
+            vec![Edit::Fill {
+                function: "main".to_owned(),
+                hole: "body".to_owned(),
+                value: value(25, 8),
+            }],
+        )
+        .err()
+        .unwrap();
+    assert_eq!(invalid.diagnostic.unwrap().code, "S0205");
+    assert_eq!(workspace.summary().revision, 1);
+    workspace
+        .apply(
+            1,
+            vec![Edit::ReplaceBody {
+                function: "main".to_owned(),
+                body: Body::Return {
+                    value: value(24, 8),
+                },
+            }],
+        )
+        .unwrap();
+
+    let reopened = Workspace::load(workspace.snapshot()).unwrap();
+    let module = reopened.closed_module().unwrap();
+    let observed = evaluate(
+        module.program(),
+        module.entry().unwrap(),
+        &[],
+        Limits::default(),
+    )
+    .unwrap();
+    assert_eq!(observed, expected);
+    for mode in [Optimization::None, Optimization::Speed] {
+        executable(&module, mode, &output).unwrap();
+        let run = Command::new(&output).output().unwrap();
+        assert_eq!(run.status.code(), Some(0xAB));
+        assert!(run.stderr.is_empty());
+    }
+}

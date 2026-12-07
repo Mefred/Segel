@@ -6,7 +6,11 @@ This snapshot is an early research prototype, not a production compiler. The imp
 
 The current slice does **not** implement packages or imports, records/structs, stored or returned references, general lifetimes or generics, floats, strings or byte strings, host capabilities or effects, concurrency, user FFI, or user-defined destructors. The design documents describe the larger target v0; see the [roadmap](design/roadmap.md) and [language specification](design/language-specification.md).
 
-The workspace tests, formatting check and clippy check pass. The scalar checksum, session and authoring pilots were rerun for this snapshot; their current numbers are in the [benchmark directories](benchmarks) and supersede earlier pilots where the compiler changed. The local-model generation pilot has not been run because no reachable Ollama model was available; it is retained as experimental tooling without results.
+The workspace tests, formatting check and clippy check pass. The scalar checksum, session and authoring pilots were rerun for this snapshot; their current numbers are in the [benchmark directories](benchmarks) and supersede earlier pilots where the compiler changed. The first local-model generation pilot ran six language lanes and produced no validated model candidate for its record-decoding task in two attempts. [Historical pilot](benchmarks/generation/README.md).
+
+## Semantic construction
+
+The experimental `segel construct` session accepts typed incomplete snapshots and validated edits to named entities. `segel build-graph` reopens a closed snapshot and compiles it through the existing native backend. The first profile supports scalar computations, calls, conditional branches, checked contracts and a bounded bitfield extraction operation. [Construction specification](design/construction-specification.md), [architecture reassessment](design/llm-native-reassessment.md).
 
 ## Design baseline
 

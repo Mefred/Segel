@@ -1,0 +1,251 @@
+//! The versioned authoring data, independent of the source parser and checked core.
+
+use segel_core::{Binary, Type, Unary};
+use serde::{Deserialize, Serialize};
+
+#[derive(Clone, Debug, Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct Snapshot {
+    pub format: u32,
+    pub functions: Vec<Function>,
+}
+
+#[derive(Clone, Debug, Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct Function {
+    pub interface: Interface,
+    pub body: Body,
+}
+
+#[derive(Clone, Debug, Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct Interface {
+    pub id: String,
+    pub parameters: Vec<Binding>,
+    pub result: Type,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub requires: Option<Expr>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ensures: Option<Expr>,
+}
+
+#[derive(Clone, Debug, Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct Binding {
+    pub name: String,
+    pub ty: Type,
+}
+
+#[derive(Clone, Debug, Deserialize, Serialize)]
+#[serde(tag = "op", rename_all = "snake_case", deny_unknown_fields)]
+pub enum Body {
+    Return {
+        value: Expr,
+    },
+    If {
+        condition: Expr,
+        yes: Box<Body>,
+        no: Box<Body>,
+    },
+    Let {
+        binding: Binding,
+        value: Expr,
+        next: Box<Body>,
+    },
+}
+
+#[derive(Clone, Debug, Deserialize, Serialize)]
+#[serde(tag = "op", rename_all = "snake_case", deny_unknown_fields)]
+pub enum Expr {
+    Hole {
+        id: String,
+        ty: Type,
+    },
+    Value {
+        name: String,
+    },
+    Unit,
+    Bool {
+        value: bool,
+    },
+    Int {
+        value: u64,
+    },
+    Typed {
+        ty: Type,
+        value: Box<Expr>,
+    },
+    Unary {
+        operator: Unary,
+        value: Box<Expr>,
+    },
+    Binary {
+        operator: Binary,
+        left: Box<Expr>,
+        right: Box<Expr>,
+    },
+    Cast {
+        ty: Type,
+        value: Box<Expr>,
+    },
+    Call {
+        function: String,
+        arguments: Vec<Expr>,
+    },
+    ExtractBits {
+        value: Box<Expr>,
+        offset: u8,
+        width: u8,
+    },
+}
+
+#[derive(Debug, Deserialize, Serialize)]
+#[serde(tag = "op", rename_all = "snake_case", deny_unknown_fields)]
+pub enum Edit {
+    Declare {
+        interface: Interface,
+    },
+    ReplaceBody {
+        function: String,
+        body: Body,
+    },
+    Fill {
+        function: String,
+        hole: String,
+        value: Expr,
+    },
+}
+
+impl Body {
+    pub(super) fn walk<'a>(
+        &'a self,
+        scope: &mut Vec<&'a Binding>,
+        visit: &mut impl FnMut(&'a Expr, &[&'a Binding]),
+    ) {
+        let mut expression = |value: &'a Expr| value.walk(&mut |node| visit(node, scope));
+        match self {
+            Self::Return { value } => expression(value),
+            Self::If { condition, yes, no } => {
+                expression(condition);
+                yes.walk(scope, visit);
+                no.walk(scope, visit);
+            }
+            Self::Let {
+                binding,
+                value,
+                next,
+            } => {
+                expression(value);
+                scope.push(binding);
+                next.walk(scope, visit);
+                scope.pop();
+            }
+        }
+    }
+
+    pub(super) fn hole_mut(&mut self, id: &str) -> Option<&mut Expr> {
+        match self {
+            Self::Return { value } => value.hole_mut(id),
+            Self::If { condition, yes, no } => condition
+                .hole_mut(id)
+                .or_else(|| yes.hole_mut(id))
+                .or_else(|| no.hole_mut(id)),
+            Self::Let { value, next, .. } => value.hole_mut(id).or_else(|| next.hole_mut(id)),
+        }
+    }
+}
+
+impl Expr {
+    fn walk<'a>(&'a self, visit: &mut impl FnMut(&'a Expr)) {
+        visit(self);
+        match self {
+            Self::Typed { value, .. }
+            | Self::Unary { value, .. }
+            | Self::Cast { value, .. }
+            | Self::ExtractBits { value, .. } => value.walk(visit),
+            Self::Binary { left, right, .. } => {
+                left.walk(visit);
+                right.walk(visit);
+            }
+            Self::Call { arguments, .. } => {
+                for argument in arguments {
+                    argument.walk(visit);
+                }
+            }
+            Self::Hole { .. }
+            | Self::Value { .. }
+            | Self::Unit
+            | Self::Bool { .. }
+            | Self::Int { .. } => {}
+        }
+    }
+
+    fn hole_mut(&mut self, id: &str) -> Option<&mut Self> {
+        if matches!(self, Self::Hole { id: name, .. } if name == id) {
+            return Some(self);
+        }
+        match self {
+            Self::Typed { value, .. }
+            | Self::Unary { value, .. }
+            | Self::Cast { value, .. }
+            | Self::ExtractBits { value, .. } => value.hole_mut(id),
+            Self::Binary { left, right, .. } => left.hole_mut(id).or_else(|| right.hole_mut(id)),
+            Self::Call { arguments, .. } => arguments.iter_mut().find_map(|node| node.hole_mut(id)),
+            Self::Hole { .. }
+            | Self::Value { .. }
+            | Self::Unit
+            | Self::Bool { .. }
+            | Self::Int { .. } => None,
+        }
+    }
+}
+
+impl Function {
+    pub(super) fn hole_count(&self) -> usize {
+        let mut count = 0;
+        self.body.walk(&mut Vec::new(), &mut |node, _| {
+            if matches!(node, Expr::Hole { .. }) {
+                count += 1;
+            }
+        });
+        count
+    }
+
+    pub(super) fn hole(&self, name: &str) -> Option<Hole<'_>> {
+        let mut found = None;
+        let mut scope = self.interface.parameters.iter().collect();
+        self.body.walk(&mut scope, &mut |expr, scope| {
+            if let Expr::Hole { id, ty } = expr
+                && id == name
+            {
+                let bindings = scope
+                    .iter()
+                    .map(|b| (b.name.as_str(), *b))
+                    .collect::<std::collections::BTreeMap<_, _>>();
+                found = Some(Hole {
+                    id,
+                    expected: *ty,
+                    values: bindings.into_values().cloned().collect(),
+                });
+            }
+        });
+        found
+    }
+
+    pub(super) fn dependencies(&self) -> std::collections::BTreeSet<&str> {
+        let mut names = std::collections::BTreeSet::new();
+        self.body.walk(&mut Vec::new(), &mut |expr, _| {
+            if let Expr::Call { function, .. } = expr {
+                names.insert(function.as_str());
+            }
+        });
+        names
+    }
+}
+
+#[derive(Debug, Serialize)]
+pub struct Hole<'a> {
+    pub id: &'a str,
+    pub expected: Type,
+    pub values: Vec<Binding>,
+}

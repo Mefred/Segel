@@ -16,10 +16,20 @@ struct ArmShape<'s> {
     payload: Option<(&'s str, Type)>,
 }
 
-struct Signature {
-    id: usize,
-    parameters: Vec<Parameter>,
-    result: Type,
+pub(crate) struct Signature {
+    pub(crate) id: usize,
+    pub(crate) parameters: Vec<Parameter>,
+    pub(crate) result: Type,
+}
+
+type SignatureLookup<'a> = dyn Fn(&str) -> Option<&'a Signature> + 'a;
+
+pub(crate) fn validate_partial<'a>(
+    function: parse::Function<'_>,
+    signature: &'a SignatureLookup<'a>,
+) -> Result<()> {
+    // The probe can express unknown scalar values. Its temporary core is never published.
+    Body::lower(function, signature, &[], true).map(drop)
 }
 
 pub(crate) fn check(file: parse::File<'_>) -> Result<Module> {
@@ -64,7 +74,12 @@ pub(crate) fn check(file: parse::File<'_>) -> Result<Module> {
             result: function.result,
             public: function.public,
         });
-        functions.push(Body::lower(function, &signatures, &enums)?);
+        functions.push(Body::lower(
+            function,
+            &|name| signatures.get(name),
+            &enums,
+            false,
+        )?);
     }
     Ok(Module {
         program: Program {
@@ -98,7 +113,7 @@ enum Loop {
 }
 
 struct Body<'f, 's> {
-    signatures: &'f HashMap<&'s str, Signature>,
+    signature: &'f SignatureLookup<'f>,
     enums: &'f [EnumType],
     scopes: Vec<HashMap<&'s str, Binding>>,
     locals: Vec<Type>,
@@ -108,16 +123,18 @@ struct Body<'f, 's> {
     array_bytes: u32,
     loop_kind: Option<Loop>,
     result: Type,
+    partial: bool,
 }
 
-impl<'s> Body<'_, 's> {
+impl<'f, 's> Body<'f, 's> {
     fn lower(
         function: parse::Function<'s>,
-        signatures: &HashMap<&'s str, Signature>,
-        enums: &[EnumType],
+        signature: &'f SignatureLookup<'f>,
+        enums: &'f [EnumType],
+        partial: bool,
     ) -> Result<Function> {
         let mut this = Body {
-            signatures,
+            signature,
             enums,
             scopes: vec![HashMap::new()],
             locals: Vec::new(),
@@ -127,6 +144,7 @@ impl<'s> Body<'_, 's> {
             array_bytes: 0,
             loop_kind: None,
             result: function.result,
+            partial,
         };
         for &(name, span, ty) in &function.parameters {
             let binding = match ty {
@@ -683,6 +701,7 @@ impl<'s> Body<'_, 's> {
         use parse::ExprKind::*;
         match &expression.kind {
             Unit => Some(Type::Unit),
+            Hole(ty) | Ascribe(ty, _) => Some(*ty),
             Bool(_) | Unary(segel_core::Unary::Not, _) => Some(Type::Bool),
             Int(_, ty) => *ty,
             Variant { qualifier, .. } => qualifier
@@ -709,7 +728,7 @@ impl<'s> Body<'_, 's> {
                 .hint(lhs)
                 .or_else(|| if is_shift(*op) { None } else { self.hint(rhs) }),
             Cast(ty, _) => Some(*ty),
-            Call(name, false, _) => self.signatures.get(name).map(|signature| signature.result),
+            Call(name, false, _) => (self.signature)(name).map(|signature| signature.result),
             Call(_, true, operands) => operands.first().and_then(|arg| self.hint(arg)),
         }
     }
@@ -731,6 +750,17 @@ impl<'s> Body<'_, 's> {
         use parse::ExprKind as Ast;
         let span = source.span;
         let (kind, ty) = match &source.kind {
+            Ast::Hole(ty) if self.partial => (
+                ExprKind::Local {
+                    slot: self.slot(*ty),
+                },
+                *ty,
+            ),
+            Ast::Hole(_) => return Err(error("S0200", span, "unresolved implementation hole")),
+            Ast::Ascribe(ty, value) => {
+                exact(*ty, expected, span)?;
+                return self.expr(value, Some(*ty));
+            }
             Ast::Unit => (ExprKind::Const { value: Value::Unit }, Type::Unit),
             Ast::Bool(value) => (
                 ExprKind::Const {
@@ -973,9 +1003,7 @@ impl<'s> Body<'_, 's> {
                 return self.operation(operator, left, right, expected, span);
             }
             Ast::Call(name, false, arguments) => {
-                let signature = self
-                    .signatures
-                    .get(name)
+                let signature = (self.signature)(name)
                     .ok_or_else(|| error("S0100", span, format!("unknown function `{name}`")))?;
                 if arguments.len() != signature.parameters.len() {
                     return Err(error(

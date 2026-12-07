@@ -17,10 +17,11 @@ pub(crate) struct Expr<'s> {
 }
 
 impl<'s> Expr<'s> {
-    fn new(span: Span, kind: ExprKind<'s>) -> Result<Self> {
+    pub(crate) fn new(span: Span, kind: ExprKind<'s>) -> Result<Self> {
         let depth = 1 + match &kind {
             ExprKind::Binary(_, left, right) => left.depth.max(right.depth),
             ExprKind::Unary(_, input)
+            | ExprKind::Ascribe(_, input)
             | ExprKind::Cast(_, input)
             | ExprKind::Index(_, input)
             | ExprKind::Try(input)
@@ -48,6 +49,8 @@ impl<'s> Expr<'s> {
 
 #[derive(Debug)]
 pub(crate) enum ExprKind<'s> {
+    Hole(Type),
+    Ascribe(Type, Box<Expr<'s>>),
     Unit,
     Bool(bool),
     Int(u64, Option<Type>),
@@ -1011,7 +1014,7 @@ fn integer_value(text: &str) -> Option<u64> {
         })
 }
 
-fn reserved(name: &str) -> bool {
+pub(crate) fn reserved(name: &str) -> bool {
     matches!(
         name,
         "_" | "fn"

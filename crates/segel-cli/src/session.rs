@@ -5,7 +5,7 @@ use serde::Deserialize;
 use serde_json::{Value, json};
 
 const PROTOCOL: u32 = 1;
-const MAX_REQUEST_BYTES: usize = 8 * MAX_SOURCE_BYTES;
+pub(crate) const MAX_REQUEST_BYTES: usize = 8 * MAX_SOURCE_BYTES;
 const MAX_EDITS: usize = 256;
 
 #[derive(Deserialize)]
@@ -43,8 +43,22 @@ struct Document {
     checked: Result<Module, Diagnostic>,
 }
 
-pub(crate) fn serve(mut input: impl BufRead, mut output: impl Write) -> io::Result<()> {
+pub(crate) fn serve(input: impl BufRead, output: impl Write) -> io::Result<()> {
     let mut session = Session::default();
+    serve_frames(input, output, |frame| match frame {
+        Some(frame) => match serde_json::from_slice(frame) {
+            Ok(request) => session.request(request),
+            Err(_) => session.error("invalid_request"),
+        },
+        None => session.error("request_too_large"),
+    })
+}
+
+pub(crate) fn serve_frames(
+    mut input: impl BufRead,
+    mut output: impl Write,
+    mut respond: impl FnMut(Option<&[u8]>) -> Value,
+) -> io::Result<()> {
     let mut frame = Vec::new();
     loop {
         frame.clear();
@@ -58,12 +72,9 @@ pub(crate) fn serve(mut input: impl BufRead, mut output: impl Write) -> io::Resu
             if frame.last() != Some(&b'\n') {
                 input.skip_until(b'\n')?;
             }
-            session.error("request_too_large")
+            respond(None)
         } else {
-            match serde_json::from_slice(&frame) {
-                Ok(request) => session.request(request),
-                Err(_) => session.error("invalid_request"),
-            }
+            respond(Some(&frame))
         };
         serde_json::to_writer(&mut output, &response)?;
         output.write_all(b"\n")?;

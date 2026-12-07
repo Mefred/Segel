@@ -15,3 +15,4 @@ These records identify selected v0 decisions, staged alternatives, evidence and 
 | [009](009-single-transfer-guards.md) | Single-transfer conditional guards |
 | [010](010-fixed-array-authoring.md) | Fixed array authoring |
 | [011](011-nominal-enum-slice.md) | Nominal enum implementation slice |
+| [012](012-semantic-construction.md) | Semantic construction as a gated authoring experiment |

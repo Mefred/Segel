@@ -2,7 +2,13 @@
 
 Initial design and surface revision reviewed. The [surface specification](surface-specification.md) and [semantic core](language-specification.md) together define the v0 contract, and the [roadmap](roadmap.md) defines how to validate it. A Rust vertical slice now implements a single-module scalar subset with a reference evaluator, checked contracts, fixed arrays, slices, nominal enums, exhaustive matching, `Result` propagation and a Cranelift x86-64 backend. The current [scalar benchmark](../benchmarks/scalar/README.md) measures native build, runtime and compiler memory on one kernel; it does not measure LLM generation. This remains a design baseline with a provisional backend selection, and Segel has no measured end-to-end task advantage yet.
 
-## Design choice
+## Semantic construction direction
+
+[The reassessment](llm-native-reassessment.md) selects compiler-mediated construction for a gated experimental lane. The authoring unit is a revisioned semantic entity or obligation. A valid development snapshot can carry typed holes and checked surrounding code. Closing every hole and checking a complete snapshot admits it to the existing core and native pipeline. An independent oracle still judges whether the program does the requested work. [Construction specification](construction-specification.md), [ADR 012](decisions/012-semantic-construction.md).
+
+The current graph profile uses small typed transactions and bounded context responses. It shares the frontend checker with .sg and retains body-only validation when declared interfaces are immutable. Keep the source pipeline as a usable interface and a strong experimental control. Compare structured and fragment-text authoring with the same native backend. Project-wide canonical storage, ownership-aware holes and richer intent operators have separate evidence gates.
+
+## Source design baseline
 
 Use typed, independently checkable declarations as the shared boundary between source, machine-assisted editing, incremental builds and optimization. A declaration exposes a small signature and a closed authority-effect bound. The checker elaborates a higher-level authoring surface into explicit core operations, computes local ownership facts and validates checked contracts. Each derived fact can support a diagnostic, an invalidation dependency or a legal optimization. A model need not regenerate large context to change a body, the compiler need not recheck unrelated declarations, and optimization need not reconstruct all source facts from backend pointers. These are mechanisms to measure individually. They share stable identities and a semantic definition, which allows the gains to compound without requiring a custom editor, backend or global solver.
 

@@ -1,6 +1,6 @@
 # ADR 001 · Authoring surface, semantic core and versioned tools
 
-Status: revised and accepted for v0.
+Status: accepted for the v0 text profile. [ADR 012](012-semantic-construction.md) reopens canonical authoring storage in the experimental profile.
 
 Use one canonical text source with braces and semicolons, typed function boundaries and local inference. Give authors a separate surface with expression bodies, value matches, typed propagation, compound/bitwise operators, checked casts, grouped imports and locals, bounded loops, and contextual shorthand. Elaborate to the smaller semantic core with explicit evaluation, calls, traps and permissions. Expose grammar metadata, structured diagnostics and snapshot-scoped edits as derived interfaces. Validate each edit using the source semantics.
 

@@ -1,3 +1,4 @@
+mod construction;
 mod session;
 
 use std::{env, fs, path::Path, process::ExitCode};
@@ -7,7 +8,7 @@ use segel_frontend::Diagnostic;
 use segel_model::{Failure, Limits};
 use segel_native::Optimization;
 
-const USAGE: &str = "Usage: segel check [--json] <file.sg>\n       segel eval <file.sg>\n       segel build [--no-opt] <file.sg> -o <executable>\n       segel session";
+const USAGE: &str = "Usage: segel check [--json] <file.sg>\n       segel eval <file.sg>\n       segel build [--no-opt] <file.sg> -o <executable>\n       segel session\n       segel construct\n       segel build-graph [--no-opt] <snapshot.json> -o <executable>";
 
 fn main() -> ExitCode {
     match run(env::args_os().skip(1).collect()) {
@@ -18,19 +19,24 @@ fn main() -> ExitCode {
 
 fn run(args: Vec<std::ffi::OsString>) -> Result<(), u8> {
     if let [command] = args.as_slice()
-        && command == "session"
+        && (command == "session" || command == "construct")
     {
-        return session::serve(std::io::stdin().lock(), std::io::stdout().lock()).map_err(
-            |error| {
-                eprintln!("session transport failed: {error}");
-                2
-            },
-        );
+        let input = std::io::stdin().lock();
+        let output = std::io::stdout().lock();
+        let result = if command == "session" {
+            session::serve(input, output)
+        } else {
+            construction::serve(input, output)
+        };
+        return result.map_err(|error| {
+            eprintln!("session transport failed: {error}");
+            2
+        });
     }
     if let [command, arguments @ ..] = args.as_slice()
-        && command == "build"
+        && (command == "build" || command == "build-graph")
     {
-        return build(arguments);
+        return build(arguments, command == "build-graph");
     }
     let (command, path, json) = match args.as_slice() {
         [flag] if flag == "--help" || flag == "-h" => {
@@ -85,7 +91,7 @@ fn run(args: Vec<std::ffi::OsString>) -> Result<(), u8> {
     }
 }
 
-fn build(args: &[std::ffi::OsString]) -> Result<(), u8> {
+fn build(args: &[std::ffi::OsString], graph: bool) -> Result<(), u8> {
     let (args, optimization) = match args {
         [flag, rest @ ..] if flag == "--no-opt" => (rest, Optimization::None),
         _ => (args, Optimization::Speed),
@@ -99,17 +105,19 @@ fn build(args: &[std::ffi::OsString]) -> Result<(), u8> {
         return Err(2);
     }
     let (input, output) = (Path::new(input), Path::new(output));
-    let source = read_source(input)?;
-    if let (Ok(input), Ok(output)) = (fs::canonicalize(input), fs::canonicalize(output))
-        && input == output
-    {
-        eprintln!("build output must differ from the source file");
+    if construction::conflicts_with_input(input, output) {
+        eprintln!("build output must differ from the input file");
         return Err(2);
     }
-    let module = segel_frontend::check(&source).map_err(|diagnostic| {
-        print_diagnostic(input, &source, &diagnostic);
-        1
-    })?;
+    let module = if graph {
+        construction::load(input)?
+    } else {
+        let source = read_source(input)?;
+        segel_frontend::check(&source).map_err(|diagnostic| {
+            print_diagnostic(input, &source, &diagnostic);
+            1
+        })?
+    };
     segel_native::executable(&module, optimization, output).map_err(|failure| {
         eprintln!("{}: {failure}", input.display());
         1

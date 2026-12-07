@@ -2,6 +2,7 @@
 
 mod borrowck;
 mod check;
+pub mod construction;
 mod lex;
 mod parse;
 

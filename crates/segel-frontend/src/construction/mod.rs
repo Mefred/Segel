@@ -1,0 +1,416 @@
+//! Experimental semantic construction with atomic, revisioned scalar edits.
+
+mod adapter;
+mod syntax;
+
+use std::collections::{BTreeMap, BTreeSet, HashMap, VecDeque};
+
+use segel_core::{Parameter, Type};
+use serde::Serialize;
+
+use crate::{
+    Diagnostic, Module,
+    check::{self, Signature},
+};
+pub use syntax::{Binding, Body, Edit, Expr, Function, Hole, Interface, Snapshot};
+
+pub const FORMAT: u32 = 1;
+const MAX_FUNCTIONS: usize = 8_192;
+const MAX_EDITS: usize = 256;
+const MAX_CANDIDATES: usize = 32;
+const MAX_WORKSPACE_NODES: u32 = 100_000;
+
+#[derive(Debug, Serialize)]
+pub struct Failure {
+    pub code: &'static str,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub function: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub diagnostic: Option<Diagnostic>,
+}
+
+impl Failure {
+    fn new(code: &'static str) -> Self {
+        Self {
+            code,
+            function: None,
+            diagnostic: None,
+        }
+    }
+
+    fn in_function(code: &'static str, function: &str) -> Self {
+        Self {
+            function: Some(function.to_owned()),
+            ..Self::new(code)
+        }
+    }
+
+    fn rejected(function: &str, diagnostic: Diagnostic) -> Self {
+        Self {
+            diagnostic: Some(diagnostic),
+            ..Self::in_function("rejected", function)
+        }
+    }
+}
+
+type Result<T> = std::result::Result<T, Failure>;
+
+#[derive(Default)]
+pub struct Workspace {
+    revision: u64,
+    functions: BTreeMap<String, Record>,
+    signatures: HashMap<String, Signature>,
+    consumers: BTreeMap<String, BTreeSet<String>>,
+    open_holes: usize,
+    nodes: u32,
+}
+
+struct Record {
+    function: Function,
+    holes: usize,
+    nodes: u32,
+    dependencies: BTreeSet<String>,
+}
+
+#[derive(Serialize)]
+pub struct Summary {
+    pub revision: u64,
+    pub functions: usize,
+    pub open_holes: usize,
+    pub ready_to_build: bool,
+}
+
+#[derive(Serialize)]
+pub struct Context<'a> {
+    pub hole: Hole<'a>,
+    pub interface: &'a Interface,
+    pub effects: [&'static str; 0],
+    pub heap_allocation: bool,
+    pub ownership: &'static str,
+    pub obligations: [&'static str; 3],
+    pub dependencies: &'a BTreeSet<String>,
+    pub calls: Vec<Callable<'a>>,
+    pub intent_operations: &'static [&'static str],
+    pub after: Option<&'a str>,
+}
+
+#[derive(Serialize)]
+pub struct Callable<'a> {
+    pub id: &'a str,
+    pub parameters: &'a [Binding],
+    pub has_contract: bool,
+}
+
+#[derive(Serialize)]
+pub struct Relationships<'a> {
+    pub dependencies: &'a BTreeSet<String>,
+    pub affected: BTreeSet<&'a str>,
+}
+
+impl Workspace {
+    pub fn load(snapshot: Snapshot) -> Result<Self> {
+        if snapshot.format != FORMAT {
+            return Err(Failure::new("unsupported_format"));
+        }
+        if snapshot.functions.len() > MAX_FUNCTIONS {
+            return Err(Failure::new("too_many_functions"));
+        }
+        let mut workspace = Self::default();
+        let mut pending = BTreeMap::new();
+        for function in snapshot.functions {
+            let id = function.interface.id.clone();
+            if pending.insert(id.clone(), function).is_some() {
+                return Err(Failure::in_function("duplicate_function", &id));
+            }
+        }
+        workspace.publish(pending, 0)?;
+        Ok(workspace)
+    }
+
+    pub fn summary(&self) -> Summary {
+        Summary {
+            revision: self.revision,
+            functions: self.functions.len(),
+            open_holes: self.open_holes,
+            ready_to_build: self.open_holes == 0 && self.functions.contains_key("main"),
+        }
+    }
+
+    pub fn open(&mut self, revision: u64, snapshot: Snapshot) -> Result<Summary> {
+        self.expect_revision(revision)?;
+        let mut replacement = Self::load(snapshot)?;
+        replacement.revision = revision
+            .checked_add(1)
+            .ok_or_else(|| Failure::new("revision_exhausted"))?;
+        *self = replacement;
+        Ok(self.summary())
+    }
+
+    pub fn expect_revision(&self, revision: u64) -> Result<()> {
+        if self.revision != revision {
+            return Err(Failure::new("stale_revision"));
+        }
+        Ok(())
+    }
+
+    pub fn snapshot(&self) -> Snapshot {
+        Snapshot {
+            format: FORMAT,
+            functions: self
+                .functions
+                .values()
+                .map(|record| record.function.clone())
+                .collect(),
+        }
+    }
+
+    pub fn apply(&mut self, revision: u64, edits: Vec<Edit>) -> Result<Summary> {
+        self.expect_revision(revision)?;
+        if edits.len() > MAX_EDITS {
+            return Err(Failure::new("too_many_edits"));
+        }
+        if edits.is_empty() {
+            return Ok(self.summary());
+        }
+        let next = self
+            .revision
+            .checked_add(1)
+            .ok_or_else(|| Failure::new("revision_exhausted"))?;
+        let mut pending = BTreeMap::new();
+        for edit in edits {
+            match edit {
+                Edit::Declare { interface } => {
+                    let id = interface.id.clone();
+                    if self.functions.contains_key(&id) || pending.contains_key(&id) {
+                        return Err(Failure::in_function("duplicate_function", &id));
+                    }
+                    let value = Expr::Hole {
+                        id: "body".to_owned(),
+                        ty: interface.result,
+                    };
+                    pending.insert(
+                        id,
+                        Function {
+                            interface,
+                            body: Body::Return { value },
+                        },
+                    );
+                }
+                Edit::ReplaceBody { function, body } => {
+                    self.editable(&mut pending, function)?.body = body;
+                }
+                Edit::Fill {
+                    function,
+                    hole,
+                    value,
+                } => {
+                    let edited = self.editable(&mut pending, function.clone())?;
+                    let Some(target @ Expr::Hole { .. }) = edited.body.hole_mut(&hole) else {
+                        return Err(Failure::in_function("unknown_hole", &function));
+                    };
+                    let Expr::Hole { ty, .. } = *target else {
+                        unreachable!()
+                    };
+                    *target = Expr::Typed {
+                        ty,
+                        value: Box::new(value),
+                    };
+                }
+            }
+        }
+        self.publish(pending, next)?;
+        Ok(self.summary())
+    }
+
+    fn editable<'a>(
+        &self,
+        pending: &'a mut BTreeMap<String, Function>,
+        id: String,
+    ) -> Result<&'a mut Function> {
+        use std::collections::btree_map::Entry;
+        match pending.entry(id) {
+            Entry::Occupied(entry) => Ok(entry.into_mut()),
+            Entry::Vacant(entry) => {
+                let record = self.record(entry.key())?;
+                Ok(entry.insert(record.function.clone()))
+            }
+        }
+    }
+
+    fn publish(&mut self, pending: BTreeMap<String, Function>, revision: u64) -> Result<()> {
+        let additions: HashMap<_, _> = pending
+            .iter()
+            .filter(|(id, _)| !self.signatures.contains_key(*id))
+            .enumerate()
+            .map(|(offset, (id, function))| {
+                (
+                    id.clone(),
+                    Signature {
+                        id: self.signatures.len() + offset,
+                        parameters: function
+                            .interface
+                            .parameters
+                            .iter()
+                            .map(|b| Parameter::Scalar(b.ty))
+                            .collect(),
+                        result: function.interface.result,
+                    },
+                )
+            })
+            .collect();
+        if self.functions.len() + additions.len() > MAX_FUNCTIONS {
+            return Err(Failure::new("too_many_functions"));
+        }
+        let signature = |name: &str| additions.get(name).or_else(|| self.signatures.get(name));
+        let mut checked = BTreeMap::new();
+        let mut total_nodes = self.nodes;
+        for (id, function) in pending {
+            let (syntax, nodes) =
+                adapter::function(&function).map_err(|error| Failure::rejected(&id, error))?;
+            check::validate_partial(syntax, &signature)
+                .map_err(|error| Failure::rejected(&id, error))?;
+            let dependencies = function
+                .dependencies()
+                .into_iter()
+                .map(str::to_owned)
+                .collect();
+            let holes = function.hole_count();
+            total_nodes += nodes;
+            total_nodes -= self.functions.get(&id).map_or(0, |previous| previous.nodes);
+            checked.insert(
+                id,
+                Record {
+                    function,
+                    holes,
+                    dependencies,
+                    nodes,
+                },
+            );
+        }
+        if total_nodes > MAX_WORKSPACE_NODES {
+            return Err(Failure::new("workspace_node_limit"));
+        }
+        for (id, record) in checked {
+            if let Some(previous) = self.functions.remove(&id) {
+                for call in previous.dependencies.difference(&record.dependencies) {
+                    let callers = self.consumers.get_mut(call).expect("indexed dependency");
+                    callers.remove(&id);
+                    if callers.is_empty() {
+                        self.consumers.remove(call);
+                    }
+                }
+                self.open_holes -= previous.holes;
+            }
+            for call in &record.dependencies {
+                self.consumers
+                    .entry(call.clone())
+                    .or_default()
+                    .insert(id.clone());
+            }
+            self.open_holes += record.holes;
+            self.functions.insert(id, record);
+        }
+        self.signatures.extend(additions);
+        self.nodes = total_nodes;
+        self.revision = revision;
+        Ok(())
+    }
+
+    pub fn inspect(&self, id: &str) -> Result<&Function> {
+        Ok(&self.record(id)?.function)
+    }
+
+    pub fn context<'a>(&'a self, id: &str, hole: &str, after: Option<&str>) -> Result<Context<'a>> {
+        use std::ops::Bound::{Excluded, Unbounded};
+        let record = self.record(id)?;
+        let Some(hole) = record.function.hole(hole) else {
+            return Err(Failure::in_function("unknown_hole", id));
+        };
+        let lower = after.map_or(Unbounded, Excluded);
+        let mut candidates = self
+            .functions
+            .range::<str, _>((lower, Unbounded))
+            .map(|(_, record)| &record.function.interface)
+            .filter(|interface| interface.result == hole.expected);
+        let calls: Vec<_> = candidates
+            .by_ref()
+            .take(MAX_CANDIDATES)
+            .map(|interface| Callable {
+                id: &interface.id,
+                parameters: &interface.parameters,
+                has_contract: interface.requires.is_some() || interface.ensures.is_some(),
+            })
+            .collect();
+        let after = candidates
+            .next()
+            .and_then(|_| calls.last().map(|last| last.id));
+        let intent_operations: &[_] = if hole.expected == Type::U32 {
+            &["extract_bits"]
+        } else {
+            &[]
+        };
+        Ok(Context {
+            hole,
+            interface: &record.function.interface,
+            effects: [],
+            heap_allocation: false,
+            ownership: "copy_scalars",
+            obligations: ["typecheck", "close_all_holes", "validate_task_behavior"],
+            dependencies: &record.dependencies,
+            calls,
+            intent_operations,
+            after,
+        })
+    }
+
+    pub fn relationships(&self, id: &str) -> Result<Relationships<'_>> {
+        let record = self.record(id)?;
+        let mut affected = BTreeSet::new();
+        let mut next = VecDeque::from([id]);
+        while let Some(callee) = next.pop_front() {
+            if let Some(callers) = self.consumers.get(callee) {
+                for caller in callers {
+                    if caller != id && affected.insert(caller.as_str()) {
+                        next.push_back(caller);
+                    }
+                }
+            }
+        }
+        Ok(Relationships {
+            dependencies: &record.dependencies,
+            affected,
+        })
+    }
+
+    pub fn closed_module(&self) -> Result<Module> {
+        if self.open_holes != 0 {
+            return Err(Failure::new("unresolved_holes"));
+        }
+        if !self.functions.contains_key("main") {
+            return Err(Failure::new("missing_entry"));
+        }
+        let functions = self
+            .functions
+            .iter()
+            .map(|(id, record)| {
+                adapter::function(&record.function)
+                    .map(|(syntax, _)| syntax)
+                    .map_err(|error| Failure::rejected(id, error))
+            })
+            .collect::<Result<_>>()?;
+        check::check(crate::parse::File {
+            functions,
+            enums: Vec::new(),
+        })
+        .map_err(|diagnostic| Failure {
+            diagnostic: Some(diagnostic),
+            ..Failure::new("closed_check_failed")
+        })
+    }
+
+    fn record(&self, id: &str) -> Result<&Record> {
+        self.functions
+            .get(id)
+            .ok_or_else(|| Failure::in_function("unknown_function", id))
+    }
+}

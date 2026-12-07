@@ -80,6 +80,8 @@ impl<'s> Constraints<'_, '_, 's> {
             ExprKind::Unit
             | ExprKind::Bool(_)
             | ExprKind::Int(..)
+            | ExprKind::Hole(_)
+            | ExprKind::Ascribe(..)
             | ExprKind::Cast(..)
             | ExprKind::Call(..)
             | ExprKind::Length(_) => self.checker.hint(expression),
@@ -122,14 +124,12 @@ impl<'s> Constraints<'_, '_, 's> {
             }
             ExprKind::Index(_, index) => self.expression(index, Some(Type::Usize))?,
             ExprKind::Cast(_, inner) | ExprKind::Try(inner) => self.expression(inner, None)?,
+            ExprKind::Ascribe(ty, inner) => self.expression(inner, Some(*ty))?,
             ExprKind::Unary(_, inner) => self.expression(inner, expected)?,
             ExprKind::Binary(op, a, b) => self.operands(*op, a, b, expected)?,
             ExprKind::Call(name, false, args) => {
                 for (index, argument) in args.iter().enumerate() {
-                    let expected = match self
-                        .checker
-                        .signatures
-                        .get(name)
+                    let expected = match (self.checker.signature)(name)
                         .and_then(|sig| sig.parameters.get(index))
                     {
                         Some(Parameter::Scalar(ty)) => Some(*ty),
