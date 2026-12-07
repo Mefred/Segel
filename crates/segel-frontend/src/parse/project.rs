@@ -2,7 +2,7 @@
 
 use std::collections::HashMap;
 
-use segel_core::{Span, Type};
+use segel_core::{EnumType, EnumVariant, IoError, Span, Type};
 
 use super::{File, Parser, expand_enums, reserved};
 use crate::{
@@ -39,6 +39,7 @@ struct TypeIds {
 pub(crate) fn parse_project<'s>(
     units: &[(&'s str, Vec<Token<'s>>)],
     root: usize,
+    hosted: bool,
 ) -> Result<File<'s>> {
     let mut ids = TypeIds::default();
     let headers = units
@@ -53,6 +54,7 @@ pub(crate) fn parse_project<'s>(
     let mut namespaces = Vec::with_capacity(units.len());
     let mut functions = Vec::new();
     let mut enums = Vec::new();
+    let io_error = hosted.then_some(ids.enums as u32);
     let mut structs = Vec::new();
     let mut applications = HashMap::new();
     for (index, (name, tokens)) in units.iter().enumerate() {
@@ -80,7 +82,8 @@ pub(crate) fn parse_project<'s>(
                 .collect(),
             definitions: Vec::new(),
             struct_definitions: Vec::new(),
-            named_enums: ids.enums,
+            named_enums: ids.enums + usize::from(hosted),
+            io_error,
             applications,
         };
         let mut parsed = parser.declarations()?;
@@ -92,6 +95,18 @@ pub(crate) fn parse_project<'s>(
         structs.extend(parser.struct_definitions);
         applications = parser.applications;
         namespaces.push(namespace);
+    }
+    if hosted {
+        enums.push(EnumType {
+            name: "host::IoError".into(),
+            variants: IoError::NAMES
+                .into_iter()
+                .map(|name| EnumVariant {
+                    name: name.into(),
+                    payload: None,
+                })
+                .collect(),
+        });
     }
     let enums = expand_enums(enums, applications)?;
     Ok(File {

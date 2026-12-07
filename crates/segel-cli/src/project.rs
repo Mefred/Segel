@@ -5,7 +5,7 @@ use std::{
     path::{Component, Path, PathBuf},
 };
 
-use segel_core::Span;
+use segel_core::{Span, Stream};
 use segel_frontend::{
     Diagnostic, MAX_PROJECT_BYTES, MAX_PROJECT_MODULES, MAX_SOURCE_BYTES, Module, ProjectSource,
 };
@@ -17,6 +17,8 @@ struct Manifest {
     format: u32,
     root: String,
     modules: Vec<Declaration>,
+    #[serde(default)]
+    streams: Vec<Stream>,
 }
 
 #[derive(Deserialize)]
@@ -29,6 +31,7 @@ struct Declaration {
 pub(crate) struct Project {
     root: String,
     sources: Vec<Source>,
+    streams: Vec<Stream>,
 }
 
 struct Source {
@@ -95,6 +98,7 @@ impl Project {
         Ok(Self {
             root: manifest.root,
             sources,
+            streams: manifest.streams,
         })
     }
 
@@ -107,7 +111,7 @@ impl Project {
                 source: &source.text,
             })
             .collect();
-        segel_frontend::check_project(&input, &self.root)
+        segel_frontend::check_project_with_streams(&input, &self.root, &self.streams)
     }
 
     pub(crate) fn location(&self, span: Span) -> (&Path, &str, Span) {

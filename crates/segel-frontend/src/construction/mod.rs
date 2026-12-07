@@ -311,6 +311,7 @@ impl Workspace {
                             .map(|b| Parameter::Scalar(b.ty))
                             .collect(),
                         result: function.interface.result,
+                        io: false,
                     },
                 )
             })
@@ -486,13 +487,16 @@ impl Workspace {
                     .map_err(|error| Failure::rejected(id, error))
             })
             .collect::<Result<_>>()?;
-        check::check(crate::parse::File {
-            functions,
-            enums: Vec::new(),
-            structs: self.types.clone(),
-            namespaces: Vec::new(),
-            root: 0,
-        })
+        check::check(
+            crate::parse::File {
+                functions,
+                enums: Vec::new(),
+                structs: self.types.clone(),
+                namespaces: Vec::new(),
+                root: 0,
+            },
+            &[],
+        )
         .map_err(|diagnostic| Failure {
             diagnostic: Some(diagnostic),
             ..Failure::new("closed_check_failed")

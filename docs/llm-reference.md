@@ -5,10 +5,9 @@ programs. All spellings below use the **newest implemented surface syntax** and
 are validated against `crates/segel-frontend` (the reference compiler) and the
 examples in `examples/`.
 
-Segel is an **early research prototype**: single `.sg` module, x86-64 Linux,
-fixed-width integers only (no floats/strings), local module imports, no
-concurrency. An executable uses `fn main() -> i32`. See `PROGRESS.md` for the
-exact implemented subset.
+Segel is a research prototype for x86-64 Linux. A freestanding executable
+uses `fn main() -> i32`. Local projects can import public declarations and
+declare standard stream grants. [Implementation log](../PROGRESS.md).
 
 ## 1. Minimal program
 
@@ -171,9 +170,21 @@ traps at the cast site.
 - External packages and grouped imports
 - Floats, Unicode text strings
 - Stored references, returned references, general lifetimes, generics
-- Concurrency, host capabilities/effects, FFI, user destructors
+- Concurrency, owned file capabilities, FFI, user destructors
 - Temporary array-literal borrows, simultaneous disjoint mutable views, dynamic arrays
-- `effects(...)` clauses
+
+### Hosted stream projects
+
+A `.sgproject` manifest can list `"streams": ["stdin", "stdout"]`. The root
+`main` takes one `&mut host::Reader` or `&mut host::Writer` per listed grant
+and declares `effects(io)`. Forward the parameter by name.
+`host::read(input, &mut bytes)` and `host::write(output, &bytes[lo..hi])`
+return `Result<usize, host::IoError>`. Process partial transfers using the
+returned count. For a nonempty read, zero means EOF. The trusted error
+variants are `.Denied`, `.Interrupted`, `.WouldBlock`, `.Closed` and `.Other`.
+Any function that performs I/O or calls an effectful helper needs
+`effects(io)`. Use `segel build` to run with inherited OS streams.
+ [Stream example](../examples/stream-project/main.sg)
 
 If a program needs any of these, document the limitation instead of forcing
 the example.

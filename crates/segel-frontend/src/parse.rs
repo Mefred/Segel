@@ -6,7 +6,7 @@ pub(crate) use project::{Namespace, parse_project};
 
 use segel_core::{
     ArrayBase, ArrayType, Binary, ByteOrder, CastMode, EnumType, EnumVariant, Parameter, Span,
-    StructField, StructType, Type, Unary, ViewType,
+    Stream, StructField, StructType, Type, Unary, ViewType,
 };
 
 use crate::{
@@ -48,6 +48,9 @@ impl<'s> Expr<'s> {
             ExprKind::WordAccess { index, value, .. } => index
                 .depth
                 .max(value.as_ref().map_or(0, |value| value.depth)),
+            ExprKind::StreamIo {
+                capability, buffer, ..
+            } => capability.depth.max(buffer.depth),
             ExprKind::Borrow {
                 range: Some(range), ..
             } => range.0.depth.max(range.1.depth),
@@ -90,6 +93,12 @@ pub(crate) enum ExprKind<'s> {
         order: ByteOrder,
         value: Option<Box<Expr<'s>>>,
     },
+    StreamIo {
+        stream: Stream,
+        capability: Box<Expr<'s>>,
+        buffer: Box<Expr<'s>>,
+        result: Type,
+    },
     Field(Box<Expr<'s>>, &'s str),
     Struct(&'s str, Vec<(&'s str, Span, Expr<'s>)>),
     Deref(&'s str),
@@ -111,6 +120,7 @@ pub(crate) enum LocalType {
     Array(ArrayType),
     InferredArray(Type),
     View(ViewType),
+    Stream(Stream),
     MutableItem {
         base: ArrayBase,
         index: usize,
@@ -177,6 +187,7 @@ pub(crate) struct Function<'s> {
     pub public: bool,
     pub parameters: Vec<(&'s str, Span, Parameter)>,
     pub result: Type,
+    pub io: bool,
     pub pre: Option<(Span, Expr<'s>)>,
     pub post: Option<(Span, Expr<'s>)>,
     pub body: Vec<Stmt<'s>>,
@@ -244,6 +255,7 @@ pub(crate) fn parse<'s>(tokens: &[Token<'s>]) -> Result<File<'s>> {
         definitions: Vec::new(),
         struct_definitions: Vec::new(),
         named_enums,
+        io_error: None,
         applications: HashMap::new(),
     };
     let functions = parser.declarations()?;
@@ -325,6 +337,7 @@ struct Parser<'t, 's> {
     definitions: Vec<EnumType>,
     struct_definitions: Vec<StructType>,
     named_enums: usize,
+    io_error: Option<u32>,
     applications: Applications<'s>,
 }
 
@@ -338,6 +351,7 @@ pub(crate) fn scalar_fragment<'s>(tokens: &[Token<'s>]) -> Result<Expr<'s>> {
         definitions: Vec::new(),
         struct_definitions: Vec::new(),
         named_enums: 0,
+        io_error: None,
         applications: HashMap::new(),
     };
     let expression = parser.expr(0)?;
@@ -424,6 +438,10 @@ impl<'s> Parser<'_, 's> {
         if name == "bool" {
             return Ok(Type::Bool);
         }
+        if name == "host" && self.take("::") {
+            self.expect("IoError")?;
+            return self.host_error(span).map(Type::Enum);
+        }
         if let Some(&id) = self.enums.get(name) {
             return Ok(Type::Enum(id));
         }
@@ -440,19 +458,33 @@ impl<'s> Parser<'_, 's> {
                 None
             };
             self.expect(">")?;
-            let next = (self.named_enums + self.applications.len()) as u32;
-            return Ok(Type::Enum(
-                *self
-                    .applications
-                    .entry((name, first, second))
-                    .or_insert(next),
-            ));
+            return Ok(self.application(name, first, second));
         }
         Err(Diagnostic::new(
             "S0004",
             span,
             format!("unknown type `{name}`"),
         ))
+    }
+
+    fn application(&mut self, name: &'s str, first: Type, second: Option<Type>) -> Type {
+        let next = (self.named_enums + self.applications.len()) as u32;
+        Type::Enum(
+            *self
+                .applications
+                .entry((name, first, second))
+                .or_insert(next),
+        )
+    }
+
+    fn host_error(&self, span: Span) -> Result<u32> {
+        self.io_error.ok_or_else(|| {
+            Diagnostic::new(
+                "S0133",
+                span,
+                "hosted streams require an explicit project manifest grant",
+            )
+        })
     }
 
     fn enum_declaration(&mut self) -> Result<()> {
@@ -565,6 +597,21 @@ impl<'s> Parser<'_, 's> {
             return self.ty().map(Parameter::Scalar);
         }
         let mutable = self.take("mut");
+        if self.at("host") {
+            let span = self.advance().span;
+            self.host_error(span)?;
+            self.expect("::")?;
+            let (name, name_span) = self.ident()?;
+            return match (mutable, name) {
+                (true, "Reader") => Ok(Parameter::Stream(Stream::Stdin)),
+                (true, "Writer") => Ok(Parameter::Stream(Stream::Stdout)),
+                _ => Err(Diagnostic::new(
+                    "S0133",
+                    name_span,
+                    "expected `&mut host::Reader` or `&mut host::Writer`",
+                )),
+            };
+        }
         if !self.take("[") {
             return Err(self.unsupported("reference parameters currently require a slice type"));
         }
@@ -600,8 +647,12 @@ impl<'s> Parser<'_, 's> {
         self.expect(")")?;
         self.expect("->")?;
         let result = self.ty()?;
-        if self.at("effects") {
-            return Err(self.unsupported("external effects are outside the scalar profile"));
+        let io = self.take("effects");
+        if io {
+            self.host_error(self.tokens[self.cursor - 1].span)?;
+            self.expect("(")?;
+            self.expect("io")?;
+            self.expect(")")?;
         }
         let pre = self.contract("requires")?;
         let post = self.contract("ensures")?;
@@ -627,6 +678,7 @@ impl<'s> Parser<'_, 's> {
             public,
             parameters,
             result,
+            io,
             pre,
             post,
             body,
@@ -987,6 +1039,9 @@ impl<'s> Parser<'_, 's> {
                 self.advance();
                 let (name, intrinsic) = if self.take("::") {
                     let (member, _) = self.ident()?;
+                    if name == "host" {
+                        return self.host_call(token.span, member);
+                    }
                     if name != "core" {
                         let args = self.variant_arguments()?;
                         return self.postfix(Expr::new(
@@ -1079,6 +1134,38 @@ impl<'s> Parser<'_, 's> {
         };
         let atom = Expr::new(token.span, kind)?;
         self.postfix(atom)
+    }
+
+    fn host_call(&mut self, span: Span, member: &str) -> Result<Expr<'s>> {
+        let error = self.host_error(span)?;
+        let stream = match member {
+            "read" => Stream::Stdin,
+            "write" => Stream::Stdout,
+            _ => {
+                return Err(Diagnostic::new(
+                    "S0133",
+                    span,
+                    "unknown hosted stream operation",
+                ));
+            }
+        };
+        self.expect("(")?;
+        let capability = Box::new(self.expr(0)?);
+        self.expect(",")?;
+        let buffer = Box::new(self.expr(0)?);
+        self.take(",");
+        self.expect(")")?;
+        let result = self.application("Result", Type::Usize, Some(Type::Enum(error)));
+        let call = Expr::new(
+            span,
+            ExprKind::StreamIo {
+                stream,
+                capability,
+                buffer,
+                result,
+            },
+        )?;
+        self.postfix(call)
     }
 
     fn pattern(&mut self) -> Result<Pattern<'s>> {

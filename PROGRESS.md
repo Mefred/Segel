@@ -130,3 +130,7 @@ Byte-string literals initialize fixed-size local arrays. Small literals use imme
 ## Explicit integer conversions
 
 Truncating and bit-preserving casts join checked numeric casts. The compiler validates widths and lowers the two representation casts to integer reduction or an unchanged machine value. Semantic fragments and structured snapshots carry the same conversion mode. Tests cover signed extrema, narrowing low bits, invalid widths and earlier operand traps. [Conversion semantics](design/surface-specification.md#explicit-integer-conversions).
+
+## Hosted standard streams
+
+Local manifests can grant stdin and stdout. Hosted functions pass opaque stream references and declare `effects(io)`. The stream filter uses a bounded stack buffer, a separate transformation module, and checked subranges for partial writes. Reference tests script interruptions and short replies. Native tests cover closed pipes, invalid bounds and exact binary output. Owned file handles and allocation remain open. [Stream project](examples/stream-project/project.sgproject), [stream pilot](benchmarks/streams/README.md).

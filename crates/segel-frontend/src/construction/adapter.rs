@@ -72,6 +72,7 @@ pub(super) fn function(function: &Function, structs: usize) -> Result<(parse::Fu
             public: interface.id == "main",
             parameters,
             result: interface.result,
+            io: false,
             pre,
             post,
             body,

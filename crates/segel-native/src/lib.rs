@@ -13,9 +13,10 @@ use cranelift_codegen::{
 use cranelift_frontend::{FunctionBuilder, FunctionBuilderContext};
 use cranelift_module::{Linkage, Module};
 use cranelift_object::{ObjectBuilder, ObjectModule};
+use segel_core::Stream;
 use segel_frontend::Module as CheckedModule;
 
-use lower::{Lower, ir_type};
+use lower::{Imports, Lower, ir_type};
 
 type Result<T> = std::result::Result<T, Box<dyn Error + Send + Sync>>;
 
@@ -29,7 +30,7 @@ pub enum Optimization {
 pub fn object(checked: &CheckedModule, optimization: Optimization) -> Result<Vec<u8>> {
     let entry = checked
         .entry()
-        .ok_or("native build requires `fn main() -> i32`")?;
+        .ok_or("native build requires a root `main` entry")?;
     let program = checked.program();
     let target: target_lexicon::Triple = "x86_64-unknown-linux-gnu"
         .parse()
@@ -52,6 +53,19 @@ pub fn object(checked: &CheckedModule, optimization: Optimization) -> Result<Vec
     let mut trap_signature = module.make_signature();
     trap_signature.params.extend([AbiParam::new(types::I32); 3]);
     let trap = module.declare_function("__segel_trap", Linkage::Import, &trap_signature)?;
+    let mut streams = [None; 2];
+    for (stream, symbol) in [
+        (Stream::Stdin, "__segel_read"),
+        (Stream::Stdout, "__segel_write"),
+    ] {
+        if checked.streams().contains(&stream) {
+            let mut signature = module.make_signature();
+            signature.params.extend([AbiParam::new(types::I64); 2]);
+            signature.returns.extend([AbiParam::new(types::I64); 2]);
+            streams[stream as usize] =
+                Some(module.declare_function(symbol, Linkage::Import, &signature)?);
+        }
+    }
 
     let mut signatures = Vec::with_capacity(program.functions.len());
     let mut ids = Vec::with_capacity(program.functions.len());
@@ -67,6 +81,7 @@ pub fn object(checked: &CheckedModule, optimization: Optimization) -> Result<Vec
                 }
                 segel_core::Parameter::Scalar(ty) => sig.params.push(AbiParam::new(ir_type(ty))),
                 segel_core::Parameter::View(_) => sig.params.extend([AbiParam::new(types::I64); 2]),
+                segel_core::Parameter::Stream(_) => {}
             }
         }
         if matches!(function.result, segel_core::Type::Enum(_)) {
@@ -101,7 +116,7 @@ pub fn object(checked: &CheckedModule, optimization: Optimization) -> Result<Vec
             &mut module,
             program,
             &ids,
-            trap,
+            Imports { trap, streams },
             function,
             optimization,
         );
@@ -131,12 +146,23 @@ pub fn executable(
     let executable = staging.path().join("program");
     fs::write(object_path.as_path(), object(checked, optimization)?)?;
     fs::write(startup.as_path(), include_bytes!("startup.S"))?;
-    let result = Command::new("cc")
-        .args(["-nostdlib", "-static", "-Wl,--build-id=none", "-o"])
+    let mut link = Command::new("cc");
+    link.args(["-nostdlib", "-static", "-Wl,--build-id=none", "-o"])
         .arg(&executable)
         .arg(&object_path)
-        .arg(&startup)
-        .output()?;
+        .arg(&startup);
+    if !checked.streams().is_empty() {
+        let stdio = staging.path().join("stdio.S");
+        fs::write(&stdio, include_bytes!("stdio.S"))?;
+        link.arg(&stdio);
+        if checked.streams().contains(&Stream::Stdin) {
+            link.arg("-DSEGEL_STDIN");
+        }
+        if checked.streams().contains(&Stream::Stdout) {
+            link.arg("-DSEGEL_STDOUT");
+        }
+    }
+    let result = link.output()?;
     if !result.status.success() {
         return Err(format!(
             "linker exited with {}: {}",

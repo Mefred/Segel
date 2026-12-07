@@ -1,0 +1,42 @@
+use ascii::uppercase;
+
+fn filter(input: &mut host::Reader, output: &mut host::Writer)
+    -> Result<(), host::IoError> effects(io) {
+    var buffer: [u8; 16384] = [0; 16384];
+    while (true) {
+        var used: usize = 0;
+        match (host::read(input, &mut buffer)) {
+            .Ok(count) => { used = count; },
+            .Err(error) => {
+                if (error == .Interrupted) continue;
+                return .Err(error);
+            },
+        }
+        if (used == 0) return .Ok(());
+        uppercase(&mut buffer[0..used]);
+        var sent: usize = 0;
+        while (sent < used) {
+            match (host::write(output, &buffer[sent..used])) {
+                .Ok(count) => { sent += count; },
+                .Err(error) => {
+                    if (error == .Interrupted) continue;
+                    return .Err(error);
+                },
+            }
+        }
+    }
+    return .Ok(());
+}
+
+fn main(input: &mut host::Reader, output: &mut host::Writer) -> i32 effects(io) {
+    return match (filter(input, output)) {
+        .Ok(_) => 0,
+        .Err(error) => match (error) {
+            .Denied => 1,
+            .Interrupted => 2,
+            .WouldBlock => 3,
+            .Closed => 4,
+            .Other => 5,
+        },
+    };
+}

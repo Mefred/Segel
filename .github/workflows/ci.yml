@@ -72,3 +72,17 @@ jobs:
           /tmp/segel-packet-project
           ./target/release/segel build --no-opt "$manifest" -o /tmp/segel-packet-project-unoptimized
           /tmp/segel-packet-project-unoptimized
+
+      - name: Verify hosted project through the CLI
+        run: |
+          set -e
+          manifest=examples/stream-project/project.sgproject
+          ./target/release/segel check "$manifest"
+          ./target/release/segel build "$manifest" -o /tmp/segel-uppercase
+          python3 - <<'PYTEST'
+          import subprocess
+
+          source = bytes(range(256)) * 131
+          result = subprocess.run(["/tmp/segel-uppercase"], input=source, capture_output=True)
+          assert (result.returncode, result.stdout, result.stderr) == (0, source.upper(), b"")
+          PYTEST

@@ -1,6 +1,8 @@
 //! Conflicts involving temporary whole-array/view loans.
 
-use segel_core::{Argument, ArrayBase, Expr, ExprKind, Span, Stmt, StmtKind, StructPlace};
+use segel_core::{
+    Argument, ArrayBase, Borrow, Expr, ExprKind, Span, Stmt, StmtKind, Stream, StructPlace,
+};
 
 use crate::{Diagnostic, Result};
 
@@ -72,6 +74,7 @@ pub(crate) fn check(body: &[Stmt]) -> Result<()> {
 struct Loans {
     active: Vec<(ArrayBase, bool)>,
     destination: Option<ArrayBase>,
+    streams: [bool; 2],
 }
 
 impl Loans {
@@ -107,22 +110,43 @@ impl Loans {
         }
     }
 
+    fn borrow(&mut self, borrow: &Borrow) -> Result<()> {
+        if let Some(range) = &borrow.range {
+            self.expression(&range.start)?;
+            self.expression(&range.end)?;
+        }
+        self.check(borrow.base, borrow.mutable, borrow.span)?;
+        self.active.push((borrow.base, borrow.mutable));
+        Ok(())
+    }
+
+    fn stream(&mut self, stream: Stream, span: Span) -> Result<()> {
+        let active = &mut self.streams[stream as usize];
+        if *active {
+            return Err(Diagnostic::new(
+                "S0112",
+                span,
+                "the stream already has an exclusive loan in this expression",
+            ));
+        }
+        *active = true;
+        Ok(())
+    }
+
     fn expression(&mut self, expr: &Expr) -> Result<()> {
         match &expr.kind {
             ExprKind::Call { arguments, .. } => {
                 for arg in arguments {
                     match arg {
-                        Argument::Borrow { borrow } => {
-                            if let Some(range) = &borrow.range {
-                                self.expression(&range.start)?;
-                                self.expression(&range.end)?;
-                            }
-                            self.check(borrow.base, borrow.mutable, borrow.span)?;
-                            self.active.push((borrow.base, borrow.mutable));
-                        }
+                        Argument::Borrow { borrow } => self.borrow(borrow)?,
+                        Argument::Stream { stream } => self.stream(*stream, expr.span)?,
                         Argument::Scalar(value) => self.expression(value)?,
                     }
                 }
+            }
+            ExprKind::StreamIo { stream, buffer, .. } => {
+                self.stream(*stream, expr.span)?;
+                self.borrow(buffer)?;
             }
             ExprKind::Binary { left, right, .. } => {
                 self.expression(left)?;
@@ -147,6 +171,9 @@ impl Loans {
                 for arm in arms {
                     let mut lane = original.clone();
                     lane.expression(&arm.body)?;
+                    for (active, used) in self.streams.iter_mut().zip(lane.streams) {
+                        *active |= used;
+                    }
                     for loan in lane.active.into_iter().skip(original.active.len()) {
                         if !self.active.contains(&loan) {
                             self.active.push(loan);

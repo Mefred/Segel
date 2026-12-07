@@ -1,0 +1,8 @@
+pub fn uppercase(bytes: &mut [u8]) -> () {
+    for (&mut byte in bytes) {
+        let value = *byte;
+        if (value >= 97 && value <= 122) {
+            *byte = value - 32;
+        }
+    }
+}

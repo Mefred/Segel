@@ -1,0 +1,188 @@
+#![cfg(all(target_os = "linux", target_arch = "x86_64"))]
+
+use std::{
+    collections::VecDeque,
+    io::{self, Write},
+    process::{Command, Stdio},
+};
+
+use segel_core::{IoError, Stream, Type, Value};
+use segel_frontend::{Module, ProjectSource, check_project_with_streams};
+use segel_model::{Host, Limits, evaluate_hosted};
+use segel_native::{Optimization, executable};
+
+const STREAMS: [Stream; 2] = [Stream::Stdin, Stream::Stdout];
+
+fn example() -> Module {
+    let units = [
+        ProjectSource {
+            module: "app",
+            source: include_str!("../../../examples/stream-project/main.sg"),
+        },
+        ProjectSource {
+            module: "ascii",
+            source: include_str!("../../../examples/stream-project/ascii.sg"),
+        },
+    ];
+    check_project_with_streams(&units, "app", &STREAMS).unwrap()
+}
+
+enum Event {
+    Read(usize, Result<Vec<u8>, IoError>),
+    Write(&'static [u8], Result<usize, IoError>),
+}
+
+struct Script(VecDeque<Event>);
+
+impl Host for Script {
+    fn read(&mut self, capacity: usize) -> Result<Vec<u8>, IoError> {
+        let Event::Read(expected, reply) = self.0.pop_front().expect("unexpected read") else {
+            panic!("read before pending write");
+        };
+        assert_eq!(capacity, expected);
+        reply
+    }
+
+    fn write(&mut self, bytes: &[u8]) -> Result<usize, IoError> {
+        let Event::Write(expected, reply) = self.0.pop_front().expect("unexpected write") else {
+            panic!("write before pending read");
+        };
+        assert_eq!(bytes, expected);
+        reply
+    }
+}
+
+#[test]
+fn model_retries_interruptions_and_reborrows_the_unwritten_suffix() {
+    let module = example();
+    let mut host = Script(VecDeque::from([
+        Event::Read(16384, Err(IoError::Interrupted)),
+        Event::Read(16384, Ok(b"xY\xff".to_vec())),
+        Event::Write(b"XY\xff", Err(IoError::Interrupted)),
+        Event::Write(b"XY\xff", Ok(1)),
+        Event::Write(b"Y\xff", Ok(2)),
+        Event::Read(16384, Ok(Vec::new())),
+    ]));
+    let result = evaluate_hosted(
+        module.program(),
+        module.entry().unwrap(),
+        &STREAMS,
+        &mut host,
+        Limits::default(),
+    );
+    assert_eq!(result, Ok(Value::Int(Type::I32, 0)));
+    assert!(host.0.is_empty());
+
+    let mut denied = Script(VecDeque::new());
+    assert!(
+        evaluate_hosted(
+            module.program(),
+            module.entry().unwrap(),
+            &[Stream::Stdin],
+            &mut denied,
+            Limits::default()
+        )
+        .is_err()
+    );
+    assert!(denied.0.is_empty());
+
+    let mut no_progress = Script(VecDeque::from([
+        Event::Read(16384, Ok(b"a".to_vec())),
+        Event::Write(b"A", Ok(0)),
+    ]));
+    assert_eq!(
+        evaluate_hosted(
+            module.program(),
+            module.entry().unwrap(),
+            &STREAMS,
+            &mut no_progress,
+            Limits::default()
+        ),
+        Ok(Value::Int(Type::I32, 3)),
+    );
+}
+
+#[test]
+fn native_stream_project_and_closed_pipe_match_the_model() {
+    let module = example();
+    let directory = tempfile::tempdir().unwrap();
+    let program = directory.path().join("filter");
+    let input: Vec<u8> = (0..50_000).map(|index| (index % 251) as u8).collect();
+    let expected: Vec<_> = input.iter().map(u8::to_ascii_uppercase).collect();
+    for mode in [Optimization::None, Optimization::Speed] {
+        executable(&module, mode, &program).unwrap();
+        let mut child = Command::new(&program)
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()
+            .unwrap();
+        let mut stdin = child.stdin.take().unwrap();
+        let output = std::thread::scope(|scope| {
+            let bytes = &input;
+            scope.spawn(move || stdin.write_all(bytes).unwrap());
+            child.wait_with_output().unwrap()
+        });
+        assert!(output.status.success());
+        assert_eq!(output.stdout, expected);
+        assert!(output.stderr.is_empty());
+
+        let (send_reader, mut send_writer) = io::pipe().unwrap();
+        send_writer.write_all(b"a").unwrap();
+        drop(send_writer);
+        let (receive_reader, receive_writer) = io::pipe().unwrap();
+        drop(receive_reader);
+        let closed = Command::new(&program)
+            .stdin(send_reader)
+            .stdout(receive_writer)
+            .output()
+            .unwrap();
+        assert_eq!(closed.status.code(), Some(4));
+        assert!(closed.stderr.is_empty());
+    }
+}
+
+#[test]
+fn a_bad_window_traps_and_an_empty_window_has_no_host_transfer() {
+    let source = r#"
+        fn main(output: &mut host::Writer) -> i32 effects(io) {
+            let bytes = b"X";
+            let empty = host::write(output, &bytes[1..1]);
+            match (empty) { .Ok(count) => { assert(count == 0); }, .Err(_) => { return 2; }, }
+            let invalid = host::write(output, &bytes[0..2]);
+            return 0;
+        }
+    "#;
+    let grants = [Stream::Stdout];
+    let module = check_project_with_streams(
+        &[ProjectSource {
+            module: "app",
+            source,
+        }],
+        "app",
+        &grants,
+    )
+    .unwrap();
+    let mut host = Script(VecDeque::new());
+    let Err(segel_model::Failure::Trap { kind, span }) = evaluate_hosted(
+        module.program(),
+        module.entry().unwrap(),
+        &grants,
+        &mut host,
+        Limits::default(),
+    ) else {
+        panic!("expected bounds trap");
+    };
+    assert_eq!(kind, segel_core::Trap::IndexOutOfBounds);
+    assert_eq!(span.start as usize, source.find("&bytes[0..2]").unwrap());
+    let directory = tempfile::tempdir().unwrap();
+    let program = directory.path().join("window");
+    for mode in [Optimization::None, Optimization::Speed] {
+        executable(&module, mode, &program).unwrap();
+        let output = Command::new(&program).output().unwrap();
+        assert_eq!(output.status.code(), Some(125));
+        assert!(output.stdout.is_empty());
+        assert_eq!(&output.stderr[4..8], &(kind as u32).to_le_bytes());
+        assert_eq!(&output.stderr[8..12], &span.start.to_le_bytes());
+    }
+}

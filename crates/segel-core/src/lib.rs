@@ -4,7 +4,7 @@
 
 use serde::{Deserialize, Serialize};
 
-pub const FORMAT_VERSION: u32 = 8;
+pub const FORMAT_VERSION: u32 = 9;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Span {
@@ -183,6 +183,11 @@ pub enum ExprKind {
         word: Type,
         order: ByteOrder,
     },
+    StreamIo {
+        stream: Stream,
+        buffer: Box<Borrow>,
+        result: u32,
+    },
     #[serde(alias = "record")]
     Struct {
         ty: u32,
@@ -346,17 +351,40 @@ pub struct ViewType {
     pub mutable: bool,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Stream {
+    Stdin,
+    Stdout,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[repr(u32)]
+pub enum IoError {
+    Denied,
+    Interrupted,
+    WouldBlock,
+    Closed,
+    Other,
+}
+
+impl IoError {
+    pub const NAMES: [&'static str; 5] = ["Denied", "Interrupted", "WouldBlock", "Closed", "Other"];
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(untagged)]
 pub enum Parameter {
     Scalar(Type),
     View(ViewType),
+    Stream(Stream),
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(untagged)]
 pub enum Argument {
     Borrow { borrow: Borrow },
+    Stream { stream: Stream },
     Scalar(Expr),
 }
 
@@ -386,6 +414,8 @@ pub struct Function {
     pub name: String,
     pub parameters: Vec<Parameter>,
     pub result: Type,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub io: bool,
     /// Scalar parameters occupy the initial slots in scalar declaration order.
     /// View parameters have an independent slot sequence.
     pub locals: Vec<Type>,

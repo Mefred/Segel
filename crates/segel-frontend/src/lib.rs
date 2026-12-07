@@ -6,7 +6,7 @@ pub mod construction;
 mod lex;
 mod parse;
 
-use segel_core::{Parameter, Program, Span, Type};
+use segel_core::{Parameter, Program, Span, Stream, Type};
 use serde::Serialize;
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
@@ -36,12 +36,15 @@ pub struct Symbol {
     pub parameters: Vec<Parameter>,
     pub result: Type,
     pub public: bool,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub io: bool,
 }
 
 pub struct Module {
     program: Program,
     entry: Option<usize>,
     symbols: Vec<Symbol>,
+    streams: Vec<Stream>,
 }
 
 impl Module {
@@ -54,6 +57,10 @@ impl Module {
 
     pub fn entry(&self) -> Option<usize> {
         self.entry
+    }
+
+    pub fn streams(&self) -> &[Stream] {
+        &self.streams
     }
 }
 
@@ -69,9 +76,20 @@ pub struct ProjectSource<'s> {
 /// Check a closed project in input order. Spans address the input sources
 /// separated by one virtual byte between successive sources.
 pub fn check_project(sources: &[ProjectSource<'_>], root: &str) -> Result<Module> {
+    check_project_with_streams(sources, root, &[])
+}
+
+pub fn check_project_with_streams(
+    sources: &[ProjectSource<'_>],
+    root: &str,
+    streams: &[Stream],
+) -> Result<Module> {
     use std::collections::HashSet;
 
     let project_error = |code, message| Diagnostic::new(code, Span::default(), message);
+    if streams.iter().collect::<HashSet<_>>().len() != streams.len() {
+        return Err(project_error("S0133", "duplicate hosted stream grant"));
+    }
     if sources.is_empty() || sources.len() > MAX_PROJECT_MODULES {
         return Err(project_error(
             "S0003",
@@ -117,7 +135,10 @@ pub fn check_project(sources: &[ProjectSource<'_>], root: &str) -> Result<Module
     }
     let root = root_index
         .ok_or_else(|| project_error("S0130", "the root module is not in the project"))?;
-    check::check(parse::parse_project(&inputs, root)?)
+    check::check(
+        parse::parse_project(&inputs, root, !streams.is_empty())?,
+        streams,
+    )
 }
 
 fn valid_module_name(name: &str) -> bool {
@@ -141,5 +162,5 @@ pub fn check(source: &str) -> Result<Module> {
     }
     let tokens = lex::scan(source)?;
     let syntax = parse::parse(&tokens)?;
-    check::check(syntax)
+    check::check(syntax, &[])
 }

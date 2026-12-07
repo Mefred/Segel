@@ -86,7 +86,9 @@ impl<'s> Constraints<'_, '_, 's> {
             | ExprKind::Call(..)
             | ExprKind::Field(..)
             | ExprKind::Struct(..) => self.checker.hint(expression),
-            ExprKind::WordAccess { .. } => self.checker.hint(expression),
+            ExprKind::WordAccess { .. } | ExprKind::StreamIo { .. } => {
+                self.checker.hint(expression)
+            }
             ExprKind::Array(_)
             | ExprKind::ByteString(_)
             | ExprKind::Repeat(..)
@@ -126,6 +128,7 @@ impl<'s> Constraints<'_, '_, 's> {
                 self.constrain(expected, expr.span)?;
             }
             ExprKind::Index(_, index) => self.expression(index, Some(Type::Usize))?,
+            ExprKind::StreamIo { buffer, .. } => self.expression(buffer, None)?,
             ExprKind::Borrow {
                 range: Some(range), ..
             } => {

@@ -4,8 +4,8 @@ use std::{cell::RefCell, rc::Rc};
 
 use segel_core::{
     Argument, ArrayBase, ArrayType, Binary, Borrow, ByteOrder, Expr, ExprKind, FORMAT_VERSION,
-    MatchArm, Parameter, Program, Span, Stmt, StmtKind, StructPlace, Trap, Type, Unary, Value,
-    ViewType,
+    IoError, MatchArm, Parameter, Program, Span, Stmt, StmtKind, Stream, StructPlace, Trap, Type,
+    Unary, Value, ViewType,
 };
 
 mod integer;
@@ -56,6 +56,50 @@ pub fn evaluate(
     arguments: &[Value],
     limits: Limits,
 ) -> Result<Value, Failure> {
+    let arguments: Vec<_> = arguments.iter().cloned().map(RuntimeArg::Scalar).collect();
+    evaluate_with(program, entry, &arguments, limits, None)
+}
+
+/// The harness supplies transfer replies. A successful read returns the
+/// transferred prefix. A successful write returns the count it consumed.
+pub trait Host {
+    fn read(&mut self, capacity: usize) -> Result<Vec<u8>, IoError>;
+    fn write(&mut self, bytes: &[u8]) -> Result<usize, IoError>;
+}
+
+pub fn evaluate_hosted(
+    program: &Program,
+    entry: usize,
+    streams: &[Stream],
+    host: &mut dyn Host,
+    limits: Limits,
+) -> Result<Value, Failure> {
+    let function = program
+        .functions
+        .get(entry)
+        .ok_or(Failure::InvalidCore("unknown entry"))?;
+    let arguments = function
+        .parameters
+        .iter()
+        .map(|parameter| match *parameter {
+            Parameter::Stream(stream) if streams.contains(&stream) => {
+                Ok(RuntimeArg::Stream(stream))
+            }
+            _ => Err(Failure::InvalidCore(
+                "entry argument has no host stream grant",
+            )),
+        })
+        .collect::<Result<Vec<_>, _>>()?;
+    evaluate_with(program, entry, &arguments, limits, Some(host))
+}
+
+fn evaluate_with(
+    program: &Program,
+    entry: usize,
+    arguments: &[RuntimeArg],
+    limits: Limits,
+    host: Option<&mut dyn Host>,
+) -> Result<Value, Failure> {
     if !(1..=FORMAT_VERSION).contains(&program.version) {
         return Err(Failure::UnsupportedVersion(program.version));
     }
@@ -64,13 +108,14 @@ pub fn evaluate(
         fuel: limits.fuel,
         depth: limits.call_depth.min(128),
         nesting: 0,
+        host,
     };
-    let arguments: Vec<_> = arguments.iter().cloned().map(RuntimeArg::Scalar).collect();
-    evaluator.call(entry, &arguments)
+    evaluator.call(entry, arguments)
 }
 
-struct Evaluator<'p> {
+struct Evaluator<'p, 'h> {
     program: &'p Program,
+    host: Option<&'h mut dyn Host>,
     fuel: u64,
     depth: u32,
     nesting: u16,
@@ -107,6 +152,7 @@ struct View {
 enum RuntimeArg {
     Scalar(Value),
     View(View),
+    Stream(Stream),
 }
 
 struct Frame<'p> {
@@ -115,9 +161,11 @@ struct Frame<'p> {
     arrays: Vec<Option<Memory>>,
     views: Vec<View>,
     array_types: &'p [ArrayType],
+    streams: [bool; 2],
+    io: bool,
 }
 
-impl Evaluator<'_> {
+impl Evaluator<'_, '_> {
     fn tick(&mut self) -> Result<(), Failure> {
         self.fuel = self.fuel.checked_sub(1).ok_or(Failure::FuelExhausted)?;
         Ok(())
@@ -139,6 +187,8 @@ impl Evaluator<'_> {
             arrays: vec![None; fun.arrays.len()],
             array_types: &fun.arrays,
             views: Vec::new(),
+            streams: [false; 2],
+            io: fun.io,
         };
         let mut scalar_slot = 0;
         for (arg, parameter) in args.iter().zip(&fun.parameters) {
@@ -162,6 +212,13 @@ impl Evaluator<'_> {
                         ));
                     }
                     frame.views.push(view.clone());
+                }
+                (RuntimeArg::Stream(actual), Parameter::Stream(stream)) if *actual == stream => {
+                    if std::mem::replace(&mut frame.streams[stream as usize], true) {
+                        return Err(Failure::InvalidCore(
+                            "duplicate stream loan at call boundary",
+                        ));
+                    }
                 }
                 _ => {
                     return Err(Failure::InvalidCore(
@@ -468,10 +525,84 @@ impl Evaluator<'_> {
                 Argument::Borrow { borrow } => {
                     RuntimeArg::View(self.borrow_argument(borrow, frame)?)
                 }
+                Argument::Stream { stream } => {
+                    if !frame.streams[*stream as usize] {
+                        return Err(Failure::InvalidCore("stream argument lacks authority").into());
+                    }
+                    RuntimeArg::Stream(*stream)
+                }
             };
             args.push(value);
         }
         Ok(self.call(function, &args)?)
+    }
+
+    fn stream_io(
+        &mut self,
+        frame: &mut Frame<'_>,
+        stream: Stream,
+        buffer: &Borrow,
+        result: u32,
+    ) -> Evaluation<Value> {
+        if !frame.io || !frame.streams[stream as usize] {
+            return Err(Failure::InvalidCore("stream operation lacks effect or grant").into());
+        }
+        let view = self.borrow_argument(buffer, frame)?;
+        if view.ty.element != Type::U8 || view.ty.mutable != (stream == Stream::Stdin) {
+            return Err(Failure::InvalidCore("invalid view for stream operation").into());
+        }
+        let len = view.range.len();
+        self.fuel = self
+            .fuel
+            .checked_sub(len as u64)
+            .ok_or(Failure::FuelExhausted)?;
+        let host = self
+            .host
+            .as_deref_mut()
+            .ok_or(Failure::InvalidCore("missing host provider"))?;
+        let transfer = if len == 0 {
+            Ok(0)
+        } else {
+            match stream {
+                Stream::Stdin => match host.read(len) {
+                    Ok(bytes) if bytes.len() <= len => {
+                        for (target, &byte) in
+                            view.memory.borrow_mut()[view.range].iter_mut().zip(&bytes)
+                        {
+                            *target = Value::Int(Type::U8, u64::from(byte));
+                        }
+                        Ok(bytes.len())
+                    }
+                    Ok(_) => return Err(Failure::InvalidCore("host read exceeded the view").into()),
+                    Err(error) => Err(error),
+                },
+                Stream::Stdout => {
+                    let bytes = view.memory.borrow()[view.range]
+                        .iter()
+                        .map(|value| match value {
+                            Value::Int(Type::U8, bits) => Ok(*bits as u8),
+                            _ => Err(Failure::InvalidCore("invalid byte in write view")),
+                        })
+                        .collect::<Result<Vec<_>, _>>()?;
+                    match host.write(&bytes) {
+                        Ok(0) => Err(IoError::WouldBlock),
+                        Ok(count) if count > len => {
+                            return Err(Failure::InvalidCore("host write exceeded the view").into());
+                        }
+                        reply => reply,
+                    }
+                }
+            }
+        };
+        let (tag, payload) = match transfer {
+            Ok(count) => (0, count as u64),
+            Err(error) => (1, error as u64),
+        };
+        Ok(Value::Enum {
+            ty: result,
+            tag,
+            payload,
+        })
     }
 
     fn init_bytes(
@@ -673,6 +804,11 @@ impl Evaluator<'_> {
                 word,
                 order,
             } => self.load_word(frame, *array, index, *word, *order, expr.span),
+            ExprKind::StreamIo {
+                stream,
+                buffer,
+                result,
+            } => self.stream_io(frame, *stream, buffer, *result),
             ExprKind::Struct { ty, fields } => self.make_struct(*ty, fields, frame),
             ExprKind::Field { base, field } => {
                 let Value::Struct { mut fields, .. } = self.expr(base, frame)? else {

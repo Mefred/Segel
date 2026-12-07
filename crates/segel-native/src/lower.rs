@@ -53,12 +53,18 @@ impl IndexBound {
     }
 }
 
+pub(crate) struct Imports {
+    pub trap: FuncRef,
+    pub streams: [Option<FuncId>; 2],
+}
+
 pub(crate) struct Lower<'a, 'm> {
     ir: FunctionBuilder<'a>,
     module: &'m mut ObjectModule,
     program: &'m Program,
     ids: &'m [FuncId],
     trap: FuncRef,
+    streams: [Option<FuncId>; 2],
     locals: Vec<(Variable, Type)>,
     arrays: Vec<(ir::StackSlot, segel_core::ArrayType)>,
     views: Vec<(IrValue, IrValue, ViewType)>,
@@ -75,7 +81,7 @@ impl<'a, 'm> Lower<'a, 'm> {
         module: &'m mut ObjectModule,
         program: &'m Program,
         ids: &'m [FuncId],
-        trap: FuncRef,
+        imports: Imports,
         function: &Function,
         optimization: Optimization,
     ) {
@@ -84,7 +90,8 @@ impl<'a, 'm> Lower<'a, 'm> {
             module,
             program,
             ids,
-            trap,
+            trap: imports.trap,
+            streams: imports.streams,
             locals: Vec::new(),
             arrays: Vec::new(),
             views: Vec::new(),
@@ -133,9 +140,9 @@ impl<'a, 'm> Lower<'a, 'm> {
         }
         let mut scalar = 0;
         for &ty in &function.parameters {
-            let first = args.next().expect("declared parameter");
             match ty {
                 Parameter::Scalar(ty) => {
+                    let first = args.next().expect("scalar parameter");
                     let value = if matches!(ty, Type::Enum(_)) {
                         this.ir.ins().iconcat(first, args.next().expect("enum tag"))
                     } else {
@@ -145,9 +152,11 @@ impl<'a, 'm> Lower<'a, 'm> {
                     scalar += 1;
                 }
                 Parameter::View(ty) => {
+                    let first = args.next().expect("slice pointer");
                     this.views
                         .push((first, args.next().expect("slice length"), ty))
                 }
+                Parameter::Stream(_) => {}
             }
         }
         if this.statements(&function.body) {
@@ -430,6 +439,19 @@ impl<'a, 'm> Lower<'a, 'm> {
                     .load(ir_type(*word), ir::MemFlagsData::new(), address, 0);
                 (self.endian_word(value, *order), *word)
             }
+            ExprKind::StreamIo {
+                stream,
+                buffer,
+                result,
+            } => {
+                let arguments = self.borrow_address(buffer);
+                let function = self.streams[*stream as usize].expect("checked stream import");
+                let handle = self.module.declare_func_in_func(function, self.ir.func);
+                let call = self.ir.ins().call(handle, &arguments);
+                let results = self.ir.inst_results(call);
+                let (payload, tag) = (results[0], results[1]);
+                (self.ir.ins().iconcat(payload, tag), Type::Enum(*result))
+            }
             ExprKind::Struct { ty, fields } => {
                 let ty = Type::Struct(*ty);
                 let address = self.temporary(ty);
@@ -525,6 +547,7 @@ impl<'a, 'm> Lower<'a, 'm> {
                         Argument::Borrow { borrow } => {
                             args.extend(self.borrow_address(borrow));
                         }
+                        Argument::Stream { .. } => {}
                     }
                 }
                 let handle = self

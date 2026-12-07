@@ -57,6 +57,13 @@ fn run(args: Vec<std::ffi::OsString>) -> Result<(), u8> {
     if command == "check" {
         return Ok(());
     }
+    if !module.streams().is_empty() {
+        eprintln!(
+            "{}: hosted projects require `build` and OS streams",
+            path.display()
+        );
+        return Err(1);
+    }
     let entry = module.entry().ok_or_else(|| {
         eprintln!("{}: expected `fn main() -> i32`", path.display());
         1

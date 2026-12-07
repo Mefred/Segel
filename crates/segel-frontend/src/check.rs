@@ -6,7 +6,7 @@ use std::collections::HashMap;
 use segel_core::{
     Argument, ArrayBase, ArrayType, Binary, Borrow, BorrowRange, CastMode, EnumType, Expr,
     ExprKind, FORMAT_VERSION, Function, MatchArm, Parameter, Postcondition, Program, Span, Stmt,
-    StmtKind, StructPlace, StructType, Type, Unary, Value, ViewType,
+    StmtKind, Stream, StructPlace, StructType, Type, Unary, Value, ViewType,
 };
 
 use crate::parse::LocalType;
@@ -21,6 +21,7 @@ pub(crate) struct Signature {
     pub(crate) id: usize,
     pub(crate) parameters: Vec<Parameter>,
     pub(crate) result: Type,
+    pub(crate) io: bool,
 }
 
 type SignatureLookup<'a> = dyn Fn(&str) -> Option<&'a Signature> + 'a;
@@ -35,7 +36,7 @@ pub(crate) fn validate_partial<'a>(
     Body::lower(function, signature, &[], structs, None, true).map(drop)
 }
 
-pub(crate) fn check(file: parse::File<'_>) -> Result<Module> {
+pub(crate) fn check(file: parse::File<'_>, streams: &[Stream]) -> Result<Module> {
     let parse::File {
         functions: syntax,
         enums,
@@ -51,10 +52,31 @@ pub(crate) fn check(file: parse::File<'_>) -> Result<Module> {
     };
     let mut entry = None;
     for (id, function) in syntax.iter().enumerate() {
+        let mut capabilities = Vec::new();
+        for &(_, span, parameter) in &function.parameters {
+            if let Parameter::Stream(stream) = parameter {
+                if !streams.contains(&stream) {
+                    return Err(error(
+                        "S0133",
+                        span,
+                        "this stream is absent from the project grants",
+                    ));
+                }
+                if capabilities.contains(&stream) {
+                    return Err(error(
+                        "S0133",
+                        span,
+                        "a function can borrow each stream only once",
+                    ));
+                }
+                capabilities.push(stream);
+            }
+        }
         let signature = Signature {
             id,
             parameters: function.parameters.iter().map(|&(_, _, ty)| ty).collect(),
             result: function.result,
+            io: function.io,
         };
         if signatures[function.module]
             .insert(function.name, signature)
@@ -67,6 +89,21 @@ pub(crate) fn check(file: parse::File<'_>) -> Result<Module> {
             ));
         }
         if function.module == root && function.name == "main" {
+            if !streams.is_empty() {
+                if function.result != Type::I32
+                    || !function.io
+                    || capabilities.len() != streams.len()
+                    || function.parameters.len() != capabilities.len()
+                {
+                    return Err(error(
+                        "S0133",
+                        function.span,
+                        "the hosted entry must take exactly the granted stream references and return i32 with effects(io)",
+                    ));
+                }
+                entry = Some(id);
+                continue;
+            }
             let entry_shape = function.parameters.is_empty() && function.result == Type::I32;
             if function.public && !entry_shape {
                 return Err(error(
@@ -79,6 +116,13 @@ pub(crate) fn check(file: parse::File<'_>) -> Result<Module> {
                 entry = Some(id);
             }
         }
+    }
+    if !streams.is_empty() && entry.is_none() {
+        return Err(error(
+            "S0133",
+            Span::default(),
+            "project stream grants require a hosted root main",
+        ));
     }
     let mut functions = Vec::with_capacity(syntax.len());
     let mut symbols = Vec::with_capacity(syntax.len());
@@ -93,6 +137,7 @@ pub(crate) fn check(file: parse::File<'_>) -> Result<Module> {
             parameters: function.parameters.iter().map(|&(_, _, ty)| ty).collect(),
             result: function.result,
             public: function.public,
+            io: function.io,
         });
         let signature = |name: &str| {
             signatures[module].get(name).or_else(|| {
@@ -123,6 +168,7 @@ pub(crate) fn check(file: parse::File<'_>) -> Result<Module> {
         },
         entry,
         symbols,
+        streams: streams.to_vec(),
     })
 }
 
@@ -160,6 +206,7 @@ struct Body<'f, 's> {
     loop_kind: Option<Loop>,
     result: Type,
     partial: bool,
+    io: bool,
 }
 
 impl<'f, 's> Body<'f, 's> {
@@ -185,11 +232,13 @@ impl<'f, 's> Body<'f, 's> {
             loop_kind: None,
             result: function.result,
             partial,
+            io: function.io,
         };
         for &(name, span, ty) in &function.parameters {
             let binding = match ty {
                 Parameter::Scalar(ty) => LocalType::Scalar(ty),
                 Parameter::View(ty) => LocalType::View(ty),
+                Parameter::Stream(stream) => LocalType::Stream(stream),
             };
             this.bind(name, binding, false, span)?;
         }
@@ -244,6 +293,7 @@ impl<'f, 's> Body<'f, 's> {
                 .map(|(_, _, ty)| ty)
                 .collect(),
             result: function.result,
+            io: function.io,
             locals: this.locals,
             arrays: this.arrays,
             postcondition,
@@ -456,6 +506,7 @@ impl<'f, 's> Body<'f, 's> {
                 self.slot(ty)
             }
             LocalType::MutableItem { index, .. } => index,
+            LocalType::Stream(_) => 0,
             LocalType::View(_) => {
                 let slot = self.view_count;
                 self.view_count += 1;
@@ -503,13 +554,14 @@ impl<'f, 's> Body<'f, 's> {
                 length: None,
                 mutable: ty.mutable,
             }),
-            LocalType::Scalar(_) | LocalType::MutableItem { .. } | LocalType::InferredArray(_) => {
-                Err(error(
-                    "S0102",
-                    span,
-                    format!("`{name}` is not an array or slice view"),
-                ))
-            }
+            LocalType::Scalar(_)
+            | LocalType::MutableItem { .. }
+            | LocalType::InferredArray(_)
+            | LocalType::Stream(_) => Err(error(
+                "S0102",
+                span,
+                format!("`{name}` is not an array or slice view"),
+            )),
         }?;
         for &(base, exclusive) in &self.iteration_loans {
             if base == array.base {
@@ -992,6 +1044,7 @@ impl<'f, 's> Body<'f, 's> {
                 LocalType::Array(_)
                 | LocalType::InferredArray(_)
                 | LocalType::View(_)
+                | LocalType::Stream(_)
                 | LocalType::MutableItem { .. } => None,
             },
             Array(_) | Repeat(..) | ByteString(_) | Match(..) | Borrow { .. } => None,
@@ -1027,6 +1080,7 @@ impl<'f, 's> Body<'f, 's> {
             Cast(ty, _, _) => Some(*ty),
             Call(name, false, _) => (self.signature)(name).map(|signature| signature.result),
             Call(_, true, operands) => operands.first().and_then(|arg| self.hint(arg)),
+            StreamIo { result, .. } => Some(*result),
         }
     }
 
@@ -1241,6 +1295,33 @@ impl<'f, 's> Body<'f, 's> {
                     *word,
                 )
             }
+            Ast::StreamIo {
+                stream,
+                capability,
+                buffer,
+                result,
+            } => {
+                self.require_io(span)?;
+                self.stream_argument(capability, *stream)?;
+                let buffer = self.borrow_argument(
+                    buffer,
+                    ViewType {
+                        element: Type::U8,
+                        mutable: matches!(stream, Stream::Stdin),
+                    },
+                )?;
+                let Type::Enum(id) = *result else {
+                    unreachable!("host result type")
+                };
+                (
+                    ExprKind::StreamIo {
+                        stream: *stream,
+                        buffer: Box::new(buffer),
+                        result: id,
+                    },
+                    *result,
+                )
+            }
             Ast::Struct(name, fields) => return self.struct_value(name, fields, expected, span),
             Ast::Field(base, field) => {
                 if *field == "len"
@@ -1386,6 +1467,9 @@ impl<'f, 's> Body<'f, 's> {
             Ast::Call(name, false, arguments) => {
                 let signature = (self.signature)(name)
                     .ok_or_else(|| error("S0100", span, format!("unknown function `{name}`")))?;
+                if signature.io {
+                    self.require_io(span)?;
+                }
                 if arguments.len() != signature.parameters.len() {
                     return Err(error(
                         "S0105",
@@ -1401,7 +1485,13 @@ impl<'f, 's> Body<'f, 's> {
                         Parameter::Scalar(ty) => self
                             .expr(arg, Some(ty))
                             .map(|(expr, _)| Argument::Scalar(expr)),
-                        Parameter::View(ty) => self.borrow_argument(arg, ty),
+                        Parameter::View(ty) => self
+                            .borrow_argument(arg, ty)
+                            .map(|borrow| Argument::Borrow { borrow }),
+                        Parameter::Stream(stream) => {
+                            self.stream_argument(arg, stream)?;
+                            Ok(Argument::Stream { stream })
+                        }
                     })
                     .collect::<Result<_>>()?;
                 (
@@ -1572,7 +1662,33 @@ impl<'f, 's> Body<'f, 's> {
         Ok((value, Type::Usize))
     }
 
-    fn borrow_argument(&mut self, arg: &parse::Expr<'s>, view: ViewType) -> Result<Argument> {
+    fn require_io(&self, span: Span) -> Result<()> {
+        if self.io {
+            Ok(())
+        } else {
+            Err(error(
+                "S0134",
+                span,
+                "this operation requires effects(io) on the enclosing function",
+            ))
+        }
+    }
+
+    fn stream_argument(&self, arg: &parse::Expr<'s>, stream: Stream) -> Result<()> {
+        if let parse::ExprKind::Name(name) = arg.kind
+            && matches!(self.lookup(name, arg.span)?.ty, LocalType::Stream(actual) if stream == actual)
+        {
+            Ok(())
+        } else {
+            Err(error(
+                "S0133",
+                arg.span,
+                "expected the named stream capability with the required direction",
+            ))
+        }
+    }
+
+    fn borrow_argument(&mut self, arg: &parse::Expr<'s>, view: ViewType) -> Result<Borrow> {
         let span = arg.span;
         let (name, mutable, reborrow, range) = match &arg.kind {
             parse::ExprKind::Borrow {
@@ -1615,13 +1731,11 @@ impl<'f, 's> Body<'f, 's> {
         } else {
             None
         };
-        Ok(Argument::Borrow {
-            borrow: Borrow {
-                base: array.base,
-                mutable,
-                span,
-                range,
-            },
+        Ok(Borrow {
+            base: array.base,
+            mutable,
+            span,
+            range,
         })
     }
 

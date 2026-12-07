@@ -533,6 +533,11 @@
     }
   },
   {
+    "type": "effects_clause",
+    "named": true,
+    "fields": {}
+  },
+  {
     "type": "ensures_clause",
     "named": true,
     "fields": {},
@@ -802,6 +807,10 @@
       "multiple": true,
       "required": false,
       "types": [
+        {
+          "type": "effects_clause",
+          "named": true
+        },
         {
           "type": "ensures_clause",
           "named": true
@@ -1141,6 +1150,16 @@
     "type": "parameter_type",
     "named": true,
     "fields": {
+      "capability": {
+        "multiple": false,
+        "required": false,
+        "types": [
+          {
+            "type": "stream_type",
+            "named": true
+          }
+        ]
+      },
       "element": {
         "multiple": false,
         "required": false,
@@ -1416,6 +1435,11 @@
         }
       ]
     }
+  },
+  {
+    "type": "stream_type",
+    "named": true,
+    "fields": {}
   },
   {
     "type": "struct_declaration",
@@ -1873,6 +1897,14 @@
     "named": false
   },
   {
+    "type": "Reader",
+    "named": false
+  },
+  {
+    "type": "Writer",
+    "named": false
+  },
+  {
     "type": "[",
     "named": false
   },
@@ -1917,6 +1949,10 @@
     "named": false
   },
   {
+    "type": "effects",
+    "named": false
+  },
+  {
     "type": "else",
     "named": false
   },
@@ -1942,6 +1978,10 @@
   },
   {
     "type": "for",
+    "named": false
+  },
+  {
+    "type": "host",
     "named": false
   },
   {
@@ -1975,6 +2015,10 @@
   {
     "type": "integer_literal",
     "named": true
+  },
+  {
+    "type": "io",
+    "named": false
   },
   {
     "type": "isize",

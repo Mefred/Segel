@@ -41,6 +41,8 @@
 "mut" @keyword
 "requires" @keyword
 "ensures" @keyword
+"effects" @keyword
+"io" @constant.builtin
 
 ;; ---------------------------------------------------------------------------
 ;; Boolean literals
@@ -54,6 +56,7 @@
 ;; ---------------------------------------------------------------------------
 
 (primitive_type) @type.builtin
+(stream_type) @type.builtin
 
 ;; ---------------------------------------------------------------------------
 ;; Literals

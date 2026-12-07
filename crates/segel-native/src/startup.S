@@ -3,11 +3,23 @@
 .type _start,@function
 _start:
     andq $-16, %rsp
+#ifdef SEGEL_STDOUT
+    call __segel_ignore_sigpipe
+    testq %rax, %rax
+    jne .Lhost_startup_failed
+#endif
     call segel_entry
     movl %eax, %edi
     movl $60, %eax
     syscall
     ud2
+#ifdef SEGEL_STDOUT
+.Lhost_startup_failed:
+    movl $126, %edi
+    movl $60, %eax
+    syscall
+    ud2
+#endif
 .size _start, .-_start
 
 /* Rust source spans and trap kind as three little-endian u32 values. */

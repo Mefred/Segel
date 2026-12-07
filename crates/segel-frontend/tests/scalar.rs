@@ -747,3 +747,87 @@ fn explicit_casts_check_integer_widths_at_the_conversion_site() {
         assert_eq!(diagnostic.span.start as usize, source.find("core").unwrap());
     }
 }
+
+#[test]
+fn hosted_streams_check_manifest_authority_effects_and_exclusive_loans() {
+    use segel_core::Stream;
+    use segel_frontend::{ProjectSource, check_project_with_streams};
+
+    let check = |source: &str, streams: &[Stream]| {
+        check_project_with_streams(
+            &[ProjectSource {
+                module: "app",
+                source,
+            }],
+            "app",
+            streams,
+        )
+    };
+    let grants = [Stream::Stdin, Stream::Stdout];
+    let main =
+        "fn main(input: &mut host::Reader, output: &mut host::Writer) -> i32 effects(io) = 0;";
+    assert!(check(main, &grants).is_ok());
+    for (source, streams, code) in [
+        (main.to_owned(), &[][..], "S0133"),
+        (main.to_owned(), &grants[..1], "S0133"),
+        (
+            main.to_owned(),
+            &[Stream::Stdin, Stream::Stdin][..],
+            "S0133",
+        ),
+        ("fn main() -> i32 = 0;".into(), &grants[..], "S0133"),
+        (
+            format!("{main} fn duplicate(x: &mut host::Reader, y: &mut host::Reader) -> i32 = 0;"),
+            &grants[..],
+            "S0133",
+        ),
+        (
+            format!(
+                "{main} fn f() -> Result<usize, host::IoError> effects(io) {{ let b = b\"a\"; return host::write(1, &b); }}"
+            ),
+            &grants[..],
+            "S0133",
+        ),
+        (
+            format!(
+                "{main} fn f(input: &mut host::Reader) -> Result<usize, host::IoError> effects(io) {{ let b = b\"a\"; return host::write(input, &b); }}"
+            ),
+            &grants[..],
+            "S0133",
+        ),
+        (
+            format!(
+                "{main} fn f(output: &mut host::Writer) -> Result<usize, host::IoError> {{ let b = b\"a\"; return host::write(output, &b); }}"
+            ),
+            &grants[..],
+            "S0134",
+        ),
+        (
+            format!(
+                "{main} fn f(output: &mut host::Writer) -> i32 effects(io) = 1; fn caller(output: &mut host::Writer) -> i32 = f(output);"
+            ),
+            &grants[..],
+            "S0134",
+        ),
+        (
+            format!(
+                "{main} fn f(output: &mut host::Writer, n: i32) -> i32 effects(io) = n; fn caller(output: &mut host::Writer) -> i32 effects(io) = f(output, f(output, 1));"
+            ),
+            &grants[..],
+            "S0112",
+        ),
+        (
+            format!(
+                "{main} fn f(input: &mut host::Reader) -> Result<usize, host::IoError> effects(io) {{ let b = b\"abc\"; return host::read(input, &mut b); }}"
+            ),
+            &grants[..],
+            "S0111",
+        ),
+    ] {
+        assert_eq!(
+            check(&source, streams).err().unwrap().code,
+            code,
+            "{source}"
+        );
+    }
+}

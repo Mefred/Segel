@@ -27,6 +27,15 @@ target/release/segel build examples/packet-project/project.sgproject -o /tmp/seg
 
 A `.sgproject` manifest lists local modules and the root module. A module imports a public declaration with `use module::name;` at the start of its source. Imports resolve before body checking. Only the root module supplies the executable entry. [Project format](design/language-specification.md#local-project-manifests), [packet project](examples/packet-project/project.sgproject).
 
+Hosted projects can declare explicit stdin and stdout grants. The stream example uppercases ASCII bytes and preserves every other byte, using a caller-owned buffer and handling partial transfers.
+
+```sh
+target/release/segel build examples/stream-project/project.sgproject -o /tmp/segel-uppercase
+printf 'Segel\n' | /tmp/segel-uppercase
+```
+
+[Application](examples/stream-project/main.sg) · [Stream semantics](design/language-specification.md#hosted-standard-streams)
+
 ## Quick start
 
 Requirements:
@@ -155,7 +164,7 @@ fn clamp(a: i8) -> i8 requires(a >= -10) ensures(result >= a) = a + 1;
 | Contracts | Scalar `requires`/`ensures`, `result` | Full effect and capability contracts |
 | Enums and errors | Nominal enums, scalar or payloadless-enum payloads, exhaustive statement/value matching, contextual constructors, `?` propagation | General payload aggregates, error conversion |
 | Tooling | `check`, `check --json`, `eval`, `build`, `build --no-opt`, JSON Lines session | Formatter, language server, package manager |
-| Platform | x86-64 Linux static ELF via Cranelift 0.138.1 and `cc -nostdlib -static` | Other targets, hosted I/O, capabilities, concurrency, user FFI |
+| Platform | x86-64 Linux static ELF via Cranelift 0.138.1 and `cc -nostdlib -static`, manifest-granted stdin and stdout | Other targets, owned file capabilities, concurrency, user FFI |
 
 The normative [surface specification](design/surface-specification.md) and [semantic core](design/language-specification.md) describe the full target v0. They are broader than this implementation; the [implementation log](PROGRESS.md) records the exact subset and its limits.
 
@@ -275,9 +284,9 @@ The local-model generation tooling is retained in [`benchmarks/generation`](benc
 
 - **Research prototype.** The implementation is a vertical slice. It has not been mechanically proved correct, and it has not been validated on production workloads.
 - **One native target.** Local projects build for x86-64 Linux and require a system C toolchain for linking.
-- **Freestanding execution.** The current runtime supports fixed buffers and byte strings. Hosted console and file I/O, an allocation service and Unicode strings remain open. `eval` returns an integer from `pub fn main`.
+- **Execution profiles.** Fixed buffers and byte strings work in both profiles. Hosted console transfers require manifest grants and `effects(io)`. File open, an allocation service and Unicode strings remain open. `eval` supports the freestanding entry.
 - **Call-scoped ownership.** Current slice loans cover a named array or an incoming view. Stored references, returned references, disjoint simultaneous writers and user-defined destructors remain open.
-- **No effects, capabilities, concurrency or FFI.** These are specified in the design and are not implemented. The design's authority and effect guarantees therefore do not apply to the current binary.
+- **Stream authority.** The implemented effect is `io` and the only program-held capabilities are exclusive borrows of granted standard streams. General owned capabilities, concurrency and FFI remain open.
 - **Benchmark scope.** The scalar pilot is one small kernel. The session pilot is one generated module. The token studies count four hand-authored programs. None establishes a general performance or productivity advantage.
 
 ## Development
