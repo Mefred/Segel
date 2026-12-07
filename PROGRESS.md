@@ -139,6 +139,8 @@ Local manifests can grant stdin and stdout. Hosted functions pass opaque stream 
 
 `segel session project.sgproject` loads a project with its stream authority, serves batched function context from a revision-local index, and validates atomic edits across modules. Project diagnostics and context use module-local offsets. Tests cover a rejected provider-only rename, the accepted provider-and-callers rename, and stale revision rejection. Each edit still rechecks the whole project. [Session protocol](design/llm-integration.md#implemented-local-session-protocol).
 
+A hosted project revision can run in a bounded reference probe. A probe supplies bytes as input, captures output, and can restrict each transfer to exercise partial reads and writes. It uses the same checked capabilities and effect rules as native compilation.
+
 ## Bounds checks in collection loops
 
 The native speed profile reuses the continuing iteration guard for loads and stores over the same fixed array or borrowed view. Branches retain the proof only across valid continuing edges. Tests cover index mutation, different views and loop exits. The hosted stream pilot measured a median paired decrease of 0.889 ms over 25 builds and runs. [Paired bounds results](benchmarks/streams/README.md#loop-bounds-follow-up).

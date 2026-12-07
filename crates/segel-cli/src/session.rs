@@ -11,6 +11,8 @@ use crate::project::Project;
 use serde::Deserialize;
 use serde_json::{Value, json};
 
+mod probe;
+
 const PROTOCOL: u32 = 1;
 pub(crate) const MAX_REQUEST_BYTES: usize = 8 * MAX_SOURCE_BYTES;
 const MAX_EDITS: usize = 256;
@@ -47,6 +49,12 @@ enum Command {
         names: Vec<String>,
         #[serde(default)]
         bodies: bool,
+    },
+    ProbeStreams {
+        version: u64,
+        input: Vec<u8>,
+        #[serde(default)]
+        chunk: Option<usize>,
     },
 }
 
@@ -219,7 +227,8 @@ impl Session {
             | Command::Symbols { version }
             | Command::Edit { version, .. }
             | Command::EditProject { version, .. }
-            | Command::Context { version, .. } => *version,
+            | Command::Context { version, .. }
+            | Command::ProbeStreams { version, .. } => *version,
             Command::Open { .. } => unreachable!(),
         };
         if version != self.version {
@@ -229,6 +238,7 @@ impl Session {
             Command::Check { .. } => self.report(false),
             Command::Symbols { .. } => self.report(true),
             Command::Context { names, bodies, .. } => self.context(names, bodies),
+            Command::ProbeStreams { input, chunk, .. } => self.probe_streams(&input, chunk),
             Command::Edit { edits, .. } => self.edit(edits),
             Command::EditProject { edits, .. } => self.edit_project(edits),
             Command::Open { .. } => unreachable!(),
@@ -314,6 +324,24 @@ impl Session {
             Ok(candidate) => self.apply(Sources::Single(candidate)),
             Err(code) => self.error(code),
         }
+    }
+
+    fn probe_streams(&self, input: &[u8], chunk: Option<usize>) -> Value {
+        let Some(document) = &self.document else {
+            return self.error("no_document");
+        };
+        let Ok(module) = &document.checked else {
+            return self.report(false);
+        };
+        if module.streams().is_empty() {
+            return self.error("no_stream_provider");
+        }
+        let chunk = chunk.unwrap_or(probe::IO_LIMIT);
+        if input.len() > probe::IO_LIMIT || !(1..=probe::IO_LIMIT).contains(&chunk) {
+            return self.error("probe_input_limit");
+        }
+        let result = probe::run(module, input, chunk);
+        json!({"protocol": PROTOCOL, "version": self.version, "status": "ok", "probe": result})
     }
 
     fn edit_project(&mut self, edits: Vec<ProjectEdit>) -> Value {

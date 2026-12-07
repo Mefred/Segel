@@ -125,6 +125,8 @@ fn project_sessions_retrieve_focused_context_and_commit_cross_module_edits_atomi
         context(1, vec!["ascii::uppercase"], false),
         context(2, vec!["ascii::transform", "app::filter"], true),
         json!({"protocol":1,"op":"check","version":2}),
+        json!({"protocol":1,"op":"probe_streams","version":2,"input":[97,98,255],"chunk":1}),
+        json!({"protocol":1,"op":"probe_streams","version":2,"input":[97],"chunk":0}),
     ] {
         writeln!(input, "{request}").unwrap();
     }
@@ -167,4 +169,13 @@ fn project_sessions_retrieve_focused_context_and_commit_cross_module_edits_atomi
             .contains("transform(")
     );
     assert_eq!(replies[6]["valid"], true);
+    assert_eq!(
+        replies[7]["probe"]["outcome"],
+        json!({"status":"return","value":0})
+    );
+    assert_eq!(replies[7]["probe"]["output"], json!([65, 66, 255]));
+    assert_eq!(replies[7]["probe"]["consumed"], 3);
+    assert_eq!(replies[7]["probe"]["read_calls"], 4);
+    assert_eq!(replies[7]["probe"]["write_calls"], 3);
+    assert_eq!(replies[8]["code"], "probe_input_limit");
 }
