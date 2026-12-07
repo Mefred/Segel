@@ -230,23 +230,34 @@ pub(crate) fn parse<'s>(tokens: &[Token<'s>]) -> Result<File<'s>> {
     let mut names = HashMap::new();
     let mut structs = HashMap::new();
     let mut depth = 0usize;
-    for pair in tokens.windows(2) {
-        match pair[0].kind {
+    let mut i = 0;
+    while i + 1 < tokens.len() {
+        match tokens[i].kind {
             Kind::Symbol("{") => depth += 1,
             Kind::Symbol("}") => depth = depth.saturating_sub(1),
             Kind::Word(declaration @ ("enum" | "struct")) if depth == 0 => {
-                if let Kind::Word(name) = pair[1].kind {
+                // Skip an optional `noncopy` modifier after `struct`.
+                let name_idx = if matches!(tokens[i + 1].kind, Kind::Word("noncopy")) {
+                    i + 2
+                } else {
+                    i + 1
+                };
+                let name = tokens.get(name_idx).and_then(|t| match &t.kind {
+                    Kind::Word(name) => Some(*name),
+                    _ => None,
+                });
+                if let Some(name) = name {
                     if matches!(name, "Option" | "Result") {
                         return Err(Diagnostic::new(
                             "S0101",
-                            pair[1].span,
+                            tokens[name_idx].span,
                             "this name belongs to a prelude enum",
                         ));
                     }
                     if names.contains_key(name) || structs.contains_key(name) {
                         return Err(Diagnostic::new(
                             "S0101",
-                            pair[1].span,
+                            tokens[name_idx].span,
                             format!("duplicate type `{name}`"),
                         ));
                     }
@@ -260,6 +271,7 @@ pub(crate) fn parse<'s>(tokens: &[Token<'s>]) -> Result<File<'s>> {
             }
             _ => {}
         }
+        i += 1;
     }
     let named_enums = names.len();
     let mut parser = Parser {
@@ -544,6 +556,7 @@ impl<'s> Parser<'_, 's> {
     fn struct_declaration(&mut self) -> Result<()> {
         self.take("pub");
         self.expect("struct")?;
+        let copyable = !self.take("noncopy");
         let (name, _) = self.ident()?;
         self.expect("{")?;
         let mut fields = Vec::new();
@@ -565,6 +578,7 @@ impl<'s> Parser<'_, 's> {
             fields,
             size: 0,
             align: 0,
+            copyable,
         });
         Ok(())
     }
@@ -1380,6 +1394,7 @@ pub(crate) fn reserved(name: &str) -> bool {
             | "match"
             | "use"
             | "struct"
+            | "noncopy"
             | "enum"
             | "mut"
             | "requires"

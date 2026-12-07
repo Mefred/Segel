@@ -207,6 +207,7 @@ struct Body<'f, 's> {
     array_bytes: u32,
     loop_kind: Option<Loop>,
     result: Type,
+    moved: Vec<bool>,
     partial: bool,
     io: bool,
 }
@@ -233,6 +234,7 @@ impl<'f, 's> Body<'f, 's> {
             array_bytes: 0,
             loop_kind: None,
             result: function.result,
+            moved: Vec::new(),
             partial,
             io: function.io,
         };
@@ -534,6 +536,7 @@ impl<'f, 's> Body<'f, 's> {
                 slot
             }
         };
+        self.moved.push(false);
         self.scopes
             .last_mut()
             .unwrap()
@@ -632,6 +635,7 @@ impl<'f, 's> Body<'f, 's> {
                             ));
                         };
                         let right = self.assignment_value(value, *op, ty, span)?;
+                        self.consume_local(&right);
                         let value = if let Some(op) = op {
                             binary(*op, local(binding.slot, place.span), right, span)
                         } else {
@@ -683,6 +687,7 @@ impl<'f, 's> Body<'f, 's> {
                 },
                 Source::Return(value) => {
                     let (value, _) = self.expr(value, Some(self.result))?;
+                    self.consume_local(&value);
                     falls_through = false;
                     StmtKind::Return { value }
                 }
@@ -1010,6 +1015,7 @@ impl<'f, 's> Body<'f, 's> {
                     }
                 };
                 let (value, ty) = self.expr(value, expected)?;
+                self.consume_local(&value);
                 let slot = self.bind(name, LocalType::Scalar(ty), mutable, span)?;
                 return Ok(StmtKind::Set { slot, value });
             }
@@ -1214,6 +1220,9 @@ impl<'f, 's> Body<'f, 's> {
                         "whole-array value expressions are outside this profile",
                     ));
                 };
+                if self.is_noncopy_struct(ty) && self.moved[binding.slot] {
+                    return Err(error("S0115", span, format!("use of moved value `{name}`")));
+                }
                 (ExprKind::Local { slot: binding.slot }, ty)
             }
             Ast::Match(input, arms) => {
@@ -1536,9 +1545,11 @@ impl<'f, 's> Body<'f, 's> {
                     .iter()
                     .zip(&signature.parameters)
                     .map(|(arg, &ty)| match ty {
-                        Parameter::Scalar(ty) => self
-                            .expr(arg, Some(ty))
-                            .map(|(expr, _)| Argument::Scalar(expr)),
+                        Parameter::Scalar(ty) => {
+                            let (expr, _) = self.expr(arg, Some(ty))?;
+                            self.consume_local(&expr);
+                            Ok(Argument::Scalar(expr))
+                        }
                         Parameter::View(ty) => self
                             .borrow_argument(arg, ty)
                             .map(|borrow| Argument::Borrow { borrow }),
@@ -1809,6 +1820,19 @@ impl<'f, 's> Body<'f, 's> {
             mutable: true,
         };
         Ok((self.borrow_argument(parent, ty)?, ty))
+    }
+
+    fn is_noncopy_struct(&self, ty: Type) -> bool {
+        matches!(ty, Type::Struct(id) if !self.structs[id as usize].copyable)
+    }
+
+    fn consume_local(&mut self, expr: &Expr) {
+        if let ExprKind::Local { slot } = expr.kind
+            && let Type::Struct(id) = self.locals[slot]
+            && !self.structs[id as usize].copyable
+        {
+            self.moved[slot] = true;
+        }
     }
 
     fn operation(

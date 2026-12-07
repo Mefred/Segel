@@ -4,7 +4,7 @@
 
 This research prototype accepts one `.sg` module or a closed local project. It supports fixed-width integers, booleans, unit, checked arithmetic, bit operations, integer conversions, explicit function signatures, contracts, and ordinary control flow. Fixed arrays, byte strings, slice parameters and ranged argument borrows support caller-owned buffers and endian word access. Copyable nested structs support by-value calls, field mutation, arrays and slice parameters. Nominal enums support scalar and payloadless-enum payloads, exhaustive matches, the prelude `Option` and `Result`, and `?` propagation. The reference evaluator and the Cranelift x86-64 backend use the same checked core.
 
-The current slice does **not** implement external packages, stored or returned references, general lifetimes or generics, floats, Unicode text strings, general host capabilities or effects beyond manifest-granted standard streams, concurrency, user FFI, or user-defined destructors. Fallible owned byte buffers are available through `core::alloc`/`free`. The design documents describe the larger target v0; see the [roadmap](design/roadmap.md) and [language specification](design/language-specification.md).
+The current slice does **not** implement external packages, stored or returned references, general lifetimes or generics, floats, Unicode text strings, general host capabilities or effects beyond manifest-granted standard streams, concurrency, user FFI, or user-defined destructors. Fallible owned byte buffers (`core::alloc`/`free`) and non-copyable aggregates (`struct noncopy`) are implemented. The design documents describe the larger target v0; see the [roadmap](design/roadmap.md) and [language specification](design/language-specification.md).
 
 The workspace tests, formatting check and clippy check pass. The scalar checksum, packet-table, binary-parser, hosted-stream, byte-initializer, session and deterministic construction pilots were rerun at compiler `02d16d5f`; their current numbers are in the [benchmark directories](benchmarks) and supersede earlier pilots where the compiler changed. The authoring and whole-program token counts reproduced with the pinned vocabularies. The first local-model generation pilot ran six language lanes and produced no validated model candidate for its record-decoding task in two attempts. [Historical pilot](benchmarks/generation/README.md).
 
@@ -24,7 +24,7 @@ The Rust workspace separates shared core data types from their independent evalu
 
 The compiler accepts one `.sg` module or a closed local project in the scalar profile. It checks fixed-width integers, booleans and unit, explicit signatures, recursive calls, typed local inference, casts, checked and wrapping arithmetic, lexical visibility, mutability and return paths. It elaborates expression bodies, grouped locals, compound assignments and range loops to the reference core. The CLI exposes checking and reference execution, including source-ranged JSON check diagnostics.
 
-Thirty-four frontend integration tests cover positive programs, a 13-case stable-rejection table, trap attribution, contracts, arrays, slices, guards, view iteration, range inference, enums, matching, propagation and a bounded-depth regression. The full M1 and M2 gates remain open for packages, non-copyable aggregates, general ownership, effects, host capabilities and broader conformance.
+Thirty-five frontend integration tests cover positive programs, a 13-case stable-rejection table, trap attribution, contracts, arrays, slices, guards, view iteration, range inference, enums, matching, propagation and a bounded-depth regression. The full M1 and M2 gates remain open for packages, non-copyable aggregates, general ownership, effects, host capabilities and broader conformance.
 
 ## Native scalar path
 
@@ -90,7 +90,7 @@ Postfix `?` unwraps a prelude `Result` on success and returns its error when the
 
 ## Snapshot verification
 
-- `cargo test --workspace --locked` passes 89 tests: 34 frontend, 30 native differential, 3 native stdio, 5 core-fixture, 2 model unit, 11 construction and 4 CLI tests.
+- `cargo test --workspace --locked` passes 90 tests: 35 frontend, 31 native differential, 3 native stdio, 5 core-fixture, 2 model unit, 11 construction and 4 CLI tests.
 - `cargo fmt --all --check` and `cargo clippy --workspace --all-targets --locked -- -D warnings` pass.
 - The scalar pilot was rerun at `02d16d5f` against GCC 16.2.1, Clang 23.1.3, Rust 1.99.0, Goose v2026.5, Zig 0.17.1 and QBE 1.3. The current table is in [benchmarks/scalar](benchmarks/scalar/README.md); the paired range-latch result is retained as a historical experiment.
 - The packet-table, two-module binary-parser, hosted-stream and byte-initializer pilots were rerun at `02d16d5f` with their independent oracles. Current raw files and commands are in [structs](benchmarks/structs/README.md), [binary](benchmarks/binary/README.md), [streams](benchmarks/streams/README.md) and [bytes](benchmarks/bytes/README.md).
@@ -136,6 +136,10 @@ Byte-string literals initialize fixed-size local arrays. Small literals use imme
 ## Fallible owned byte buffers
 
 `with core::alloc(size) as buffer { ... }` allocates a mutable heap buffer of `size` bytes and binds it as an exclusive `u8` view inside the block. The buffer is freed on every block exit. `free(buffer)` releases it early. A size beyond the configured heap limit traps with `IoError::Other`. Shared views of allocated memory are rejected, and allocated memory cannot escape its scope. The reference evaluator and native backend both track allocation and free against the original storage. [Example](examples/alloc-demo.sg), [allocated memory](design/surface-specification.md#fallible-owned-byte-buffers), [core format 11](design/language-specification.md#core-format-11).
+
+## Non-copyable aggregates
+
+`struct noncopy Name { ... }` declares a struct that cannot be implicitly copied. Non-copyable structs can only be moved: assignment, argument passing, and return transfer ownership. The frontend statically tracks moved state and rejects use-after-move with diagnostic `S0115`. Copyable structs (the default) continue to support implicit copy. The `copyable` flag on `StructType` is part of core format 12. [Example](examples/noncopy.sg), [non-copyable structs](design/surface-specification.md#non-copyable-aggregates), [core format 12](design/language-specification.md#core-format-12).
 
 ## Explicit integer conversions
 

@@ -1,0 +1,19 @@
+// Demonstrates non-copyable aggregates with `struct noncopy`.
+// Non-copyable structs can only be moved, never implicitly copied.
+// The compiler statically rejects use-after-move.
+
+struct noncopy Node {
+    value: u32,
+    next: u32,
+}
+
+fn consume(n: Node) -> u32 {
+    return n.value;
+}
+
+fn main() -> i32 {
+    var a = Node { value: 42, next: 0 };
+    var b = a;              // moves `a` into `b`
+    // return a.value as i32;  // error: use of moved value `a` (S0115)
+    return consume(b) as i32; // moves `b` into `consume`
+}

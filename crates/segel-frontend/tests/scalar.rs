@@ -776,6 +776,46 @@ fn alloc_free_checks_view_ownership_and_frees_on_exit() {
 }
 
 #[test]
+fn noncopy_struct_rejects_copy_and_use_after_move() {
+    // Non-copyable struct declaration is accepted.
+    assert!(segel_frontend::check(
+        "struct noncopy Node { next: u32 } fn main() -> i32 { var n = Node { next: 0 }; return 0; }"
+    ).is_ok());
+
+    // Copyable struct (default) can be copied.
+    assert!(segel_frontend::check(
+        "struct Node { next: u32 } fn main() -> i32 { var a = Node { next: 0 }; var b = a; return 0; }"
+    ).is_ok());
+
+    // Moving a non-copyable struct into another local is accepted.
+    assert!(segel_frontend::check(
+        "struct noncopy Node { next: u32 } fn main() -> i32 { var a = Node { next: 0 }; var b = a; return b.next as i32; }"
+    ).is_ok());
+
+    // Using a moved non-copyable local is rejected.
+    assert_eq!(
+        segel_frontend::check(
+            "struct noncopy Node { next: u32 } fn main() -> i32 { var a = Node { next: 0 }; var b = a; return a.next as i32; }"
+        )
+        .err()
+        .unwrap()
+        .code,
+        "S0115"
+    );
+
+    // Passing a non-copyable local to a function moves it.
+    assert_eq!(
+        segel_frontend::check(
+            "struct noncopy Node { next: u32 } fn take(n: Node) -> i32 = 0; fn main() -> i32 { var a = Node { next: 0 }; take(a); return a.next as i32; }"
+        )
+        .err()
+        .unwrap()
+        .code,
+        "S0115"
+    );
+}
+
+#[test]
 fn byte_strings_reject_invalid_bytes_escapes_types_and_lengths() {
     for (initializer, code) in [
         (r#": [u8; 2] = b"A";"#, "S0110"),

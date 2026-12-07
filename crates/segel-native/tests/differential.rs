@@ -955,6 +955,33 @@ fn alloc_free_checks_and_frees_allocated_memory() {
 }
 
 #[test]
+fn noncopy_struct_moves_and_use_after_move_match_model() {
+    // Moving a non-copyable struct works in both model and native.
+    compare(
+        r#"
+        struct noncopy Node { next: u32 }
+        fn main() -> i32 {
+            var a = Node { next: 42 };
+            var b = a;
+            return b.next as i32;
+        }
+        "#,
+    );
+
+    // Copyable struct can be copied and original still usable.
+    compare(
+        r#"
+        struct Node { next: u32 }
+        fn main() -> i32 {
+            var a = Node { next: 42 };
+            var b = a;
+            return a.next as i32 + b.next as i32;
+        }
+        "#,
+    );
+}
+
+#[test]
 fn byte_strings_lower_as_fixed_arrays_including_large_and_odd_sized_values() {
     for size in [0, 1, 7, 8, 15, 16, 31, 32, 33, 39, 64, 129, 4097] {
         let contents = (0..size)

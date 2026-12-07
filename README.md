@@ -164,7 +164,7 @@ fn clamp(a: i8) -> i8 requires(a >= -10) ensures(result >= a) = a + 1;
 | Area | Implemented in this snapshot | Specified target or planned |
 | --- | --- | --- |
 | Source module | Standalone `.sg` or local `.sgproject`, explicit public imports, `fn main() -> i32` | External packages, grouped imports |
-| Types | Fixed-width integers, `bool`, unit, fixed arrays with byte-string literals, slice references, nominal enums, prelude `Option`/`Result`, copyable nested structs, fallible owned byte buffers | Floats, Unicode text strings, general generics, owned references |
+| Types | Fixed-width integers, `bool`, unit, fixed arrays with byte-string literals, slice references, nominal enums, prelude `Option`/`Result`, copyable nested structs, fallible owned byte buffers, non-copyable aggregates | Floats, Unicode text strings, general generics, owned references |
 | Arithmetic and casts | Checked `+ - * / %`, unary `-`, `!`, `~`, bitwise operators, shifts, `as` checked casts, `core::wrapping_*` intrinsics | SIMD, bulk operations, broader numeric library |
 | Control flow | `if`/`else`, `while`, range `for`, shared and exclusive view iteration, `break`, `continue`, `match`, `assert`, single-transfer guards | General iterators, labels, effects |
 | Arrays and slices | Fixed local arrays up to 64 KiB/function, repeat literals, inferred lengths, equality, element mutation, slice parameters and checked ranged reborrows | Dynamic arrays, simultaneous disjoint mutable views, returned/stored references, temporary array-literal borrows |

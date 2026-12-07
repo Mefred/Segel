@@ -4,7 +4,7 @@
 
 use serde::{Deserialize, Serialize};
 
-pub const FORMAT_VERSION: u32 = 11;
+pub const FORMAT_VERSION: u32 = 12;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Span {
@@ -489,6 +489,8 @@ pub struct StructType {
     pub fields: Vec<StructField>,
     pub size: u32,
     pub align: u32,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub copyable: bool,
 }
 
 #[derive(Clone, Copy, Debug)]
