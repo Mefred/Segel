@@ -1,0 +1,13 @@
+id = "segel"
+name = "Segel"
+version = "0.1.0"
+schema_version = 1
+authors = ["Segel contributors"]
+description = "Syntax highlighting, navigation, and editing support for Segel."
+repository = "https://github.com/Mefred/Segel"
+
+snippets = ["snippets/segel.json"]
+
+[grammars.segel]
+repository = "https://github.com/Mefred/Segel"
+rev = "1737e70b01cf5adb775acdfed77be6ab9ce11eae"

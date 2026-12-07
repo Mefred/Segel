@@ -313,3 +313,8 @@ fixtures/      Versioned core conformance fixtures
 benchmarks/    Scalar, session, authoring and generation pilots
 design/        Architecture, specifications, studies, decisions and roadmap
 ```
+
+## Editor and agent tooling
+
+- [Zed extension and grammar distribution](editors/zed/README.md)
+- [Segel programming reference for agents](docs/llm-reference.md)

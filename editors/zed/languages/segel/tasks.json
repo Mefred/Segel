@@ -1,0 +1,8 @@
+[
+  {
+    "label": "Evaluate Segel file",
+    "command": "segel",
+    "args": ["eval", "$ZED_FILE"],
+    "tags": ["segel-main"]
+  }
+]

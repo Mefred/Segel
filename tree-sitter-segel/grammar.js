@@ -1,0 +1,516 @@
+/**
+ * Tree-sitter grammar for the Segel programming language.
+ *
+ * This grammar tracks the syntax accepted by the current `segel-frontend`
+ * parser (crates/segel-frontend/src/{lex,parse}.rs). It intentionally accepts
+ * a few spellings that the checker later rejects (for example chained
+ * comparisons or a `.foo` field projection) so that editors can still build a
+ * useful tree while the user is typing. It does not accept features the parser
+ * does not implement yet, such as imports, records, `use`, `struct` or effects
+ * clauses.
+ */
+
+function binary($, precedence, operators) {
+  return prec.left(precedence, seq(
+    field('left', $.expression),
+    field('operator', choice(...operators)),
+    field('right', $.expression),
+  ));
+}
+
+module.exports = grammar({
+  name: 'segel',
+
+  extras: $ => [$.line_comment, /\s/],
+
+  // Rules in `conflicts` let Tree-sitter try several interpretations instead
+  // of failing to generate the parser when two rules share a prefix.
+  // `generic_type` and `named_type` share the `identifier <` prefix, so
+  // Tree-sitter tries both interpretations at that point.
+  conflicts: $ => [[$.generic_type, $.named_type]],
+
+  rules: {
+    source_file: $ => repeat(choice(
+      $.function_declaration,
+      $.enum_declaration,
+    )),
+
+    // ---------------------------------------------------------------- modules
+
+    function_declaration: $ => seq(
+      optional('pub'),
+      'fn',
+      field('name', $.identifier),
+      field('parameters', $.parameters),
+      '->',
+      field('result', $.type),
+      optional($.requires_clause),
+      optional($.ensures_clause),
+      choice(
+        field('body', $.block),
+        seq('=', field('body', $.expression), ';'),
+      ),
+    ),
+
+    parameters: $ => seq(
+      '(',
+      optional(seq(
+        $.parameter,
+        repeat(seq(',', $.parameter)),
+        optional(','),
+      )),
+      ')',
+    ),
+
+    parameter: $ => seq(
+      field('name', $.identifier),
+      ':',
+      field('type', $.parameter_type),
+    ),
+
+    parameter_type: $ => choice(
+      $.type,
+      seq('&', optional('mut'), '[', field('element', $.type), ']'),
+    ),
+
+    requires_clause: $ => seq('requires', $.condition),
+
+    ensures_clause: $ => seq('ensures', $.condition),
+
+    // ------------------------------------------------------------------ enums
+
+    enum_declaration: $ => seq(
+      optional('pub'),
+      'enum',
+      field('name', $.identifier),
+      '{',
+      optional(seq(
+        $.enum_variant,
+        repeat(seq(',', $.enum_variant)),
+        optional(','),
+      )),
+      '}',
+    ),
+
+    enum_variant: $ => seq(
+      field('name', $.identifier),
+      optional($.variant_payload),
+    ),
+
+    variant_payload: $ => seq(
+      '(',
+      optional(field('type', $.type)),
+      ')',
+    ),
+
+    // ------------------------------------------------------------------ types
+
+    type: $ => choice(
+      $.primitive_type,
+      $.generic_type,
+      $.named_type,
+      $.array_type,
+      $.unit_type,
+    ),
+
+    primitive_type: _ => choice(
+      'i8', 'i16', 'i32', 'i64', 'isize',
+      'u8', 'u16', 'u32', 'u64', 'usize',
+      'bool',
+    ),
+
+    // A nominal type path: either a plain identifier (`Result`) or a qualified
+    // path (`core::len`). Generic arguments may follow.
+    type_path: $ => choice($.scoped_identifier, $.identifier),
+
+    generic_type: $ => seq(
+      field('path', $.type_path),
+      '<',
+      field('first', $.type),
+      optional(seq(',', field('second', $.type))),
+      '>',
+    ),
+
+    named_type: $ => $.type_path,
+
+    array_type: $ => seq(
+      '[',
+      field('element', $.type),
+      ';',
+      field('length', choice($.integer_literal, $.inferred_length)),
+      ']',
+    ),
+
+    unit_type: _ => seq('(', ')'),
+
+    local_type: $ => $.type,
+
+    inferred_length: _ => '_',
+
+    // ------------------------------------------------------------- statements
+
+    block: $ => seq(
+      '{',
+      repeat($._statement),
+      '}',
+    ),
+
+    _statement: $ => choice(
+      $.let_statement,
+      $.assert_statement,
+      $.if_statement,
+      $.while_statement,
+      $.for_statement,
+      $.match_statement,
+      $.return_statement,
+      $.break_statement,
+      $.continue_statement,
+      $.assignment_statement,
+      $.expression_statement,
+      $.block,
+    ),
+
+    let_statement: $ => seq(
+      choice('let', 'var'),
+      $.binding,
+      repeat(seq(',', $.binding)),
+      optional(','),
+      ';',
+    ),
+
+    binding: $ => seq(
+      field('name', $.identifier),
+      optional(seq(':', field('type', $.local_type))),
+      '=',
+      field('value', $.expression),
+    ),
+
+    assert_statement: $ => seq('assert', $.condition, ';'),
+
+    condition: $ => seq('(', field('value', $.expression), ')'),
+
+    if_statement: $ => choice(
+      seq(
+        'if',
+        $.condition,
+        field('then', $.block),
+        optional(seq('else', field('else', $.block))),
+      ),
+      seq(
+        'if',
+        $.condition,
+        $._control_transfer,
+      ),
+    ),
+
+    while_statement: $ => seq(
+      'while',
+      $.condition,
+      field('body', $.block),
+    ),
+
+    for_statement: $ => seq(
+      'for',
+      '(',
+      field('loop', $.for_loop),
+      ')',
+      field('body', $.block),
+    ),
+
+    for_loop: $ => seq(
+      optional(seq('&', 'mut')),
+      field('index', $.identifier),
+      'in',
+      field('lower', $.expression),
+      optional(seq('..', field('upper', $.expression))),
+    ),
+
+    match_statement: $ => seq(
+      'match',
+      $.condition,
+      field('arms', $.match_block),
+    ),
+
+    _control_transfer: $ => choice(
+      $.return_statement,
+      $.break_statement,
+      $.continue_statement,
+    ),
+
+    return_statement: $ => seq('return', optional($.expression), ';'),
+
+    break_statement: _ => seq('break', ';'),
+
+    continue_statement: _ => seq('continue', ';'),
+
+    assignment_statement: $ => seq(
+      field('place', $.expression),
+      field('operator', $.assignment_operator),
+      field('value', $.expression),
+      ';',
+    ),
+
+    assignment_operator: _ => choice(
+      '=', '+=', '-=', '*=', '/=', '%=',
+      '&=', '|=', '^=', '<<=', '>>=',
+    ),
+
+    expression_statement: $ => seq($.expression, ';'),
+
+    // ------------------------------------------------------------------ matches
+
+    match_block: $ => seq(
+      '{',
+      $.match_block_arm,
+      repeat(seq(optional(','), $.match_block_arm)),
+      optional(','),
+      '}',
+    ),
+
+    match_value_block: $ => seq(
+      '{',
+      $.match_value_arm,
+      repeat(seq(',', $.match_value_arm)),
+      optional(','),
+      '}',
+    ),
+
+    match_block_arm: $ => seq(
+      field('pattern', $.pattern),
+      '=>',
+      field('body', $.block),
+    ),
+
+    match_value_arm: $ => seq(
+      field('pattern', $.pattern),
+      '=>',
+      field('body', $.expression),
+    ),
+
+    pattern: $ => choice(
+      $.wildcard_pattern,
+      $.variant_pattern,
+    ),
+
+    wildcard_pattern: _ => '_',
+
+    variant_pattern: $ => seq(
+      field('path', choice(
+        seq('.', $.identifier),
+        seq($.identifier, '::', $.identifier),
+      )),
+      optional($.pattern_payload),
+    ),
+
+    pattern_payload: $ => seq(
+      '(',
+      optional(choice($.wildcard_pattern, $.identifier)),
+      ')',
+    ),
+
+    // -------------------------------------------------------------- expressions
+
+    expression: $ => choice(
+      $.binary_expression,
+      $.cast_expression,
+      $.unary_expression,
+      $.borrow_expression,
+      $.deref_expression,
+      $.index_expression,
+      $.field_expression,
+      $.try_expression,
+      $.primary_expression,
+    ),
+
+    binary_expression: $ => choice(
+      prec.left(1, seq(
+        field('left', $.expression),
+        field('operator', '||'),
+        field('right', $.expression),
+      )),
+      prec.left(2, seq(
+        field('left', $.expression),
+        field('operator', '&&'),
+        field('right', $.expression),
+      )),
+      prec.left(3, seq(
+        field('left', $.expression),
+        field('operator', choice('==', '!=')),
+        field('right', $.expression),
+      )),
+      prec.left(4, seq(
+        field('left', $.expression),
+        field('operator', choice('<', '<=', '>', '>=')),
+        field('right', $.expression),
+      )),
+      prec.left(5, seq(
+        field('left', $.expression),
+        field('operator', '|'),
+        field('right', $.expression),
+      )),
+      prec.left(6, seq(
+        field('left', $.expression),
+        field('operator', '^'),
+        field('right', $.expression),
+      )),
+      prec.left(7, seq(
+        field('left', $.expression),
+        field('operator', '&'),
+        field('right', $.expression),
+      )),
+      prec.left(8, seq(
+        field('left', $.expression),
+        field('operator', choice('<<', '>>')),
+        field('right', $.expression),
+      )),
+      prec.left(9, seq(
+        field('left', $.expression),
+        field('operator', choice('+', '-')),
+        field('right', $.expression),
+      )),
+      prec.left(10, seq(
+        field('left', $.expression),
+        field('operator', choice('*', '/', '%')),
+        field('right', $.expression),
+      )),
+    ),
+
+    cast_expression: $ => prec.left(11, seq(
+      field('value', $.expression),
+      'as',
+      field('type', $.type),
+    )),
+
+    unary_expression: $ => prec(12, seq(
+      field('operator', choice('-', '!', '~')),
+      field('operand', $.expression),
+    )),
+
+    borrow_expression: $ => prec(12, seq(
+      '&',
+      optional('mut'),
+      optional('*'),
+      field('name', $.identifier),
+    )),
+
+    deref_expression: $ => prec(12, seq(
+      '*',
+      field('name', $.identifier),
+    )),
+
+    index_expression: $ => prec.left(13, seq(
+      field('array', $.expression),
+      '[',
+      field('index', $.expression),
+      ']',
+    )),
+
+    field_expression: $ => prec.left(13, seq(
+      field('value', $.expression),
+      '.',
+      field('field', $.field_name),
+    )),
+
+    field_name: _ => 'len',
+
+    try_expression: $ => prec.left(13, seq(
+      field('value', $.expression),
+      '?',
+    )),
+
+    primary_expression: $ => choice(
+      $.boolean_literal,
+      $.integer_literal,
+      $.typed_integer_literal,
+      $.unit_expression,
+      $.parenthesized_expression,
+      $.array_expression,
+      $.contextual_variant_expression,
+      $.qualified_call_expression,
+      $.call_expression,
+      $.cast_intrinsic_expression,
+      $.match_expression,
+      $.result_expression,
+      $.identifier,
+    ),
+
+    boolean_literal: _ => choice('true', 'false'),
+
+    integer_literal: _ => /[0-9]+/,
+
+    typed_integer_literal: _ => token(prec(1, /[0-9]+(i8|i16|i32|i64|isize|u8|u16|u32|u64|usize)/)),
+
+    unit_expression: _ => seq('(', ')'),
+
+    parenthesized_expression: $ => seq('(', $.expression, ')'),
+
+    array_expression: $ => choice(
+      seq('[', ']'),
+      seq('[', field('value', $.expression), ';', field('length', $.integer_literal), ']'),
+      seq(
+        '[',
+        field('value', $.expression),
+        repeat(seq(',', field('value', $.expression))),
+        optional(','),
+        ']',
+      ),
+    ),
+
+    contextual_variant_expression: $ => seq(
+      '.',
+      field('variant', $.identifier),
+      optional(field('arguments', $.arguments)),
+    ),
+
+    qualified_call_expression: $ => seq(
+      field('path', $.scoped_identifier),
+      optional(field('arguments', $.arguments)),
+    ),
+
+    call_expression: $ => seq(
+      field('function', $.identifier),
+      field('arguments', $.arguments),
+    ),
+
+    scoped_identifier: $ => seq(
+      field('namespace', $.identifier),
+      '::',
+      field('name', $.identifier),
+    ),
+
+    cast_intrinsic_expression: $ => seq(
+      field('namespace', $.identifier),
+      '::',
+      field('function', $.identifier),
+      '::',
+      '<',
+      field('type', $.type),
+      '>',
+      field('arguments', $.arguments),
+    ),
+
+    match_expression: $ => seq(
+      'match',
+      $.condition,
+      field('arms', $.match_value_block),
+    ),
+
+    result_expression: _ => 'result',
+
+    arguments: $ => seq(
+      '(',
+      optional(seq(
+        $.expression,
+        repeat(seq(',', $.expression)),
+        optional(','),
+      )),
+      ')',
+    ),
+
+    identifier: _ => /[A-Za-z_][A-Za-z0-9_]*/,
+
+    // --------------------------------------------------------------- comments
+
+    line_comment: _ => token(seq('//', /.*/)),
+  },
+});

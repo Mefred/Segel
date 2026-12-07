@@ -1,0 +1,31 @@
+fn popcount(value: u32) -> u32 {
+    // Population count of a 32-bit word by scanning each bit. Uses only the
+    // implemented scalar subset: u32, bit operations, a while loop, and casts.
+    var count = 0u32;
+    var v = value;
+    var i = 0u32;
+    while (i < 32u32) {
+        if (v & 1u32 == 1u32) {
+            count = count + 1u32;
+        }
+        v = v >> 1usize;
+        i = i + 1u32;
+    }
+    return count;
+}
+
+pub fn main() -> i32 {
+    // Expected results from an independent oracle:
+    // popcount(0)      = 0
+    // popcount(1)      = 1
+    // popcount(255)    = 8
+    // popcount(4294967295) = 32
+    // popcount(305419896)  = 13
+    var total = 0u32;
+    total = total + popcount(0u32);
+    total = total + popcount(1u32);
+    total = total + popcount(255u32);
+    total = total + popcount(4294967295u32);
+    total = total + popcount(305419896u32);
+    return total as i32;
+}

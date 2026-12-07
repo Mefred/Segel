@@ -1,0 +1,51 @@
+name: Editor integration
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  grammar:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: tree-sitter-segel/package-lock.json
+
+      - name: Reproduce parser and run corpus and query tests
+        working-directory: tree-sitter-segel
+        run: |
+          npm ci
+          npm run generate
+          git diff --exit-code -- src
+          npm test
+
+      - name: Verify the distributed grammar matches this snapshot
+        run: |
+          git fetch --no-tags origin refs/heads/segel-grammar
+          python3 - <<'PY'
+          import re
+          import subprocess
+          import tomllib
+          from pathlib import Path
+
+          def read(path):
+              return tomllib.loads(Path(path).read_text())
+
+          grammar = read("editors/zed/extension.toml")["grammars"]["segel"]
+          assert re.fullmatch(r"[0-9a-f]{40}", grammar["rev"]), grammar
+          assert read("editors/zed/languages/segel/config.toml")["grammar"] == "segel"
+          git = lambda *parts: subprocess.check_output(["git", *parts], text=True).strip()
+          subprocess.run(["git", "merge-base", "--is-ancestor", grammar["rev"], "FETCH_HEAD"], check=True)
+          assert git("rev-parse", grammar["rev"] + "^{tree}") == git("rev-parse", "HEAD:tree-sitter-segel")
+          PY

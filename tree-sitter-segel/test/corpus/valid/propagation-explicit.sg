@@ -1,0 +1,42 @@
+enum DecodeError { Truncated, BadTag }
+
+fn read(bytes: &[u8], index: usize) -> Result<u32, DecodeError> {
+    if (index >= bytes.len) return .Err(.Truncated);
+    return .Ok(bytes[index] as u32);
+}
+
+fn decode(bytes: &[u8]) -> Result<u32, DecodeError> {
+    var tag: u32 = 0;
+    match (read(bytes, 0)) {
+        .Ok(value) => { tag = value; }
+        .Err(error) => { return .Err(error); }
+    }
+    if (tag != 7) return .Err(.BadTag);
+    var low: u32 = 0;
+    match (read(bytes, 1)) {
+        .Ok(value) => { low = value; }
+        .Err(error) => { return .Err(error); }
+    }
+    var high: u32 = 0;
+    match (read(bytes, 2)) {
+        .Ok(value) => { high = value; }
+        .Err(error) => { return .Err(error); }
+    }
+    return .Ok(low | (high << 8));
+}
+
+fn classify(bytes: &[u8]) -> u32 = match (decode(bytes)) {
+    .Ok(value) => value,
+    .Err(error) => match (error) {
+        .Truncated => 65536,
+        .BadTag => 65537,
+    },
+};
+
+pub fn main() -> i32 {
+    let good: [u8; _] = [7, 52, 18], bad: [u8; _] = [9];
+    let empty: [u8; _] = [], short: [u8; _] = [7, 52];
+    assert(classify(&good) == 4660 && classify(&bad) == 65537);
+    assert(classify(&empty) == 65536 && classify(&short) == 65536);
+    return 0;
+}

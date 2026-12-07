@@ -89,3 +89,7 @@ Postfix `?` unwraps a prelude `Result` on success and returns its error when the
 - The authoring and whole-program token counts reproduced the checked-in CSV files with tiktoken 0.12.0, tokenizers 0.22.1 and the pinned Qwen3-4B vocabulary.
 - The twenty comparator programs for the four whole-program fixtures build and pass their test cases. The Segel drafts in that study use records, imports, capabilities or temporary array-literal borrows and are not executable under the current slice.
 - The generation pilot's trusted control lane builds and validates all six languages, but the local-model lane was not run because no Ollama server/model was available. [Generation tooling](benchmarks/generation/README.md).
+
+## Editor and conformance baseline
+
+The supporting branch added binary search and bit manipulation examples, C and Rust references, an agent programming reference, and Zed and Tree-sitter integration. The merged grammar tests verify valid and invalid source files, compile all queries, and check outline and runnable captures. CI reproduces the C parser and verifies that Zed pins the exact canonical grammar tree published on `segel-grammar`. [Editor workflow](editors/zed/README.md).

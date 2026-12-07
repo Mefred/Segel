@@ -1,0 +1,13 @@
+{
+  "name": "tree-sitter-segel",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Tree-sitter grammar for the Segel programming language",
+  "devDependencies": {
+    "tree-sitter-cli": "0.26.9"
+  },
+  "scripts": {
+    "test": "node test/run.js",
+    "generate": "tree-sitter generate"
+  }
+}

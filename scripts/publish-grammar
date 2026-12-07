@@ -1,0 +1,20 @@
+#!/bin/sh
+# Publish the grammar subtree without rewriting its distribution history.
+set -eu
+
+cd "$(git rev-parse --show-toplevel)"
+source_tree=$(git rev-parse --verify "${1:-HEAD}:tree-sitter-segel")
+if [ -n "$(git ls-tree "$source_tree" -- node_modules)" ]; then
+    printf '%s\n' 'The distribution tree contains npm installation artifacts.' >&2
+    exit 1
+fi
+git fetch --quiet origin refs/heads/segel-grammar
+previous=$(git rev-parse FETCH_HEAD)
+if [ "$(git rev-parse "$previous^{tree}")" = "$source_tree" ]; then
+    git rev-parse "$previous"
+    exit
+fi
+
+commit=$(git commit-tree "$source_tree" -p "$previous" -m "Publish Segel Tree-sitter grammar")
+git push origin "$commit:refs/heads/segel-grammar"
+printf '%s\n' "$commit"
