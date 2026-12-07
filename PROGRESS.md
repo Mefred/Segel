@@ -31,3 +31,7 @@ The source frontend, reference evaluator and native backend support fixed local 
 ## Single-transfer guards
 
 The parser accepts one unbraced `return`, `continue`, or `break` after a parenthesized `if` condition and uses the existing checked branch representation. Braces are required for conditional `else` branches and other bodies. Reference and native differential tests cover early returns, skipped traps, loop latches and the invalid structural forms. Two complete authored examples saved two source tokens per guard across each measured tokenizer.
+
+## Scalar benchmark pilot
+
+An independent checksum oracle verified Segel, Rust, Goose, C, C++ and Zig executables plus handwritten LLVM and QBE controls. The initial Segel build median was 8.46 ms and executable median was 19.72 ms for this single workload. The linked binary exposed a redundant overflow guard on the range induction latch. The [pilot measurements](benchmarks/scalar/README.md) retain raw samples, commands, toolchains and comparison limits.

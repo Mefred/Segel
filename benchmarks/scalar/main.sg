@@ -1,0 +1,12 @@
+pub fn main() -> i32 {
+    let count: u32 = 12000000;
+    var hash: u32 = 1;
+    for (i in 0..count) {
+        hash ^= hash << 13;
+        hash ^= hash >> 17;
+        hash ^= hash << 5;
+        hash = core::wrapping_add(hash, i);
+    }
+    if (hash == 3070329351) { return 0; }
+    return 1;
+}

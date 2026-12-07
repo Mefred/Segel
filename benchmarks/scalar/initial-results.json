@@ -1,0 +1,1747 @@
+{
+  "oracle": 3070329351,
+  "cpu": 0,
+  "system": "Linux-7.2.11-arch1-1-x86_64-with-glibc2.44",
+  "toolchains": {
+    "goose": "goose v2026.5 (runtime e5a0f153665a)",
+    "zig": "0.17.1",
+    "rust": "rustc 1.99.0 (b940084d7 2026-09-28)",
+    "gcc": "gcc (GCC) 16.2.1 20260810",
+    "clang": "clang version 23.1.3",
+    "cranelift": "0.138.1",
+    "qbe": "1.3"
+  },
+  "results": {
+    "segel": {
+      "commands": [
+        [
+          "$REPO/target/release/segel",
+          "build",
+          "$SUITE/main.sg",
+          "-o",
+          "segel"
+        ]
+      ],
+      "builds": [
+        [
+          {
+            "wall_ns": 8175309,
+            "cpu_seconds": 0.008027,
+            "max_rss_kib": 21324
+          }
+        ],
+        [
+          {
+            "wall_ns": 9067543,
+            "cpu_seconds": 0.008913,
+            "max_rss_kib": 21360
+          }
+        ],
+        [
+          {
+            "wall_ns": 7559701,
+            "cpu_seconds": 0.007457999999999999,
+            "max_rss_kib": 21184
+          }
+        ],
+        [
+          {
+            "wall_ns": 8145907,
+            "cpu_seconds": 0.008022999999999999,
+            "max_rss_kib": 21364
+          }
+        ],
+        [
+          {
+            "wall_ns": 8511522,
+            "cpu_seconds": 0.008398,
+            "max_rss_kib": 21380
+          }
+        ],
+        [
+          {
+            "wall_ns": 7369508,
+            "cpu_seconds": 0.007235,
+            "max_rss_kib": 21128
+          }
+        ],
+        [
+          {
+            "wall_ns": 8075958,
+            "cpu_seconds": 0.007970999999999999,
+            "max_rss_kib": 21128
+          }
+        ],
+        [
+          {
+            "wall_ns": 8403054,
+            "cpu_seconds": 0.008254000000000001,
+            "max_rss_kib": 21304
+          }
+        ],
+        [
+          {
+            "wall_ns": 9197564,
+            "cpu_seconds": 0.009011,
+            "max_rss_kib": 21280
+          }
+        ],
+        [
+          {
+            "wall_ns": 9377028,
+            "cpu_seconds": 0.009143,
+            "max_rss_kib": 21324
+          }
+        ],
+        [
+          {
+            "wall_ns": 8648199,
+            "cpu_seconds": 0.008447,
+            "max_rss_kib": 21292
+          }
+        ],
+        [
+          {
+            "wall_ns": 8840661,
+            "cpu_seconds": 0.008663,
+            "max_rss_kib": 21364
+          }
+        ]
+      ],
+      "runs": [
+        {
+          "wall_ns": 19782393,
+          "cpu_seconds": 0.019651,
+          "max_rss_kib": 18084
+        },
+        {
+          "wall_ns": 19855239,
+          "cpu_seconds": 0.019697,
+          "max_rss_kib": 18084
+        },
+        {
+          "wall_ns": 19014506,
+          "cpu_seconds": 0.018893999999999998,
+          "max_rss_kib": 18084
+        },
+        {
+          "wall_ns": 19023742,
+          "cpu_seconds": 0.018879,
+          "max_rss_kib": 18084
+        },
+        {
+          "wall_ns": 20237469,
+          "cpu_seconds": 0.020083,
+          "max_rss_kib": 18084
+        },
+        {
+          "wall_ns": 18937000,
+          "cpu_seconds": 0.018798,
+          "max_rss_kib": 18084
+        },
+        {
+          "wall_ns": 18977450,
+          "cpu_seconds": 0.018834,
+          "max_rss_kib": 18084
+        },
+        {
+          "wall_ns": 18984541,
+          "cpu_seconds": 0.01885,
+          "max_rss_kib": 18084
+        },
+        {
+          "wall_ns": 20929662,
+          "cpu_seconds": 0.02061,
+          "max_rss_kib": 18084
+        },
+        {
+          "wall_ns": 19959766,
+          "cpu_seconds": 0.019698,
+          "max_rss_kib": 18084
+        },
+        {
+          "wall_ns": 20269594,
+          "cpu_seconds": 0.020027,
+          "max_rss_kib": 18084
+        },
+        {
+          "wall_ns": 19667401,
+          "cpu_seconds": 0.019514,
+          "max_rss_kib": 18084
+        }
+      ],
+      "provisioned_first_build": [
+        {
+          "wall_ns": 8122430,
+          "cpu_seconds": 0.007987,
+          "max_rss_kib": 21136
+        }
+      ],
+      "first_run": {
+        "wall_ns": 19156646,
+        "cpu_seconds": 0.019015999999999998,
+        "max_rss_kib": 18084
+      },
+      "executable_bytes": 4920
+    },
+    "segel_no_opt": {
+      "commands": [
+        [
+          "$REPO/target/release/segel",
+          "build",
+          "--no-opt",
+          "$SUITE/main.sg",
+          "-o",
+          "segel_no_opt"
+        ]
+      ],
+      "builds": [
+        [
+          {
+            "wall_ns": 8610205,
+            "cpu_seconds": 0.008435,
+            "max_rss_kib": 21360
+          }
+        ],
+        [
+          {
+            "wall_ns": 8906506,
+            "cpu_seconds": 0.008775,
+            "max_rss_kib": 21364
+          }
+        ],
+        [
+          {
+            "wall_ns": 7687793,
+            "cpu_seconds": 0.0075899999999999995,
+            "max_rss_kib": 21328
+          }
+        ],
+        [
+          {
+            "wall_ns": 8501480,
+            "cpu_seconds": 0.008392,
+            "max_rss_kib": 21312
+          }
+        ],
+        [
+          {
+            "wall_ns": 8863460,
+            "cpu_seconds": 0.008742,
+            "max_rss_kib": 21324
+          }
+        ],
+        [
+          {
+            "wall_ns": 7955728,
+            "cpu_seconds": 0.007819999999999999,
+            "max_rss_kib": 21380
+          }
+        ],
+        [
+          {
+            "wall_ns": 7510897,
+            "cpu_seconds": 0.007396,
+            "max_rss_kib": 21380
+          }
+        ],
+        [
+          {
+            "wall_ns": 7790172,
+            "cpu_seconds": 0.007663,
+            "max_rss_kib": 21260
+          }
+        ],
+        [
+          {
+            "wall_ns": 9639996,
+            "cpu_seconds": 0.009389999999999999,
+            "max_rss_kib": 21224
+          }
+        ],
+        [
+          {
+            "wall_ns": 9408319,
+            "cpu_seconds": 0.009153999999999999,
+            "max_rss_kib": 21220
+          }
+        ],
+        [
+          {
+            "wall_ns": 9099232,
+            "cpu_seconds": 0.008924999999999999,
+            "max_rss_kib": 21300
+          }
+        ],
+        [
+          {
+            "wall_ns": 9359409,
+            "cpu_seconds": 0.009184999999999999,
+            "max_rss_kib": 21328
+          }
+        ]
+      ],
+      "runs": [
+        {
+          "wall_ns": 19858612,
+          "cpu_seconds": 0.019669,
+          "max_rss_kib": 18084
+        },
+        {
+          "wall_ns": 19575955,
+          "cpu_seconds": 0.019427,
+          "max_rss_kib": 18084
+        },
+        {
+          "wall_ns": 18941444,
+          "cpu_seconds": 0.018820999999999997,
+          "max_rss_kib": 18084
+        },
+        {
+          "wall_ns": 18988109,
+          "cpu_seconds": 0.018852,
+          "max_rss_kib": 18084
+        },
+        {
+          "wall_ns": 20265460,
+          "cpu_seconds": 0.020104,
+          "max_rss_kib": 18084
+        },
+        {
+          "wall_ns": 19151432,
+          "cpu_seconds": 0.018987,
+          "max_rss_kib": 18084
+        },
+        {
+          "wall_ns": 19021532,
+          "cpu_seconds": 0.018900999999999998,
+          "max_rss_kib": 18084
+        },
+        {
+          "wall_ns": 19176127,
+          "cpu_seconds": 0.019022,
+          "max_rss_kib": 18084
+        },
+        {
+          "wall_ns": 20825506,
+          "cpu_seconds": 0.020243999999999998,
+          "max_rss_kib": 18084
+        },
+        {
+          "wall_ns": 19341337,
+          "cpu_seconds": 0.019021,
+          "max_rss_kib": 18084
+        },
+        {
+          "wall_ns": 19169773,
+          "cpu_seconds": 0.019004,
+          "max_rss_kib": 18084
+        },
+        {
+          "wall_ns": 19042955,
+          "cpu_seconds": 0.018897999999999998,
+          "max_rss_kib": 18084
+        }
+      ],
+      "provisioned_first_build": [
+        {
+          "wall_ns": 8593745,
+          "cpu_seconds": 0.008441,
+          "max_rss_kib": 21356
+        }
+      ],
+      "first_run": {
+        "wall_ns": 19025717,
+        "cpu_seconds": 0.018896,
+        "max_rss_kib": 18084
+      },
+      "executable_bytes": 5040
+    },
+    "rust": {
+      "commands": [
+        [
+          "rustc",
+          "--edition=2024",
+          "-O",
+          "-C",
+          "overflow-checks=yes",
+          "$SUITE/main.rs",
+          "-o",
+          "rust"
+        ]
+      ],
+      "builds": [
+        [
+          {
+            "wall_ns": 42376977,
+            "cpu_seconds": 0.041927,
+            "max_rss_kib": 115624
+          }
+        ],
+        [
+          {
+            "wall_ns": 45345575,
+            "cpu_seconds": 0.044851999999999996,
+            "max_rss_kib": 114120
+          }
+        ],
+        [
+          {
+            "wall_ns": 41873105,
+            "cpu_seconds": 0.041506999999999995,
+            "max_rss_kib": 116172
+          }
+        ],
+        [
+          {
+            "wall_ns": 42875312,
+            "cpu_seconds": 0.042034999999999996,
+            "max_rss_kib": 119292
+          }
+        ],
+        [
+          {
+            "wall_ns": 41672730,
+            "cpu_seconds": 0.040874,
+            "max_rss_kib": 116264
+          }
+        ],
+        [
+          {
+            "wall_ns": 41889997,
+            "cpu_seconds": 0.041352,
+            "max_rss_kib": 109340
+          }
+        ],
+        [
+          {
+            "wall_ns": 43359762,
+            "cpu_seconds": 0.042863,
+            "max_rss_kib": 117076
+          }
+        ],
+        [
+          {
+            "wall_ns": 43680819,
+            "cpu_seconds": 0.043015,
+            "max_rss_kib": 117176
+          }
+        ],
+        [
+          {
+            "wall_ns": 45580345,
+            "cpu_seconds": 0.044868,
+            "max_rss_kib": 114784
+          }
+        ],
+        [
+          {
+            "wall_ns": 41940480,
+            "cpu_seconds": 0.041107,
+            "max_rss_kib": 108404
+          }
+        ],
+        [
+          {
+            "wall_ns": 45289630,
+            "cpu_seconds": 0.044721,
+            "max_rss_kib": 109380
+          }
+        ],
+        [
+          {
+            "wall_ns": 42680033,
+            "cpu_seconds": 0.042196,
+            "max_rss_kib": 112136
+          }
+        ]
+      ],
+      "runs": [
+        {
+          "wall_ns": 22355827,
+          "cpu_seconds": 0.022177,
+          "max_rss_kib": 18084
+        },
+        {
+          "wall_ns": 22128998,
+          "cpu_seconds": 0.021942,
+          "max_rss_kib": 18084
+        },
+        {
+          "wall_ns": 21135318,
+          "cpu_seconds": 0.020942,
+          "max_rss_kib": 18084
+        },
+        {
+          "wall_ns": 21223516,
+          "cpu_seconds": 0.020922,
+          "max_rss_kib": 18084
+        },
+        {
+          "wall_ns": 24495947,
+          "cpu_seconds": 0.021908,
+          "max_rss_kib": 18084
+        },
+        {
+          "wall_ns": 21164374,
+          "cpu_seconds": 0.020933,
+          "max_rss_kib": 18084
+        },
+        {
+          "wall_ns": 21189954,
+          "cpu_seconds": 0.021016,
+          "max_rss_kib": 18084
+        },
+        {
+          "wall_ns": 21176974,
+          "cpu_seconds": 0.020987,
+          "max_rss_kib": 18084
+        },
+        {
+          "wall_ns": 22393908,
+          "cpu_seconds": 0.022092999999999998,
+          "max_rss_kib": 18084
+        },
+        {
+          "wall_ns": 23163743,
+          "cpu_seconds": 0.021161,
+          "max_rss_kib": 18084
+        },
+        {
+          "wall_ns": 21379888,
+          "cpu_seconds": 0.021186,
+          "max_rss_kib": 18084
+        },
+        {
+          "wall_ns": 22165381,
+          "cpu_seconds": 0.021945,
+          "max_rss_kib": 18084
+        }
+      ],
+      "provisioned_first_build": [
+        {
+          "wall_ns": 42128292,
+          "cpu_seconds": 0.041639999999999996,
+          "max_rss_kib": 117056
+        }
+      ],
+      "first_run": {
+        "wall_ns": 21181251,
+        "cpu_seconds": 0.020965,
+        "max_rss_kib": 18084
+      },
+      "executable_bytes": 4529184
+    },
+    "goose": {
+      "commands": [
+        [
+          "/tmp/goose-v2026.5-linux-x64/goose",
+          "build",
+          "$SUITE/main.goose",
+          "--offline",
+          "-o",
+          "goose-program"
+        ]
+      ],
+      "builds": [
+        [
+          {
+            "wall_ns": 46975230,
+            "cpu_seconds": 0.046574,
+            "max_rss_kib": 48424
+          }
+        ],
+        [
+          {
+            "wall_ns": 48883450,
+            "cpu_seconds": 0.04839399999999999,
+            "max_rss_kib": 48232
+          }
+        ],
+        [
+          {
+            "wall_ns": 47904456,
+            "cpu_seconds": 0.047529,
+            "max_rss_kib": 48144
+          }
+        ],
+        [
+          {
+            "wall_ns": 49253066,
+            "cpu_seconds": 0.048874,
+            "max_rss_kib": 48136
+          }
+        ],
+        [
+          {
+            "wall_ns": 49319359,
+            "cpu_seconds": 0.048917999999999996,
+            "max_rss_kib": 48500
+          }
+        ],
+        [
+          {
+            "wall_ns": 48016833,
+            "cpu_seconds": 0.04746399999999999,
+            "max_rss_kib": 48180
+          }
+        ],
+        [
+          {
+            "wall_ns": 48078299,
+            "cpu_seconds": 0.04765,
+            "max_rss_kib": 48552
+          }
+        ],
+        [
+          {
+            "wall_ns": 48053597,
+            "cpu_seconds": 0.047465,
+            "max_rss_kib": 48168
+          }
+        ],
+        [
+          {
+            "wall_ns": 52802153,
+            "cpu_seconds": 0.051983,
+            "max_rss_kib": 48312
+          }
+        ],
+        [
+          {
+            "wall_ns": 52456472,
+            "cpu_seconds": 0.051702,
+            "max_rss_kib": 48352
+          }
+        ],
+        [
+          {
+            "wall_ns": 50748052,
+            "cpu_seconds": 0.049908,
+            "max_rss_kib": 48136
+          }
+        ],
+        [
+          {
+            "wall_ns": 49076242,
+            "cpu_seconds": 0.048669,
+            "max_rss_kib": 48212
+          }
+        ]
+      ],
+      "runs": [
+        {
+          "wall_ns": 19304765,
+          "cpu_seconds": 0.01916,
+          "max_rss_kib": 18084
+        },
+        {
+          "wall_ns": 19521395,
+          "cpu_seconds": 0.019236,
+          "max_rss_kib": 18084
+        },
+        {
+          "wall_ns": 19316243,
+          "cpu_seconds": 0.019181999999999998,
+          "max_rss_kib": 18084
+        },
+        {
+          "wall_ns": 19301050,
+          "cpu_seconds": 0.019108999999999998,
+          "max_rss_kib": 18084
+        },
+        {
+          "wall_ns": 20545949,
+          "cpu_seconds": 0.02039,
+          "max_rss_kib": 18084
+        },
+        {
+          "wall_ns": 19286892,
+          "cpu_seconds": 0.019074,
+          "max_rss_kib": 18084
+        },
+        {
+          "wall_ns": 19293133,
+          "cpu_seconds": 0.019138,
+          "max_rss_kib": 18084
+        },
+        {
+          "wall_ns": 19276991,
+          "cpu_seconds": 0.019107,
+          "max_rss_kib": 18084
+        },
+        {
+          "wall_ns": 20334693,
+          "cpu_seconds": 0.020066999999999998,
+          "max_rss_kib": 18084
+        },
+        {
+          "wall_ns": 20278618,
+          "cpu_seconds": 0.020014999999999998,
+          "max_rss_kib": 18084
+        },
+        {
+          "wall_ns": 20282251,
+          "cpu_seconds": 0.019982,
+          "max_rss_kib": 18084
+        },
+        {
+          "wall_ns": 19262514,
+          "cpu_seconds": 0.019117000000000002,
+          "max_rss_kib": 18084
+        }
+      ],
+      "provisioned_first_build": [
+        {
+          "wall_ns": 1054003061,
+          "cpu_seconds": 1.046821,
+          "max_rss_kib": 95940
+        }
+      ],
+      "first_run": {
+        "wall_ns": 19372488,
+        "cpu_seconds": 0.019147,
+        "max_rss_kib": 18084
+      },
+      "executable_bytes": 80400
+    },
+    "c": {
+      "commands": [
+        [
+          "cc",
+          "-nostdlib",
+          "-static",
+          "-Wl,--build-id=none",
+          "startup.o",
+          "-std=c23",
+          "-O2",
+          "$SUITE/main.c",
+          "-o",
+          "c"
+        ]
+      ],
+      "builds": [
+        [
+          {
+            "wall_ns": 15937021,
+            "cpu_seconds": 0.01572,
+            "max_rss_kib": 40172
+          }
+        ],
+        [
+          {
+            "wall_ns": 17035025,
+            "cpu_seconds": 0.016773,
+            "max_rss_kib": 40200
+          }
+        ],
+        [
+          {
+            "wall_ns": 15697071,
+            "cpu_seconds": 0.015508999999999998,
+            "max_rss_kib": 40332
+          }
+        ],
+        [
+          {
+            "wall_ns": 14756436,
+            "cpu_seconds": 0.014613999999999999,
+            "max_rss_kib": 40264
+          }
+        ],
+        [
+          {
+            "wall_ns": 15658207,
+            "cpu_seconds": 0.015490999999999998,
+            "max_rss_kib": 40412
+          }
+        ],
+        [
+          {
+            "wall_ns": 15690753,
+            "cpu_seconds": 0.015472,
+            "max_rss_kib": 40396
+          }
+        ],
+        [
+          {
+            "wall_ns": 14762544,
+            "cpu_seconds": 0.014592,
+            "max_rss_kib": 40412
+          }
+        ],
+        [
+          {
+            "wall_ns": 15369805,
+            "cpu_seconds": 0.015148,
+            "max_rss_kib": 40412
+          }
+        ],
+        [
+          {
+            "wall_ns": 18409070,
+            "cpu_seconds": 0.018113999999999998,
+            "max_rss_kib": 40292
+          }
+        ],
+        [
+          {
+            "wall_ns": 17144931,
+            "cpu_seconds": 0.016896,
+            "max_rss_kib": 40208
+          }
+        ],
+        [
+          {
+            "wall_ns": 14977724,
+            "cpu_seconds": 0.014737,
+            "max_rss_kib": 40300
+          }
+        ],
+        [
+          {
+            "wall_ns": 15183600,
+            "cpu_seconds": 0.014995999999999999,
+            "max_rss_kib": 40352
+          }
+        ]
+      ],
+      "runs": [
+        {
+          "wall_ns": 20864389,
+          "cpu_seconds": 0.020682,
+          "max_rss_kib": 18084
+        },
+        {
+          "wall_ns": 20194720,
+          "cpu_seconds": 0.019993999999999998,
+          "max_rss_kib": 18084
+        },
+        {
+          "wall_ns": 18951904,
+          "cpu_seconds": 0.018823,
+          "max_rss_kib": 18084
+        },
+        {
+          "wall_ns": 19004107,
+          "cpu_seconds": 0.018867,
+          "max_rss_kib": 18084
+        },
+        {
+          "wall_ns": 20219032,
+          "cpu_seconds": 0.020051,
+          "max_rss_kib": 18084
+        },
+        {
+          "wall_ns": 19044382,
+          "cpu_seconds": 0.018882999999999997,
+          "max_rss_kib": 18084
+        },
+        {
+          "wall_ns": 18989690,
+          "cpu_seconds": 0.018855999999999998,
+          "max_rss_kib": 18084
+        },
+        {
+          "wall_ns": 19009189,
+          "cpu_seconds": 0.018843,
+          "max_rss_kib": 18084
+        },
+        {
+          "wall_ns": 20419335,
+          "cpu_seconds": 0.020111,
+          "max_rss_kib": 18084
+        },
+        {
+          "wall_ns": 19999698,
+          "cpu_seconds": 0.019722,
+          "max_rss_kib": 18084
+        },
+        {
+          "wall_ns": 19097696,
+          "cpu_seconds": 0.018798,
+          "max_rss_kib": 18084
+        },
+        {
+          "wall_ns": 19043333,
+          "cpu_seconds": 0.018911,
+          "max_rss_kib": 18084
+        }
+      ],
+      "provisioned_first_build": [
+        {
+          "wall_ns": 15882120,
+          "cpu_seconds": 0.015676,
+          "max_rss_kib": 40152
+        }
+      ],
+      "first_run": {
+        "wall_ns": 20219482,
+        "cpu_seconds": 0.020073999999999998,
+        "max_rss_kib": 18084
+      },
+      "executable_bytes": 9152
+    },
+    "cpp": {
+      "commands": [
+        [
+          "cc",
+          "-nostdlib",
+          "-static",
+          "-Wl,--build-id=none",
+          "startup.o",
+          "-x",
+          "c++",
+          "-std=c++23",
+          "-O2",
+          "$SUITE/main.cpp",
+          "-o",
+          "cpp"
+        ]
+      ],
+      "builds": [
+        [
+          {
+            "wall_ns": 17270591,
+            "cpu_seconds": 0.017007,
+            "max_rss_kib": 44844
+          }
+        ],
+        [
+          {
+            "wall_ns": 16251932,
+            "cpu_seconds": 0.016048999999999997,
+            "max_rss_kib": 45092
+          }
+        ],
+        [
+          {
+            "wall_ns": 16277105,
+            "cpu_seconds": 0.016113,
+            "max_rss_kib": 44880
+          }
+        ],
+        [
+          {
+            "wall_ns": 16037497,
+            "cpu_seconds": 0.015871999999999997,
+            "max_rss_kib": 43092
+          }
+        ],
+        [
+          {
+            "wall_ns": 17508590,
+            "cpu_seconds": 0.017304,
+            "max_rss_kib": 44920
+          }
+        ],
+        [
+          {
+            "wall_ns": 16196656,
+            "cpu_seconds": 0.015979999999999998,
+            "max_rss_kib": 43072
+          }
+        ],
+        [
+          {
+            "wall_ns": 18924392,
+            "cpu_seconds": 0.018645,
+            "max_rss_kib": 43132
+          }
+        ],
+        [
+          {
+            "wall_ns": 17979843,
+            "cpu_seconds": 0.017516,
+            "max_rss_kib": 44868
+          }
+        ],
+        [
+          {
+            "wall_ns": 17665360,
+            "cpu_seconds": 0.017466,
+            "max_rss_kib": 42744
+          }
+        ],
+        [
+          {
+            "wall_ns": 17870796,
+            "cpu_seconds": 0.01757,
+            "max_rss_kib": 43144
+          }
+        ],
+        [
+          {
+            "wall_ns": 16530907,
+            "cpu_seconds": 0.016236,
+            "max_rss_kib": 42860
+          }
+        ],
+        [
+          {
+            "wall_ns": 16834770,
+            "cpu_seconds": 0.016191999999999998,
+            "max_rss_kib": 44940
+          }
+        ]
+      ],
+      "runs": [
+        {
+          "wall_ns": 19504510,
+          "cpu_seconds": 0.01933,
+          "max_rss_kib": 18084
+        },
+        {
+          "wall_ns": 19192630,
+          "cpu_seconds": 0.019049,
+          "max_rss_kib": 18084
+        },
+        {
+          "wall_ns": 18983545,
+          "cpu_seconds": 0.018854,
+          "max_rss_kib": 18084
+        },
+        {
+          "wall_ns": 19034472,
+          "cpu_seconds": 0.018904,
+          "max_rss_kib": 18084
+        },
+        {
+          "wall_ns": 20026305,
+          "cpu_seconds": 0.019894,
+          "max_rss_kib": 18084
+        },
+        {
+          "wall_ns": 19040758,
+          "cpu_seconds": 0.018845999999999998,
+          "max_rss_kib": 18084
+        },
+        {
+          "wall_ns": 19026025,
+          "cpu_seconds": 0.018869999999999998,
+          "max_rss_kib": 18084
+        },
+        {
+          "wall_ns": 19050898,
+          "cpu_seconds": 0.018854,
+          "max_rss_kib": 18084
+        },
+        {
+          "wall_ns": 20020559,
+          "cpu_seconds": 0.019884,
+          "max_rss_kib": 18084
+        },
+        {
+          "wall_ns": 20256295,
+          "cpu_seconds": 0.020013,
+          "max_rss_kib": 18084
+        },
+        {
+          "wall_ns": 19973669,
+          "cpu_seconds": 0.019676,
+          "max_rss_kib": 18084
+        },
+        {
+          "wall_ns": 18928444,
+          "cpu_seconds": 0.018796,
+          "max_rss_kib": 18084
+        }
+      ],
+      "provisioned_first_build": [
+        {
+          "wall_ns": 16679457,
+          "cpu_seconds": 0.016471,
+          "max_rss_kib": 45044
+        }
+      ],
+      "first_run": {
+        "wall_ns": 19817567,
+        "cpu_seconds": 0.019672,
+        "max_rss_kib": 18084
+      },
+      "executable_bytes": 9160
+    },
+    "zig": {
+      "commands": [
+        [
+          "/tmp/zig-x86_64-linux-0.17.1/zig",
+          "build-exe",
+          "-O",
+          "ReleaseSafe",
+          "$SUITE/main.zig",
+          "-femit-bin=zig-program"
+        ]
+      ],
+      "builds": [
+        [
+          {
+            "wall_ns": 10356257504,
+            "cpu_seconds": 10.300834,
+            "max_rss_kib": 369512
+          }
+        ],
+        [
+          {
+            "wall_ns": 10358611097,
+            "cpu_seconds": 10.304247,
+            "max_rss_kib": 366296
+          }
+        ],
+        [
+          {
+            "wall_ns": 10640386398,
+            "cpu_seconds": 10.583069,
+            "max_rss_kib": 367148
+          }
+        ],
+        [
+          {
+            "wall_ns": 10321034291,
+            "cpu_seconds": 10.200893,
+            "max_rss_kib": 366036
+          }
+        ],
+        [
+          {
+            "wall_ns": 10087581431,
+            "cpu_seconds": 9.987941,
+            "max_rss_kib": 368128
+          }
+        ],
+        [
+          {
+            "wall_ns": 10499325494,
+            "cpu_seconds": 10.411375,
+            "max_rss_kib": 366436
+          }
+        ],
+        [
+          {
+            "wall_ns": 10395530543,
+            "cpu_seconds": 10.306839,
+            "max_rss_kib": 367368
+          }
+        ],
+        [
+          {
+            "wall_ns": 10252258295,
+            "cpu_seconds": 10.157275,
+            "max_rss_kib": 366404
+          }
+        ],
+        [
+          {
+            "wall_ns": 10223494633,
+            "cpu_seconds": 10.138446,
+            "max_rss_kib": 367076
+          }
+        ],
+        [
+          {
+            "wall_ns": 10904691795,
+            "cpu_seconds": 10.795697,
+            "max_rss_kib": 366064
+          }
+        ],
+        [
+          {
+            "wall_ns": 10519961006,
+            "cpu_seconds": 10.442596,
+            "max_rss_kib": 366584
+          }
+        ],
+        [
+          {
+            "wall_ns": 10414817440,
+            "cpu_seconds": 10.339353000000001,
+            "max_rss_kib": 366056
+          }
+        ]
+      ],
+      "runs": [
+        {
+          "wall_ns": 21499577,
+          "cpu_seconds": 0.021327,
+          "max_rss_kib": 18084
+        },
+        {
+          "wall_ns": 22436825,
+          "cpu_seconds": 0.022161,
+          "max_rss_kib": 18084
+        },
+        {
+          "wall_ns": 21477020,
+          "cpu_seconds": 0.021318,
+          "max_rss_kib": 18084
+        },
+        {
+          "wall_ns": 21537169,
+          "cpu_seconds": 0.02123,
+          "max_rss_kib": 18084
+        },
+        {
+          "wall_ns": 22493493,
+          "cpu_seconds": 0.022199,
+          "max_rss_kib": 18084
+        },
+        {
+          "wall_ns": 22481891,
+          "cpu_seconds": 0.022255999999999998,
+          "max_rss_kib": 18084
+        },
+        {
+          "wall_ns": 21500256,
+          "cpu_seconds": 0.021318999999999998,
+          "max_rss_kib": 18084
+        },
+        {
+          "wall_ns": 22563997,
+          "cpu_seconds": 0.022283999999999998,
+          "max_rss_kib": 18084
+        },
+        {
+          "wall_ns": 22552280,
+          "cpu_seconds": 0.022239,
+          "max_rss_kib": 18084
+        },
+        {
+          "wall_ns": 22615339,
+          "cpu_seconds": 0.022265,
+          "max_rss_kib": 18084
+        },
+        {
+          "wall_ns": 21556463,
+          "cpu_seconds": 0.02128,
+          "max_rss_kib": 18084
+        },
+        {
+          "wall_ns": 21482313,
+          "cpu_seconds": 0.021273999999999998,
+          "max_rss_kib": 18084
+        }
+      ],
+      "provisioned_first_build": [
+        {
+          "wall_ns": 13339991842,
+          "cpu_seconds": 13.272435000000002,
+          "max_rss_kib": 375896
+        }
+      ],
+      "first_run": {
+        "wall_ns": 22418616,
+        "cpu_seconds": 0.022224,
+        "max_rss_kib": 18084
+      },
+      "executable_bytes": 3738608
+    },
+    "llvm_ir": {
+      "commands": [
+        [
+          "clang",
+          "-O2",
+          "-c",
+          "$SUITE/kernel.ll",
+          "-o",
+          "llvm.o"
+        ],
+        [
+          "cc",
+          "-nostdlib",
+          "-static",
+          "-Wl,--build-id=none",
+          "startup.o",
+          "llvm.o",
+          "-o",
+          "llvm_ir"
+        ]
+      ],
+      "builds": [
+        [
+          {
+            "wall_ns": 19109700,
+            "cpu_seconds": 0.018902,
+            "max_rss_kib": 90344
+          },
+          {
+            "wall_ns": 2556820,
+            "cpu_seconds": 0.002461,
+            "max_rss_kib": 18084
+          }
+        ],
+        [
+          {
+            "wall_ns": 18701231,
+            "cpu_seconds": 0.018487,
+            "max_rss_kib": 90232
+          },
+          {
+            "wall_ns": 2509276,
+            "cpu_seconds": 0.002414,
+            "max_rss_kib": 18084
+          }
+        ],
+        [
+          {
+            "wall_ns": 18036180,
+            "cpu_seconds": 0.017838,
+            "max_rss_kib": 90240
+          },
+          {
+            "wall_ns": 2437300,
+            "cpu_seconds": 0.0023429999999999996,
+            "max_rss_kib": 18084
+          }
+        ],
+        [
+          {
+            "wall_ns": 17799926,
+            "cpu_seconds": 0.017439999999999997,
+            "max_rss_kib": 90256
+          },
+          {
+            "wall_ns": 2557162,
+            "cpu_seconds": 0.002454,
+            "max_rss_kib": 18084
+          }
+        ],
+        [
+          {
+            "wall_ns": 19065300,
+            "cpu_seconds": 0.018861,
+            "max_rss_kib": 90300
+          },
+          {
+            "wall_ns": 2539712,
+            "cpu_seconds": 0.0024419999999999997,
+            "max_rss_kib": 18084
+          }
+        ],
+        [
+          {
+            "wall_ns": 19139321,
+            "cpu_seconds": 0.018931,
+            "max_rss_kib": 90216
+          },
+          {
+            "wall_ns": 2567847,
+            "cpu_seconds": 0.0024669999999999996,
+            "max_rss_kib": 18084
+          }
+        ],
+        [
+          {
+            "wall_ns": 17178328,
+            "cpu_seconds": 0.016973,
+            "max_rss_kib": 90308
+          },
+          {
+            "wall_ns": 2642951,
+            "cpu_seconds": 0.002541,
+            "max_rss_kib": 18084
+          }
+        ],
+        [
+          {
+            "wall_ns": 17965527,
+            "cpu_seconds": 0.017724,
+            "max_rss_kib": 90184
+          },
+          {
+            "wall_ns": 2535899,
+            "cpu_seconds": 0.002444,
+            "max_rss_kib": 18084
+          }
+        ],
+        [
+          {
+            "wall_ns": 17815462,
+            "cpu_seconds": 0.017608,
+            "max_rss_kib": 90280
+          },
+          {
+            "wall_ns": 2509443,
+            "cpu_seconds": 0.0024189999999999997,
+            "max_rss_kib": 18084
+          }
+        ],
+        [
+          {
+            "wall_ns": 19792838,
+            "cpu_seconds": 0.019512,
+            "max_rss_kib": 90268
+          },
+          {
+            "wall_ns": 2630893,
+            "cpu_seconds": 0.002474,
+            "max_rss_kib": 18084
+          }
+        ],
+        [
+          {
+            "wall_ns": 18029649,
+            "cpu_seconds": 0.017674,
+            "max_rss_kib": 90184
+          },
+          {
+            "wall_ns": 2443117,
+            "cpu_seconds": 0.00234,
+            "max_rss_kib": 18084
+          }
+        ],
+        [
+          {
+            "wall_ns": 18443879,
+            "cpu_seconds": 0.018181999999999997,
+            "max_rss_kib": 90312
+          },
+          {
+            "wall_ns": 2655894,
+            "cpu_seconds": 0.002561,
+            "max_rss_kib": 18084
+          }
+        ]
+      ],
+      "runs": [
+        {
+          "wall_ns": 21806449,
+          "cpu_seconds": 0.021644999999999998,
+          "max_rss_kib": 18084
+        },
+        {
+          "wall_ns": 21800527,
+          "cpu_seconds": 0.02162,
+          "max_rss_kib": 18084
+        },
+        {
+          "wall_ns": 21150740,
+          "cpu_seconds": 0.020683999999999998,
+          "max_rss_kib": 18084
+        },
+        {
+          "wall_ns": 20876610,
+          "cpu_seconds": 0.020599,
+          "max_rss_kib": 18084
+        },
+        {
+          "wall_ns": 21859298,
+          "cpu_seconds": 0.021714,
+          "max_rss_kib": 18084
+        },
+        {
+          "wall_ns": 21796480,
+          "cpu_seconds": 0.02165,
+          "max_rss_kib": 18084
+        },
+        {
+          "wall_ns": 20809285,
+          "cpu_seconds": 0.020652,
+          "max_rss_kib": 18084
+        },
+        {
+          "wall_ns": 20807692,
+          "cpu_seconds": 0.020634,
+          "max_rss_kib": 18084
+        },
+        {
+          "wall_ns": 21721023,
+          "cpu_seconds": 0.021571999999999997,
+          "max_rss_kib": 18084
+        },
+        {
+          "wall_ns": 22344241,
+          "cpu_seconds": 0.021955,
+          "max_rss_kib": 18084
+        },
+        {
+          "wall_ns": 20871114,
+          "cpu_seconds": 0.020609,
+          "max_rss_kib": 18084
+        },
+        {
+          "wall_ns": 20845324,
+          "cpu_seconds": 0.020676999999999997,
+          "max_rss_kib": 18084
+        }
+      ],
+      "provisioned_first_build": [
+        {
+          "wall_ns": 18671928,
+          "cpu_seconds": 0.01846,
+          "max_rss_kib": 90296
+        },
+        {
+          "wall_ns": 2991487,
+          "cpu_seconds": 0.0028770000000000002,
+          "max_rss_kib": 18084
+        }
+      ],
+      "first_run": {
+        "wall_ns": 21062736,
+        "cpu_seconds": 0.020912,
+        "max_rss_kib": 18084
+      },
+      "executable_bytes": 4904
+    },
+    "qbe_ir": {
+      "commands": [
+        [
+          "/tmp/qbe-1.3/qbe",
+          "-t",
+          "amd64_sysv",
+          "-o",
+          "qbe.s",
+          "$SUITE/kernel.ssa"
+        ],
+        [
+          "cc",
+          "-nostdlib",
+          "-static",
+          "-Wl,--build-id=none",
+          "startup.o",
+          "qbe.s",
+          "-o",
+          "qbe_ir"
+        ]
+      ],
+      "builds": [
+        [
+          {
+            "wall_ns": 487220,
+            "cpu_seconds": 0.000425,
+            "max_rss_kib": 18084
+          },
+          {
+            "wall_ns": 3560941,
+            "cpu_seconds": 0.0034479999999999997,
+            "max_rss_kib": 18084
+          }
+        ],
+        [
+          {
+            "wall_ns": 518418,
+            "cpu_seconds": 0.00046699999999999997,
+            "max_rss_kib": 18084
+          },
+          {
+            "wall_ns": 3389013,
+            "cpu_seconds": 0.0033179999999999998,
+            "max_rss_kib": 18084
+          }
+        ],
+        [
+          {
+            "wall_ns": 493246,
+            "cpu_seconds": 0.000443,
+            "max_rss_kib": 18084
+          },
+          {
+            "wall_ns": 3124767,
+            "cpu_seconds": 0.0030540000000000003,
+            "max_rss_kib": 18084
+          }
+        ],
+        [
+          {
+            "wall_ns": 535012,
+            "cpu_seconds": 0.00046199999999999995,
+            "max_rss_kib": 18084
+          },
+          {
+            "wall_ns": 3376114,
+            "cpu_seconds": 0.0033049999999999998,
+            "max_rss_kib": 18084
+          }
+        ],
+        [
+          {
+            "wall_ns": 632572,
+            "cpu_seconds": 0.000579,
+            "max_rss_kib": 18084
+          },
+          {
+            "wall_ns": 3268389,
+            "cpu_seconds": 0.003196,
+            "max_rss_kib": 18084
+          }
+        ],
+        [
+          {
+            "wall_ns": 602140,
+            "cpu_seconds": 0.000531,
+            "max_rss_kib": 18084
+          },
+          {
+            "wall_ns": 3690824,
+            "cpu_seconds": 0.0035849999999999996,
+            "max_rss_kib": 18084
+          }
+        ],
+        [
+          {
+            "wall_ns": 456193,
+            "cpu_seconds": 0.000405,
+            "max_rss_kib": 18084
+          },
+          {
+            "wall_ns": 3227254,
+            "cpu_seconds": 0.00315,
+            "max_rss_kib": 18084
+          }
+        ],
+        [
+          {
+            "wall_ns": 521174,
+            "cpu_seconds": 0.00045799999999999997,
+            "max_rss_kib": 18084
+          },
+          {
+            "wall_ns": 3393703,
+            "cpu_seconds": 0.003292,
+            "max_rss_kib": 18084
+          }
+        ],
+        [
+          {
+            "wall_ns": 525054,
+            "cpu_seconds": 0.000455,
+            "max_rss_kib": 18084
+          },
+          {
+            "wall_ns": 3459107,
+            "cpu_seconds": 0.003387,
+            "max_rss_kib": 18084
+          }
+        ],
+        [
+          {
+            "wall_ns": 718098,
+            "cpu_seconds": 0.0005729999999999999,
+            "max_rss_kib": 18084
+          },
+          {
+            "wall_ns": 3684440,
+            "cpu_seconds": 0.0035719999999999997,
+            "max_rss_kib": 18084
+          }
+        ],
+        [
+          {
+            "wall_ns": 480042,
+            "cpu_seconds": 0.00041299999999999996,
+            "max_rss_kib": 18084
+          },
+          {
+            "wall_ns": 3228994,
+            "cpu_seconds": 0.0031509999999999997,
+            "max_rss_kib": 18084
+          }
+        ],
+        [
+          {
+            "wall_ns": 510725,
+            "cpu_seconds": 0.00045799999999999997,
+            "max_rss_kib": 18084
+          },
+          {
+            "wall_ns": 3126799,
+            "cpu_seconds": 0.00306,
+            "max_rss_kib": 18084
+          }
+        ]
+      ],
+      "runs": [
+        {
+          "wall_ns": 19935398,
+          "cpu_seconds": 0.019773,
+          "max_rss_kib": 18084
+        },
+        {
+          "wall_ns": 20129561,
+          "cpu_seconds": 0.019799999999999998,
+          "max_rss_kib": 18084
+        },
+        {
+          "wall_ns": 19031719,
+          "cpu_seconds": 0.018921999999999998,
+          "max_rss_kib": 18084
+        },
+        {
+          "wall_ns": 18947488,
+          "cpu_seconds": 0.01884,
+          "max_rss_kib": 18084
+        },
+        {
+          "wall_ns": 19955755,
+          "cpu_seconds": 0.019825,
+          "max_rss_kib": 18084
+        },
+        {
+          "wall_ns": 18963967,
+          "cpu_seconds": 0.018820999999999997,
+          "max_rss_kib": 18084
+        },
+        {
+          "wall_ns": 19897687,
+          "cpu_seconds": 0.019703,
+          "max_rss_kib": 18084
+        },
+        {
+          "wall_ns": 19093800,
+          "cpu_seconds": 0.018934,
+          "max_rss_kib": 18084
+        },
+        {
+          "wall_ns": 18897417,
+          "cpu_seconds": 0.018786999999999998,
+          "max_rss_kib": 18084
+        },
+        {
+          "wall_ns": 19986771,
+          "cpu_seconds": 0.019777,
+          "max_rss_kib": 18084
+        },
+        {
+          "wall_ns": 19094199,
+          "cpu_seconds": 0.01885,
+          "max_rss_kib": 18084
+        },
+        {
+          "wall_ns": 18945053,
+          "cpu_seconds": 0.018834,
+          "max_rss_kib": 18084
+        }
+      ],
+      "provisioned_first_build": [
+        {
+          "wall_ns": 479333,
+          "cpu_seconds": 0.00042899999999999997,
+          "max_rss_kib": 18084
+        },
+        {
+          "wall_ns": 3327878,
+          "cpu_seconds": 0.003236,
+          "max_rss_kib": 18084
+        }
+      ],
+      "first_run": {
+        "wall_ns": 19890336,
+        "cpu_seconds": 0.019764999999999998,
+        "max_rss_kib": 18084
+      },
+      "executable_bytes": 8896
+    }
+  },
+  "revision": "3a7d351",
+  "processor": "Intel Core Ultra 5 125H",
+  "source_sha256": {
+    "kernel.ll": "fa234ee3b5eb9f61d7033166445d3452a0444b4c8d86f04c40fa782a19fd6797",
+    "kernel.ssa": "62d2f7043ea3e7ddbb5340141cc99a6087ae14af6378ee77acfdcc7078c3d36a",
+    "main.c": "9f5ecac79ce345e499fc835f39ae400e19c2a00071a17285fb5e6b484e242639",
+    "main.cpp": "4d5556e152a03d6e5eda2195a44dfb0156195a9bc7fe27a3bfc08ba425facdb1",
+    "main.goose": "6df79537356dc5b608bcfd6b525a99280a7d75c4d7a3bb798c9b755191edd5a2",
+    "main.rs": "82ef8aa336c6c6e4823fd0efa53dd7d336f4fe825034fed084fa39945947fb3a",
+    "main.sg": "a59da60e58cdb3d0b2cb174d763948001722071f7ca22c4e61746b013a6a9887",
+    "main.zig": "7267bf141b55ba3cf4d524dca132f1b72d83fa24097600869cb967792a9d05c3",
+    "startup.S": "ff9c04902fc251b3682298b2880903d16cb424d95bd50e05431b63699664b1d8"
+  }
+}

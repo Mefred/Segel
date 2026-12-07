@@ -1,0 +1,20 @@
+export function w $segel_entry() {
+@entry
+    jmp @loop
+@loop
+    %i =w phi @entry 0, @loop %next
+    %h =w phi @entry 1, @loop %sum
+    %sh1 =w shl %h, 13
+    %x1 =w xor %h, %sh1
+    %sh2 =w shr %x1, 17
+    %x2 =w xor %x1, %sh2
+    %sh3 =w shl %x2, 5
+    %x3 =w xor %x2, %sh3
+    %sum =w add %x3, %i
+    %next =w add %i, 1
+    %done =w ceqw %next, 12000000
+    jnz %done, @end, @loop
+@end
+    %bad =w cnew %sum, 3070329351
+    ret %bad
+}
