@@ -1,0 +1,12 @@
+[package]
+name = "segel-frontend"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+segel-core.workspace = true
+serde.workspace = true
+
+[dev-dependencies]
+segel-model.workspace = true

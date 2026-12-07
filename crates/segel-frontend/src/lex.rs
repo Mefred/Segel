@@ -1,0 +1,90 @@
+use segel_core::Span;
+
+use crate::{Diagnostic, Result};
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Kind<'s> {
+    Word(&'s str),
+    Number(&'s str),
+    Symbol(&'s str),
+    Eof,
+}
+
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Token<'s> {
+    pub kind: Kind<'s>,
+    pub span: Span,
+}
+
+pub(crate) fn scan(source: &str) -> Result<Vec<Token<'_>>> {
+    let bytes = source.as_bytes();
+    let mut tokens = Vec::new();
+    let mut cursor = 0;
+    while cursor < bytes.len() {
+        let start = cursor;
+        let first = bytes[cursor];
+        cursor += 1;
+        let kind = match first {
+            b' ' | b'\t' | b'\r' | b'\n' => continue,
+            b'/' if bytes.get(cursor) == Some(&b'/') => {
+                while cursor < bytes.len() && bytes[cursor] != b'\n' {
+                    cursor += 1;
+                }
+                continue;
+            }
+            b'A'..=b'Z' | b'a'..=b'z' | b'_' => {
+                while bytes
+                    .get(cursor)
+                    .is_some_and(|b| b.is_ascii_alphanumeric() || *b == b'_')
+                {
+                    cursor += 1;
+                }
+                Kind::Word(&source[start..cursor])
+            }
+            b'0'..=b'9' => {
+                while bytes.get(cursor).is_some_and(u8::is_ascii_digit) {
+                    cursor += 1;
+                }
+                Kind::Number(&source[start..cursor])
+            }
+            b'(' | b')' | b'{' | b'}' | b'[' | b']' | b'+' | b'-' | b'*' | b'/' | b'%' | b'<'
+            | b'>' | b'=' | b'!' | b'&' | b'|' | b'^' | b'~' | b':' | b',' | b';' | b'.' | b'?' => {
+                const MULTI: &[&str] = &[
+                    "<<=", ">>=", "->", "=>", "==", "!=", "<=", ">=", "&&", "||", "<<", ">>", "+=",
+                    "-=", "*=", "/=", "%=", "&=", "|=", "^=", "::", "..",
+                ];
+                if let Some(symbol) = MULTI
+                    .iter()
+                    .find(|symbol| source[start..].starts_with(**symbol))
+                {
+                    cursor = start + symbol.len();
+                }
+                Kind::Symbol(&source[start..cursor])
+            }
+            _ => {
+                let end = start + source[start..].chars().next().unwrap().len_utf8();
+                return Err(Diagnostic::new(
+                    "S0001",
+                    span(start, end),
+                    "invalid source character",
+                ));
+            }
+        };
+        tokens.push(Token {
+            kind,
+            span: span(start, cursor),
+        });
+    }
+    tokens.push(Token {
+        kind: Kind::Eof,
+        span: span(cursor, cursor),
+    });
+    Ok(tokens)
+}
+
+fn span(start: usize, end: usize) -> Span {
+    Span {
+        start: start as u32,
+        end: end as u32,
+    }
+}

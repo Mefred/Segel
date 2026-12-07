@@ -33,9 +33,28 @@ dependencies = [
 ]
 
 [[package]]
+name = "segel"
+version = "0.1.0"
+dependencies = [
+ "segel-core",
+ "segel-frontend",
+ "segel-model",
+ "serde_json",
+]
+
+[[package]]
 name = "segel-core"
 version = "0.1.0"
 dependencies = [
+ "serde",
+]
+
+[[package]]
+name = "segel-frontend"
+version = "0.1.0"
+dependencies = [
+ "segel-core",
+ "segel-model",
  "serde",
 ]
 

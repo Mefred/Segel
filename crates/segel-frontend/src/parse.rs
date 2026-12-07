@@ -1,0 +1,554 @@
+use segel_core::{Binary, Span, Type, Unary};
+
+use crate::{
+    Diagnostic, Result,
+    lex::{Kind, Token},
+};
+
+#[derive(Debug)]
+pub(crate) struct Expr<'s> {
+    pub span: Span,
+    pub kind: ExprKind<'s>,
+    depth: u16,
+}
+
+impl<'s> Expr<'s> {
+    fn new(span: Span, kind: ExprKind<'s>) -> Result<Self> {
+        let depth = 1 + match &kind {
+            ExprKind::Binary(_, left, right) => left.depth.max(right.depth),
+            ExprKind::Unary(_, input) | ExprKind::Cast(_, input) => input.depth,
+            ExprKind::Call(_, _, arguments) => {
+                arguments.iter().map(|arg| arg.depth).max().unwrap_or(0)
+            }
+            _ => 0,
+        };
+        if depth > 128 {
+            return Err(Diagnostic::new(
+                "S0003",
+                span,
+                "expression depth exceeds 128 levels",
+            ));
+        }
+        Ok(Self { span, kind, depth })
+    }
+}
+
+#[derive(Debug)]
+pub(crate) enum ExprKind<'s> {
+    Unit,
+    Bool(bool),
+    Int(u64),
+    Name(&'s str),
+    Unary(Unary, Box<Expr<'s>>),
+    Binary(Binary, Box<Expr<'s>>, Box<Expr<'s>>),
+    Cast(Type, Box<Expr<'s>>),
+    Call(&'s str, bool, Vec<Expr<'s>>),
+}
+
+#[derive(Debug)]
+pub(crate) struct Stmt<'s> {
+    pub span: Span,
+    pub kind: StmtKind<'s>,
+}
+
+#[derive(Debug)]
+pub(crate) enum StmtKind<'s> {
+    Let {
+        name: &'s str,
+        mutable: bool,
+        ty: Option<Type>,
+        value: Expr<'s>,
+    },
+    Assign {
+        name: &'s str,
+        op: Option<Binary>,
+        value: Expr<'s>,
+    },
+    Return(Expr<'s>),
+    Assert(Expr<'s>),
+    Evaluate(Expr<'s>),
+    If(Expr<'s>, Vec<Stmt<'s>>, Vec<Stmt<'s>>),
+    While(Expr<'s>, Vec<Stmt<'s>>),
+    For(&'s str, Expr<'s>, Expr<'s>, Vec<Stmt<'s>>),
+    Scope(Vec<Stmt<'s>>),
+    Break,
+    Continue,
+}
+
+pub(crate) struct Function<'s> {
+    pub name: &'s str,
+    pub span: Span,
+    pub public: bool,
+    pub parameters: Vec<(&'s str, Span, Type)>,
+    pub result: Type,
+    pub body: Vec<Stmt<'s>>,
+}
+
+pub(crate) fn parse<'s>(tokens: &[Token<'s>]) -> Result<Vec<Function<'s>>> {
+    let mut parser = Parser {
+        tokens,
+        cursor: 0,
+        nesting: 0,
+    };
+    let mut functions = Vec::new();
+    while parser.current().kind != Kind::Eof {
+        functions.push(parser.function()?);
+    }
+    Ok(functions)
+}
+
+struct Parser<'t, 's> {
+    tokens: &'t [Token<'s>],
+    cursor: usize,
+    nesting: u16,
+}
+
+impl<'s> Parser<'_, 's> {
+    fn current(&self) -> Token<'s> {
+        self.tokens[self.cursor]
+    }
+    fn at(&self, text: &str) -> bool {
+        matches!(self.current().kind, Kind::Word(s) | Kind::Symbol(s) if s == text)
+    }
+    fn advance(&mut self) -> Token<'s> {
+        let t = self.current();
+        if t.kind != Kind::Eof {
+            self.cursor += 1;
+        }
+        t
+    }
+    fn take(&mut self, text: &str) -> bool {
+        if !self.at(text) {
+            return false;
+        }
+        self.advance();
+        true
+    }
+    fn expect(&mut self, text: &str) -> Result<Span> {
+        if self.at(text) {
+            return Ok(self.advance().span);
+        }
+        Err(self.error(format!("expected `{text}`")))
+    }
+    fn error(&self, message: impl Into<String>) -> Diagnostic {
+        Diagnostic::new("S0002", self.current().span, message)
+    }
+    fn unsupported(&self, message: impl Into<String>) -> Diagnostic {
+        Diagnostic::new("S0004", self.current().span, message)
+    }
+    fn ident(&mut self) -> Result<(&'s str, Span)> {
+        let t = self.current();
+        match t.kind {
+            Kind::Word(name) if !reserved(name) => {
+                self.advance();
+                Ok((name, t.span))
+            }
+            _ => Err(self.error("expected an identifier")),
+        }
+    }
+
+    fn ty(&mut self) -> Result<Type> {
+        if self.take("(") {
+            self.expect(")")?;
+            return Ok(Type::Unit);
+        }
+        let Kind::Word(name) = self.current().kind else {
+            return Err(self.unsupported("only scalar types are implemented in this profile"));
+        };
+        let ty = match name {
+            "bool" => Type::Bool,
+            "i8" => Type::I8,
+            "i16" => Type::I16,
+            "i32" => Type::I32,
+            "i64" => Type::I64,
+            "isize" => Type::Isize,
+            "u8" => Type::U8,
+            "u16" => Type::U16,
+            "u32" => Type::U32,
+            "u64" => Type::U64,
+            "usize" => Type::Usize,
+            _ => {
+                return Err(
+                    self.unsupported(format!("type `{name}` is outside the scalar profile"))
+                );
+            }
+        };
+        self.advance();
+        Ok(ty)
+    }
+
+    fn function(&mut self) -> Result<Function<'s>> {
+        let public = self.take("pub");
+        if !self.at("fn") {
+            return Err(
+                self.unsupported("this profile supports function declarations in a single module")
+            );
+        }
+        self.advance();
+        let (name, span) = self.ident()?;
+        self.expect("(")?;
+        let mut parameters = Vec::new();
+        while !self.at(")") {
+            let (parameter, span) = self.ident()?;
+            self.expect(":")?;
+            parameters.push((parameter, span, self.ty()?));
+            if !self.take(",") {
+                break;
+            }
+        }
+        self.expect(")")?;
+        self.expect("->")?;
+        let result = self.ty()?;
+        if ["requires", "ensures", "effects"]
+            .into_iter()
+            .any(|word| self.at(word))
+        {
+            return Err(self.unsupported(
+                "function contracts and external effects are not implemented in the scalar profile",
+            ));
+        }
+        let body = if self.take("=") {
+            let value = self.expr(0)?;
+            self.expect(";")?;
+            vec![Stmt {
+                span: value.span,
+                kind: StmtKind::Return(value),
+            }]
+        } else {
+            self.block()?
+        };
+        Ok(Function {
+            name,
+            span,
+            public,
+            parameters,
+            result,
+            body,
+        })
+    }
+
+    fn nested<T>(&mut self, run: impl FnOnce(&mut Self) -> Result<T>) -> Result<T> {
+        if self.nesting >= 128 {
+            return Err(Diagnostic::new(
+                "S0003",
+                self.current().span,
+                "syntax nesting exceeds 128 levels",
+            ));
+        }
+        self.nesting += 1;
+        let result = run(self);
+        self.nesting -= 1;
+        result
+    }
+    fn block(&mut self) -> Result<Vec<Stmt<'s>>> {
+        self.nested(|this| {
+            this.expect("{")?;
+            let mut statements = Vec::new();
+            while !this.take("}") {
+                this.statement(&mut statements)?;
+            }
+            Ok(statements)
+        })
+    }
+    fn condition(&mut self) -> Result<Expr<'s>> {
+        self.expect("(")?;
+        let expr = self.expr(0)?;
+        self.expect(")")?;
+        Ok(expr)
+    }
+    fn statement(&mut self, block: &mut Vec<Stmt<'s>>) -> Result<()> {
+        let start = self.current().span;
+        let kind = if self.at("let") || self.at("var") {
+            let mutable = self.take("var");
+            if !mutable {
+                self.advance();
+            }
+            loop {
+                let (name, span) = self.ident()?;
+                let ty = if self.take(":") {
+                    Some(self.ty()?)
+                } else {
+                    None
+                };
+                self.expect("=")?;
+                let value = self.expr(0)?;
+                block.push(Stmt {
+                    span,
+                    kind: StmtKind::Let {
+                        name,
+                        mutable,
+                        ty,
+                        value,
+                    },
+                });
+                if !self.take(",") {
+                    break;
+                }
+                if self.at(";") {
+                    break;
+                }
+            }
+            self.expect(";")?;
+            return Ok(());
+        } else if self.take("return") {
+            let value = if self.at(";") {
+                Expr::new(start, ExprKind::Unit)?
+            } else {
+                self.expr(0)?
+            };
+            self.expect(";")?;
+            StmtKind::Return(value)
+        } else if self.take("assert") {
+            let condition = self.condition()?;
+            self.expect(";")?;
+            StmtKind::Assert(condition)
+        } else if self.take("if") {
+            let condition = self.condition()?;
+            let yes = self.block()?;
+            let no = if self.take("else") {
+                self.block()?
+            } else {
+                Vec::new()
+            };
+            StmtKind::If(condition, yes, no)
+        } else if self.take("while") {
+            StmtKind::While(self.condition()?, self.block()?)
+        } else if self.take("for") {
+            self.expect("(")?;
+            let (name, _) = self.ident()?;
+            self.expect("in")?;
+            let lo = self.expr(0)?;
+            self.expect("..")?;
+            let hi = self.expr(0)?;
+            self.expect(")")?;
+            StmtKind::For(name, lo, hi, self.block()?)
+        } else if self.at("{") {
+            StmtKind::Scope(self.block()?)
+        } else if self.at("break") || self.at("continue") {
+            let stop = self.take("break");
+            if !stop {
+                self.advance();
+            }
+            self.expect(";")?;
+            if stop {
+                StmtKind::Break
+            } else {
+                StmtKind::Continue
+            }
+        } else {
+            let expr = self.expr(0)?;
+            let compound = assignment_operator(self.current().kind);
+            if self.at("=") || compound.is_some() {
+                let ExprKind::Name(name) = expr.kind else {
+                    return Err(Diagnostic::new(
+                        "S0004",
+                        expr.span,
+                        "only local places are implemented",
+                    ));
+                };
+                self.advance();
+                let value = self.expr(0)?;
+                self.expect(";")?;
+                StmtKind::Assign {
+                    name,
+                    op: compound,
+                    value,
+                }
+            } else {
+                self.expect(";")?;
+                StmtKind::Evaluate(expr)
+            }
+        };
+        block.push(Stmt { span: start, kind });
+        Ok(())
+    }
+
+    fn expr(&mut self, min: u8) -> Result<Expr<'s>> {
+        self.nested(|this| {
+            let mut lhs = this.prefix()?;
+            let mut last_non_associative = None;
+            while let Some((prec, op, non_associative)) = binary_operator(this.current().kind) {
+                if prec < min {
+                    break;
+                }
+                if non_associative && last_non_associative == Some(prec) {
+                    return Err(this.error("comparison operators at this level do not associate"));
+                }
+                let span = this.advance().span;
+                let rhs = this.expr(prec + 1)?;
+                lhs = Expr::new(span, ExprKind::Binary(op, Box::new(lhs), Box::new(rhs)))?;
+                last_non_associative = non_associative.then_some(prec);
+            }
+            Ok(lhs)
+        })
+    }
+    fn prefix(&mut self) -> Result<Expr<'s>> {
+        let mut input = self.unary()?;
+        while self.take("as") {
+            let span = self.tokens[self.cursor - 1].span;
+            let ty = self.ty()?;
+            input = Expr::new(span, ExprKind::Cast(ty, Box::new(input)))?;
+        }
+        Ok(input)
+    }
+    fn unary(&mut self) -> Result<Expr<'s>> {
+        let token = self.current();
+        let operator = match token.kind {
+            Kind::Symbol("-") => Some(Unary::Neg),
+            Kind::Symbol("!") => Some(Unary::Not),
+            Kind::Symbol("~") => Some(Unary::BitNot),
+            _ => None,
+        };
+        if let Some(op) = operator {
+            self.advance();
+            let input = self.nested(Self::unary)?;
+            return Expr::new(token.span, ExprKind::Unary(op, Box::new(input)));
+        }
+        let kind = match token.kind {
+            Kind::Word("true" | "false") => {
+                self.advance();
+                ExprKind::Bool(token.kind == Kind::Word("true"))
+            }
+            Kind::Number(value) => {
+                self.advance();
+                ExprKind::Int(value.parse().map_err(|_| {
+                    Diagnostic::new("S0103", token.span, "integer literal exceeds 64 bits")
+                })?)
+            }
+            Kind::Symbol("(") => {
+                self.advance();
+                if self.take(")") {
+                    ExprKind::Unit
+                } else {
+                    let expr = self.expr(0)?;
+                    self.expect(")")?;
+                    return Ok(expr);
+                }
+            }
+            Kind::Word(name) if !reserved(name) => {
+                self.advance();
+                let (name, intrinsic) = if self.take("::") {
+                    if name != "core" {
+                        return Err(self.unsupported(
+                            "only trusted core intrinsics may use a qualified name here",
+                        ));
+                    }
+                    (self.ident()?.0, true)
+                } else {
+                    (name, false)
+                };
+                if intrinsic && name == "checked_cast" {
+                    self.expect("::")?;
+                    self.expect("<")?;
+                    let target = self.ty()?;
+                    self.expect(">")?;
+                    self.expect("(")?;
+                    let input = self.expr(0)?;
+                    self.expect(")")?;
+                    ExprKind::Cast(target, Box::new(input))
+                } else if self.take("(") {
+                    let mut args = Vec::new();
+                    while !self.at(")") {
+                        args.push(self.expr(0)?);
+                        if !self.take(",") {
+                            break;
+                        }
+                    }
+                    self.expect(")")?;
+                    ExprKind::Call(name, intrinsic, args)
+                } else if intrinsic {
+                    return Err(self.error("expected a call to the intrinsic"));
+                } else {
+                    ExprKind::Name(name)
+                }
+            }
+            _ => return Err(self.error("expected a scalar expression")),
+        };
+        Expr::new(token.span, kind)
+    }
+}
+
+fn reserved(name: &str) -> bool {
+    matches!(
+        name,
+        "_" | "fn"
+            | "pub"
+            | "for"
+            | "in"
+            | "if"
+            | "else"
+            | "while"
+            | "break"
+            | "continue"
+            | "return"
+            | "let"
+            | "var"
+            | "true"
+            | "false"
+            | "assert"
+            | "as"
+            | "match"
+            | "use"
+            | "struct"
+            | "enum"
+            | "mut"
+            | "requires"
+            | "ensures"
+            | "effects"
+            | "result"
+            | "bool"
+            | "i8"
+            | "i16"
+            | "i32"
+            | "i64"
+            | "isize"
+            | "u8"
+            | "u16"
+            | "u32"
+            | "u64"
+            | "usize"
+    )
+}
+
+fn binary_operator(kind: Kind<'_>) -> Option<(u8, Binary, bool)> {
+    use Binary::*;
+    let (precedence, op) = match kind {
+        Kind::Symbol("||") => (1, Or),
+        Kind::Symbol("&&") => (2, And),
+        Kind::Symbol("==") => (3, Eq),
+        Kind::Symbol("!=") => (3, Ne),
+        Kind::Symbol("<") => (4, Lt),
+        Kind::Symbol("<=") => (4, Le),
+        Kind::Symbol(">") => (4, Gt),
+        Kind::Symbol(">=") => (4, Ge),
+        Kind::Symbol("|") => (5, BitOr),
+        Kind::Symbol("^") => (6, BitXor),
+        Kind::Symbol("&") => (7, BitAnd),
+        Kind::Symbol("<<") => (8, Shl),
+        Kind::Symbol(">>") => (8, Shr),
+        Kind::Symbol("+") => (9, Add),
+        Kind::Symbol("-") => (9, Sub),
+        Kind::Symbol("*") => (10, Mul),
+        Kind::Symbol("/") => (10, Div),
+        Kind::Symbol("%") => (10, Rem),
+        _ => return None,
+    };
+    Some((precedence, op, matches!(precedence, 3 | 4)))
+}
+
+fn assignment_operator(kind: Kind<'_>) -> Option<Binary> {
+    use Binary::*;
+    Some(match kind {
+        Kind::Symbol("+=") => Add,
+        Kind::Symbol("-=") => Sub,
+        Kind::Symbol("*=") => Mul,
+        Kind::Symbol("/=") => Div,
+        Kind::Symbol("%=") => Rem,
+        Kind::Symbol("<<=") => Shl,
+        Kind::Symbol(">>=") => Shr,
+        Kind::Symbol("&=") => BitAnd,
+        Kind::Symbol("|=") => BitOr,
+        Kind::Symbol("^=") => BitXor,
+        _ => return None,
+    })
+}
