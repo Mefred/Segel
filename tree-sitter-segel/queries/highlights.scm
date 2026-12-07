@@ -1,13 +1,22 @@
 ;; ============================================================================
 ;; Tree-sitter syntax highlighting for the Segel programming language.
 ;;
-;; Covers the implemented surface syntax using node types that exist in the
-;; grammar. Keywords are matched as string literals; variable/type names are
-;; matched via the generic `identifier` node.
+;; Covers the full implemented surface syntax:
+;;   - Keywords (matched as string literals since they are not node types)
+;;   - Types (primitive, nominal, generic, array, unit)
+;;   - Functions, parameters, variables, enum variants, bindings
+;;   - Contextual constructors (.Ok, .Err, .BadTag, etc.)
+;;   - Literals (booleans, integers, typed integers)
+;;   - Operators (binary, unary, assignment, compound)
+;;   - Punctuation (brackets, delimiters)
+;;   - Contracts (requires, ensures)
+;;   - Builtins (core::wrapping_*, core::len, etc.)
+;;   - Field access and method calls
+;;   - Comments
 ;; ============================================================================
 
 ;; ---------------------------------------------------------------------------
-;; Reserved keywords (matched as string literals)
+;; Reserved keywords (matched as string literals within grammar rules)
 ;; Note: `use`, `struct`, `effects`, `result` are reserved by the lexer but
 ;; rejected by the parser, so they don't appear as token types.
 ;; ---------------------------------------------------------------------------
@@ -55,11 +64,37 @@
 (typed_integer_literal) @number
 
 ;; ---------------------------------------------------------------------------
-;; Names (all identifiers use the same highlight; specific roles like
-;; function names, parameters, variants share the `identifier` node)
+;; Names
 ;; ---------------------------------------------------------------------------
 
 (identifier) @variable
+
+;; Function names
+(function_declaration
+  name: (identifier) @function)
+
+;; Enum names
+(enum_declaration
+  name: (identifier) @type.definition)
+
+;; Enum variant names
+(enum_variant
+  name: (identifier) @type.definition)
+
+;; Parameter names
+(parameter
+  name: (identifier) @variable.parameter)
+
+;; Binding names (let/var)
+(binding
+  name: (identifier) @variable)
+
+;; Contextual enum constructors (.Ok, .Err, .BadTag, etc.)
+(contextual_variant_expression
+  variant: (identifier) @function.builtin)
+
+(variant_pattern
+  path: (identifier) @function.builtin)
 
 ;; ---------------------------------------------------------------------------
 ;; Punctuation
@@ -117,6 +152,13 @@
 "-" @operator
 "!" @operator
 "~" @operator
+
+;; ---------------------------------------------------------------------------
+;; Properties / field access
+;; ---------------------------------------------------------------------------
+
+(field_expression
+  field: (field_name) @property)
 
 ;; ---------------------------------------------------------------------------
 ;; Comments
