@@ -11,10 +11,5 @@
 (match_block_arm) @indent
 (match_value_arm) @indent
 
-;; Outdent closing braces so sibling constructs stay aligned.
-(block
-  "}" @end) @indent
-
 ;; Align `else` with its preceding `if`.
-(match_block_arm
-  "}" @end) @indent
+(match_block_arm) @indent

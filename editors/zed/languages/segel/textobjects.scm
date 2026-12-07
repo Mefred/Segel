@@ -4,4 +4,4 @@
 
 (enum_declaration) @class.around
 
-(comment) @comment.around
+(line_comment) @comment.around
