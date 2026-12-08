@@ -35,7 +35,7 @@ pub fn emit_object(checked: &CheckedModule) -> Result<Vec<u8>> {
     let ll_path = temp.path().join("program.ll");
     let o_path = temp.path().join("program.o");
     fs::write(&ll_path, &ir)?;
-    let status = Command::new("clang")
+    let output = Command::new("clang")
         .args([
             "-O2",
             "-c",
@@ -43,11 +43,11 @@ pub fn emit_object(checked: &CheckedModule) -> Result<Vec<u8>> {
             "-o",
             o_path.to_str().ok_or("invalid path")?,
         ])
-        .status()
+        .output()
         .map_err(|e| format!("failed to invoke clang: {e}"))?;
-    if !status.success() {
-        let _stderr = fs::read_to_string(&ll_path).unwrap_or_default();
-        return Err("clang failed to compile LLVM IR".into());
+    if !output.status.success() {
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        return Err(format!("clang failed to compile LLVM IR:\n{stderr}").into());
     }
     Ok(fs::read(&o_path)?)
 }
@@ -143,7 +143,7 @@ impl<'p> Builder<'p> {
             format!("segel_fn_{}", self.func_index(function))
         };
         let (params, param_names, rets) = self.signature(function);
-        let link = if is_entry { "export" } else { "internal" };
+        let link = if is_entry { "default" } else { "internal" };
         let ret_str = if rets.is_empty() {
             "void".into()
         } else {
@@ -422,10 +422,7 @@ impl<'p> Builder<'p> {
                     _ => unreachable!("non-scalar constant"),
                 };
                 let ty = value.ty();
-                let lt = reg_type(ty);
-                let t = self.temp();
-                self.emitln(format!("  {t} = {lt} {bits}"));
-                Ok((t, ty))
+                Ok((bits.to_string(), ty))
             }
             ExprKind::Local { slot } => {
                 let ty = function.locals[*slot];
@@ -498,7 +495,7 @@ impl<'p> Builder<'p> {
                     _ => unreachable!(),
                 };
                 let t = self.temp();
-                self.emitln(format!("  {t} = {lt} {instr} {a}, {b}"));
+                self.emitln(format!("  {t} = {instr} {lt} {a}, {b}"));
                 Ok((t, at))
             }
             Binary::Eq => {
@@ -548,7 +545,7 @@ impl<'p> Builder<'p> {
                     _ => unreachable!(),
                 };
                 let t = self.temp();
-                self.emitln(format!("  {t} = {lt} {op_str} {a}, {b}"));
+                self.emitln(format!("  {t} = {op_str} {lt} {a}, {b}"));
                 Ok((t, at))
             }
             Binary::RotateLeft | Binary::RotateRight => {
@@ -590,5 +587,29 @@ impl<'p> Builder<'p> {
             Type::Enum(_) => "i128".into(),
             ty => reg_type(ty),
         }
+    }
+}
+
+#[cfg(test)]
+#[cfg(feature = "llvm")]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn emit_object_produces_valid_elf() {
+        let source = "pub fn main() -> i32 { return 42; }";
+        let module = segel_frontend::check(source).expect("check should succeed");
+        let object = emit_object(&module).expect("emit_object should succeed");
+        assert!(!object.is_empty(), "object should not be empty");
+        assert_eq!(&object[..4], b"\x7fELF", "object should be an ELF file");
+    }
+
+    #[test]
+    fn emit_object_binary_arithmetic() {
+        let source = "pub fn main() -> i32 { return 3 + 4 * 2; }";
+        let module = segel_frontend::check(source).expect("check should succeed");
+        let object = emit_object(&module).expect("emit_object should succeed");
+        assert!(!object.is_empty());
+        assert_eq!(&object[..4], b"\x7fELF");
     }
 }
