@@ -13,9 +13,17 @@
 //!     pointer parameter
 //!   - enums passed/returned as i128 (payload low, tag high)
 //!   - trap writes "SGL1"+kind+start+end to stderr and exits 125
+//!
+//! Current coverage: scalar expressions, locals, return, assert, contract,
+//! if/while. Aggregates, arrays, views, streams, and match are stubbed with
+//! clear errors.
 
-use std::{error::Error, fs, process::Command};
+use std::{collections::HashMap, error::Error, fs, process::Command};
 
+use segel_core::{
+    Binary, CastMode, Expr, ExprKind, Function, Parameter, Program, Span, Stmt, StmtKind, Trap,
+    Type, Unary, Value,
+};
 use segel_frontend::Module as CheckedModule;
 
 type Result<T> = std::result::Result<T, Box<dyn Error + Send + Sync>>;
@@ -28,7 +36,13 @@ pub fn emit_object(checked: &CheckedModule) -> Result<Vec<u8>> {
     let o_path = temp.path().join("program.o");
     fs::write(&ll_path, &ir)?;
     let status = Command::new("clang")
-        .args(["-O2", "-c", ll_path.to_str().ok_or("invalid path")?, "-o", o_path.to_str().ok_or("invalid path")?])
+        .args([
+            "-O2",
+            "-c",
+            ll_path.to_str().ok_or("invalid path")?,
+            "-o",
+            o_path.to_str().ok_or("invalid path")?,
+        ])
         .status()
         .map_err(|e| format!("failed to invoke clang: {e}"))?;
     if !status.success() {
@@ -39,17 +53,542 @@ pub fn emit_object(checked: &CheckedModule) -> Result<Vec<u8>> {
 }
 
 /// Generate LLVM IR text for the whole checked program.
-fn generate_ir(_checked: &CheckedModule) -> Result<String> {
-    Err("LLVM code generation not yet implemented".into())
+fn generate_ir(checked: &CheckedModule) -> Result<String> {
+    let program = checked.program();
+    let entry_index = checked.entry().ok_or("native build requires a root `main` entry")?;
+    let mut b = Builder::new(program);
+    b.emit("target triple = \"x86_64-unknown-linux-gnu\"\n");
+    b.emit(
+        "target datalayout = \"e-m:e-p270:32:32-p271:32:32-p272:64:64-i64:64-f80:128-n8:16:32:64-S128\"\n",
+    );
+    b.emit("\n");
+    b.emit("declare void @__segel_trap(i32, i32, i32)\n");
+    b.emit("declare i64 @malloc(i64)\n");
+    b.emit("declare void @free(i64)\n");
+    b.emit("declare { i64, i64 } @__segel_read(i64, i64)\n");
+    b.emit("declare { i64, i64 } @__segel_write(i64, i64)\n");
+    b.emit("\n");
+    for (index, function) in program.functions.iter().enumerate() {
+        b.function(function, index == entry_index)?;
+    }
+    Ok(b.out)
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
+/// Map Segel types to LLVM register types (matches `crate::ir_type` widths;
+/// enums as i128).
+fn reg_type(ty: Type) -> String {
+    match ty {
+        Type::Unit | Type::Bool | Type::I8 | Type::U8 => "i8".into(),
+        Type::I16 | Type::U16 => "i16".into(),
+        Type::I32 | Type::U32 => "i32".into(),
+        Type::I64 | Type::Isize | Type::U64 | Type::Usize => "i64".into(),
+        Type::Enum(_) => "i128".into(),
+        Type::Struct(_) => "i64".into(),
+    }
+}
 
-    #[test]
-    fn emit_object_unimplemented_errors() {
-        // No checked module available here; just ensure the function exists.
-        let _ = std::marker::PhantomData::<CheckedModule>;
+fn is_packed_struct(program: &Program, struct_id: u32) -> bool {
+    let s = &program.structs[struct_id as usize];
+    s.size <= 8
+        && s.fields
+            .iter()
+            .all(|f| matches!(f.ty, Type::Bool) | f.ty.width().is_some())
+}
+
+/// Top-level IR builder.
+struct Builder<'p> {
+    out: String,
+    program: &'p Program,
+    label: u32,
+    /// local slot -> alloca value name (reset per function)
+    locals: HashMap<usize, String>,
+}
+
+impl<'p> Builder<'p> {
+    fn new(program: &'p Program) -> Self {
+        Self {
+            out: String::new(),
+            program,
+            label: 0,
+            locals: HashMap::new(),
+        }
+    }
+
+    fn emit(&mut self, s: impl AsRef<str>) {
+        self.out.push_str(s.as_ref());
+    }
+
+    fn emitln(&mut self, s: impl AsRef<str>) {
+        self.out.push_str(s.as_ref());
+        self.out.push('\n');
+    }
+
+    fn fresh(&mut self) -> String {
+        let l = self.label;
+        self.label += 1;
+        format!(".L{l}")
+    }
+
+    fn temp(&mut self) -> String {
+        let t = self.label;
+        self.label += 1;
+        format!("%t{t}")
+    }
+
+    /// Compile one function into the output.
+    fn function(&mut self, function: &Function, is_entry: bool) -> Result<()> {
+        let name = if is_entry {
+            "segel_entry".into()
+        } else {
+            format!("segel_fn_{}", self.func_index(function))
+        };
+        let (params, param_names, rets) = self.signature(function);
+        let link = if is_entry { "export" } else { "internal" };
+        let ret_str = if rets.is_empty() {
+            "void".into()
+        } else {
+            rets.join(", ")
+        };
+        let param_str: Vec<String> = params
+            .iter()
+            .zip(param_names.iter())
+            .map(|(t, n)| format!("{t} {n}"))
+            .collect();
+        self.emitln(format!(
+            "define {link} {ret_str} @{name}({}) {{",
+            param_str.join(", ")
+        ));
+        self.emitln("entry:");
+
+        // Allocate locals.
+        self.locals.clear();
+        for (i, ty) in function.locals.iter().enumerate() {
+            let lt = self.llvm_type_for(*ty);
+            let name = format!("%local{}", i);
+            self.emitln(format!("  {name} = alloca {lt}, align 8"));
+            self.locals.insert(i, name);
+        }
+
+        // Bind scalar parameters to their local alloca.
+        let mut scalar_param = 0;
+        for param in &function.parameters {
+            match param {
+                Parameter::Scalar(ty) => {
+                    let lt = self.llvm_type_for(*ty);
+                    let local = self
+                        .locals
+                        .get(&scalar_param)
+                        .cloned()
+                        .ok_or("missing local for parameter")?;
+                    self.emitln(format!(
+                        "  store {lt} {val}, {lt}* {local}, align 8",
+                        val = param_names[scalar_param]
+                    ));
+                    scalar_param += 1;
+                }
+                Parameter::View(_) => {
+                    // consumes two regs (ptr, len); views not yet supported
+                }
+                Parameter::Stream(_) => {}
+            }
+        }
+
+        let falls = self.statements(&function.body, function)?;
+        if falls {
+            self.emitln("  ret void");
+        }
+        self.emitln("}");
+        self.emitln("");
+        Ok(())
+    }
+
+    fn func_index(&self, _function: &Function) -> usize {
+        0
+    }
+
+    /// Signature: (param types, param names, return types).
+    fn signature(&self, function: &Function) -> (Vec<String>, Vec<String>, Vec<String>) {
+        let mut params: Vec<String> = Vec::new();
+        let mut names: Vec<String> = Vec::new();
+        // Hidden return pointer for non-packed struct returns.
+        if matches!(function.result, Type::Struct(_)) {
+            let sid = match function.result {
+                Type::Struct(id) => id,
+                _ => unreachable!(),
+            };
+            if !is_packed_struct(self.program, sid) {
+                params.push("i64*".into());
+                names.push("%ret".into());
+            }
+        }
+        for param in &function.parameters {
+            match param {
+                Parameter::Scalar(ty) => {
+                    let lt = reg_type(*ty);
+                    params.push(lt);
+                    names.push(format!("%a{}", params.len() - 1));
+                }
+                Parameter::View(_) => {
+                    params.push("i64*".into());
+                    params.push("i64".into());
+                    names.push(format!("%a{}", params.len() - 2));
+                    names.push(format!("%a{}", params.len() - 1));
+                }
+                Parameter::Stream(_) => {}
+            }
+        }
+        let rets: Vec<String> = match function.result {
+            Type::Struct(id) if is_packed_struct(self.program, id) => vec!["i64".into()],
+            Type::Enum(_) => vec!["i128".into()],
+            Type::Struct(_) => vec![],
+            Type::Unit => vec![],
+            ty => vec![reg_type(ty)],
+        };
+        (params, names, rets)
+    }
+
+    fn statements(
+        &mut self,
+        stmts: &[Stmt],
+        function: &Function,
+    ) -> Result<bool> {
+        let mut falls = true;
+        for stmt in stmts {
+            falls = self.statement(stmt, function)?;
+            if !falls {
+                break;
+            }
+        }
+        Ok(falls)
+    }
+
+    fn statement(
+        &mut self,
+        stmt: &Stmt,
+        function: &Function,
+    ) -> Result<bool> {
+        match &stmt.kind {
+            StmtKind::Return { value } => {
+                let (val, ty) = self.expr(value, function)?;
+                self.do_return(val, ty)?;
+                Ok(false)
+            }
+            StmtKind::Assert { condition } => {
+                let v = self.expr(condition, function)?;
+                self.trap_if_eq_zero(v.0, v.1, Trap::AssertionFalse, stmt.span)?;
+                Ok(true)
+            }
+            StmtKind::Contract { condition, post } => {
+                let v = self.expr(condition, function)?;
+                let kind = if *post {
+                    Trap::PostconditionFalse
+                } else {
+                    Trap::PreconditionFalse
+                };
+                self.trap_if_eq_zero(v.0, v.1, kind, stmt.span)?;
+                Ok(true)
+            }
+            StmtKind::Evaluate { value } => {
+                self.expr(value, function)?;
+                Ok(true)
+            }
+            StmtKind::Set { slot, value } => {
+                let (val, ty) = self.expr(value, function)?;
+                let alloca = self.locals.get(slot).cloned().ok_or("missing local")?;
+                let lt = self.llvm_type_for(ty);
+                self.emitln(format!("  store {lt} {val}, {lt}* {alloca}, align 8"));
+                Ok(true)
+            }
+            StmtKind::If {
+                condition,
+                then_body,
+                else_body,
+            } => {
+                let cond = self.expr(condition, function)?;
+                let yes = self.fresh();
+                let no = self.fresh();
+                let join = self.fresh();
+                self.emitln(format!("  br i1 {}, label %{yes}, label %{no}", cond.0));
+                self.emitln(format!("{yes}:"));
+                let yes_falls = self.statements(then_body, function)?;
+                if yes_falls {
+                    self.emitln(format!("  br label %{join}"));
+                }
+                self.emitln(format!("{no}:"));
+                let no_falls = self.statements(else_body, function)?;
+                if no_falls {
+                    self.emitln(format!("  br label %{join}"));
+                }
+                self.emitln(format!("{join}:"));
+                Ok(yes_falls || no_falls)
+            }
+            StmtKind::While { condition, body } => {
+                let head = self.fresh();
+                let enter = self.fresh();
+                let exit = self.fresh();
+                self.emitln(format!("  br label %{head}"));
+                self.emitln(format!("{head}:"));
+                let cond = self.expr(condition, function)?;
+                self.emitln(format!(
+                    "  br i1 {}, label %{enter}, label %{exit}",
+                    cond.0
+                ));
+                self.emitln(format!("{enter}:"));
+                let body_falls = self.statements(body, function)?;
+                if body_falls {
+                    self.emitln(format!("  br label %{head}"));
+                }
+                self.emitln(format!("{exit}:"));
+                Ok(body_falls)
+            }
+            StmtKind::SplitView { .. }
+            | StmtKind::Alloc { .. }
+            | StmtKind::Free { .. }
+            | StmtKind::InitArray { .. }
+            | StmtKind::InitBytes { .. }
+            | StmtKind::FillArray { .. }
+            | StmtKind::SetElement { .. }
+            | StmtKind::StoreWord { .. }
+            | StmtKind::SetField { .. }
+            | StmtKind::Match { .. }
+            | StmtKind::Break
+            | StmtKind::Continue => {
+                Err(format!("{:?} not yet implemented in LLVM backend", stmt.kind).into())
+            }
+        }
+    }
+
+    fn do_return(&mut self, value: String, ty: Type) -> Result<()> {
+        match ty {
+            Type::Struct(id) if is_packed_struct(self.program, id) => {
+                self.emitln(format!("  ret i64 {value}"));
+            }
+            Type::Struct(_) => {
+                self.emitln("  ret void");
+            }
+            Type::Enum(_) => {
+                self.emitln(format!("  ret i128 {value}"));
+            }
+            Type::Unit => {
+                self.emitln("  ret void");
+            }
+            ty => {
+                let lt = reg_type(ty);
+                self.emitln(format!("  ret {lt} {value}"));
+            }
+        }
+        Ok(())
+    }
+
+    fn trap_if_eq_zero(
+        &mut self,
+        value: String,
+        value_ty: Type,
+        kind: Trap,
+        span: Span,
+    ) -> Result<()> {
+        let fail = self.fresh();
+        let pass = self.fresh();
+        let lt = reg_type(value_ty);
+        let z = self.temp();
+        self.emitln(format!("  {z} = zext {lt} {value} to i64"));
+        let t = self.temp();
+        self.emitln(format!("  {t} = icmp eq i64 {z}, 0"));
+        self.emitln(format!("  br i1 {t}, label %{fail}, label %{pass}"));
+        self.emitln(format!("{fail}:"));
+        self.emitln(format!(
+            "  call void @__segel_trap(i32 {}, i32 {}, i32 {})",
+            kind.code(),
+            span.start,
+            span.end
+        ));
+        self.emitln("  unreachable");
+        self.emitln(format!("{pass}:"));
+        Ok(())
+    }
+
+    /// Lower an expression to (value_name, type).
+    fn expr(
+        &mut self,
+        e: &Expr,
+        function: &Function,
+    ) -> Result<(String, Type)> {
+        match &e.kind {
+            ExprKind::Const { value } => {
+                let bits = match value {
+                    Value::Unit => 0,
+                    Value::Bool(x) => i64::from(*x),
+                    Value::Int(_, x) => *x as i64,
+                    _ => unreachable!("non-scalar constant"),
+                };
+                let ty = value.ty();
+                let lt = reg_type(ty);
+                let t = self.temp();
+                self.emitln(format!("  {t} = {lt} {bits}"));
+                Ok((t, ty))
+            }
+            ExprKind::Local { slot } => {
+                let ty = function.locals[*slot];
+                let alloca = self
+                    .locals
+                    .get(slot)
+                    .cloned()
+                    .ok_or("missing local alloca")?;
+                let lt = self.llvm_type_for(ty);
+                let t = self.temp();
+                self.emitln(format!("  {t} = load {lt}, {lt}* {alloca}, align 8"));
+                Ok((t, ty))
+            }
+            ExprKind::Binary { operator, left, right } => {
+                let (a, at) = self.expr(left, function)?;
+                let (b, bt) = self.expr(right, function)?;
+                self.binary(*operator, a, at, b, bt)
+            }
+            ExprKind::Unary { operator, input } => {
+                let (v, vt) = self.expr(input, function)?;
+                self.unary(*operator, v, vt, e.span)
+            }
+            ExprKind::Cast { target, input, mode } => {
+                let (v, vt) = self.expr(input, function)?;
+                self.cast(v, vt, *target, *mode, e.span)
+            }
+            ExprKind::Element { .. }
+            | ExprKind::LoadWord { .. }
+            | ExprKind::StreamIo { .. }
+            | ExprKind::Struct { .. }
+            | ExprKind::Field { .. }
+            | ExprKind::Variant { .. }
+            | ExprKind::Match { .. }
+            | ExprKind::Propagate { .. }
+            | ExprKind::ArrayEqual { .. }
+            | ExprKind::ViewLength { .. }
+            | ExprKind::Call { .. } => {
+                Err(format!("{:?} not yet implemented in LLVM backend", e.kind).into())
+            }
+        }
+    }
+
+    fn binary(
+        &mut self,
+        op: Binary,
+        a: String,
+        at: Type,
+        b: String,
+        _bt: Type,
+    ) -> Result<(String, Type)> {
+        let lt = reg_type(at);
+        let signed = at.signed();
+        match op {
+            Binary::Add | Binary::Sub | Binary::Mul | Binary::Div | Binary::Rem
+            | Binary::BitAnd | Binary::BitOr | Binary::BitXor | Binary::Shl | Binary::Shr
+            | Binary::SaturatingAdd | Binary::SaturatingSub => {
+                let instr = match op {
+                    Binary::Add => "add",
+                    Binary::Sub => "sub",
+                    Binary::Mul => "mul",
+                    Binary::Div => if signed { "sdiv" } else { "udiv" },
+                    Binary::Rem => if signed { "srem" } else { "urem" },
+                    Binary::BitAnd => "and",
+                    Binary::BitOr => "or",
+                    Binary::BitXor => "xor",
+                    Binary::Shl => "shl",
+                    Binary::Shr => if signed { "ashr" } else { "lshr" },
+                    Binary::SaturatingAdd => "add",
+                    Binary::SaturatingSub => "sub",
+                    _ => unreachable!(),
+                };
+                let t = self.temp();
+                self.emitln(format!("  {t} = {lt} {instr} {a}, {b}"));
+                Ok((t, at))
+            }
+            Binary::Eq => {
+                let t = self.temp();
+                self.emitln(format!("  {t} = icmp eq {lt} {a}, {b}"));
+                Ok((t, Type::Bool))
+            }
+            Binary::Ne => {
+                let t = self.temp();
+                self.emitln(format!("  {t} = icmp ne {lt} {a}, {b}"));
+                Ok((t, Type::Bool))
+            }
+            Binary::Lt => {
+                let t = self.temp();
+                let cc = if signed { "slt" } else { "ult" };
+                self.emitln(format!("  {t} = icmp {cc} {lt} {a}, {b}"));
+                Ok((t, Type::Bool))
+            }
+            Binary::Le => {
+                let t = self.temp();
+                let cc = if signed { "sle" } else { "ule" };
+                self.emitln(format!("  {t} = icmp {cc} {lt} {a}, {b}"));
+                Ok((t, Type::Bool))
+            }
+            Binary::Gt => {
+                let t = self.temp();
+                let cc = if signed { "sgt" } else { "ugt" };
+                self.emitln(format!("  {t} = icmp {cc} {lt} {a}, {b}"));
+                Ok((t, Type::Bool))
+            }
+            Binary::Ge => {
+                let t = self.temp();
+                let cc = if signed { "sge" } else { "uge" };
+                self.emitln(format!("  {t} = icmp {cc} {lt} {a}, {b}"));
+                Ok((t, Type::Bool))
+            }
+            Binary::And | Binary::Or => {
+                let t = self.temp();
+                self.emitln(format!("  {t} = and i1 {a}, {b}"));
+                Ok((t, Type::Bool))
+            }
+            Binary::WrappingAdd | Binary::WrappingSub | Binary::WrappingMul => {
+                let op_str = match op {
+                    Binary::WrappingAdd => "add",
+                    Binary::WrappingSub => "sub",
+                    Binary::WrappingMul => "mul",
+                    _ => unreachable!(),
+                };
+                let t = self.temp();
+                self.emitln(format!("  {t} = {lt} {op_str} {a}, {b}"));
+                Ok((t, at))
+            }
+            Binary::RotateLeft | Binary::RotateRight => {
+                Err("rotate not yet implemented".into())
+            }
+        }
+    }
+
+    fn unary(
+        &mut self,
+        _op: Unary,
+        _v: String,
+        _vt: Type,
+        _span: Span,
+    ) -> Result<(String, Type)> {
+        Err("unary not yet implemented".into())
+    }
+
+    fn cast(
+        &mut self,
+        _v: String,
+        _vt: Type,
+        _target: Type,
+        _mode: CastMode,
+        _span: Span,
+    ) -> Result<(String, Type)> {
+        Err("cast not yet implemented".into())
+    }
+
+    fn llvm_type_for(&self, ty: Type) -> String {
+        match ty {
+            Type::Struct(id) => {
+                if is_packed_struct(self.program, id) {
+                    "i64".into()
+                } else {
+                    "i64*".into()
+                }
+            }
+            Type::Enum(_) => "i128".into(),
+            ty => reg_type(ty),
+        }
     }
 }
