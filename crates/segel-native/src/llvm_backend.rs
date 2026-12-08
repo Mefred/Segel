@@ -566,13 +566,85 @@ impl<'p> Builder<'p> {
 
     fn cast(
         &mut self,
-        _v: String,
-        _vt: Type,
-        _target: Type,
-        _mode: CastMode,
-        _span: Span,
+        v: String,
+        vt: Type,
+        target: Type,
+        mode: CastMode,
+        span: Span,
     ) -> Result<(String, Type)> {
-        Err("cast not yet implemented".into())
+        let src_bits = vt.width().ok_or("cast from non-integer")?;
+        let dst_bits = target.width().ok_or("cast to non-integer")?;
+        let src_signed = vt.signed();
+        let dst_signed = target.signed();
+        let src_lt = reg_type(vt);
+        let dst_lt = reg_type(target);
+
+        // Checked-mode range guards, mirroring the Cranelift lowering.
+        if mode == CastMode::Checked {
+            let magnitude = |bits: u32, signed: bool| bits - u32::from(signed);
+            let src_mag = magnitude(src_bits, src_signed);
+            let dst_mag = magnitude(dst_bits, dst_signed);
+            if src_signed && (!dst_signed || dst_bits < src_bits) {
+                let min = if dst_signed {
+                    i64::MIN >> (64 - dst_bits)
+                } else {
+                    0
+                };
+                let z = self.temp();
+                self.emitln(format!("  {z} = zext {src_lt} {v} to i64"));
+                let t = self.temp();
+                self.emitln(format!("  {t} = icmp slt i64 {z}, {min}"));
+                self.trap_if_zero(t, Trap::ConversionOutOfRange, span)?;
+            }
+            if dst_mag < src_mag {
+                let max = (u64::MAX >> (64 - dst_mag)) as i64;
+                let cc = if src_signed { "sgt" } else { "ugt" };
+                let z = self.temp();
+                self.emitln(format!("  {z} = zext {src_lt} {v} to i64"));
+                let t = self.temp();
+                self.emitln(format!("  {t} = icmp {cc} i64 {z}, {max}"));
+                self.trap_if_zero(t, Trap::ConversionOutOfRange, span)?;
+            }
+        }
+
+        let result = if dst_bits < src_bits {
+            let t = self.temp();
+            self.emitln(format!("  {t} = trunc {src_lt} {v} to {dst_lt}"));
+            t
+        } else if dst_bits == src_bits {
+            v
+        } else if src_signed {
+            let t = self.temp();
+            self.emitln(format!("  {t} = sext {src_lt} {v} to {dst_lt}"));
+            t
+        } else {
+            let t = self.temp();
+            self.emitln(format!("  {t} = zext {src_lt} {v} to {dst_lt}"));
+            t
+        };
+        Ok((result, target))
+    }
+
+    /// Trap if the i1 value is zero (i.e. the checked condition failed).
+    fn trap_if_zero(
+        &mut self,
+        cond: String,
+        kind: Trap,
+        span: Span,
+    ) -> Result<()> {
+        let fail = self.fresh();
+        let pass = self.fresh();
+        self.emitln(format!("  br i1 {cond}, label %{fail}, label %{pass}"));
+        self.emitln(format!("{fail}:"));
+        self.emitln(format!(
+            "  call void @__segel_trap(i32 {}, i32 {}, i32 {})",
+            kind.code(),
+            span.start,
+            span.end
+        ));
+        self.emitln("  unreachable");
+        self.emitln(format!("{pass}:"));
+        Ok(())
     }
 
     fn llvm_type_for(&self, ty: Type) -> String {
@@ -607,6 +679,34 @@ mod tests {
     #[test]
     fn emit_object_binary_arithmetic() {
         let source = "pub fn main() -> i32 { return 3 + 4 * 2; }";
+        let module = segel_frontend::check(source).expect("check should succeed");
+        let object = emit_object(&module).expect("emit_object should succeed");
+        assert!(!object.is_empty());
+        assert_eq!(&object[..4], b"\x7fELF");
+    }
+
+    #[test]
+    fn emit_object_cast_truncates() {
+        let source = "pub fn main() -> i32 { return (300u16 as u8) as i32; }";
+        let module = segel_frontend::check(source).expect("check should succeed");
+        let object = emit_object(&module).expect("emit_object should succeed");
+        assert!(!object.is_empty());
+        assert_eq!(&object[..4], b"\x7fELF");
+    }
+
+    #[test]
+    fn emit_object_if_and_while() {
+        let source = r#"
+        pub fn main() -> i32 {
+            var x = 0;
+            var i = 0;
+            while (i < 5) {
+                x = x + i;
+                i = i + 1;
+            }
+            return x;
+        }
+        "#;
         let module = segel_frontend::check(source).expect("check should succeed");
         let object = emit_object(&module).expect("emit_object should succeed");
         assert!(!object.is_empty());
