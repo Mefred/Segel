@@ -73,6 +73,7 @@ fn compare_islands(source: &str, overrides: &[(&str, Optimization)]) {
         optimization: Optimization::None,
         backend: segel_native::Backend::Cranelift,
         function_optimization,
+        function_backend: std::collections::BTreeMap::new(),
     };
     executable_with_options(&module, options, &filename).unwrap();
     run_checked(&filename, &expected);

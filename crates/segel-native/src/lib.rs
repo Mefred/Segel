@@ -75,6 +75,10 @@ pub struct BuildOptions {
     /// Per-function optimization overrides (function name -> opt level).
     /// Selection hook for optimization islands / selective hybrid compilation.
     pub function_optimization: std::collections::BTreeMap<String, Optimization>,
+    /// Per-function backend overrides (function name -> backend).
+    /// Selection hook for selective hybrid compilation: Cranelift (default) or
+    /// LLVM for individual functions.
+    pub function_backend: std::collections::BTreeMap<String, Backend>,
 }
 
 impl BuildOptions {
@@ -83,6 +87,7 @@ impl BuildOptions {
             optimization,
             backend: Backend::Cranelift,
             function_optimization: std::collections::BTreeMap::new(),
+            function_backend: std::collections::BTreeMap::new(),
         }
     }
 
@@ -91,6 +96,13 @@ impl BuildOptions {
             .get(function_name)
             .copied()
             .unwrap_or(self.optimization)
+    }
+
+    pub fn backend_for(&self, function_name: &str) -> Backend {
+        self.function_backend
+            .get(function_name)
+            .copied()
+            .unwrap_or(self.backend)
     }
 }
 

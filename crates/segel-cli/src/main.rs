@@ -168,6 +168,7 @@ fn build(args: &[std::ffi::OsString], graph: bool) -> Result<(), u8> {
         optimization,
         backend,
         function_optimization,
+        function_backend: std::collections::BTreeMap::new(),
     };
     segel_native::executable_with_options(&module, options, output).map_err(|failure| {
         eprintln!("{}: {failure}", input.display());
