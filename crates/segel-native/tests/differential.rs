@@ -1264,3 +1264,51 @@ fn llvm_backend_enum_call_chain_matches_model() {
     "#,
     );
 }
+
+#[cfg(feature = "llvm")]
+#[test]
+fn llvm_backend_packed_struct_matches_model() {
+    compare_llvm(
+        r#"
+        struct Point { x: u16, y: u16 }
+        fn make_point(x: u16, y: u16) -> Point { return Point { x: x, y: y }; }
+        pub fn main() -> i32 {
+            let p = make_point(3, 4);
+            return ((p.x as u32) + (p.y as u32)) as i32;
+        }
+    "#,
+    );
+}
+
+#[cfg(feature = "llvm")]
+#[test]
+fn llvm_backend_struct_set_field_matches_model() {
+    compare_llvm(
+        r#"
+        struct Point { x: u16, y: u16 }
+        pub fn main() -> i32 {
+            var p = Point { x: 1, y: 2 };
+            p.x = 10;
+            p.y = 20;
+            return ((p.x as u32) + (p.y as u32)) as i32;
+        }
+    "#,
+    );
+}
+
+#[cfg(feature = "llvm")]
+#[test]
+fn llvm_backend_nonpacked_struct_matches_model() {
+    compare_llvm(
+        r#"
+        struct Big { a: u32, b: u32, c: u32, d: u32, e: u32 }
+        fn sum(big: Big) -> u32 {
+            return big.a + big.b + big.c + big.d + big.e;
+        }
+        pub fn main() -> i32 {
+            var b = Big { a: 1, b: 2, c: 3, d: 4, e: 5 };
+            return sum(b) as i32;
+        }
+    "#,
+    );
+}

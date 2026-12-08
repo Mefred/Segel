@@ -22,7 +22,7 @@ use std::{collections::HashMap, error::Error, fs, path::Path, process::Command};
 
 use segel_core::{
     Argument, Binary, CastMode, Expr, ExprKind, Function, Parameter, Program, Span, Stmt, StmtKind,
-    Trap, Type, Unary, Value,
+    StructPlace, Trap, Type, Unary, Value,
 };
 use segel_frontend::Module as CheckedModule;
 
@@ -229,10 +229,21 @@ impl<'p> Builder<'p> {
                         .get(&scalar_param)
                         .cloned()
                         .ok_or("missing local for parameter")?;
-                    self.emitln(format!(
-                        "  store {lt} {val}, {lt}* {local}, align 8",
-                        val = param_names[scalar_param]
-                    ));
+                    let is_nonpacked_struct = match ty {
+                        Type::Struct(sid) => !is_packed_struct(self.program, *sid),
+                        _ => false,
+                    };
+                    if is_nonpacked_struct {
+                        self.emitln(format!(
+                            "  store ptr {val}, ptr {local}, align 8",
+                            val = param_names[scalar_param]
+                        ));
+                    } else {
+                        self.emitln(format!(
+                            "  store {lt} {val}, {lt}* {local}, align 8",
+                            val = param_names[scalar_param]
+                        ));
+                    }
                     scalar_param += 1;
                 }
                 Parameter::View(_) => {
@@ -268,7 +279,7 @@ impl<'p> Builder<'p> {
         for param in &function.parameters {
             match param {
                 Parameter::Scalar(ty) => {
-                    let lt = reg_type(*ty);
+                    let lt = self.llvm_type_for(*ty);
                     params.push(lt);
                     names.push(format!("%a{}", params.len() - 1));
                 }
@@ -332,7 +343,16 @@ impl<'p> Builder<'p> {
                 let (val, ty) = self.expr(value, function)?;
                 let alloca = self.locals.get(slot).cloned().ok_or("missing local")?;
                 let lt = self.llvm_type_for(ty);
-                self.emitln(format!("  store {lt} {val}, {lt}* {alloca}, align 8"));
+                let (is_nonpacked_struct, _struct_id) = match ty {
+                    Type::Struct(sid) => (!is_packed_struct(self.program, sid), sid),
+                    _ => (false, 0),
+                };
+                if is_nonpacked_struct {
+                    // Opaque pointers: store ptr into ptr.
+                    self.emitln(format!("  store ptr {val}, ptr {alloca}, align 8"));
+                } else {
+                    self.emitln(format!("  store {lt} {val}, {lt}* {alloca}, align 8"));
+                }
                 Ok(true)
             }
             StmtKind::If {
@@ -382,11 +402,87 @@ impl<'p> Builder<'p> {
             | StmtKind::FillArray { .. }
             | StmtKind::SetElement { .. }
             | StmtKind::StoreWord { .. }
-            | StmtKind::SetField { .. }
             | StmtKind::Match { .. }
             | StmtKind::Break
             | StmtKind::Continue => {
                 Err(format!("{:?} not yet implemented in LLVM backend", stmt.kind).into())
+            }
+            StmtKind::SetField {
+                place,
+                fields,
+                value,
+                update: _,
+            } => {
+                let (new_val, new_ty) = self.expr(value, function)?;
+                match place {
+                    StructPlace::Local { slot } => {
+                        let ty = function.locals[*slot];
+                        let Type::Struct(struct_id) = ty else {
+                            return Err("set_field on non-struct local".into());
+                        };
+                        let alloca = self.locals.get(slot).cloned().ok_or("missing local")?;
+                        if is_packed_struct(self.program, struct_id) {
+                            // Load current packed value.
+                            let cur_lt = self.llvm_type_for(ty);
+                            let cur = self.temp();
+                            self.emitln(format!(
+                                "  {cur} = load {cur_lt}, {cur_lt}* {alloca}, align 8"
+                            ));
+                            // Walk field path to find the target field.
+                            let mut cur_ty = ty;
+                            let mut bit_offset = 0u32;
+                            for &fidx in fields {
+                                let Type::Struct(sid) = cur_ty else {
+                                    return Err("set_field path through non-struct".into());
+                                };
+                                let fld = &self.program.structs[sid as usize].fields[fidx];
+                                bit_offset += fld.offset * 8;
+                                cur_ty = fld.ty;
+                            }
+                            let field_width = new_ty.width().unwrap_or(8);
+                            let mask: i64 = if field_width >= 64 {
+                                -1
+                            } else {
+                                (1i64 << field_width) - 1
+                            };
+                            // Mask the new value.
+                            let masked = self.temp();
+                            self.emitln(format!("  {masked} = and i64 {new_val}, {mask}"));
+                            let shifted = self.temp();
+                            self.emitln(format!("  {shifted} = shl i64 {masked}, {bit_offset}"));
+                            // Clear the field bits in the current value.
+                            let inv_mask: i64 = !(mask << bit_offset);
+                            let cleared = self.temp();
+                            self.emitln(format!("  {cleared} = and i64 {cur}, {inv_mask}"));
+                            let combined = self.temp();
+                            self.emitln(format!("  {combined} = or i64 {cleared}, {shifted}"));
+                            self.emitln(format!("  store i64 {combined}, i64* {alloca}, align 8"));
+                        } else {
+                            // Non-packed: store at base + field offset.
+                            let mut offset = 0u32;
+                            let mut cur_ty = ty;
+                            for &fidx in fields {
+                                let Type::Struct(sid) = cur_ty else {
+                                    return Err("set_field path through non-struct".into());
+                                };
+                                let fld = &self.program.structs[sid as usize].fields[fidx];
+                                offset += fld.offset;
+                                cur_ty = fld.ty;
+                            }
+                            let addr = self.temp();
+                            self.emitln(format!(
+                                "  {addr} = getelementptr i8, ptr {alloca}, i64 {}",
+                                offset
+                            ));
+                            let lt = reg_type(new_ty);
+                            self.emitln(format!("  store {lt} {new_val}, ptr {addr}, align 8"));
+                        }
+                        Ok(true)
+                    }
+                    StructPlace::Element { .. } => {
+                        Err("set_field on array element not yet implemented".into())
+                    }
+                }
             }
         }
     }
@@ -478,8 +574,16 @@ impl<'p> Builder<'p> {
                     .cloned()
                     .ok_or("missing local alloca")?;
                 let lt = self.llvm_type_for(ty);
+                let is_nonpacked_struct = match ty {
+                    Type::Struct(sid) => !is_packed_struct(self.program, sid),
+                    _ => false,
+                };
                 let t = self.temp();
-                self.emitln(format!("  {t} = load {lt}, {lt}* {alloca}, align 8"));
+                if is_nonpacked_struct {
+                    self.emitln(format!("  {t} = load ptr, ptr {alloca}, align 8"));
+                } else {
+                    self.emitln(format!("  {t} = load {lt}, {lt}* {alloca}, align 8"));
+                }
                 Ok((t, ty))
             }
             ExprKind::Binary {
@@ -506,8 +610,6 @@ impl<'p> Builder<'p> {
             ExprKind::Element { .. }
             | ExprKind::LoadWord { .. }
             | ExprKind::StreamIo { .. }
-            | ExprKind::Struct { .. }
-            | ExprKind::Field { .. }
             | ExprKind::Match { .. }
             | ExprKind::Propagate { .. }
             | ExprKind::ArrayEqual { .. }
@@ -518,6 +620,120 @@ impl<'p> Builder<'p> {
                 function: callee_index,
                 arguments,
             } => self.call(*callee_index, arguments, function),
+            ExprKind::Struct {
+                ty: struct_id,
+                fields,
+            } => {
+                let structure = &self.program.structs[*struct_id as usize];
+                if is_packed_struct(self.program, *struct_id) {
+                    // Pack field values into a single i64 register.
+                    let mut packed: Option<String> = None;
+                    for (field_index, field_expr) in fields {
+                        let (val, fty) = self.expr(field_expr, function)?;
+                        // Zext field value to i64 for bit manipulation.
+                        let val_lt = reg_type(fty);
+                        let val_i64 = if val_lt == "i64" {
+                            val.clone()
+                        } else {
+                            let t = self.temp();
+                            self.emitln(format!("  {t} = zext {val_lt} {val} to i64"));
+                            t
+                        };
+                        let field = &structure.fields[*field_index];
+                        let bit_offset = field.offset * 8;
+                        let field_width = fty.width().unwrap_or(8);
+                        let mask: i64 = if field_width >= 64 {
+                            -1
+                        } else {
+                            (1i64 << field_width) - 1
+                        };
+                        let masked = self.temp();
+                        self.emitln(format!("  {masked} = and i64 {val_i64}, {mask}"));
+                        let shifted = self.temp();
+                        self.emitln(format!("  {shifted} = shl i64 {masked}, {bit_offset}"));
+                        packed = Some(match packed {
+                            None => shifted,
+                            Some(prev) => {
+                                let combined = self.temp();
+                                self.emitln(format!("  {combined} = or i64 {prev}, {shifted}"));
+                                combined
+                            }
+                        });
+                    }
+                    let packed = packed.ok_or("struct with no fields")?;
+                    Ok((packed, Type::Struct(*struct_id)))
+                } else {
+                    // Non-packed struct: allocate memory, store fields, return pointer.
+                    let layout = self.program.layout(Type::Struct(*struct_id));
+                    let ptr = self.temp();
+                    self.emitln(format!(
+                        "  {ptr} = alloca i8, i64 {}, align {}",
+                        layout.size, layout.align
+                    ));
+                    for (field_index, field_expr) in fields {
+                        let (val, fty) = self.expr(field_expr, function)?;
+                        let field = &structure.fields[*field_index];
+                        let addr = self.temp();
+                        self.emitln(format!(
+                            "  {addr} = getelementptr i8, ptr {ptr}, i64 {}",
+                            field.offset
+                        ));
+                        let ft_lt = reg_type(fty);
+                        self.emitln(format!("  store {ft_lt} {val}, {ft_lt}* {addr}, align 8"));
+                    }
+                    Ok((ptr, Type::Struct(*struct_id)))
+                }
+            }
+            ExprKind::Field { base, field } => {
+                let (base_val, base_ty) = self.expr(base, function)?;
+                let Type::Struct(struct_id) = base_ty else {
+                    return Err("field access on non-struct".into());
+                };
+                let structure = &self.program.structs[struct_id as usize];
+                let fld = &structure.fields[*field];
+                if is_packed_struct(self.program, struct_id) {
+                    // Extract field bits from packed i64.
+                    let bit_offset = fld.offset * 8;
+                    let field_width = fld.ty.width().unwrap_or(8);
+                    let mask: i64 = if field_width >= 64 {
+                        -1
+                    } else {
+                        (1i64 << field_width) - 1
+                    };
+                    let shifted = self.temp();
+                    self.emitln(format!("  {shifted} = lshr i64 {base_val}, {bit_offset}"));
+                    let masked = self.temp();
+                    self.emitln(format!("  {masked} = and i64 {shifted}, {mask}"));
+                    let result = if fld.ty.width().unwrap_or(8) < 64 && fld.ty.signed() {
+                        // Sign-extend for signed narrow fields.
+                        let ext = self.temp();
+                        self.emitln(format!("  {ext} = sext i64 {masked} to i64"));
+                        ext
+                    } else {
+                        masked
+                    };
+                    // Truncate i64 result to the field's native type.
+                    let result_lt = reg_type(fld.ty);
+                    if result_lt != "i64" {
+                        let truncated = self.temp();
+                        self.emitln(format!("  {truncated} = trunc i64 {result} to {result_lt}"));
+                        Ok((truncated, fld.ty))
+                    } else {
+                        Ok((result, fld.ty))
+                    }
+                } else {
+                    // Non-packed: load from memory at base + offset.
+                    let addr = self.temp();
+                    self.emitln(format!(
+                        "  {addr} = getelementptr i8, ptr {base_val}, i64 {}",
+                        fld.offset
+                    ));
+                    let lt = reg_type(fld.ty);
+                    let t = self.temp();
+                    self.emitln(format!("  {t} = load {lt}, {lt}* {addr}, align 8"));
+                    Ok((t, fld.ty))
+                }
+            }
             ExprKind::Variant { ty, tag, payload } => {
                 let payload_val = match payload {
                     Some(p) => {
@@ -820,7 +1036,7 @@ impl<'p> Builder<'p> {
                 if is_packed_struct(self.program, id) {
                     "i64".into()
                 } else {
-                    "i64*".into()
+                    "ptr".into()
                 }
             }
             Type::Enum(_) => "i128".into(),
