@@ -25,19 +25,27 @@ fn struct_register_return_type(
     struct_id: u32,
 ) -> Option<types::Type> {
     let structure = &program.structs[struct_id as usize];
-    let mut total_size = 0u32;
+    let mut packed_end = 0u32;
     for field in &structure.fields {
         match field.ty {
             segel_core::Type::Struct(_) | segel_core::Type::Enum(_) => return None,
-            ty if ty.width().is_some() => {
-                total_size += ty.width().unwrap_or(8) / 8;
+            ty if ty.width().is_some() || matches!(ty, segel_core::Type::Bool) => {
+                let size = (ty.width().unwrap_or(8) / 8).max(1);
+                if field.offset != packed_end {
+                    return None;
+                }
+                packed_end += size;
             }
             _ => return None,
         }
     }
-    match total_size {
-        1 | 2 | 4 | 8 => Some(types::I64),
-        _ => None,
+    if packed_end <= structure.size
+        && structure.size <= 8
+        && matches!(structure.size, 1 | 2 | 4 | 8)
+    {
+        Some(types::I64)
+    } else {
+        None
     }
 }
 

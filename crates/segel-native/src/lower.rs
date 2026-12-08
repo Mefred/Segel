@@ -97,7 +97,7 @@ fn compute_struct_layouts(program: &Program) -> Vec<Option<StructLayoutInfo>> {
     let mut layouts = vec![None; program.structs.len()];
     for (id, structure) in program.structs.iter().enumerate() {
         let mut fields = Vec::new();
-        let mut total_size = 0u32;
+        let mut packed_end = 0u32;
         let mut ok = true;
         collect_leaf_fields(
             program,
@@ -105,27 +105,34 @@ fn compute_struct_layouts(program: &Program) -> Vec<Option<StructLayoutInfo>> {
             structure,
             &mut Vec::new(),
             &mut fields,
-            &mut total_size,
+            &mut packed_end,
             &mut ok,
         );
-        // Only pack structs with power-of-two byte sizes that fit in a register.
-        // This avoids over-reading/over-writing when loading/storing packed values.
-        if ok && matches!(total_size, 1 | 2 | 4 | 8) {
-            layouts[id] = Some(StructLayoutInfo { fields, total_size });
+        // Pack scalar-only structs with no internal padding that fit in one 8-byte register.
+        // `packed_end` is the end of the last field; `structure.size` may include trailing padding.
+        if ok
+            && packed_end <= structure.size
+            && structure.size <= 8
+            && matches!(structure.size, 1 | 2 | 4 | 8)
+        {
+            layouts[id] = Some(StructLayoutInfo {
+                fields,
+                total_size: structure.size,
+            });
         }
     }
     layouts
 }
 
-/// Collect scalar fields from a struct. Only structs whose field layout has
-/// no internal padding (field offsets match sequential packing) are eligible.
+/// Collect scalar fields from a struct. Rejects internal padding (field offsets must
+/// match sequential packing). Bool is supported as a 1-byte scalar.
 fn collect_leaf_fields(
     _program: &Program,
     _struct_id: u32,
     structure: &StructType,
     path: &mut Vec<usize>,
     fields: &mut Vec<(Vec<usize>, Type, u32)>,
-    total_size: &mut u32,
+    packed_end: &mut u32,
     ok: &mut bool,
 ) {
     for (index, field) in structure.fields.iter().enumerate() {
@@ -137,14 +144,13 @@ fn collect_leaf_fields(
             }
             ty if ty.width().is_some() || matches!(ty, Type::Bool) => {
                 let size = (ty.width().unwrap_or(8) / 8).max(1);
-                // Require no internal padding: this field's core offset must match
-                // the packed offset we've accumulated.
-                if field.offset != *total_size {
+                // Reject internal padding.
+                if field.offset != *packed_end {
                     *ok = false;
                 }
-                let bit_offset = (*total_size) * 8;
+                let bit_offset = (*packed_end) * 8;
                 fields.push((path.clone(), ty, bit_offset));
-                *total_size += size;
+                *packed_end += size;
             }
             _ => {
                 *ok = false;
@@ -1714,15 +1720,5 @@ pub(crate) fn ir_type(ty: Type) -> ir::Type {
         32 => types::I32,
         64 => types::I64,
         _ => unreachable!("supported scalar width"),
-    }
-}
-
-fn packed_store_type(total_size: u32) -> ir::Type {
-    match total_size {
-        1 => types::I8,
-        2 => types::I16,
-        4 => types::I32,
-        8 => types::I64,
-        _ => unreachable!("unsupported packed struct size"),
     }
 }
