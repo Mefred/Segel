@@ -51,14 +51,39 @@ fn struct_register_return_type(
 
 type Result<T> = std::result::Result<T, Box<dyn Error + Send + Sync>>;
 
-#[derive(Clone, Copy, Debug, Default)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Optimization {
     None,
     #[default]
     Speed,
 }
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Backend {
+    #[default]
+    Cranelift,
+}
+
+#[derive(Clone, Copy, Debug, Default)]
+pub struct BuildOptions {
+    pub optimization: Optimization,
+    pub backend: Backend,
+}
+
+impl BuildOptions {
+    pub fn new(optimization: Optimization) -> Self {
+        Self {
+            optimization,
+            backend: Backend::Cranelift,
+        }
+    }
+}
+
 pub fn object(checked: &CheckedModule, optimization: Optimization) -> Result<Vec<u8>> {
+    object_with_options(checked, BuildOptions::new(optimization))
+}
+
+pub fn object_with_options(checked: &CheckedModule, options: BuildOptions) -> Result<Vec<u8>> {
     let entry = checked
         .entry()
         .ok_or("native build requires a root `main` entry")?;
@@ -66,10 +91,15 @@ pub fn object(checked: &CheckedModule, optimization: Optimization) -> Result<Vec
     let target: target_lexicon::Triple = "x86_64-unknown-linux-gnu"
         .parse()
         .map_err(|err| format!("invalid native target: {err}"))?;
+    if options.backend != Backend::Cranelift {
+        return Err(
+            "only the Cranelift backend is implemented; LLVM backend selection is reserved".into(),
+        );
+    }
     let mut settings = settings::builder();
     settings.set(
         "opt_level",
-        match optimization {
+        match options.optimization {
             Optimization::None => "none",
             Optimization::Speed => "speed",
         },
@@ -169,7 +199,7 @@ pub fn object(checked: &CheckedModule, optimization: Optimization) -> Result<Vec
                 streams,
             },
             function,
-            optimization,
+            options.optimization,
         );
         module.define_function(id, &mut context)?;
         module.clear_context(&mut context);
@@ -180,6 +210,14 @@ pub fn object(checked: &CheckedModule, optimization: Optimization) -> Result<Vec
 pub fn executable(
     checked: &CheckedModule,
     optimization: Optimization,
+    output: &Path,
+) -> Result<()> {
+    executable_with_options(checked, BuildOptions::new(optimization), output)
+}
+
+pub fn executable_with_options(
+    checked: &CheckedModule,
+    options: BuildOptions,
     output: &Path,
 ) -> Result<()> {
     if !cfg!(all(target_os = "linux", target_arch = "x86_64")) {
@@ -195,7 +233,10 @@ pub fn executable(
     let object_path = staging.path().join("program.o");
     let startup = staging.path().join("startup.S");
     let executable = staging.path().join("program");
-    fs::write(object_path.as_path(), object(checked, optimization)?)?;
+    fs::write(
+        object_path.as_path(),
+        object_with_options(checked, options)?,
+    )?;
     fs::write(startup.as_path(), include_bytes!("startup.S"))?;
     let mut link = Command::new("cc");
     link.args(["-nostdlib", "-static", "-Wl,--build-id=none", "-o"])

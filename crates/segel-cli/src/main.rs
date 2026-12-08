@@ -9,7 +9,7 @@ use segel_frontend::{Diagnostic, Module};
 use segel_model::{Failure, Limits};
 use segel_native::Optimization;
 
-const USAGE: &str = "Usage: segel check [--json] <file.sg|project.sgproject>\n       segel eval <file.sg|project.sgproject>\n       segel build [--no-opt] <file.sg|project.sgproject> -o <executable>\n       segel session [project.sgproject]\n       segel construct\n       segel build-graph [--no-opt] <snapshot.json> -o <executable>";
+const USAGE: &str = "Usage: segel check [--json] <file.sg|project.sgproject>\n       segel eval <file.sg|project.sgproject>\n       segel build [--no-opt] [--backend=cranelift] <file.sg|project.sgproject> -o <executable>\n       segel session [project.sgproject]\n       segel construct\n       segel build-graph [--no-opt] [--backend=cranelift] <snapshot.json> -o <executable>";
 
 fn main() -> ExitCode {
     match run(env::args_os().skip(1).collect()) {
@@ -104,11 +104,29 @@ fn session_failure(error: std::io::Error) -> u8 {
 }
 
 fn build(args: &[std::ffi::OsString], graph: bool) -> Result<(), u8> {
-    let (args, optimization) = match args {
-        [flag, rest @ ..] if flag == "--no-opt" => (rest, Optimization::None),
-        _ => (args, Optimization::Speed),
-    };
-    let [input, flag, output] = args else {
+    let mut optimization = Optimization::Speed;
+    let mut backend = segel_native::Backend::Cranelift;
+    let mut rest = Vec::new();
+    let mut i = 0;
+    while i < args.len() {
+        let arg = &args[i];
+        if arg == "--no-opt" {
+            optimization = Optimization::None;
+        } else if arg == "--backend=cranelift" {
+            backend = segel_native::Backend::Cranelift;
+        } else if arg == "--backend=llvm" {
+            // Reserved for selective hybrid compilation. Keep the Cranelift path free of LLVM init/cost.
+            eprintln!("LLVM backend is not implemented yet (Cranelift is the default/fast path)");
+            return Err(2);
+        } else if let Some(value) = arg.to_str().and_then(|s| s.strip_prefix("--backend=")) {
+            eprintln!("unknown backend `{value}` (supported: cranelift)");
+            return Err(2);
+        } else {
+            rest.push(arg.clone());
+        }
+        i += 1;
+    }
+    let [input, flag, output] = rest.as_slice() else {
         eprintln!("{USAGE}");
         return Err(2);
     };
@@ -131,7 +149,11 @@ fn build(args: &[std::ffi::OsString], graph: bool) -> Result<(), u8> {
         }
         source.check(false)?
     };
-    segel_native::executable(&module, optimization, output).map_err(|failure| {
+    let options = segel_native::BuildOptions {
+        optimization,
+        backend,
+    };
+    segel_native::executable_with_options(&module, options, output).map_err(|failure| {
         eprintln!("{}: {failure}", input.display());
         1
     })
