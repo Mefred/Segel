@@ -1,0 +1,23 @@
+[
+  {
+    "name": "add_i32",
+    "spec": "Write a Segel program that defines a pure function add(a:i32,b:i32)->i32 returning a+b and a pub fn main()->i32 that returns add(20,22).",
+    "signature": "fn add(a:i32,b:i32) -> i32; pub fn main() -> i32",
+    "build_and_run": true,
+    "expected_exit": 42
+  },
+  {
+    "name": "clamp_u16",
+    "spec": "Write a Segel program with fn clamp_u16(x:u16, lo:u16, hi:u16)->u16 that returns lo when x<lo, hi when x>hi, else x. main returns 0 when clamp_u16(5,10,20)==10 and clamp_u16(30,10,20)==20 and clamp_u16(15,10,20)==15, else 1.",
+    "signature": "fn clamp_u16(x:u16, lo:u16, hi:u16) -> u16; pub fn main() -> i32",
+    "build_and_run": true,
+    "expected_exit": 0
+  },
+  {
+    "name": "sum_array",
+    "spec": "Write a Segel program that sums a fixed [i32;4] array literal [1,2,3,4] in main and returns the sum as i32 (should be 10). Use valid Segel syntax.",
+    "signature": "pub fn main() -> i32",
+    "build_and_run": true,
+    "expected_exit": 10
+  }
+]
