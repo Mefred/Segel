@@ -62,12 +62,17 @@ pub enum Optimization {
 pub enum Backend {
     #[default]
     Cranelift,
+    /// Reserved for selective/hybrid compilation. Not implemented yet.
+    Llvm,
 }
 
-#[derive(Clone, Copy, Debug, Default)]
+#[derive(Clone, Debug, Default)]
 pub struct BuildOptions {
     pub optimization: Optimization,
     pub backend: Backend,
+    /// Per-function optimization overrides (function name -> opt level).
+    /// Selection hook for optimization islands / selective hybrid compilation.
+    pub function_optimization: std::collections::BTreeMap<String, Optimization>,
 }
 
 impl BuildOptions {
@@ -75,7 +80,15 @@ impl BuildOptions {
         Self {
             optimization,
             backend: Backend::Cranelift,
+            function_optimization: std::collections::BTreeMap::new(),
         }
+    }
+
+    pub fn optimization_for(&self, function_name: &str) -> Optimization {
+        self.function_optimization
+            .get(function_name)
+            .copied()
+            .unwrap_or(self.optimization)
     }
 }
 
@@ -93,7 +106,7 @@ pub fn object_with_options(checked: &CheckedModule, options: BuildOptions) -> Re
         .map_err(|err| format!("invalid native target: {err}"))?;
     if options.backend != Backend::Cranelift {
         return Err(
-            "only the Cranelift backend is implemented; LLVM backend selection is reserved".into(),
+            "LLVM backend is not implemented yet; Cranelift is the default/fast path (selection is reserved for hybrid compilation)".into(),
         );
     }
     let mut settings = settings::builder();
@@ -199,7 +212,7 @@ pub fn object_with_options(checked: &CheckedModule, options: BuildOptions) -> Re
                 streams,
             },
             function,
-            options.optimization,
+            options.optimization_for(&function.name),
         );
         module.define_function(id, &mut context)?;
         module.clear_context(&mut context);
