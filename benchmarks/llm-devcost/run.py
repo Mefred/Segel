@@ -227,16 +227,19 @@ def main() -> int:
         if found:
             segel = found
 
+    task_bytes = Path(args.tasks).read_bytes()
     meta = {
         "kind": "local-ollama-devcost",
         "timestamp_unix": int(time.time()),
         "platform": platform.platform(),
         "python": sys.version,
+        "machine": platform.machine(),
         "cwd": os.getcwd(),
         "base_url": args.base_url,
         "model": args.model,
         "segel": segel,
         "segel_sha256": __import__("hashlib").sha256(Path(segel).read_bytes()).hexdigest() if Path(segel).exists() else None,
+        "tasks_sha256": __import__("hashlib").sha256(task_bytes).hexdigest(),
         "options": {"temperature": args.temperature, "seed": args.seed},
         "max_attempts": args.max_attempts,
         "tasks_file": str(Path(args.tasks).resolve()),

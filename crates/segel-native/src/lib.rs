@@ -109,6 +109,15 @@ pub fn object_with_options(checked: &CheckedModule, options: BuildOptions) -> Re
             "LLVM backend is not implemented yet; Cranelift is the default/fast path (selection is reserved for hybrid compilation)".into(),
         );
     }
+    if options
+        .function_optimization
+        .values()
+        .any(|opt| *opt != options.optimization)
+    {
+        return Err(
+            "per-function optimization islands are not implemented yet (interface reserved; Cranelift module uses a single opt level)".into(),
+        );
+    }
     let mut settings = settings::builder();
     settings.set(
         "opt_level",
