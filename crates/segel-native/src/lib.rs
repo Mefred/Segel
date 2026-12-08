@@ -286,11 +286,16 @@ pub fn objects_with_options(
         } else if !matches!(function.result, segel_core::Type::Struct(_)) {
             sig.returns.push(AbiParam::new(ir_type(function.result)));
         }
-        let (name, exported) = if index == entry {
-            ("segel_entry".to_owned(), Linkage::Export)
-        } else if is_llvm_fn[index] {
+        let (name, exported) = if is_llvm_fn[index] {
+            if index == entry {
+                // Entry function on LLVM: Cranelift does not declare it at all;
+                // the LLVM module defines segel_entry as the entry point.
+                continue;
+            }
             // LLVM-selected function: import in Cranelift module (body defined in LLVM module).
             (format!("segel_fn_{index}"), Linkage::Import)
+        } else if index == entry {
+            ("segel_entry".to_owned(), Linkage::Export)
         } else {
             // Export when islands or LLVM hybrid are used so cross-object calls resolve.
             (

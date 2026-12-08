@@ -21,8 +21,8 @@
 use std::{collections::HashMap, error::Error, fs, path::Path, process::Command};
 
 use segel_core::{
-    Argument, ArrayBase, Binary, CastMode, Expr, ExprKind, Function, Parameter, Program, Span,
-    Stmt, StmtKind, StructPlace, Trap, Type, Unary, Value,
+    Argument, ArrayBase, Binary, CastMode, Expr, ExprKind, Function, MatchArm, Parameter, Program,
+    Span, Stmt, StmtKind, StructPlace, Trap, Type, Unary, Value,
 };
 use segel_frontend::Module as CheckedModule;
 
@@ -461,10 +461,131 @@ impl<'p> Builder<'p> {
             | StmtKind::Free { .. }
             | StmtKind::InitBytes { .. }
             | StmtKind::StoreWord { .. }
-            | StmtKind::Match { .. }
             | StmtKind::Break
             | StmtKind::Continue => {
                 Err(format!("{:?} not yet implemented in LLVM backend", stmt.kind).into())
+            }
+            StmtKind::Match { input, arms } => {
+                // Split enum i128 into payload (low i64) and tag (high i64).
+                let (input_val, _input_ty) = self.expr(input, function)?;
+                let payload = self.temp();
+                self.emitln(format!("  {payload} = trunc i128 {input_val} to i64"));
+                let tag = self.temp();
+                self.emitln(format!("  {tag} = lshr i128 {input_val}, 64"));
+                let tag_trunc = self.temp();
+                self.emitln(format!("  {tag_trunc} = trunc i64 {tag} to i64"));
+
+                let join = self.fresh();
+                let fallback = self.fresh();
+
+                // Separate default arm (None tag) from tagged arms.
+                let mut switch_entries: Vec<(u32, String)> = Vec::new();
+                let mut default_arm: Option<&MatchArm<Vec<Stmt>>> = None;
+                let arm_blocks: Vec<String> = arms.iter().map(|_| self.fresh()).collect();
+
+                for (arm, block) in arms.iter().zip(arm_blocks.iter()) {
+                    match arm.tag {
+                        Some(t) => switch_entries.push((t, block.clone())),
+                        None => default_arm = Some(arm),
+                    }
+                }
+
+                self.emit(format!("  switch i64 {tag_trunc}, label %{}", fallback));
+                for (t, block) in &switch_entries {
+                    self.emit(format!(" [i64 {t}, label %{block}]"));
+                }
+                self.emitln("");
+
+                // Emit each tagged arm block.
+                let mut falls_vec: Vec<bool> = Vec::new();
+                for (arm, block) in arms.iter().zip(arm_blocks.iter()) {
+                    if arm.tag.is_none() {
+                        continue; // default arm emitted at fallback
+                    }
+                    self.emitln(format!("{block}:"));
+                    // Bind payload to local if this arm has a bind slot.
+                    if let Some(bind_slot) = arm.bind {
+                        let alloca = self
+                            .locals
+                            .get(&bind_slot)
+                            .cloned()
+                            .ok_or("missing local")?;
+                        let ty = function.locals[bind_slot];
+                        let lt = self.llvm_type_for(ty);
+                        // Unpack payload: for enum payloads, re-wrap as i128; otherwise truncate.
+                        let payload_val = match ty {
+                            Type::Enum(_) => {
+                                let empty = self.temp();
+                                self.emitln(format!("  {empty} = i64 0"));
+                                let combined = self.temp();
+                                self.emitln(format!("  {combined} = or i128 (zext i64 {empty} to i128), (shl i128 (zext i64 {payload} to i128), 64)"));
+                                combined
+                            }
+                            _ if lt == "i64" => payload.clone(),
+                            _ => {
+                                let t = self.temp();
+                                self.emitln(format!("  {t} = trunc i64 {payload} to {lt}"));
+                                t
+                            }
+                        };
+                        self.emitln(format!(
+                            "  store {lt} {payload_val}, {lt}* {alloca}, align 8"
+                        ));
+                    }
+                    let arm_falls = self.statements(&arm.body, function)?;
+                    if arm_falls {
+                        self.emitln(format!("  br label %{join}"));
+                    }
+                    falls_vec.push(arm_falls);
+                }
+
+                // Fallback block: default arm or trap.
+                self.emitln(format!("{fallback}:"));
+                let fallback_falls = if let Some(default_arm) = default_arm {
+                    // Emit default arm body.
+                    let bind_slot = default_arm.bind;
+                    if let Some(slot) = bind_slot {
+                        let alloca = self.locals.get(&slot).cloned().ok_or("missing local")?;
+                        let ty = function.locals[slot];
+                        let lt = self.llvm_type_for(ty);
+                        let payload_val = match ty {
+                            Type::Enum(_) => {
+                                let empty = self.temp();
+                                self.emitln(format!("  {empty} = i64 0"));
+                                let combined = self.temp();
+                                self.emitln(format!("  {combined} = or i128 (zext i64 {empty} to i128), (shl i128 (zext i64 {payload} to i128), 64)"));
+                                combined
+                            }
+                            _ if lt == "i64" => payload.clone(),
+                            _ => {
+                                let t = self.temp();
+                                self.emitln(format!("  {t} = trunc i64 {payload} to {lt}"));
+                                t
+                            }
+                        };
+                        self.emitln(format!(
+                            "  store {lt} {payload_val}, {lt}* {alloca}, align 8"
+                        ));
+                    }
+                    let default_falls = self.statements(&default_arm.body, function)?;
+                    if default_falls {
+                        self.emitln(format!("  br label %{join}"));
+                    }
+                    default_falls
+                } else {
+                    // No default arm: trap on no match.
+                    self.emitln(format!(
+                        "  call void @__segel_trap(i32 {}, i32 {}, i32 {})",
+                        Trap::IndexOutOfBounds.code(),
+                        stmt.span.start,
+                        stmt.span.end
+                    ));
+                    self.emitln("  unreachable");
+                    false
+                };
+
+                self.emitln(format!("{join}:"));
+                Ok(falls_vec.iter().any(|f| *f) || fallback_falls)
             }
             StmtKind::SetElement {
                 array,

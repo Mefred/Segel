@@ -1357,3 +1357,90 @@ fn llvm_backend_array_fill_matches_model() {
     "#,
     );
 }
+
+#[cfg(feature = "llvm")]
+fn compare_hybrid(source: &str, llvm_fns: &[&str]) {
+    let module =
+        segel_frontend::check(source).unwrap_or_else(|failure| panic!("{failure:?}\n{source}"));
+    let expected = evaluate(
+        module.program(),
+        module.entry().unwrap(),
+        &[],
+        Limits {
+            fuel: 2_000_000,
+            ..Limits::default()
+        },
+    );
+    let temp = tempfile::tempdir().unwrap();
+    let exe = temp.path().join("program");
+    let mut function_backend = std::collections::BTreeMap::new();
+    for fn_name in llvm_fns {
+        function_backend.insert(fn_name.to_string(), segel_native::Backend::Llvm);
+    }
+    let options = segel_native::BuildOptions {
+        optimization: Optimization::None,
+        backend: segel_native::Backend::Cranelift,
+        function_optimization: std::collections::BTreeMap::new(),
+        function_backend,
+    };
+    segel_native::executable_with_options(&module, options, &exe).unwrap();
+    run_checked(&exe, &expected);
+}
+
+#[cfg(feature = "llvm")]
+#[test]
+fn hybrid_split_add_llvm_matches_model() {
+    compare_hybrid(
+        r#"
+        fn add(a: i32, b: i32) -> i32 { return a + b; }
+        pub fn main() -> i32 { return add(20, 22); }
+    "#,
+        &["add"],
+    );
+}
+
+#[cfg(feature = "llvm")]
+#[test]
+fn hybrid_split_mul_llvm_matches_model() {
+    compare_hybrid(
+        r#"
+        fn mul(a: i32, b: i32) -> i32 { return a * b; }
+        pub fn main() -> i32 { return mul(6, 7); }
+    "#,
+        &["mul"],
+    );
+}
+
+#[cfg(feature = "llvm")]
+#[test]
+fn hybrid_main_on_llvm_matches_model() {
+    compare_hybrid(
+        r#"
+        pub fn main() -> i32 {
+            var x: i32 = 0;
+            var i: i32 = 0;
+            while (i < 10) {
+                x = x + i;
+                i = i + 1;
+            }
+            return x;
+        }
+    "#,
+        &["main"],
+    );
+}
+
+#[cfg(feature = "llvm")]
+#[test]
+fn hybrid_multiple_fns_split_matches_model() {
+    compare_hybrid(
+        r#"
+        fn add(a: i32, b: i32) -> i32 { return a + b; }
+        fn mul(a: i32, b: i32) -> i32 { return a * b; }
+        pub fn main() -> i32 {
+            return add(mul(3, 4), mul(5, 6));
+        }
+    "#,
+        &["add", "mul"],
+    );
+}
