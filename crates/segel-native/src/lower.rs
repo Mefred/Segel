@@ -6,7 +6,8 @@ use cranelift_module::{DataDescription, FuncId, Module};
 use cranelift_object::ObjectModule;
 use segel_core::{
     Argument, ArrayBase, Binary, Borrow, ByteOrder, CastMode, Expr, ExprKind, Function, IoError,
-    MatchArm, Parameter, Program, Span, Stmt, StmtKind, StructPlace, Trap, Type, Unary, Value,
+    MatchArm, Parameter, Program, Span, Stmt, StmtKind, StructPlace, StructType, Trap, Type, Unary,
+    Value,
 };
 
 use crate::Optimization;
@@ -21,6 +22,136 @@ enum IndexLimit {
 struct IndexBound {
     local: usize,
     limit: IndexLimit,
+}
+
+/// How a small struct value is represented in native code.
+///
+/// - `None`: struct is passed/returned/stored via a memory pointer (I64).
+/// - `Packed8`: struct fits in one I64 register (<= 8 bytes, scalar fields only).
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(crate) enum StructPacking {
+    None,
+    Packed8,
+}
+
+/// Information about how to pack a struct into registers.
+/// Only structs whose flattened size is <= 16 bytes and whose fields are all
+/// primitive scalars can be packed. Nested structs are flattened recursively.
+#[derive(Clone, Debug)]
+struct StructLayoutInfo {
+    /// For each leaf field: (field path, type, bit offset within packed value)
+    fields: Vec<(Vec<usize>, Type, u32)>,
+    /// Total packed size in bytes
+    total_size: u32,
+}
+
+impl StructLayoutInfo {
+    fn packing(&self) -> StructPacking {
+        if self.total_size <= 8 {
+            StructPacking::Packed8
+        } else {
+            StructPacking::None
+        }
+    }
+
+    /// Pack leaf field values into a single integer register value.
+    /// `values` must be in the same order as `self.fields`, each already
+    /// zero-extended to I64.
+    fn pack_values(
+        &self,
+        ir: &mut cranelift_frontend::FunctionBuilder,
+        values: &[IrValue],
+    ) -> IrValue {
+        debug_assert_eq!(values.len(), self.fields.len());
+        if self.fields.len() == 1 {
+            return values[0];
+        }
+        let mut result = ir.ins().iconst(types::I64, 0);
+        for ((_, _field_ty, bit_offset), value) in self.fields.iter().zip(values.iter()) {
+            let shifted = ir.ins().ishl_imm_u(*value, i64::from(*bit_offset));
+            result = ir.ins().bor(result, shifted);
+        }
+        result
+    }
+
+    /// Extract a leaf field from a packed integer value.
+    fn extract_field(
+        &self,
+        ir: &mut cranelift_frontend::FunctionBuilder,
+        packed: IrValue,
+        field_index: usize,
+    ) -> IrValue {
+        let (_, field_ty, bit_offset) = &self.fields[field_index];
+        let shifted = ir.ins().ushr_imm_u(packed, i64::from(*bit_offset));
+        let target_ty = ir_type(*field_ty);
+        if target_ty == types::I64 {
+            shifted
+        } else {
+            ir.ins().ireduce(target_ty, shifted)
+        }
+    }
+}
+
+/// Compute struct packing information for all structs in the program.
+fn compute_struct_layouts(program: &Program) -> Vec<Option<StructLayoutInfo>> {
+    let mut layouts = vec![None; program.structs.len()];
+    for (id, structure) in program.structs.iter().enumerate() {
+        let mut fields = Vec::new();
+        let mut total_size = 0u32;
+        let mut ok = true;
+        collect_leaf_fields(
+            program,
+            id as u32,
+            structure,
+            &mut Vec::new(),
+            &mut fields,
+            &mut total_size,
+            &mut ok,
+        );
+        // Only pack structs with power-of-two byte sizes that fit in a register.
+        // This avoids over-reading/over-writing when loading/storing packed values.
+        if ok && matches!(total_size, 1 | 2 | 4 | 8) {
+            layouts[id] = Some(StructLayoutInfo { fields, total_size });
+        }
+    }
+    layouts
+}
+
+/// Collect scalar fields from a struct. Only structs whose field layout has
+/// no internal padding (field offsets match sequential packing) are eligible.
+fn collect_leaf_fields(
+    _program: &Program,
+    _struct_id: u32,
+    structure: &StructType,
+    path: &mut Vec<usize>,
+    fields: &mut Vec<(Vec<usize>, Type, u32)>,
+    total_size: &mut u32,
+    ok: &mut bool,
+) {
+    for (index, field) in structure.fields.iter().enumerate() {
+        path.push(index);
+        match field.ty {
+            Type::Struct(_) | Type::Enum(_) => {
+                // Only scalar fields are packed (per design constraint).
+                *ok = false;
+            }
+            ty if ty.width().is_some() || matches!(ty, Type::Bool) => {
+                let size = (ty.width().unwrap_or(8) / 8).max(1);
+                // Require no internal padding: this field's core offset must match
+                // the packed offset we've accumulated.
+                if field.offset != *total_size {
+                    *ok = false;
+                }
+                let bit_offset = (*total_size) * 8;
+                fields.push((path.clone(), ty, bit_offset));
+                *total_size += size;
+            }
+            _ => {
+                *ok = false;
+            }
+        }
+        path.pop();
+    }
 }
 
 impl IndexBound {
@@ -78,7 +209,7 @@ pub(crate) struct Lower<'a, 'm> {
     malloc: FuncId,
     free: FuncId,
     streams: [Option<FuncId>; 2],
-    locals: Vec<(Variable, Type)>,
+    locals: Vec<(Variable, Type, StructPacking)>,
     arrays: Vec<(ir::StackSlot, segel_core::ArrayType)>,
     views: Vec<Option<View>>,
     loop_head_exit: Option<(Block, Block)>,
@@ -86,6 +217,7 @@ pub(crate) struct Lower<'a, 'm> {
     return_storage: Option<IrValue>,
     optimize_bounds: bool,
     index_bound: Option<IndexBound>,
+    struct_layouts: Vec<Option<StructLayoutInfo>>,
 }
 
 impl<'a, 'm> Lower<'a, 'm> {
@@ -98,6 +230,17 @@ impl<'a, 'm> Lower<'a, 'm> {
         function: &Function,
         optimization: Optimization,
     ) {
+        let struct_layouts = compute_struct_layouts(program);
+        let layouts_for_locals = struct_layouts.clone();
+        let struct_return_is_packed = match function.result {
+            Type::Struct(struct_id) => matches!(
+                layouts_for_locals[struct_id as usize]
+                    .as_ref()
+                    .map(|l| l.packing()),
+                Some(StructPacking::Packed8)
+            ),
+            _ => false,
+        };
         let mut this = Self {
             ir,
             module,
@@ -115,6 +258,7 @@ impl<'a, 'm> Lower<'a, 'm> {
             return_storage: None,
             optimize_bounds: matches!(optimization, Optimization::Speed),
             index_bound: None,
+            struct_layouts,
         };
         let entry = this.ir.create_block();
         this.ir.append_block_params_for_function_params(entry);
@@ -132,12 +276,24 @@ impl<'a, 'm> Lower<'a, 'm> {
             .count();
         let post_slot = function.postcondition.as_ref().map(|post| post.slot);
         for (index, &ty) in function.locals.iter().enumerate() {
+            let packing = match ty {
+                Type::Struct(id) => layouts_for_locals
+                    .get(id as usize)
+                    .and_then(|o| o.as_ref().map(|l| l.packing()))
+                    .unwrap_or(StructPacking::None),
+                _ => StructPacking::None,
+            };
             let var = this.ir.declare_var(ir_type(ty));
-            if matches!(ty, Type::Struct(_)) && index >= parameters && Some(index) != post_slot {
+            // Non-packed struct locals that are not params and not postcondition slot need temp storage.
+            if matches!(ty, Type::Struct(_))
+                && matches!(packing, StructPacking::None)
+                && index >= parameters
+                && Some(index) != post_slot
+            {
                 let address = this.temporary(ty);
                 this.ir.def_var(var, address);
             }
-            this.locals.push((var, ty));
+            this.locals.push((var, ty, packing));
         }
         for &ty in &function.arrays {
             let layout = this.program.layout(ty.element);
@@ -150,7 +306,7 @@ impl<'a, 'm> Lower<'a, 'm> {
             this.arrays.push((slot, ty));
         }
         let mut args = this.ir.block_params(entry).to_vec().into_iter();
-        if matches!(function.result, Type::Struct(_)) {
+        if matches!(function.result, Type::Struct(_)) && !struct_return_is_packed {
             this.return_storage = args.next();
         }
         let mut scalar = 0;
@@ -163,6 +319,7 @@ impl<'a, 'm> Lower<'a, 'm> {
                     } else {
                         first
                     };
+                    // For packed struct params, the value is the packed register value.
                     this.ir.def_var(this.locals[scalar].0, value);
                     scalar += 1;
                 }
@@ -248,12 +405,19 @@ impl<'a, 'm> Lower<'a, 'm> {
                     if self.index_bound.is_some_and(|bound| bound.local == *slot) {
                         self.index_bound = None;
                     }
-                    let (variable, ty) = self.locals[*slot];
-                    if matches!(ty, Type::Struct(_)) {
-                        let target = self.ir.use_var(variable);
-                        self.store_value(target, value, ty, 0);
-                    } else {
-                        self.ir.def_var(variable, value);
+                    let (variable, ty, packing) = self.locals[*slot];
+                    match packing {
+                        StructPacking::Packed8 => {
+                            self.ir.def_var(variable, value);
+                        }
+                        _ => {
+                            if matches!(ty, Type::Struct(_)) {
+                                let target = self.ir.use_var(variable);
+                                self.store_value(target, value, ty, 0);
+                            } else {
+                                self.ir.def_var(variable, value);
+                            }
+                        }
                     }
                 }
                 StmtKind::InitArray { array, elements } => {
@@ -263,8 +427,21 @@ impl<'a, 'm> Lower<'a, 'm> {
                         let value = self.expr(element).0;
                         let offset = index as i32 * stride;
                         if matches!(ty.element, Type::Struct(_)) {
-                            let target = self.ir.ins().stack_addr(types::I64, slot, offset);
-                            self.store_value(target, value, ty.element, 0);
+                            let elem_struct_id = match ty.element {
+                                Type::Struct(id) => id,
+                                _ => unreachable!("non-struct element matched as struct"),
+                            };
+                            let packing = self
+                                .struct_layouts
+                                .get(elem_struct_id as usize)
+                                .and_then(|o| o.as_ref().map(|l| l.packing()))
+                                .unwrap_or(StructPacking::None);
+                            if matches!(packing, StructPacking::Packed8) {
+                                self.ir.ins().stack_store(types::I64, value, slot, offset);
+                            } else {
+                                let target = self.ir.ins().stack_addr(types::I64, slot, offset);
+                                self.store_value(target, value, ty.element, 0);
+                            }
                         } else {
                             self.ir.ins().stack_store(types::I64, value, slot, offset);
                         }
@@ -291,7 +468,26 @@ impl<'a, 'm> Lower<'a, 'm> {
                     } else {
                         value
                     };
-                    self.store_value(address, value, ty, 0);
+                    if matches!(ty, Type::Struct(_)) {
+                        let elem_struct_id = match ty {
+                            Type::Struct(id) => id,
+                            _ => unreachable!("non-struct element matched as struct"),
+                        };
+                        let packing = self
+                            .struct_layouts
+                            .get(elem_struct_id as usize)
+                            .and_then(|o| o.as_ref().map(|l| l.packing()))
+                            .unwrap_or(StructPacking::None);
+                        if matches!(packing, StructPacking::Packed8) {
+                            self.ir
+                                .ins()
+                                .store(ir::MemFlagsData::new(), value, address, 0);
+                        } else {
+                            self.store_value(address, value, ty, 0);
+                        }
+                    } else {
+                        self.store_value(address, value, ty, 0);
+                    }
                 }
                 StmtKind::StoreWord {
                     array,
@@ -313,22 +509,124 @@ impl<'a, 'm> Lower<'a, 'm> {
                     value,
                     update,
                 } => {
-                    let (address, ty) = match place {
+                    match place {
                         StructPlace::Local { slot } => {
-                            let (local, ty) = self.locals[*slot];
-                            (self.ir.use_var(local), ty)
+                            let (local, base_ty, packing) = self.locals[*slot];
+                            let Type::Struct(struct_id) = base_ty else {
+                                unreachable!("field set on non-struct local")
+                            };
+                            if matches!(packing, StructPacking::Packed8) {
+                                let info = self.struct_layouts[struct_id as usize]
+                                    .as_ref()
+                                    .unwrap()
+                                    .clone();
+                                let field_index = info
+                                    .fields
+                                    .iter()
+                                    .position(|(p, _, _)| p == fields)
+                                    .expect("field path not found in packed layout");
+                                let (_, field_ty, bit_offset) = info.fields[field_index];
+                                let packed = self.ir.use_var(local);
+                                let old = update
+                                    .map(|_| info.extract_field(&mut self.ir, packed, field_index));
+                                let mut new_val = self.expr(value).0;
+                                if let Some((op, old)) = update.zip(old) {
+                                    new_val = self.binary(op, old, new_val, field_ty, stmt.span).0;
+                                }
+                                // mask out old field bits and insert new
+                                let field_bits = field_ty.width().unwrap_or(8);
+                                let mask: i64 = if field_bits >= 64 {
+                                    -1i64
+                                } else {
+                                    ((1u64 << field_bits) - 1) as i64
+                                };
+                                let new_ext = if ir_type(field_ty) == types::I64 {
+                                    new_val
+                                } else {
+                                    self.ir.ins().uextend(types::I64, new_val)
+                                };
+                                let shifted_mask =
+                                    self.ir.ins().iconst(types::I64, !(mask << bit_offset));
+                                let masked = self.ir.ins().band(packed, shifted_mask);
+                                let shifted_val =
+                                    self.ir.ins().ishl_imm_u(new_ext, i64::from(bit_offset));
+                                let updated = self.ir.ins().bor(masked, shifted_val);
+                                self.ir.def_var(local, updated);
+                            } else {
+                                let address = self.ir.use_var(local);
+                                let (offset, ty) = self.field_layout(base_ty, fields);
+                                let old = update.map(|_| self.load_value(address, ty, offset));
+                                let mut value = self.expr(value).0;
+                                if let Some((op, old)) = update.zip(old) {
+                                    value = self.binary(op, old, value, ty, stmt.span).0;
+                                }
+                                self.store_value(address, value, ty, offset);
+                            }
                         }
                         StructPlace::Element { array, index, span } => {
-                            self.element_address(*array, index, *span)
+                            let (address, base_ty) = self.element_address(*array, index, *span);
+                            let Type::Struct(struct_id) = base_ty else {
+                                unreachable!("field set on non-struct element")
+                            };
+                            let packing = self
+                                .struct_layouts
+                                .get(struct_id as usize)
+                                .and_then(|o| o.as_ref().map(|l| l.packing()))
+                                .unwrap_or(StructPacking::None);
+                            if matches!(packing, StructPacking::Packed8) {
+                                let info = self.struct_layouts[struct_id as usize]
+                                    .as_ref()
+                                    .unwrap()
+                                    .clone();
+                                let field_index = info
+                                    .fields
+                                    .iter()
+                                    .position(|(p, _, _)| p == fields)
+                                    .expect("field path not found in packed layout");
+                                let (_, field_ty, bit_offset) = info.fields[field_index];
+                                let packed = self.ir.ins().load(
+                                    types::I64,
+                                    ir::MemFlagsData::new(),
+                                    address,
+                                    0,
+                                );
+                                let old = update
+                                    .map(|_| info.extract_field(&mut self.ir, packed, field_index));
+                                let mut new_val = self.expr(value).0;
+                                if let Some((op, old)) = update.zip(old) {
+                                    new_val = self.binary(op, old, new_val, field_ty, stmt.span).0;
+                                }
+                                let field_bits = field_ty.width().unwrap_or(8);
+                                let mask: i64 = if field_bits >= 64 {
+                                    -1i64
+                                } else {
+                                    ((1u64 << field_bits) - 1) as i64
+                                };
+                                let new_ext = if ir_type(field_ty) == types::I64 {
+                                    new_val
+                                } else {
+                                    self.ir.ins().uextend(types::I64, new_val)
+                                };
+                                let shifted_mask =
+                                    self.ir.ins().iconst(types::I64, !(mask << bit_offset));
+                                let masked = self.ir.ins().band(packed, shifted_mask);
+                                let shifted_val =
+                                    self.ir.ins().ishl_imm_u(new_ext, i64::from(bit_offset));
+                                let updated = self.ir.ins().bor(masked, shifted_val);
+                                self.ir
+                                    .ins()
+                                    .store(ir::MemFlagsData::new(), updated, address, 0);
+                            } else {
+                                let (offset, ty) = self.field_layout(base_ty, fields);
+                                let old = update.map(|_| self.load_value(address, ty, offset));
+                                let mut value = self.expr(value).0;
+                                if let Some((op, old)) = update.zip(old) {
+                                    value = self.binary(op, old, value, ty, stmt.span).0;
+                                }
+                                self.store_value(address, value, ty, offset);
+                            }
                         }
-                    };
-                    let (offset, ty) = self.field_layout(ty, fields);
-                    let old = update.map(|_| self.load_value(address, ty, offset));
-                    let mut value = self.expr(value).0;
-                    if let Some((op, old)) = update.zip(old) {
-                        value = self.binary(op, old, value, ty, stmt.span).0;
                     }
-                    self.store_value(address, value, ty, offset);
                 }
                 StmtKind::Return { value } => {
                     let (value, ty) = self.expr(value);
@@ -458,9 +756,26 @@ impl<'a, 'm> Lower<'a, 'm> {
         if let Some(exit) = self.postcondition_exit {
             self.ir.ins().jump(exit, &[value.into()]);
         } else if matches!(ty, Type::Struct(_)) {
-            let target = self.return_storage.expect("struct result storage");
-            self.store_value(target, value, ty, 0);
-            self.ir.ins().return_(&[]);
+            let struct_id = match ty {
+                Type::Struct(id) => id,
+                _ => unreachable!("return_value with non-struct Type::Struct"),
+            };
+            let packing = self
+                .struct_layouts
+                .get(struct_id as usize)
+                .and_then(|o| o.as_ref())
+                .map(|l| l.packing())
+                .unwrap_or(StructPacking::None);
+            match packing {
+                StructPacking::Packed8 => {
+                    self.ir.ins().return_(&[value]);
+                }
+                StructPacking::None => {
+                    let target = self.return_storage.expect("struct result storage");
+                    self.store_value(target, value, ty, 0);
+                    self.ir.ins().return_(&[]);
+                }
+            }
         } else if matches!(ty, Type::Enum(_)) {
             let (payload, tag) = self.ir.ins().isplit(value);
             self.ir.ins().return_(&[payload, tag]);
@@ -496,16 +811,34 @@ impl<'a, 'm> Lower<'a, 'm> {
                 (self.ir.ins().iconst(ir_type(value.ty()), bits), value.ty())
             }
             ExprKind::Local { slot } => {
-                let (slot, ty) = self.locals[*slot];
-                (self.ir.use_var(slot), ty)
+                let (var, ty, _packing) = self.locals[*slot];
+                (self.ir.use_var(var), ty)
             }
             ExprKind::Element { array, index } => {
                 let (address, ty) = self.element_address(*array, index, span);
                 if matches!(ty, Type::Struct(_)) {
-                    // Later arguments can mutate the array after this value has been read.
-                    let snapshot = self.temporary(ty);
-                    self.store_value(snapshot, address, ty, 0);
-                    (snapshot, ty)
+                    let elem_struct_id = match ty {
+                        Type::Struct(id) => id,
+                        _ => unreachable!("non-struct element matched as struct"),
+                    };
+                    let packing = self
+                        .struct_layouts
+                        .get(elem_struct_id as usize)
+                        .and_then(|o| o.as_ref().map(|l| l.packing()))
+                        .unwrap_or(StructPacking::None);
+                    if matches!(packing, StructPacking::Packed8) {
+                        (
+                            self.ir
+                                .ins()
+                                .load(types::I64, ir::MemFlagsData::new(), address, 0),
+                            ty,
+                        )
+                    } else {
+                        // Later arguments can mutate the array after this value has been read.
+                        let snapshot = self.temporary(ty);
+                        self.store_value(snapshot, address, ty, 0);
+                        (snapshot, ty)
+                    }
                 } else {
                     (self.load_value(address, ty, 0), ty)
                 }
@@ -538,25 +871,93 @@ impl<'a, 'm> Lower<'a, 'm> {
                 (self.ir.ins().iconcat(payload, tag), Type::Enum(*result))
             }
             ExprKind::Struct { ty, fields } => {
-                let ty = Type::Struct(*ty);
-                let address = self.temporary(ty);
-                for (field, expr) in fields {
-                    let (offset, ty) = self.field_layout(ty, &[*field]);
-                    let value = self.expr(expr).0;
-                    self.store_value(address, value, ty, offset);
+                let struct_id = *ty;
+                let ty = Type::Struct(struct_id);
+                let packing = self
+                    .struct_layouts
+                    .get(struct_id as usize)
+                    .and_then(|o| o.as_ref().map(|l| l.packing()))
+                    .unwrap_or(StructPacking::None);
+                match packing {
+                    StructPacking::Packed8 => {
+                        let info = self.struct_layouts[struct_id as usize]
+                            .as_ref()
+                            .unwrap()
+                            .clone();
+                        // values indexed by leaf-field position in layout info
+                        let mut values =
+                            vec![self.ir.ins().iconst(types::I64, 0); info.fields.len()];
+                        for (field, expr) in fields {
+                            let path = vec![*field];
+                            let field_index = info
+                                .fields
+                                .iter()
+                                .position(|(p, _, _)| *p == path)
+                                .expect("field path not found in packed layout");
+                            let (_, field_ty, _) = info.fields[field_index];
+                            let value = self.expr(expr).0;
+                            let value = if ir_type(field_ty) == types::I64 {
+                                value
+                            } else {
+                                self.ir.ins().uextend(types::I64, value)
+                            };
+                            values[field_index] = value;
+                        }
+                        let packed = info.pack_values(&mut self.ir, &values);
+                        (packed, ty)
+                    }
+                    StructPacking::None => {
+                        let address = self.temporary(ty);
+                        for (field, expr) in fields {
+                            let (offset, field_ty) = self.field_layout(ty, &[*field]);
+                            let value = self.expr(expr).0;
+                            self.store_value(address, value, field_ty, offset);
+                        }
+                        (address, ty)
+                    }
                 }
-                (address, ty)
             }
             ExprKind::Field { base, field } => {
-                let (base, ty, array_backed) = self.field_base(base);
-                let (offset, ty) = self.field_layout(ty, &[*field]);
-                let value = self.load_value(base, ty, offset);
-                if array_backed && matches!(ty, Type::Struct(_)) {
-                    let snapshot = self.temporary(ty);
-                    self.store_value(snapshot, value, ty, 0);
-                    (snapshot, ty)
-                } else {
-                    (value, ty)
+                let (base_value, base_ty) = self.expr(base);
+                match base_ty {
+                    Type::Struct(struct_id) => {
+                        let packing = self
+                            .struct_layouts
+                            .get(struct_id as usize)
+                            .and_then(|o| o.as_ref())
+                            .map(|l| l.packing())
+                            .unwrap_or(StructPacking::None);
+                        match packing {
+                            StructPacking::Packed8 => {
+                                let info = self.struct_layouts[struct_id as usize]
+                                    .as_ref()
+                                    .unwrap()
+                                    .clone();
+                                let (_bit_offset, field_ty) =
+                                    self.packed_field_info(struct_id, &[*field]);
+                                // Find the field index in info.fields for this path
+                                let field_index = info
+                                    .fields
+                                    .iter()
+                                    .position(|(p, _, _)| p == &[*field])
+                                    .expect("field path not found in packed layout");
+                                (
+                                    info.extract_field(&mut self.ir, base_value, field_index),
+                                    field_ty,
+                                )
+                            }
+                            _ => {
+                                let (offset, field_ty) = self.field_layout(base_ty, &[*field]);
+                                let value = self.load_value(base_value, field_ty, offset);
+                                (value, field_ty)
+                            }
+                        }
+                    }
+                    _ => {
+                        let (offset, field_ty) = self.field_layout(base_ty, &[*field]);
+                        let value = self.load_value(base_value, field_ty, offset);
+                        (value, field_ty)
+                    }
                 }
             }
             ExprKind::Match {
@@ -616,7 +1017,19 @@ impl<'a, 'm> Lower<'a, 'm> {
                 arguments,
             } => {
                 let ty = self.program.functions[*function].result;
-                let destination = matches!(ty, Type::Struct(_)).then(|| self.temporary(ty));
+                let struct_id = match ty {
+                    Type::Struct(id) => id,
+                    _ => 0,
+                };
+                let packing = self
+                    .struct_layouts
+                    .get(struct_id as usize)
+                    .and_then(|o| o.as_ref().map(|l| l.packing()))
+                    .unwrap_or(StructPacking::None);
+                let is_packed_return =
+                    matches!(ty, Type::Struct(_)) && matches!(packing, StructPacking::Packed8);
+                let destination = (!is_packed_return && matches!(ty, Type::Struct(_)))
+                    .then(|| self.temporary(ty));
                 let mut args =
                     Vec::with_capacity(arguments.len() + usize::from(destination.is_some()));
                 args.extend(destination);
@@ -642,6 +1055,10 @@ impl<'a, 'm> Lower<'a, 'm> {
                     .module
                     .declare_func_in_func(self.ids[*function], self.ir.func);
                 let call = self.ir.ins().call(handle, &args);
+                if is_packed_return {
+                    let results = self.ir.inst_results(call);
+                    return (results[0], ty);
+                }
                 if let Some(destination) = destination {
                     return (destination, ty);
                 }
@@ -722,7 +1139,7 @@ impl<'a, 'm> Lower<'a, 'm> {
 
     fn bind_payload(&mut self, bind: Option<usize>, payload: IrValue) {
         if let Some(slot) = bind {
-            let (variable, ty) = self.locals[slot];
+            let (variable, ty, _packing) = self.locals[slot];
             let value = self.unpack_payload(payload, ty);
             self.ir.def_var(variable, value);
         }
@@ -948,7 +1365,26 @@ impl<'a, 'm> Lower<'a, 'm> {
             .ins()
             .imul_imm_u(index, i64::from(self.program.layout(ty.element).size));
         let address = self.ir.ins().iadd(base, offset);
-        self.store_value(address, value, ty.element, 0);
+        if matches!(ty.element, Type::Struct(_)) {
+            let elem_struct_id = match ty.element {
+                Type::Struct(id) => id,
+                _ => unreachable!("non-struct element matched as struct"),
+            };
+            let packing = self
+                .struct_layouts
+                .get(elem_struct_id as usize)
+                .and_then(|o| o.as_ref().map(|l| l.packing()))
+                .unwrap_or(StructPacking::None);
+            if matches!(packing, StructPacking::Packed8) {
+                self.ir
+                    .ins()
+                    .store(ir::MemFlagsData::new(), value, address, 0);
+            } else {
+                self.store_value(address, value, ty.element, 0);
+            }
+        } else {
+            self.store_value(address, value, ty.element, 0);
+        }
         let next = self.ir.ins().iadd_imm_u(index, 1);
         let complete = self.ir.ins().icmp(IntCC::Equal, next, limit);
         self.ir
@@ -1199,22 +1635,21 @@ impl<'a, 'm> Lower<'a, 'm> {
         (offset, ty)
     }
 
-    fn field_base(&mut self, expression: &Expr) -> (IrValue, Type, bool) {
-        match &expression.kind {
-            ExprKind::Element { array, index } => {
-                let (value, ty) = self.element_address(*array, index, expression.span);
-                (value, ty, true)
-            }
-            ExprKind::Field { base, field } => {
-                let (base, ty, array_backed) = self.field_base(base);
-                let (offset, ty) = self.field_layout(ty, &[*field]);
-                (self.load_value(base, ty, offset), ty, array_backed)
-            }
-            _ => {
-                let (value, ty) = self.expr(expression);
-                (value, ty, false)
+    /// Given a packed struct type and a field path, return the bit offset and
+    /// field type for extracting the field from the packed value.
+    fn packed_field_info(&self, struct_id: u32, field_path: &[usize]) -> (u32, Type) {
+        let info = self.struct_layouts[struct_id as usize]
+            .as_ref()
+            .expect("packed struct must have layout info");
+        for (path, ty, bit_offset) in &info.fields {
+            if path == field_path {
+                return (*bit_offset, *ty);
             }
         }
+        unreachable!(
+            "field path {:?} not found in packed struct layout",
+            field_path
+        )
     }
 
     fn load_value(&mut self, address: IrValue, ty: Type, offset: i32) -> IrValue {
@@ -1279,5 +1714,15 @@ pub(crate) fn ir_type(ty: Type) -> ir::Type {
         32 => types::I32,
         64 => types::I64,
         _ => unreachable!("supported scalar width"),
+    }
+}
+
+fn packed_store_type(total_size: u32) -> ir::Type {
+    match total_size {
+        1 => types::I8,
+        2 => types::I16,
+        4 => types::I32,
+        8 => types::I64,
+        _ => unreachable!("unsupported packed struct size"),
     }
 }

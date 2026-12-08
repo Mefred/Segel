@@ -18,6 +18,29 @@ use segel_frontend::Module as CheckedModule;
 
 use lower::{Imports, Lower, ir_type};
 
+/// Determine if a struct can be returned in registers instead of via a hidden pointer.
+/// Returns the register type if the struct is small enough and all fields are scalar.
+fn struct_register_return_type(
+    program: &segel_core::Program,
+    struct_id: u32,
+) -> Option<types::Type> {
+    let structure = &program.structs[struct_id as usize];
+    let mut total_size = 0u32;
+    for field in &structure.fields {
+        match field.ty {
+            segel_core::Type::Struct(_) | segel_core::Type::Enum(_) => return None,
+            ty if ty.width().is_some() => {
+                total_size += ty.width().unwrap_or(8) / 8;
+            }
+            _ => return None,
+        }
+    }
+    match total_size {
+        1 | 2 | 4 | 8 => Some(types::I64),
+        _ => None,
+    }
+}
+
 type Result<T> = std::result::Result<T, Box<dyn Error + Send + Sync>>;
 
 #[derive(Clone, Copy, Debug, Default)]
@@ -79,7 +102,15 @@ pub fn object(checked: &CheckedModule, optimization: Optimization) -> Result<Vec
     for (index, function) in program.functions.iter().enumerate() {
         let mut sig = module.make_signature();
         if matches!(function.result, segel_core::Type::Struct(_)) {
-            sig.params.push(AbiParam::new(types::I64));
+            let struct_id = match function.result {
+                segel_core::Type::Struct(id) => id,
+                _ => unreachable!("non-struct result matched as struct"),
+            };
+            if let Some(return_ty) = struct_register_return_type(program, struct_id) {
+                sig.returns.push(AbiParam::new(return_ty));
+            } else {
+                sig.params.push(AbiParam::new(types::I64));
+            }
         }
         for parameter in &function.parameters {
             match *parameter {
