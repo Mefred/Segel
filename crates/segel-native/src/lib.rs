@@ -185,6 +185,14 @@ pub fn objects_with_options(
         is_alt_fn[i] = alt;
         has_alt |= alt;
     }
+    // Hybrid backend: functions selected for LLVM via function_backend.
+    let mut is_llvm_fn = vec![false; program.functions.len()];
+    let mut has_llvm = false;
+    for (i, function) in program.functions.iter().enumerate() {
+        let llvm = options.backend_for(&function.name) == Backend::Llvm;
+        is_llvm_fn[i] = llvm;
+        has_llvm |= llvm;
+    }
 
     let mut module = ObjectModule::new(ObjectBuilder::new(
         make_isa(default_opt)?,
@@ -280,11 +288,14 @@ pub fn objects_with_options(
         }
         let (name, exported) = if index == entry {
             ("segel_entry".to_owned(), Linkage::Export)
+        } else if is_llvm_fn[index] {
+            // LLVM-selected function: import in Cranelift module (body defined in LLVM module).
+            (format!("segel_fn_{index}"), Linkage::Import)
         } else {
-            // Export when islands are used so cross-object calls resolve.
+            // Export when islands or LLVM hybrid are used so cross-object calls resolve.
             (
                 format!("segel_fn_{index}"),
-                if has_alt {
+                if has_alt || has_llvm {
                     Linkage::Export
                 } else {
                     Linkage::Local
@@ -311,6 +322,10 @@ pub fn objects_with_options(
     let mut builder_context = FunctionBuilderContext::new();
     let mut context = Context::new();
     for (index, function) in program.functions.iter().enumerate() {
+        if is_llvm_fn[index] {
+            // LLVM-selected function: body defined in LLVM module, skip Cranelift lowering.
+            continue;
+        }
         let alt = is_alt_fn[index];
         let target_module: &mut ObjectModule = if alt {
             alt_module.as_mut().expect("alt module")
@@ -352,9 +367,40 @@ pub fn objects_with_options(
     if has_alt {
         objects.push(alt_module.expect("alt module").finish().emit()?);
     }
+    // Hybrid backend: emit LLVM-selected functions into a separate object module.
+    if has_llvm {
+        let llvm_fn_set: std::collections::HashSet<usize> = is_llvm_fn
+            .iter()
+            .enumerate()
+            .filter_map(|(i, is_llvm)| if *is_llvm { Some(i) } else { None })
+            .collect();
+        let llvm_ir = llvm_backend::generate_ir(checked, Some(&llvm_fn_set))?;
+        let temp = tempfile::tempdir()?;
+        let ll_path = temp.path().join("program_llvm.ll");
+        let o_path = temp.path().join("program_llvm.o");
+        fs::write(&ll_path, &llvm_ir)?;
+        let output = Command::new("clang")
+            .args([
+                "-O2",
+                "-c",
+                ll_path.to_str().ok_or("invalid path")?,
+                "-o",
+                o_path.to_str().ok_or("invalid path")?,
+            ])
+            .output()
+            .map_err(|e| format!("failed to invoke clang: {e}"))?;
+        if !output.status.success() {
+            let stderr = String::from_utf8_lossy(&output.stderr);
+            return Err(format!(
+                "clang failed to compile LLVM IR:
+{stderr}"
+            )
+            .into());
+        }
+        objects.push(fs::read(&o_path)?);
+    }
     Ok(objects)
 }
-
 pub fn executable(
     checked: &CheckedModule,
     optimization: Optimization,
