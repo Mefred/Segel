@@ -21,8 +21,8 @@
 use std::{collections::HashMap, error::Error, fs, path::Path, process::Command};
 
 use segel_core::{
-    Binary, CastMode, Expr, ExprKind, Function, Parameter, Program, Span, Stmt, StmtKind, Trap,
-    Type, Unary, Value,
+    Argument, Binary, CastMode, Expr, ExprKind, Function, Parameter, Program, Span, Stmt, StmtKind,
+    Trap, Type, Unary, Value,
 };
 use segel_frontend::Module as CheckedModule;
 
@@ -113,7 +113,7 @@ fn generate_ir(checked: &CheckedModule) -> Result<String> {
     b.emit("declare { i64, i64 } @__segel_write(i64, i64)\n");
     b.emit("\n");
     for (index, function) in program.functions.iter().enumerate() {
-        b.function(function, index == entry_index)?;
+        b.function(function, index == entry_index, index)?;
     }
     Ok(b.out)
 }
@@ -146,6 +146,9 @@ struct Builder<'p> {
     label: u32,
     /// local slot -> alloca value name (reset per function)
     locals: HashMap<usize, String>,
+    /// Index of the function currently being compiled (for symbol names).
+    #[allow(dead_code)]
+    current_func_index: usize,
 }
 
 impl<'p> Builder<'p> {
@@ -155,6 +158,7 @@ impl<'p> Builder<'p> {
             program,
             label: 0,
             locals: HashMap::new(),
+            current_func_index: 0,
         }
     }
 
@@ -180,11 +184,12 @@ impl<'p> Builder<'p> {
     }
 
     /// Compile one function into the output.
-    fn function(&mut self, function: &Function, is_entry: bool) -> Result<()> {
+    fn function(&mut self, function: &Function, is_entry: bool, index: usize) -> Result<()> {
+        self.current_func_index = index;
         let name = if is_entry {
             "segel_entry".into()
         } else {
-            format!("segel_fn_{}", self.func_index(function))
+            format!("segel_fn_{index}")
         };
         let (params, param_names, rets) = self.signature(function);
         let link = if is_entry { "default" } else { "internal" };
@@ -246,11 +251,6 @@ impl<'p> Builder<'p> {
         Ok(())
     }
 
-    fn func_index(&self, _function: &Function) -> usize {
-        0
-    }
-
-    /// Signature: (param types, param names, return types).
     fn signature(&self, function: &Function) -> (Vec<String>, Vec<String>, Vec<String>) {
         let mut params: Vec<String> = Vec::new();
         let mut names: Vec<String> = Vec::new();
@@ -444,13 +444,30 @@ impl<'p> Builder<'p> {
     fn expr(&mut self, e: &Expr, function: &Function) -> Result<(String, Type)> {
         match &e.kind {
             ExprKind::Const { value } => {
-                let bits = match value {
-                    Value::Unit => 0,
-                    Value::Bool(x) => i64::from(*x),
-                    Value::Int(_, x) => *x as i64,
-                    _ => unreachable!("non-scalar constant"),
+                let (bits, ty) = match value {
+                    Value::Unit => (0, Type::Unit),
+                    Value::Bool(x) => (i64::from(*x), Type::Bool),
+                    Value::Int(_, x) => (*x as i64, value.ty()),
+                    Value::Enum { ty, tag, payload } => {
+                        let payload_bits = match payload.as_deref() {
+                            Some(Value::Int(_, x)) => *x as i64,
+                            _ => 0,
+                        };
+                        // i128: payload in low 64 bits, tag in high 64 bits.
+                        let payload_ext = self.temp();
+                        self.emitln(format!("  {payload_ext} = zext i64 {payload_bits} to i128"));
+                        let tag_ext = self.temp();
+                        self.emitln(format!("  {tag_ext} = zext i64 {tag} to i128"));
+                        let shifted = self.temp();
+                        self.emitln(format!("  {shifted} = shl i128 {tag_ext}, 64"));
+                        let payload_t = self.temp();
+                        self.emitln(format!("  {payload_t} = or i128 {payload_ext}, {shifted}"));
+                        return Ok((payload_t, Type::Enum(*ty)));
+                    }
+                    Value::Struct { .. } => {
+                        unreachable!("struct constants are not valid in checked Segel")
+                    }
                 };
-                let ty = value.ty();
                 Ok((bits.to_string(), ty))
             }
             ExprKind::Local { slot } => {
@@ -491,13 +508,62 @@ impl<'p> Builder<'p> {
             | ExprKind::StreamIo { .. }
             | ExprKind::Struct { .. }
             | ExprKind::Field { .. }
-            | ExprKind::Variant { .. }
             | ExprKind::Match { .. }
             | ExprKind::Propagate { .. }
             | ExprKind::ArrayEqual { .. }
-            | ExprKind::ViewLength { .. }
-            | ExprKind::Call { .. } => {
+            | ExprKind::ViewLength { .. } => {
                 Err(format!("{:?} not yet implemented in LLVM backend", e.kind).into())
+            }
+            ExprKind::Call {
+                function: callee_index,
+                arguments,
+            } => self.call(*callee_index, arguments, function),
+            ExprKind::Variant { ty, tag, payload } => {
+                let payload_val = match payload {
+                    Some(p) => {
+                        let (pv, pt) = self.expr(p, function)?;
+                        // Payload must be i64 in low bits.
+                        match pt {
+                            Type::I8
+                            | Type::U8
+                            | Type::I16
+                            | Type::U16
+                            | Type::I32
+                            | Type::U32
+                            | Type::I64
+                            | Type::Usize
+                            | Type::Isize => {
+                                let t = self.temp();
+                                let pt_lt = reg_type(pt);
+                                self.emitln(format!("  {t} = zext {pt_lt} {pv} to i64"));
+                                t
+                            }
+                            Type::Bool => {
+                                let t = self.temp();
+                                self.emitln(format!("  {t} = zext i8 {pv} to i64"));
+                                t
+                            }
+                            Type::Enum(_) => {
+                                // Enum payload: truncate i128 to i64 (payload low bits).
+                                let t = self.temp();
+                                self.emitln(format!("  {t} = trunc i128 {pv} to i64"));
+                                t
+                            }
+                            _ => return Err("enum payload type not supported".into()),
+                        }
+                    }
+                    None => "0".into(),
+                };
+                let tag_t = self.temp();
+                // zext payload and tag to i128, then combine: payload | (tag << 64).
+                let payload_ext = self.temp();
+                self.emitln(format!("  {payload_ext} = zext i64 {payload_val} to i128"));
+                let tag_ext = self.temp();
+                self.emitln(format!("  {tag_ext} = zext i64 {tag} to i128"));
+                let shifted = self.temp();
+                self.emitln(format!("  {shifted} = shl i128 {tag_ext}, 64"));
+                self.emitln(format!("  {tag_t} = or i128 {payload_ext}, {shifted}"));
+                Ok((tag_t, Type::Enum(*ty)))
             }
         }
     }
@@ -705,6 +771,32 @@ impl<'p> Builder<'p> {
         Ok((result, target))
     }
 
+    /// Extract the payload (low i64) from an i128 enum value.
+    fn enum_payload(&mut self, value: String) -> Result<String> {
+        let t = self.temp();
+        self.emitln(format!("  {t} = trunc i128 {value} to i64"));
+        Ok(t)
+    }
+
+    /// Extract the tag (high i64) from an i128 enum value.
+    fn enum_tag(&mut self, value: String) -> Result<String> {
+        let shr = self.temp();
+        self.emitln(format!("  {shr} = lshr i128 {value}, 64"));
+        let t = self.temp();
+        self.emitln(format!("  {t} = trunc i128 {shr} to i64"));
+        Ok(t)
+    }
+
+    /// Combine an i64 payload and i64 tag into an i128 enum value.
+    #[allow(dead_code)]
+    fn enum_combine(&mut self, payload: String, tag: String) -> Result<String> {
+        let t = self.temp();
+        self.emitln(format!(
+            "  {t} = or i128 (zext i64 {payload} to i128), (shl i128 (zext i64 {tag} to i128), 64)"
+        ));
+        Ok(t)
+    }
+
     /// Trap if the i1 value is zero (i.e. the checked condition failed).
     fn trap_if_zero(&mut self, cond: String, kind: Trap, span: Span) -> Result<()> {
         let fail = self.fresh();
@@ -734,6 +826,95 @@ impl<'p> Builder<'p> {
             Type::Enum(_) => "i128".into(),
             ty => reg_type(ty),
         }
+    }
+
+    /// Lower a function call, following the same ABI as the Cranelift backend:
+    ///   - non-packed struct returns use a hidden i64* pointer parameter
+    ///   - enum args/returns are i128 (payload low, tag high)
+    ///   - scalar enum args are passed as two i64s (payload, tag)
+    ///   - view args are passed as i64* ptr + i64 len
+    fn call(
+        &mut self,
+        callee_index: usize,
+        arguments: &[Argument],
+        function: &Function,
+    ) -> Result<(String, Type)> {
+        let result_ty = self.program.functions[callee_index].result;
+
+        // Build LLVM args and their types.
+        let mut llvm_args: Vec<String> = Vec::new();
+        let mut arg_types: Vec<String> = Vec::new();
+
+        // Hidden return pointer for non-packed struct returns.
+        let ret_alloca = match result_ty {
+            Type::Struct(id) if !is_packed_struct(self.program, id) => {
+                let lt = self.llvm_type_for(result_ty); // i64*
+                let name = self.temp();
+                self.emitln(format!("  {name} = alloca {lt}, align 8"));
+                llvm_args.push(name.clone());
+                arg_types.push(lt);
+                Some(name)
+            }
+            _ => None,
+        };
+
+        for arg in arguments {
+            match arg {
+                Argument::Scalar(expr) => {
+                    let (val, ty) = self.expr(expr, function)?;
+                    if matches!(ty, Type::Enum(_)) {
+                        let payload = self.enum_payload(val.clone())?;
+                        let tag = self.enum_tag(val)?;
+                        llvm_args.push(payload);
+                        llvm_args.push(tag);
+                        arg_types.push("i64".into());
+                        arg_types.push("i64".into());
+                    } else {
+                        llvm_args.push(val);
+                        arg_types.push(self.llvm_type_for(ty));
+                    }
+                }
+                Argument::Borrow { borrow } => {
+                    return Err(
+                        format!("view arguments in calls not yet implemented: {borrow:?}").into(),
+                    );
+                }
+                Argument::Stream { .. } => {}
+            }
+        }
+
+        let ret_str = match result_ty {
+            Type::Struct(id) if is_packed_struct(self.program, id) => "i64".into(),
+            Type::Enum(_) => "i128".into(),
+            Type::Struct(_) => "void".into(), // hidden pointer
+            Type::Unit => "void".into(),
+            ty => reg_type(ty),
+        };
+
+        let call_t = self.temp();
+        let arg_str: Vec<String> = llvm_args
+            .iter()
+            .zip(arg_types.iter())
+            .map(|(v, t)| format!("{t} {v}"))
+            .collect();
+        self.emitln(format!(
+            "  {call_t} = call {ret_str} @segel_fn_{callee_index}({})",
+            arg_str.join(", ")
+        ));
+
+        // If non-packed struct return, load from the hidden pointer.
+        let final_val = match result_ty {
+            Type::Struct(id) if !is_packed_struct(self.program, id) => {
+                let ptr = ret_alloca.unwrap();
+                let lt = self.llvm_type_for(result_ty);
+                let t = self.temp();
+                self.emitln(format!("  {t} = load {lt}, {lt}* {ptr}, align 8"));
+                t
+            }
+            _ => call_t,
+        };
+
+        Ok((final_val, result_ty))
     }
 }
 

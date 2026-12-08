@@ -1215,3 +1215,52 @@ fn llvm_backend_assert_trap_matches_model() {
 fn llvm_backend_cast_matches_model() {
     compare_llvm("pub fn main() -> i32 { return (300u16 as u8) as i32; }");
 }
+
+#[cfg(feature = "llvm")]
+#[test]
+fn llvm_backend_function_call_matches_model() {
+    compare_llvm(
+        r#"
+        fn add(a: i32, b: i32) -> i32 { return a + b; }
+        fn mul(a: i32, b: i32) -> i32 { return a * b; }
+        pub fn main() -> i32 {
+            return mul(add(10, 20), add(3, 4));
+        }
+    "#,
+    );
+}
+
+#[cfg(feature = "llvm")]
+#[test]
+fn llvm_backend_enum_variant_matches_model() {
+    compare_llvm(
+        r#"
+        enum Color { Red, Green, Blue }
+        fn pick_red() -> Color = .Red;
+        fn pick_green() -> Color = .Green;
+        pub fn main() -> i32 {
+            let c1: Color = pick_red();
+            let c2: Color = pick_green();
+            return 0;
+        }
+    "#,
+    );
+}
+
+#[cfg(feature = "llvm")]
+#[test]
+fn llvm_backend_enum_call_chain_matches_model() {
+    compare_llvm(
+        r#"
+        enum Color { Red, Green, Blue }
+        fn pick(which: u32) -> Color {
+            if (which == 0) return .Red;
+            return .Blue;
+        }
+        pub fn main() -> i32 {
+            let c: Color = pick(0);
+            return 0;
+        }
+    "#,
+    );
+}
