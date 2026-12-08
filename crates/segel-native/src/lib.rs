@@ -130,19 +130,19 @@ pub fn objects_with_options(
         );
     }
 
-    let make_isa = |opt: Optimization| -> Result<std::sync::Arc<dyn cranelift_codegen::isa::TargetIsa>>
-    {
-        let mut settings = settings::builder();
-        settings.set(
-            "opt_level",
-            match opt {
-                Optimization::None => "none",
-                Optimization::Speed => "speed",
-            },
-        )?;
-        settings.set("enable_verifier", "true")?;
-        Ok(isa::lookup(target.clone())?.finish(settings::Flags::new(settings))?)
-    };
+    let make_isa =
+        |opt: Optimization| -> Result<std::sync::Arc<dyn cranelift_codegen::isa::TargetIsa>> {
+            let mut settings = settings::builder();
+            settings.set(
+                "opt_level",
+                match opt {
+                    Optimization::None => "none",
+                    Optimization::Speed => "speed",
+                },
+            )?;
+            settings.set("enable_verifier", "true")?;
+            Ok(isa::lookup(target.clone())?.finish(settings::Flags::new(settings))?)
+        };
 
     let default_opt = options.optimization;
     let alt_opt = if default_opt == Optimization::Speed {
@@ -180,10 +180,7 @@ pub fn objects_with_options(
         free: cranelift_module::FuncId,
         streams: [Option<cranelift_module::FuncId>; 2],
     }
-    fn declare_imports(
-        module: &mut ObjectModule,
-        checked: &CheckedModule,
-    ) -> Result<ModImports> {
+    fn declare_imports(module: &mut ObjectModule, checked: &CheckedModule) -> Result<ModImports> {
         let mut trap_signature = module.make_signature();
         trap_signature.params.extend([AbiParam::new(types::I32); 3]);
         let trap = module.declare_function("__segel_trap", Linkage::Import, &trap_signature)?;
@@ -259,7 +256,11 @@ pub fn objects_with_options(
             // Export when islands are used so cross-object calls resolve.
             (
                 format!("segel_fn_{index}"),
-                if has_alt { Linkage::Export } else { Linkage::Local },
+                if has_alt {
+                    Linkage::Export
+                } else {
+                    Linkage::Local
+                },
             )
         };
         let alt = is_alt_fn[index];
