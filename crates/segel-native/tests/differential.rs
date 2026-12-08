@@ -1151,3 +1151,67 @@ fn optimization_island_trap_preserved_in_island_fn() {
         &[("divide", Optimization::Speed)],
     );
 }
+
+#[cfg(feature = "llvm")]
+use segel_native::llvm_backend;
+
+#[cfg(feature = "llvm")]
+fn compare_llvm(source: &str) {
+    let module =
+        segel_frontend::check(source).unwrap_or_else(|failure| panic!("{failure:?}\n{source}"));
+    let expected = evaluate(
+        module.program(),
+        module.entry().unwrap(),
+        &[],
+        Limits {
+            fuel: 2_000_000,
+            ..Limits::default()
+        },
+    );
+    let temp = tempfile::tempdir().unwrap();
+    let exe = temp.path().join("program");
+    llvm_backend::emit_executable(&module, &exe).unwrap();
+    run_checked(&exe, &expected);
+}
+
+#[cfg(feature = "llvm")]
+#[test]
+fn llvm_backend_scalar_return_matches_model() {
+    compare_llvm("pub fn main() -> i32 { return 42; }");
+}
+
+#[cfg(feature = "llvm")]
+#[test]
+fn llvm_backend_binary_arithmetic_matches_model() {
+    compare_llvm("pub fn main() -> i32 { return 3 + 4 * 2 - 1; }");
+}
+
+#[cfg(feature = "llvm")]
+#[test]
+fn llvm_backend_if_and_while_matches_model() {
+    compare_llvm(
+        r#"
+        pub fn main() -> i32 {
+            var x = 0;
+            var i = 0;
+            while (i < 5) {
+                x = x + i;
+                i = i + 1;
+            }
+            return x;
+        }
+    "#,
+    );
+}
+
+#[cfg(feature = "llvm")]
+#[test]
+fn llvm_backend_assert_trap_matches_model() {
+    compare_llvm("pub fn main() -> i32 { assert(false); return 0; }");
+}
+
+#[cfg(feature = "llvm")]
+#[test]
+fn llvm_backend_cast_matches_model() {
+    compare_llvm("pub fn main() -> i32 { return (300u16 as u8) as i32; }");
+}

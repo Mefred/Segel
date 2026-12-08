@@ -18,7 +18,7 @@
 //! if/while. Aggregates, arrays, views, streams, and match are stubbed with
 //! clear errors.
 
-use std::{collections::HashMap, error::Error, fs, process::Command};
+use std::{collections::HashMap, error::Error, fs, path::Path, process::Command};
 
 use segel_core::{
     Binary, CastMode, Expr, ExprKind, Function, Parameter, Program, Span, Stmt, StmtKind, Trap,
@@ -52,10 +52,54 @@ pub fn emit_object(checked: &CheckedModule) -> Result<Vec<u8>> {
     Ok(fs::read(&o_path)?)
 }
 
+/// Compile `checked` to a linked executable at `output`, using the same
+/// runtime (startup.S, trap, malloc) as the Cranelift backend.
+pub fn emit_executable(checked: &CheckedModule, output: &Path) -> Result<()> {
+    let ir = generate_ir(checked)?;
+    let temp = tempfile::tempdir()?;
+    let ll_path = temp.path().join("program.ll");
+    let o_path = temp.path().join("program.o");
+    let startup = temp.path().join("startup.S");
+    fs::write(&ll_path, &ir)?;
+    fs::write(&startup, include_bytes!("startup.S"))?;
+    let clang = Command::new("clang")
+        .args([
+            "-O2",
+            "-c",
+            ll_path.to_str().ok_or("invalid path")?,
+            "-o",
+            o_path.to_str().ok_or("invalid path")?,
+        ])
+        .output()
+        .map_err(|e| format!("failed to invoke clang: {e}"))?;
+    if !clang.status.success() {
+        let stderr = String::from_utf8_lossy(&clang.stderr);
+        return Err(format!("clang failed to compile LLVM IR:\n{stderr}").into());
+    }
+    let link = Command::new("cc")
+        .args([
+            "-nostdlib",
+            "-static",
+            "-Wl,--build-id=none",
+            "-o",
+            output.to_str().ok_or("invalid path")?,
+            o_path.to_str().ok_or("invalid path")?,
+            startup.to_str().ok_or("invalid path")?,
+        ])
+        .status()
+        .map_err(|e| format!("failed to invoke cc: {e}"))?;
+    if !link.success() {
+        return Err("cc failed to link LLVM object".into());
+    }
+    Ok(())
+}
+
 /// Generate LLVM IR text for the whole checked program.
 fn generate_ir(checked: &CheckedModule) -> Result<String> {
     let program = checked.program();
-    let entry_index = checked.entry().ok_or("native build requires a root `main` entry")?;
+    let entry_index = checked
+        .entry()
+        .ok_or("native build requires a root `main` entry")?;
     let mut b = Builder::new(program);
     b.emit("target triple = \"x86_64-unknown-linux-gnu\"\n");
     b.emit(
@@ -247,11 +291,7 @@ impl<'p> Builder<'p> {
         (params, names, rets)
     }
 
-    fn statements(
-        &mut self,
-        stmts: &[Stmt],
-        function: &Function,
-    ) -> Result<bool> {
+    fn statements(&mut self, stmts: &[Stmt], function: &Function) -> Result<bool> {
         let mut falls = true;
         for stmt in stmts {
             falls = self.statement(stmt, function)?;
@@ -262,11 +302,7 @@ impl<'p> Builder<'p> {
         Ok(falls)
     }
 
-    fn statement(
-        &mut self,
-        stmt: &Stmt,
-        function: &Function,
-    ) -> Result<bool> {
+    fn statement(&mut self, stmt: &Stmt, function: &Function) -> Result<bool> {
         match &stmt.kind {
             StmtKind::Return { value } => {
                 let (val, ty) = self.expr(value, function)?;
@@ -329,10 +365,7 @@ impl<'p> Builder<'p> {
                 self.emitln(format!("  br label %{head}"));
                 self.emitln(format!("{head}:"));
                 let cond = self.expr(condition, function)?;
-                self.emitln(format!(
-                    "  br i1 {}, label %{enter}, label %{exit}",
-                    cond.0
-                ));
+                self.emitln(format!("  br i1 {}, label %{enter}, label %{exit}", cond.0));
                 self.emitln(format!("{enter}:"));
                 let body_falls = self.statements(body, function)?;
                 if body_falls {
@@ -408,11 +441,7 @@ impl<'p> Builder<'p> {
     }
 
     /// Lower an expression to (value_name, type).
-    fn expr(
-        &mut self,
-        e: &Expr,
-        function: &Function,
-    ) -> Result<(String, Type)> {
+    fn expr(&mut self, e: &Expr, function: &Function) -> Result<(String, Type)> {
         match &e.kind {
             ExprKind::Const { value } => {
                 let bits = match value {
@@ -436,7 +465,11 @@ impl<'p> Builder<'p> {
                 self.emitln(format!("  {t} = load {lt}, {lt}* {alloca}, align 8"));
                 Ok((t, ty))
             }
-            ExprKind::Binary { operator, left, right } => {
+            ExprKind::Binary {
+                operator,
+                left,
+                right,
+            } => {
                 let (a, at) = self.expr(left, function)?;
                 let (b, bt) = self.expr(right, function)?;
                 self.binary(*operator, a, at, b, bt)
@@ -445,7 +478,11 @@ impl<'p> Builder<'p> {
                 let (v, vt) = self.expr(input, function)?;
                 self.unary(*operator, v, vt, e.span)
             }
-            ExprKind::Cast { target, input, mode } => {
+            ExprKind::Cast {
+                target,
+                input,
+                mode,
+            } => {
                 let (v, vt) = self.expr(input, function)?;
                 self.cast(v, vt, *target, *mode, e.span)
             }
@@ -476,20 +513,47 @@ impl<'p> Builder<'p> {
         let lt = reg_type(at);
         let signed = at.signed();
         match op {
-            Binary::Add | Binary::Sub | Binary::Mul | Binary::Div | Binary::Rem
-            | Binary::BitAnd | Binary::BitOr | Binary::BitXor | Binary::Shl | Binary::Shr
-            | Binary::SaturatingAdd | Binary::SaturatingSub => {
+            Binary::Add
+            | Binary::Sub
+            | Binary::Mul
+            | Binary::Div
+            | Binary::Rem
+            | Binary::BitAnd
+            | Binary::BitOr
+            | Binary::BitXor
+            | Binary::Shl
+            | Binary::Shr
+            | Binary::SaturatingAdd
+            | Binary::SaturatingSub => {
                 let instr = match op {
                     Binary::Add => "add",
                     Binary::Sub => "sub",
                     Binary::Mul => "mul",
-                    Binary::Div => if signed { "sdiv" } else { "udiv" },
-                    Binary::Rem => if signed { "srem" } else { "urem" },
+                    Binary::Div => {
+                        if signed {
+                            "sdiv"
+                        } else {
+                            "udiv"
+                        }
+                    }
+                    Binary::Rem => {
+                        if signed {
+                            "srem"
+                        } else {
+                            "urem"
+                        }
+                    }
                     Binary::BitAnd => "and",
                     Binary::BitOr => "or",
                     Binary::BitXor => "xor",
                     Binary::Shl => "shl",
-                    Binary::Shr => if signed { "ashr" } else { "lshr" },
+                    Binary::Shr => {
+                        if signed {
+                            "ashr"
+                        } else {
+                            "lshr"
+                        }
+                    }
                     Binary::SaturatingAdd => "add",
                     Binary::SaturatingSub => "sub",
                     _ => unreachable!(),
@@ -548,20 +612,36 @@ impl<'p> Builder<'p> {
                 self.emitln(format!("  {t} = {op_str} {lt} {a}, {b}"));
                 Ok((t, at))
             }
-            Binary::RotateLeft | Binary::RotateRight => {
-                Err("rotate not yet implemented".into())
-            }
+            Binary::RotateLeft | Binary::RotateRight => Err("rotate not yet implemented".into()),
         }
     }
 
-    fn unary(
-        &mut self,
-        _op: Unary,
-        _v: String,
-        _vt: Type,
-        _span: Span,
-    ) -> Result<(String, Type)> {
-        Err("unary not yet implemented".into())
+    fn unary(&mut self, op: Unary, v: String, vt: Type, _span: Span) -> Result<(String, Type)> {
+        let lt = reg_type(vt);
+        match op {
+            Unary::Neg => {
+                let t = self.temp();
+                self.emitln(format!("  {t} = sub {lt} 0, {v}"));
+                Ok((t, vt))
+            }
+            Unary::BitNot => {
+                let t = self.temp();
+                self.emitln(format!("  {t} = xor {lt} {v}, -1"));
+                Ok((t, vt))
+            }
+            Unary::Not => {
+                let cmp = self.temp();
+                self.emitln(format!("  {cmp} = icmp eq {lt} {v}, 0"));
+                if lt == "i1" {
+                    Ok((cmp, vt))
+                } else {
+                    let t = self.temp();
+                    self.emitln(format!("  {t} = zext i1 {cmp} to {lt}"));
+                    Ok((t, vt))
+                }
+            }
+            Unary::PopCount => Err("popcount not yet implemented".into()),
+        }
     }
 
     fn cast(
@@ -626,12 +706,7 @@ impl<'p> Builder<'p> {
     }
 
     /// Trap if the i1 value is zero (i.e. the checked condition failed).
-    fn trap_if_zero(
-        &mut self,
-        cond: String,
-        kind: Trap,
-        span: Span,
-    ) -> Result<()> {
+    fn trap_if_zero(&mut self, cond: String, kind: Trap, span: Span) -> Result<()> {
         let fail = self.fresh();
         let pass = self.fresh();
         self.emitln(format!("  br i1 {cond}, label %{fail}, label %{pass}"));
@@ -707,6 +782,24 @@ mod tests {
             return x;
         }
         "#;
+        let module = segel_frontend::check(source).expect("check should succeed");
+        let object = emit_object(&module).expect("emit_object should succeed");
+        assert!(!object.is_empty());
+        assert_eq!(&object[..4], b"\x7fELF");
+    }
+
+    #[test]
+    fn emit_object_unary() {
+        let source = "pub fn main() -> i32 { return -(-5); }";
+        let module = segel_frontend::check(source).expect("check should succeed");
+        let object = emit_object(&module).expect("emit_object should succeed");
+        assert!(!object.is_empty());
+        assert_eq!(&object[..4], b"\x7fELF");
+    }
+
+    #[test]
+    fn emit_object_bitnot() {
+        let source = "pub fn main() -> i32 { return (~5i32) as i32; }";
         let module = segel_frontend::check(source).expect("check should succeed");
         let object = emit_object(&module).expect("emit_object should succeed");
         assert!(!object.is_empty());

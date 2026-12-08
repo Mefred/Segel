@@ -1,8 +1,8 @@
 //! x86-64 Linux native lowering for checked Segel modules.
 
-mod lower;
 #[cfg(feature = "llvm")]
-mod llvm_backend;
+pub mod llvm_backend;
+mod lower;
 
 use std::{error::Error, fs, path::Path, process::Command};
 
