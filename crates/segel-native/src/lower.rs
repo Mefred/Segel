@@ -579,58 +579,17 @@ impl<'a, 'm> Lower<'a, 'm> {
                                 .get(struct_id as usize)
                                 .and_then(|o| o.as_ref().map(|l| l.packing()))
                                 .unwrap_or(StructPacking::None);
-                            if matches!(packing, StructPacking::Packed8) {
-                                let info = self.struct_layouts[struct_id as usize]
-                                    .as_ref()
-                                    .unwrap()
-                                    .clone();
-                                let field_index = info
-                                    .fields
-                                    .iter()
-                                    .position(|(p, _, _)| p == fields)
-                                    .expect("field path not found in packed layout");
-                                let (_, field_ty, bit_offset) = info.fields[field_index];
-                                let packed = self.ir.ins().load(
-                                    types::I64,
-                                    ir::MemFlagsData::new(),
-                                    address,
-                                    0,
-                                );
-                                let old = update
-                                    .map(|_| info.extract_field(&mut self.ir, packed, field_index));
-                                let mut new_val = self.expr(value).0;
-                                if let Some((op, old)) = update.zip(old) {
-                                    new_val = self.binary(op, old, new_val, field_ty, stmt.span).0;
-                                }
-                                let field_bits = field_ty.width().unwrap_or(8);
-                                let mask: i64 = if field_bits >= 64 {
-                                    -1i64
-                                } else {
-                                    ((1u64 << field_bits) - 1) as i64
-                                };
-                                let new_ext = if ir_type(field_ty) == types::I64 {
-                                    new_val
-                                } else {
-                                    self.ir.ins().uextend(types::I64, new_val)
-                                };
-                                let shifted_mask =
-                                    self.ir.ins().iconst(types::I64, !(mask << bit_offset));
-                                let masked = self.ir.ins().band(packed, shifted_mask);
-                                let shifted_val =
-                                    self.ir.ins().ishl_imm_u(new_ext, i64::from(bit_offset));
-                                let updated = self.ir.ins().bor(masked, shifted_val);
-                                self.ir
-                                    .ins()
-                                    .store(ir::MemFlagsData::new(), updated, address, 0);
-                            } else {
-                                let (offset, ty) = self.field_layout(base_ty, fields);
-                                let old = update.map(|_| self.load_value(address, ty, offset));
-                                let mut value = self.expr(value).0;
-                                if let Some((op, old)) = update.zip(old) {
-                                    value = self.binary(op, old, value, ty, stmt.span).0;
-                                }
-                                self.store_value(address, value, ty, offset);
+                            // Packed structs use the same memory layout as unpacked ones
+                            // (no internal padding by eligibility rule), so field updates in
+                            // memory can store/load only the target field directly.
+                            let _ = (struct_id, packing);
+                            let (offset, ty) = self.field_layout(base_ty, fields);
+                            let old = update.map(|_| self.load_value(address, ty, offset));
+                            let mut value = self.expr(value).0;
+                            if let Some((op, old)) = update.zip(old) {
+                                value = self.binary(op, old, value, ty, stmt.span).0;
                             }
+                            self.store_value(address, value, ty, offset);
                         }
                     }
                 }
