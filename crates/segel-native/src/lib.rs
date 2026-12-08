@@ -1,6 +1,8 @@
 //! x86-64 Linux native lowering for checked Segel modules.
 
 mod lower;
+#[cfg(feature = "llvm")]
+mod llvm_backend;
 
 use std::{error::Error, fs, path::Path, process::Command};
 
@@ -124,6 +126,20 @@ pub fn objects_with_options(
     let target: target_lexicon::Triple = "x86_64-unknown-linux-gnu"
         .parse()
         .map_err(|err| format!("invalid native target: {err}"))?;
+    if options.backend == Backend::Llvm {
+        #[cfg(feature = "llvm")]
+        {
+            let bytes = llvm_backend::emit_object(checked)?;
+            return Ok(vec![bytes]);
+        }
+        #[cfg(not(feature = "llvm"))]
+        {
+            return Err(
+                "LLVM backend requires the `llvm` feature; Cranelift is the default/fast path"
+                    .into(),
+            );
+        }
+    }
     if options.backend != Backend::Cranelift {
         return Err(
             "LLVM backend is not implemented yet; Cranelift is the default/fast path (selection is reserved for hybrid compilation)".into(),

@@ -14,5 +14,12 @@ cranelift-module = "0.138.1"
 cranelift-object = { version = "0.138.1", default-features = false }
 target-lexicon = "0.13"
 
+[features]
+default = []
+# Optional LLVM code-generation backend. Emits LLVM IR text and lowers it to an
+# object file with the system `clang`/`llc` toolchain. When disabled (default),
+# the crate contains no LLVM code and the Cranelift path has zero LLVM cost.
+llvm = []
+
 [dev-dependencies]
 segel-model.workspace = true
