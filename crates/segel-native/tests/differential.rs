@@ -1312,3 +1312,47 @@ fn llvm_backend_nonpacked_struct_matches_model() {
     "#,
     );
 }
+
+#[cfg(feature = "llvm")]
+#[test]
+fn llvm_backend_array_element_access_matches_model() {
+    compare_llvm(
+        r#"
+        pub fn main() -> i32 {
+            var data: [u32; 5] = [10, 20, 30, 40, 50];
+            return data[2] as i32;
+        }
+    "#,
+    );
+}
+
+#[cfg(feature = "llvm")]
+#[test]
+fn llvm_backend_array_set_element_matches_model() {
+    compare_llvm(
+        r#"
+        pub fn main() -> i32 {
+            var data: [u32; 5] = [10, 20, 30, 40, 50];
+            data[2] = 99;
+            return data[2] as i32;
+        }
+    "#,
+    );
+}
+
+#[cfg(feature = "llvm")]
+#[test]
+fn llvm_backend_array_fill_matches_model() {
+    compare_llvm(
+        r#"
+        pub fn main() -> i32 {
+            var data: [u32; 4] = [0, 0, 0, 0];
+            data[0] = 7;
+            data[1] = 7;
+            data[2] = 7;
+            data[3] = 7;
+            return (data[0] + data[1] + data[2] + data[3]) as i32;
+        }
+    "#,
+    );
+}

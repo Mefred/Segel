@@ -21,8 +21,8 @@
 use std::{collections::HashMap, error::Error, fs, path::Path, process::Command};
 
 use segel_core::{
-    Argument, Binary, CastMode, Expr, ExprKind, Function, Parameter, Program, Span, Stmt, StmtKind,
-    StructPlace, Trap, Type, Unary, Value,
+    Argument, ArrayBase, Binary, CastMode, Expr, ExprKind, Function, Parameter, Program, Span,
+    Stmt, StmtKind, StructPlace, Trap, Type, Unary, Value,
 };
 use segel_frontend::Module as CheckedModule;
 
@@ -147,8 +147,8 @@ struct Builder<'p> {
     /// local slot -> alloca value name (reset per function)
     locals: HashMap<usize, String>,
     /// Index of the function currently being compiled (for symbol names).
-    #[allow(dead_code)]
-    current_func_index: usize,
+    /// array slot -> alloca value name (reset per function)
+    arrays: HashMap<usize, String>,
 }
 
 impl<'p> Builder<'p> {
@@ -158,7 +158,7 @@ impl<'p> Builder<'p> {
             program,
             label: 0,
             locals: HashMap::new(),
-            current_func_index: 0,
+            arrays: HashMap::new(),
         }
     }
 
@@ -185,7 +185,6 @@ impl<'p> Builder<'p> {
 
     /// Compile one function into the output.
     fn function(&mut self, function: &Function, is_entry: bool, index: usize) -> Result<()> {
-        self.current_func_index = index;
         let name = if is_entry {
             "segel_entry".into()
         } else {
@@ -216,6 +215,16 @@ impl<'p> Builder<'p> {
             let name = format!("%local{}", i);
             self.emitln(format!("  {name} = alloca {lt}, align 8"));
             self.locals.insert(i, name);
+        }
+
+        // Allocate arrays.
+        self.arrays.clear();
+        for (i, arr) in function.arrays.iter().enumerate() {
+            let elem_size = self.program.layout(arr.element).size as u64;
+            let bytes = arr.length as u64 * elem_size;
+            let name = format!("%array{}", i);
+            self.emitln(format!("  {name} = alloca i8, i64 {bytes}, align 8"));
+            self.arrays.insert(i, name);
         }
 
         // Bind scalar parameters to their local alloca.
@@ -397,15 +406,75 @@ impl<'p> Builder<'p> {
             StmtKind::SplitView { .. }
             | StmtKind::Alloc { .. }
             | StmtKind::Free { .. }
-            | StmtKind::InitArray { .. }
             | StmtKind::InitBytes { .. }
-            | StmtKind::FillArray { .. }
-            | StmtKind::SetElement { .. }
             | StmtKind::StoreWord { .. }
             | StmtKind::Match { .. }
             | StmtKind::Break
             | StmtKind::Continue => {
                 Err(format!("{:?} not yet implemented in LLVM backend", stmt.kind).into())
+            }
+            StmtKind::SetElement {
+                array,
+                index,
+                value,
+                update,
+                ..
+            } => {
+                let (address, ty) = self.element_address(*array, index, function)?;
+                if let Some(op) = update {
+                    let old = self.load_element(*array, index, function)?;
+                    let (new_val, _vty) = self.expr(value, function)?;
+                    let updated = self.binary_update(*op, old, new_val, ty)?;
+                    self.store_element(&address, ty, updated)?;
+                } else {
+                    let (val, _vty) = self.expr(value, function)?;
+                    self.store_element(&address, ty, val)?;
+                }
+                Ok(true)
+            }
+            StmtKind::InitArray { array, elements } => {
+                let stride = self.program.layout(function.arrays[*array].element).size as u64;
+                let base = self.arrays.get(array).cloned().ok_or("missing array")?;
+                for (index, element) in elements.iter().enumerate() {
+                    let (val, vty) = self.expr(element, function)?;
+                    let offset = index as u64 * stride;
+                    let addr = self.temp();
+                    self.emitln(format!(
+                        "  {addr} = getelementptr i8, ptr {base}, i64 {offset}"
+                    ));
+                    let lt = reg_type(vty);
+                    self.emitln(format!("  store {lt} {val}, {lt}* {addr}, align 8"));
+                }
+                Ok(true)
+            }
+            StmtKind::FillArray { array, value } => {
+                let stride = self.program.layout(function.arrays[*array].element).size as u64;
+                let len = function.arrays[*array].length as u64;
+                let base = self.arrays.get(array).cloned().ok_or("missing array")?;
+                let (val, vty) = self.expr(value, function)?;
+                let lt = reg_type(vty);
+                let head = self.fresh();
+                let done = self.fresh();
+                self.emitln(format!("  br label %{head}"));
+                self.emitln(format!("{head}:"));
+                let index = self.temp();
+                self.emitln(format!(
+                    "  {index} = phi i64 [ 0, %entry ], [ %next, %{head} ]"
+                ));
+                let byte_offset = self.temp();
+                self.emitln(format!("  {byte_offset} = mul i64 {index}, {stride}"));
+                let addr = self.temp();
+                self.emitln(format!(
+                    "  {addr} = getelementptr i8, ptr {base}, i64 {byte_offset}"
+                ));
+                self.emitln(format!("  store {lt} {val}, {lt}* {addr}, align 8"));
+                let next = self.temp();
+                self.emitln(format!("  {next} = add i64 {index}, 1"));
+                let cont = self.temp();
+                self.emitln(format!("  {cont} = icmp ne i64 {next}, {len}"));
+                self.emitln(format!("  br i1 {cont}, label %{head}, label %{done}"));
+                self.emitln(format!("{done}:"));
+                Ok(true)
             }
             StmtKind::SetField {
                 place,
@@ -484,6 +553,66 @@ impl<'p> Builder<'p> {
                     }
                 }
             }
+        }
+    }
+
+    /// Compute the address of an array element: base + index * stride.
+    fn element_address(
+        &mut self,
+        array: ArrayBase,
+        index: &Expr,
+        function: &Function,
+    ) -> Result<(String, Type)> {
+        let arr = match array {
+            ArrayBase::Local(slot) => function.arrays[slot],
+            ArrayBase::View { .. } => return Err("view arrays not yet implemented".into()),
+        };
+        let ty = arr.element;
+        let stride = self.program.layout(ty).size as u64;
+        let base = self
+            .arrays
+            .get(&self.array_index(array))
+            .cloned()
+            .ok_or("missing array")?;
+        let (idx, _) = self.expr(index, function)?;
+        let offset = self.temp();
+        self.emitln(format!("  {offset} = mul i64 {idx}, {stride}"));
+        let addr = self.temp();
+        self.emitln(format!(
+            "  {addr} = getelementptr i8, ptr {base}, i64 {offset}"
+        ));
+        Ok((addr, ty))
+    }
+
+    fn load_element(
+        &mut self,
+        array: ArrayBase,
+        index: &Expr,
+        function: &Function,
+    ) -> Result<String> {
+        let (addr, ty) = self.element_address(array, index, function)?;
+        let lt = reg_type(ty);
+        let t = self.temp();
+        self.emitln(format!("  {t} = load {lt}, {lt}* {addr}, align 8"));
+        Ok(t)
+    }
+
+    fn store_element(&mut self, address: &str, ty: Type, value: String) -> Result<()> {
+        let lt = reg_type(ty);
+        self.emitln(format!("  store {lt} {value}, {lt}* {address}, align 8"));
+        Ok(())
+    }
+
+    fn binary_update(&mut self, op: Binary, old: String, new: String, ty: Type) -> Result<String> {
+        let (result, _) = self.binary(op, old, ty, new, ty)?;
+        Ok(result)
+    }
+
+    /// Map array base to its index in the arrays list.
+    fn array_index(&self, array: ArrayBase) -> usize {
+        match array {
+            ArrayBase::Local(slot) => slot,
+            ArrayBase::View { .. } => 0,
         }
     }
 
@@ -607,14 +736,20 @@ impl<'p> Builder<'p> {
                 let (v, vt) = self.expr(input, function)?;
                 self.cast(v, vt, *target, *mode, e.span)
             }
-            ExprKind::Element { .. }
-            | ExprKind::LoadWord { .. }
+            ExprKind::LoadWord { .. }
             | ExprKind::StreamIo { .. }
             | ExprKind::Match { .. }
             | ExprKind::Propagate { .. }
             | ExprKind::ArrayEqual { .. }
             | ExprKind::ViewLength { .. } => {
                 Err(format!("{:?} not yet implemented in LLVM backend", e.kind).into())
+            }
+            ExprKind::Element { array, index } => {
+                let (addr, ty) = self.element_address(*array, index, function)?;
+                let lt = reg_type(ty);
+                let t = self.temp();
+                self.emitln(format!("  {t} = load {lt}, {lt}* {addr}, align 8"));
+                Ok((t, ty))
             }
             ExprKind::Call {
                 function: callee_index,
