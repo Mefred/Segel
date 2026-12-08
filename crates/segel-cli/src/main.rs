@@ -2,14 +2,14 @@ mod construction;
 mod project;
 mod session;
 
-use std::{env, fs, path::Path, process::ExitCode};
+use std::{collections::BTreeMap, env, fs, path::Path, process::ExitCode};
 
 use segel_core::{Span, Value};
 use segel_frontend::{Diagnostic, Module};
 use segel_model::{Failure, Limits};
 use segel_native::Optimization;
 
-const USAGE: &str = "Usage: segel check [--json] <file.sg|project.sgproject>\n       segel eval <file.sg|project.sgproject>\n       segel build [--no-opt] [--backend=cranelift] <file.sg|project.sgproject> -o <executable>\n       segel session [project.sgproject]\n       segel construct\n       segel build-graph [--no-opt] [--backend=cranelift] <snapshot.json> -o <executable>";
+const USAGE: &str = "Usage: segel check [--json] <file.sg|project.sgproject>\n       segel eval <file.sg|project.sgproject>\n       segel build [--no-opt] [--backend=cranelift] [--opt-fn=name:speed|none] <file.sg|project.sgproject> -o <executable>\n       segel session [project.sgproject]\n       segel construct\n       segel build-graph [--no-opt] [--backend=cranelift] [--opt-fn=name:speed|none] <snapshot.json> -o <executable>";
 
 fn main() -> ExitCode {
     match run(env::args_os().skip(1).collect()) {
@@ -106,10 +106,9 @@ fn session_failure(error: std::io::Error) -> u8 {
 fn build(args: &[std::ffi::OsString], graph: bool) -> Result<(), u8> {
     let mut optimization = Optimization::Speed;
     let mut backend = segel_native::Backend::Cranelift;
+    let mut function_optimization = BTreeMap::new();
     let mut rest = Vec::new();
-    let mut i = 0;
-    while i < args.len() {
-        let arg = &args[i];
+    for arg in args {
         if arg == "--no-opt" {
             optimization = Optimization::None;
         } else if arg == "--backend=cranelift" {
@@ -121,10 +120,26 @@ fn build(args: &[std::ffi::OsString], graph: bool) -> Result<(), u8> {
         } else if let Some(value) = arg.to_str().and_then(|s| s.strip_prefix("--backend=")) {
             eprintln!("unknown backend `{value}` (supported: cranelift)");
             return Err(2);
+        } else if let Some(spec) = arg.to_str().and_then(|s| s.strip_prefix("--opt-fn=")) {
+            // Selective optimization island: --opt-fn=name:speed|name:none
+            let Some((name, level)) = spec.rsplit_once(':') else {
+                eprintln!("invalid --opt-fn `{spec}` (expected name:speed|name:none)");
+                return Err(2);
+            };
+            let level = match level {
+                "speed" => Optimization::Speed,
+                "none" => Optimization::None,
+                _ => {
+                    eprintln!(
+                        "invalid optimization level `{level}` in --opt-fn (expected speed|none)"
+                    );
+                    return Err(2);
+                }
+            };
+            function_optimization.insert(name.to_owned(), level);
         } else {
             rest.push(arg.clone());
         }
-        i += 1;
     }
     let [input, flag, output] = rest.as_slice() else {
         eprintln!("{USAGE}");
@@ -152,7 +167,7 @@ fn build(args: &[std::ffi::OsString], graph: bool) -> Result<(), u8> {
     let options = segel_native::BuildOptions {
         optimization,
         backend,
-        function_optimization: std::collections::BTreeMap::new(),
+        function_optimization,
     };
     segel_native::executable_with_options(&module, options, output).map_err(|failure| {
         eprintln!("{}: {failure}", input.display());

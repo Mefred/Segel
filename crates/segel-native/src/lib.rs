@@ -97,6 +97,26 @@ pub fn object(checked: &CheckedModule, optimization: Optimization) -> Result<Vec
 }
 
 pub fn object_with_options(checked: &CheckedModule, options: BuildOptions) -> Result<Vec<u8>> {
+    let objects = objects_with_options(checked, options)?;
+    match objects.as_slice() {
+        [one] => Ok(one.clone()),
+        _ => Err(
+            "multiple object modules require linking via executable_with_options (optimization islands)".into(),
+        ),
+    }
+}
+
+/// Lower every function into one object module per Cranelift opt level.
+///
+/// When `function_optimization` contains overrides, the default-opt functions go
+/// into the `segel` module and the overridden functions go into a second
+/// `segel_opt_island` module. Cross-module calls use `Export`/`Import` linkage so
+/// the linker resolves them, keeping ABI/layout/trap/runtime identical across
+/// both modules (Cranelift-only; LLVM reserved). No LLVM is touched.
+pub fn objects_with_options(
+    checked: &CheckedModule,
+    options: BuildOptions,
+) -> Result<Vec<Vec<u8>>> {
     let entry = checked
         .entry()
         .ok_or("native build requires a root `main` entry")?;
@@ -109,56 +129,102 @@ pub fn object_with_options(checked: &CheckedModule, options: BuildOptions) -> Re
             "LLVM backend is not implemented yet; Cranelift is the default/fast path (selection is reserved for hybrid compilation)".into(),
         );
     }
-    if options
-        .function_optimization
-        .values()
-        .any(|opt| *opt != options.optimization)
+
+    let make_isa = |opt: Optimization| -> Result<std::sync::Arc<dyn cranelift_codegen::isa::TargetIsa>>
     {
-        return Err(
-            "per-function optimization islands are not implemented yet (interface reserved; Cranelift module uses a single opt level)".into(),
-        );
+        let mut settings = settings::builder();
+        settings.set(
+            "opt_level",
+            match opt {
+                Optimization::None => "none",
+                Optimization::Speed => "speed",
+            },
+        )?;
+        settings.set("enable_verifier", "true")?;
+        Ok(isa::lookup(target.clone())?.finish(settings::Flags::new(settings))?)
+    };
+
+    let default_opt = options.optimization;
+    let alt_opt = if default_opt == Optimization::Speed {
+        Optimization::None
+    } else {
+        Optimization::Speed
+    };
+    let mut is_alt_fn = vec![false; program.functions.len()];
+    let mut has_alt = false;
+    for (i, function) in program.functions.iter().enumerate() {
+        let alt = options.optimization_for(&function.name) != default_opt;
+        is_alt_fn[i] = alt;
+        has_alt |= alt;
     }
-    let mut settings = settings::builder();
-    settings.set(
-        "opt_level",
-        match options.optimization {
-            Optimization::None => "none",
-            Optimization::Speed => "speed",
-        },
-    )?;
-    settings.set("enable_verifier", "true")?;
-    let isa = isa::lookup(target)?.finish(settings::Flags::new(settings))?;
+
     let mut module = ObjectModule::new(ObjectBuilder::new(
-        isa,
+        make_isa(default_opt)?,
         b"segel".to_vec(),
         cranelift_module::default_libcall_names(),
     )?);
-    let mut trap_signature = module.make_signature();
-    trap_signature.params.extend([AbiParam::new(types::I32); 3]);
-    let trap = module.declare_function("__segel_trap", Linkage::Import, &trap_signature)?;
-    let mut malloc_signature = module.make_signature();
-    malloc_signature.params.push(AbiParam::new(types::I64));
-    malloc_signature.returns.push(AbiParam::new(types::I64));
-    let malloc = module.declare_function("malloc", Linkage::Import, &malloc_signature)?;
-    let mut free_signature = module.make_signature();
-    free_signature.params.push(AbiParam::new(types::I64));
-    let free = module.declare_function("free", Linkage::Import, &free_signature)?;
-    let mut streams = [None; 2];
-    for (stream, symbol) in [
-        (Stream::Stdin, "__segel_read"),
-        (Stream::Stdout, "__segel_write"),
-    ] {
-        if checked.streams().contains(&stream) {
-            let mut signature = module.make_signature();
-            signature.params.extend([AbiParam::new(types::I64); 2]);
-            signature.returns.extend([AbiParam::new(types::I64); 2]);
-            streams[stream as usize] =
-                Some(module.declare_function(symbol, Linkage::Import, &signature)?);
-        }
+    let mut alt_module = if has_alt {
+        Some(ObjectModule::new(ObjectBuilder::new(
+            make_isa(alt_opt)?,
+            b"segel_opt_island".to_vec(),
+            cranelift_module::default_libcall_names(),
+        )?))
+    } else {
+        None
+    };
+
+    #[derive(Clone, Copy)]
+    struct ModImports {
+        trap: cranelift_module::FuncId,
+        malloc: cranelift_module::FuncId,
+        free: cranelift_module::FuncId,
+        streams: [Option<cranelift_module::FuncId>; 2],
     }
+    fn declare_imports(
+        module: &mut ObjectModule,
+        checked: &CheckedModule,
+    ) -> Result<ModImports> {
+        let mut trap_signature = module.make_signature();
+        trap_signature.params.extend([AbiParam::new(types::I32); 3]);
+        let trap = module.declare_function("__segel_trap", Linkage::Import, &trap_signature)?;
+        let mut malloc_signature = module.make_signature();
+        malloc_signature.params.push(AbiParam::new(types::I64));
+        malloc_signature.returns.push(AbiParam::new(types::I64));
+        let malloc = module.declare_function("malloc", Linkage::Import, &malloc_signature)?;
+        let mut free_signature = module.make_signature();
+        free_signature.params.push(AbiParam::new(types::I64));
+        let free = module.declare_function("free", Linkage::Import, &free_signature)?;
+        let mut streams = [None; 2];
+        for (stream, symbol) in [
+            (Stream::Stdin, "__segel_read"),
+            (Stream::Stdout, "__segel_write"),
+        ] {
+            if checked.streams().contains(&stream) {
+                let mut signature = module.make_signature();
+                signature.params.extend([AbiParam::new(types::I64); 2]);
+                signature.returns.extend([AbiParam::new(types::I64); 2]);
+                streams[stream as usize] =
+                    Some(module.declare_function(symbol, Linkage::Import, &signature)?);
+            }
+        }
+        Ok(ModImports {
+            trap,
+            malloc,
+            free,
+            streams,
+        })
+    }
+
+    let imports = declare_imports(&mut module, checked)?;
+    let alt_imports = if let Some(m) = alt_module.as_mut() {
+        Some(declare_imports(m, checked)?)
+    } else {
+        None
+    };
 
     let mut signatures = Vec::with_capacity(program.functions.len());
     let mut ids = Vec::with_capacity(program.functions.len());
+    let mut alt_ids: Vec<cranelift_module::FuncId> = Vec::with_capacity(program.functions.len());
     for (index, function) in program.functions.iter().enumerate() {
         let mut sig = module.make_signature();
         if matches!(function.result, segel_core::Type::Struct(_)) {
@@ -187,46 +253,77 @@ pub fn object_with_options(checked: &CheckedModule, options: BuildOptions) -> Re
         } else if !matches!(function.result, segel_core::Type::Struct(_)) {
             sig.returns.push(AbiParam::new(ir_type(function.result)));
         }
-        let (name, linkage) = if index == entry {
+        let (name, exported) = if index == entry {
             ("segel_entry".to_owned(), Linkage::Export)
         } else {
-            (format!("segel_fn_{index}"), Linkage::Local)
+            // Export when islands are used so cross-object calls resolve.
+            (
+                format!("segel_fn_{index}"),
+                if has_alt { Linkage::Export } else { Linkage::Local },
+            )
         };
-        ids.push(module.declare_function(&name, linkage, &sig)?);
+        let alt = is_alt_fn[index];
+        if alt {
+            // Default module imports the overridden function.
+            ids.push(module.declare_function(&name, Linkage::Import, &sig)?);
+            let m = alt_module.as_mut().expect("alt module exists");
+            alt_ids.push(m.declare_function(&name, exported, &sig)?);
+        } else {
+            ids.push(module.declare_function(&name, exported, &sig)?);
+            if let Some(m) = alt_module.as_mut() {
+                alt_ids.push(m.declare_function(&name, Linkage::Import, &sig)?);
+            } else {
+                alt_ids.push(ids[index]);
+            }
+        }
         signatures.push(sig);
     }
 
     let mut builder_context = FunctionBuilderContext::new();
     let mut context = Context::new();
-    for (index, ((function, signature), &id)) in program
-        .functions
-        .iter()
-        .zip(signatures)
-        .zip(&ids)
-        .enumerate()
-    {
+    for (index, function) in program.functions.iter().enumerate() {
+        let alt = is_alt_fn[index];
+        let target_module: &mut ObjectModule = if alt {
+            alt_module.as_mut().expect("alt module")
+        } else {
+            &mut module
+        };
+        let target_ids: &[cranelift_module::FuncId] = if alt { &alt_ids } else { &ids };
+        let target_imports: &ModImports = if alt {
+            alt_imports.as_ref().expect("alt imports")
+        } else {
+            &imports
+        };
+        let target_id = if alt { alt_ids[index] } else { ids[index] };
+        let signature = signatures[index].clone();
         context.func =
             Function::with_name_signature(UserFuncName::user(0, index as u32), signature);
         let builder = FunctionBuilder::new(&mut context.func, &mut builder_context);
-        let trap = module.declare_func_in_func(trap, builder.func);
+        let trap = target_module.declare_func_in_func(target_imports.trap, builder.func);
         Lower::function(
             builder,
-            &mut module,
+            target_module,
             program,
-            &ids,
+            target_ids,
             Imports {
                 trap,
-                malloc,
-                free,
-                streams,
+                malloc: target_imports.malloc,
+                free: target_imports.free,
+                streams: target_imports.streams,
             },
             function,
             options.optimization_for(&function.name),
         );
-        module.define_function(id, &mut context)?;
-        module.clear_context(&mut context);
+        target_module.define_function(target_id, &mut context)?;
+        target_module.clear_context(&mut context);
     }
-    Ok(module.finish().emit()?)
+
+    let mut objects = Vec::new();
+    objects.push(module.finish().emit()?);
+    if has_alt {
+        objects.push(alt_module.expect("alt module").finish().emit()?);
+    }
+    Ok(objects)
 }
 
 pub fn executable(
@@ -252,19 +349,23 @@ pub fn executable_with_options(
     let staging = tempfile::Builder::new()
         .prefix(".segel-link-")
         .tempdir_in(parent)?;
-    let object_path = staging.path().join("program.o");
     let startup = staging.path().join("startup.S");
     let executable = staging.path().join("program");
-    fs::write(
-        object_path.as_path(),
-        object_with_options(checked, options)?,
-    )?;
+    let objects = objects_with_options(checked, options)?;
+    let mut object_paths = Vec::new();
+    for (i, bytes) in objects.iter().enumerate() {
+        let object_path = staging.path().join(format!("program{i}.o"));
+        fs::write(&object_path, bytes)?;
+        object_paths.push(object_path);
+    }
     fs::write(startup.as_path(), include_bytes!("startup.S"))?;
     let mut link = Command::new("cc");
     link.args(["-nostdlib", "-static", "-Wl,--build-id=none", "-o"])
-        .arg(&executable)
-        .arg(&object_path)
-        .arg(&startup);
+        .arg(&executable);
+    for object_path in &object_paths {
+        link.arg(object_path);
+    }
+    link.arg(&startup);
     if !checked.streams().is_empty() {
         let stdio = staging.path().join("stdio.S");
         fs::write(&stdio, include_bytes!("stdio.S"))?;

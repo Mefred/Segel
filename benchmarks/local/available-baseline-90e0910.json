@@ -1,0 +1,198 @@
+{
+  "kind": "local-available-baseline",
+  "compiler_sha256": "9bb2ae39aacbea41689b260fc7d9d915f8951c8d9f1d51bbddaf5bae7594f2e5",
+  "git_head": "90e0910c756ad351414b77629dda6a171b1c4f34",
+  "cpu": 0,
+  "platform": "Linux-7.2.11-arch1-1-x86_64-with-glibc2.44",
+  "versions": {
+    "gcc": "gcc (GCC) 16.2.1 20260810",
+    "rustc": "rustc 1.99.0 (b940084d7 2026-09-28)",
+    "clang": "clang version 23.1.3"
+  },
+  "missing": [
+    "zig",
+    "goose",
+    "perf",
+    "hyperfine",
+    "ollama-model"
+  ],
+  "notes": "Not an official benchmark refresh. No zig/goose/perf/hyperfine. Scalar C/C++ built with startup.S like harness. Binary C/C++ omitted (multi-file harness mismatch). | islands: --opt-fn selective Cranelift opt levels verified (all exit 0); multi-object-module emission works.",
+  "results": {
+    "scalar": {
+      "segel": {
+        "build_rc": 0,
+        "build_ms": 16.185495,
+        "ok": true,
+        "median_ms": 34.68944,
+        "min_ms": 34.342491,
+        "max_ms": 35.054052,
+        "n": 9,
+        "exe_bytes": 1057592
+      },
+      "segel_no_opt": {
+        "build_rc": 0,
+        "build_ms": 15.338786,
+        "ok": true,
+        "median_ms": 27.350699,
+        "min_ms": 19.147596,
+        "max_ms": 34.680111,
+        "n": 9,
+        "exe_bytes": 1057592
+      },
+      "rust": {
+        "build_rc": 0,
+        "build_ms": 44.985232,
+        "ok": true,
+        "median_ms": 21.525479,
+        "min_ms": 21.411213,
+        "max_ms": 22.044294,
+        "n": 9,
+        "exe_bytes": 4529184
+      },
+      "c": {
+        "build_rc": 0,
+        "build_ms": 18.23033,
+        "ok": true,
+        "median_ms": 19.215691,
+        "min_ms": 19.152642,
+        "max_ms": 19.376555,
+        "n": 9,
+        "exe_bytes": 1061952
+      },
+      "cpp": {
+        "build_rc": 0,
+        "build_ms": 26.818531,
+        "ok": true,
+        "median_ms": 19.268318,
+        "min_ms": 19.156308,
+        "max_ms": 19.447296,
+        "n": 9,
+        "exe_bytes": 1061952
+      }
+    },
+    "structs": {
+      "segel": {
+        "build_rc": 0,
+        "build_ms": 11.621063,
+        "ok": true,
+        "median_ms": 5.396515,
+        "min_ms": 5.271764,
+        "max_ms": 5.579862,
+        "n": 9,
+        "exe_bytes": 1057664
+      },
+      "segel_no_opt": {
+        "build_rc": 0,
+        "build_ms": 11.165808,
+        "ok": true,
+        "median_ms": 6.473349,
+        "min_ms": 6.380765,
+        "max_ms": 7.276495,
+        "n": 9,
+        "exe_bytes": 1057664
+      },
+      "rust": {
+        "build_rc": 0,
+        "build_ms": 68.121209,
+        "ok": true,
+        "median_ms": 2.024699,
+        "min_ms": 1.968517,
+        "max_ms": 2.220462,
+        "n": 9,
+        "exe_bytes": 4530504
+      },
+      "c": {
+        "build_rc": 0,
+        "build_ms": 59.095841,
+        "ok": true,
+        "median_ms": 3.033219,
+        "min_ms": 2.897355,
+        "max_ms": 3.389737,
+        "n": 9,
+        "exe_bytes": 17232
+      },
+      "cpp": {
+        "build_rc": 0,
+        "build_ms": 67.655585,
+        "ok": true,
+        "median_ms": 2.89322,
+        "min_ms": 2.847326,
+        "max_ms": 3.483144,
+        "n": 9,
+        "exe_bytes": 17232
+      }
+    },
+    "streams": {
+      "c": {
+        "build_rc": 0,
+        "build_ms": 51.538835,
+        "ok": true,
+        "median_ms": 0.844373,
+        "min_ms": 0.721223,
+        "max_ms": 1.342007,
+        "n": 9,
+        "exe_bytes": 16984
+      },
+      "cpp": {
+        "build_rc": 0,
+        "build_ms": 63.446378,
+        "ok": true,
+        "median_ms": 0.75711,
+        "min_ms": 0.688422,
+        "max_ms": 1.381574,
+        "n": 9,
+        "exe_bytes": 16976
+      },
+      "rust": {
+        "build_rc": 0,
+        "build_ms": 67.933418,
+        "ok": true,
+        "median_ms": 0.40066,
+        "min_ms": 0.364519,
+        "max_ms": 0.619357,
+        "n": 9,
+        "exe_bytes": 4531712
+      }
+    },
+    "binary": {
+      "segel": {
+        "build_rc": 0,
+        "build_ms": 19.921508,
+        "ok": true,
+        "median_ms": 10.951139,
+        "min_ms": 10.700391,
+        "max_ms": 11.481895,
+        "n": 9,
+        "exe_bytes": 1057664
+      },
+      "segel_no_opt": {
+        "build_rc": 0,
+        "build_ms": 18.41698,
+        "ok": true,
+        "median_ms": 12.591026,
+        "min_ms": 12.432205,
+        "max_ms": 12.788516,
+        "n": 9,
+        "exe_bytes": 1057664
+      },
+      "rust": {
+        "build_rc": 0,
+        "build_ms": 104.118581,
+        "ok": true,
+        "median_ms": 3.927986,
+        "min_ms": 3.758196,
+        "max_ms": 4.263187,
+        "n": 9,
+        "exe_bytes": 4530624
+      }
+    }
+  },
+  "structs": {
+    "islands_cpu_pinned_best_ns": {
+      "default_speed": 11890386,
+      "no_opt": 13995550,
+      "no_opt+decode_speed_island": 13630004,
+      "speed+run_none_island": 13400729
+    }
+  }
+}
