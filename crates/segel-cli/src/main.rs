@@ -9,7 +9,7 @@ use segel_frontend::{Diagnostic, Module};
 use segel_model::{Failure, Limits};
 use segel_native::Optimization;
 
-const USAGE: &str = "Usage: segel check [--json] <file.sg|project.sgproject>\n       segel eval <file.sg|project.sgproject>\n       segel build [--no-opt] [--backend=cranelift] [--opt-fn=name:speed|none] <file.sg|project.sgproject> -o <executable>\n       segel session [project.sgproject]\n       segel construct\n       segel build-graph [--no-opt] [--backend=cranelift] [--opt-fn=name:speed|none] <snapshot.json> -o <executable>";
+const USAGE: &str = "Usage: segel check [--json] <file.sg|project.sgproject>\n       segel eval <file.sg|project.sgproject>\n       segel build [--no-opt] [--backend=cranelift] [--backend-fn=name:llvm|cranelift] [--opt-fn=name:speed|none] <file.sg|project.sgproject> -o <executable>\n       segel session [project.sgproject]\n       segel construct\n       segel build-graph [--no-opt] [--backend=cranelift] [--backend-fn=name:llvm|cranelift] [--opt-fn=name:speed|none] <snapshot.json> -o <executable>";
 
 fn main() -> ExitCode {
     match run(env::args_os().skip(1).collect()) {
@@ -107,6 +107,7 @@ fn build(args: &[std::ffi::OsString], graph: bool) -> Result<(), u8> {
     let mut optimization = Optimization::Speed;
     let mut backend = segel_native::Backend::Cranelift;
     let mut function_optimization = BTreeMap::new();
+    let mut function_backend = BTreeMap::new();
     let mut rest = Vec::new();
     for arg in args {
         if arg == "--no-opt" {
@@ -137,6 +138,23 @@ fn build(args: &[std::ffi::OsString], graph: bool) -> Result<(), u8> {
                 }
             };
             function_optimization.insert(name.to_owned(), level);
+        } else if let Some(spec) = arg.to_str().and_then(|s| s.strip_prefix("--backend-fn=")) {
+            // Selective hybrid backend: --backend-fn=name:llvm|name:cranelift
+            let Some((name, backend_name)) = spec.rsplit_once(':') else {
+                eprintln!("invalid --backend-fn `{spec}` (expected name:llvm|name:cranelift)");
+                return Err(2);
+            };
+            let b = match backend_name {
+                "llvm" => segel_native::Backend::Llvm,
+                "cranelift" => segel_native::Backend::Cranelift,
+                _ => {
+                    eprintln!(
+                        "invalid backend `{backend_name}` in --backend-fn (expected llvm|cranelift)"
+                    );
+                    return Err(2);
+                }
+            };
+            function_backend.insert(name.to_owned(), b);
         } else {
             rest.push(arg.clone());
         }
