@@ -194,5 +194,17 @@
       "no_opt+decode_speed_island": 13630004,
       "speed+run_none_island": 13400729
     }
+  },
+  "verification": {
+    "differential_island_tests": {
+      "count": 4,
+      "tests": [
+        "optimization_island_speed_fn_on_noopt_base_matches_model",
+        "optimization_island_none_fn_on_speed_base_matches_model",
+        "optimization_island_multiple_fns_matches_model",
+        "optimization_island_trap_preserved_in_island_fn"
+      ],
+      "result": "all_pass_match_model_oracle"
+    }
   }
 }

@@ -4,7 +4,30 @@ use std::{fmt::Write, process::Command};
 
 use segel_core::Value;
 use segel_model::{Failure, Limits, evaluate};
-use segel_native::{Optimization, executable};
+use segel_native::{BuildOptions, Optimization, executable, executable_with_options};
+
+fn run_checked(filename: &std::path::Path, expected: &Result<Value, Failure>) {
+    let output = Command::new(filename).output().unwrap();
+    match expected {
+        Ok(Value::Int(_, bits)) => {
+            assert_eq!(
+                output.status.code(),
+                Some(i32::from(*bits as u8)),
+                "{filename:?}"
+            );
+            assert!(output.stderr.is_empty(), "{:?}", output.stderr);
+        }
+        Err(Failure::Trap { kind, span }) => {
+            assert_eq!(output.status.code(), Some(125), "{filename:?}");
+            let mut expected_bytes = b"SGL1".to_vec();
+            expected_bytes.extend((kind.code() as u32).to_le_bytes());
+            expected_bytes.extend(span.start.to_le_bytes());
+            expected_bytes.extend(span.end.to_le_bytes());
+            assert_eq!(output.stderr, expected_bytes, "{filename:?}");
+        }
+        result => panic!("unexpected oracle result {result:?}"),
+    }
+}
 
 fn compare(source: &str) {
     let module =
@@ -22,27 +45,37 @@ fn compare(source: &str) {
     let filename = temp.path().join("program");
     for mode in [Optimization::None, Optimization::Speed] {
         executable(&module, mode, &filename).unwrap();
-        let output = Command::new(&filename).output().unwrap();
-        match expected {
-            Ok(Value::Int(_, bits)) => {
-                assert_eq!(
-                    output.status.code(),
-                    Some(i32::from(bits as u8)),
-                    "{source}"
-                );
-                assert!(output.stderr.is_empty(), "{:?}", output.stderr);
-            }
-            Err(Failure::Trap { kind, span }) => {
-                assert_eq!(output.status.code(), Some(125), "{source}");
-                let mut expected = b"SGL1".to_vec();
-                expected.extend((kind.code() as u32).to_le_bytes());
-                expected.extend(span.start.to_le_bytes());
-                expected.extend(span.end.to_le_bytes());
-                assert_eq!(output.stderr, expected, "{source}");
-            }
-            result => panic!("unexpected oracle result {result:?}"),
-        }
+        run_checked(&filename, &expected);
     }
+}
+
+/// Build `source` with per-function optimization overrides and check the emitted
+/// island binary matches the Segel model oracle.
+fn compare_islands(source: &str, overrides: &[(&str, Optimization)]) {
+    let module =
+        segel_frontend::check(source).unwrap_or_else(|failure| panic!("{failure:?}\n{source}"));
+    let expected = evaluate(
+        module.program(),
+        module.entry().unwrap(),
+        &[],
+        Limits {
+            fuel: 2_000_000,
+            ..Limits::default()
+        },
+    );
+    let temp = tempfile::tempdir().unwrap();
+    let filename = temp.path().join("program");
+    let mut function_optimization = std::collections::BTreeMap::new();
+    for (name, level) in overrides {
+        function_optimization.insert(name.to_string(), *level);
+    }
+    let options = BuildOptions {
+        optimization: Optimization::None,
+        backend: segel_native::Backend::Cranelift,
+        function_optimization,
+    };
+    executable_with_options(&module, options, &filename).unwrap();
+    run_checked(&filename, &expected);
 }
 
 #[test]
@@ -1058,5 +1091,63 @@ fn byte_literals_preserve_the_escaped_bits() {
             return 0;
         }
     "#,
+    );
+}
+
+#[test]
+fn optimization_island_speed_fn_on_noopt_base_matches_model() {
+    // `square` is compiled at Speed while everything else is None.
+    compare_islands(
+        r#"
+        fn square(x: i32) -> i32 { return x * x; }
+        pub fn main() -> i32 {
+            let n = square(12345);
+            return n % 1000;
+        }
+    "#,
+        &[("square", Optimization::Speed)],
+    );
+}
+
+#[test]
+fn optimization_island_none_fn_on_speed_base_matches_model() {
+    // `cube` is compiled at None while everything else is Speed.
+    compare_islands(
+        r#"
+        fn cube(x: i32) -> i32 { return x * x * x; }
+        pub fn main() -> i32 {
+            let n = cube(42);
+            return n % 1000;
+        }
+    "#,
+        &[("cube", Optimization::None)],
+    );
+}
+
+#[test]
+fn optimization_island_multiple_fns_matches_model() {
+    compare_islands(
+        r#"
+        fn add(a: i32, b: i32) -> i32 { return a + b; }
+        fn mul(a: i32, b: i32) -> i32 { return a * b; }
+        pub fn main() -> i32 {
+            return mul(add(10, 20), add(3, 4));
+        }
+    "#,
+        &[("add", Optimization::Speed), ("mul", Optimization::None)],
+    );
+}
+
+#[test]
+fn optimization_island_trap_preserved_in_island_fn() {
+    // The division trap occurs inside the islanded `divide` function.
+    compare_islands(
+        r#"
+        fn divide(a: i32, b: i32) -> i32 { return a / b; }
+        pub fn main() -> i32 {
+            return divide(10, 0);
+        }
+    "#,
+        &[("divide", Optimization::Speed)],
     );
 }
