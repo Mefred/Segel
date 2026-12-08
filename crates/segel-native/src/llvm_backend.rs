@@ -30,7 +30,7 @@ type Result<T> = std::result::Result<T, Box<dyn Error + Send + Sync>>;
 
 /// Emit a single object file containing every function of `checked`.
 pub fn emit_object(checked: &CheckedModule) -> Result<Vec<u8>> {
-    let ir = generate_ir(checked)?;
+    let ir = generate_ir(checked, None)?;
     let temp = tempfile::tempdir()?;
     let ll_path = temp.path().join("program.ll");
     let o_path = temp.path().join("program.o");
@@ -55,7 +55,7 @@ pub fn emit_object(checked: &CheckedModule) -> Result<Vec<u8>> {
 /// Compile `checked` to a linked executable at `output`, using the same
 /// runtime (startup.S, trap, malloc) as the Cranelift backend.
 pub fn emit_executable(checked: &CheckedModule, output: &Path) -> Result<()> {
-    let ir = generate_ir(checked)?;
+    let ir = generate_ir(checked, None)?;
     let temp = tempfile::tempdir()?;
     let ll_path = temp.path().join("program.ll");
     let o_path = temp.path().join("program.o");
@@ -94,8 +94,15 @@ pub fn emit_executable(checked: &CheckedModule, output: &Path) -> Result<()> {
     Ok(())
 }
 
-/// Generate LLVM IR text for the whole checked program.
-fn generate_ir(checked: &CheckedModule) -> Result<String> {
+/// Generate LLVM IR text for `checked`, defining only the functions whose
+/// indices are in `include` (when `Some`). When `None`, all functions are
+/// defined. All functions are declared (external) so that cross-module calls
+/// resolve at link time. Functions not defined here are expected to be
+/// defined in another object module (e.g. Cranelift).
+pub fn generate_ir(
+    checked: &CheckedModule,
+    include: Option<&std::collections::HashSet<usize>>,
+) -> Result<String> {
     let program = checked.program();
     let entry_index = checked
         .entry()
@@ -112,8 +119,45 @@ fn generate_ir(checked: &CheckedModule) -> Result<String> {
     b.emit("declare { i64, i64 } @__segel_read(i64, i64)\n");
     b.emit("declare { i64, i64 } @__segel_write(i64, i64)\n");
     b.emit("\n");
+
+    // Declare only functions NOT in `include` as external. Functions in
+    // `include` (or all when `include` is None) are defined below by b.function().
     for (index, function) in program.functions.iter().enumerate() {
-        b.function(function, index == entry_index, index)?;
+        let should_define = match include {
+            Some(set) => set.contains(&index),
+            None => true,
+        };
+        if should_define {
+            continue;
+        }
+        let (params, _param_names, rets) = b.signature(function);
+        let name = if index == entry_index {
+            "segel_entry"
+        } else {
+            &format!("segel_fn_{index}")
+        };
+        let ret_str = if rets.is_empty() {
+            "void".into()
+        } else {
+            rets.join(", ")
+        };
+        let param_str = params;
+        b.emitln(format!(
+            "declare external {ret_str} @{name}({})",
+            param_str.join(", ")
+        ));
+    }
+
+    for (index, function) in program.functions.iter().enumerate() {
+        let should_define = match include {
+            Some(set) => set.contains(&index),
+            None => true,
+        };
+        if !should_define {
+            continue;
+        }
+        let link = include.map(|_| "external");
+        b.function(function, index == entry_index, index, link)?;
     }
     Ok(b.out)
 }
@@ -184,14 +228,23 @@ impl<'p> Builder<'p> {
     }
 
     /// Compile one function into the output.
-    fn function(&mut self, function: &Function, is_entry: bool, index: usize) -> Result<()> {
+    /// `linkage` overrides the default linkage ("internal" for non-entry,
+    /// "export" for entry). Use "external" for hybrid modules where
+    /// functions defined here must be callable from other objects.
+    fn function(
+        &mut self,
+        function: &Function,
+        is_entry: bool,
+        index: usize,
+        linkage: Option<&str>,
+    ) -> Result<()> {
         let name = if is_entry {
             "segel_entry".into()
         } else {
             format!("segel_fn_{index}")
         };
         let (params, param_names, rets) = self.signature(function);
-        let link = if is_entry { "default" } else { "internal" };
+        let link = linkage.unwrap_or(if is_entry { "default" } else { "internal" });
         let ret_str = if rets.is_empty() {
             "void".into()
         } else {
