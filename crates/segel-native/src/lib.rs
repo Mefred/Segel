@@ -422,7 +422,14 @@ pub fn objects_with_options(
                 .enumerate()
                 .filter_map(|(i, is_llvm)| if *is_llvm { Some(i) } else { None })
                 .collect();
-            let llvm_ir = llvm_backend::generate_ir(checked, Some(&llvm_fn_set))?;
+            let llvm_ir = if options.use_ir_lowering {
+                let ir_module = ir_module.as_ref().expect("IR module");
+                llvm_backend::generate_ir_from_ir(ir_module, Some(&llvm_fn_set))?
+            } else {
+                let ir_module =
+                    segel_ir::lower::lower_module(checked).map_err(|e| e.to_string())?;
+                llvm_backend::generate_ir_from_ir(&ir_module, Some(&llvm_fn_set))?
+            };
             let temp = tempfile::tempdir()?;
             let ll_path = temp.path().join("program_llvm.ll");
             let o_path = temp.path().join("program_llvm.o");
