@@ -20,15 +20,6 @@ fn eval_model(checked: &CheckedModule) -> Result<Value, Failure> {
 
 fn eval_llvm_ir(checked: &CheckedModule) -> Result<Value, Failure> {
     let ir = lower_module(checked).expect("IR lowering should succeed");
-    let entry = checked.entry().unwrap();
-    let func = &checked.program().functions[entry];
-
-    // Build argument values from parameters (all unit/zero for now)
-    let args: Vec<segel_native::interpreter::RuntimeValue> = func
-        .parameters
-        .iter()
-        .map(|_| segel_native::interpreter::RuntimeValue::Unit)
-        .collect();
 
     // Lower IR to LLVM IR text, then compile and link
     let llvm_ir = segel_native::llvm_backend::generate_ir_from_ir(&ir, None)
@@ -201,7 +192,6 @@ fn llvm_ir_control_flow() {
 }
 
 #[test]
-#[ignore = "Call lowering needs proper signature/arg/return type handling from IR function table"]
 fn llvm_ir_function_calls() {
     compare_llvm_ir(
         r#"
@@ -216,7 +206,6 @@ fn llvm_ir_function_calls() {
 }
 
 #[test]
-#[ignore = "Call lowering needs proper signature/arg/return type handling from IR function table"]
 fn llvm_ir_recursion() {
     compare_llvm_ir(
         r#"

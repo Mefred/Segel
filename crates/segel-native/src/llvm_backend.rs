@@ -130,6 +130,7 @@ fn block_label(v: segel_ir::Value) -> String {
 struct IrLlvmBuilder<'a> {
     out: &'a mut String,
     struct_layouts: &'a [segel_ir::StructLayout],
+    functions: &'a [segel_ir::IrFunction],
     entry_index: usize,
     label: u32,
     ssa_values: std::collections::HashMap<segel_ir::Value, (String, segel_ir::IrType)>,
@@ -293,20 +294,32 @@ impl<'a> IrLlvmBuilder<'a> {
                 arguments,
                 ..
             } => {
-                let args: Vec<String> = arguments
+                let func_idx = func_ref.0 as usize;
+                let func = self.functions.get(func_idx).ok_or("unknown function")?;
+                let args: Vec<(String, segel_ir::IrType)> = arguments
                     .iter()
-                    .map(|a| self.get_value(*a).map(|(s, _)| s))
+                    .map(|a| self.get_value(*a))
                     .collect::<std::result::Result<Vec<_>, _>>()?;
-                let name = if func_ref.0 as usize == self.entry_index {
+                let name = if func_idx == self.entry_index {
                     "segel_entry"
                 } else {
-                    &format!("segel_fn_{}", func_ref.0)
+                    &format!("segel_fn_{func_idx}")
                 };
+                let ret_lt = llvm_ir_type_for(func.result);
+                let arg_str: Vec<String> = args
+                    .iter()
+                    .zip(func.parameters.iter())
+                    .map(|((val, _val_ty), (_, param_ty))| {
+                        let lt = llvm_ir_type_for(*param_ty);
+                        format!("{lt} {val}")
+                    })
+                    .collect();
                 let t = self.temp();
-                self.emitln(&format!("  {t} = call i64 @{name}({})", args.join(", ")));
-                // Use the function's return type
-                let func_ret_ty = segel_ir::IrType::I64; // TODO: look up actual return type
-                self.ssa_values.insert(*dest, (t.clone(), func_ret_ty));
+                self.emitln(&format!(
+                    "  {t} = call {ret_lt} @{name}({})",
+                    arg_str.join(", ")
+                ));
+                self.ssa_values.insert(*dest, (t.clone(), func.result));
                 Ok(())
             }
             segel_ir::Instruction::Assert {
@@ -630,6 +643,7 @@ pub fn generate_ir_from_ir(
         let mut builder = IrLlvmBuilder {
             out: &mut out,
             struct_layouts: &ir_module.struct_layouts,
+            functions: &ir_module.functions,
             entry_index,
             label: 0,
             ssa_values: std::collections::HashMap::new(),
