@@ -74,6 +74,7 @@ fn compare_islands(source: &str, overrides: &[(&str, Optimization)]) {
         backend: segel_native::Backend::Cranelift,
         function_optimization,
         function_backend: std::collections::BTreeMap::new(),
+        use_ir_lowering: false,
     };
     executable_with_options(&module, options, &filename).unwrap();
     run_checked(&filename, &expected);
@@ -1382,6 +1383,7 @@ fn compare_hybrid(source: &str, llvm_fns: &[&str]) {
         backend: segel_native::Backend::Cranelift,
         function_optimization: std::collections::BTreeMap::new(),
         function_backend,
+        use_ir_lowering: false,
     };
     segel_native::executable_with_options(&module, options, &exe).unwrap();
     run_checked(&exe, &expected);

@@ -1,6 +1,7 @@
 //! x86-64 Linux native lowering for checked Segel modules.
 
 pub mod interpreter;
+mod ir_lower;
 #[cfg(feature = "llvm")]
 pub mod llvm_backend;
 mod lower;
@@ -80,6 +81,9 @@ pub struct BuildOptions {
     /// Selection hook for selective hybrid compilation: Cranelift (default) or
     /// LLVM for individual functions.
     pub function_backend: std::collections::BTreeMap<String, Backend>,
+    /// Use IR-based lowering for Cranelift (shared IR pipeline) instead of
+    /// direct Checked-Core lowering. Enables the unified IR architecture.
+    pub use_ir_lowering: bool,
 }
 
 impl BuildOptions {
@@ -89,6 +93,7 @@ impl BuildOptions {
             backend: Backend::Cranelift,
             function_optimization: std::collections::BTreeMap::new(),
             function_backend: std::collections::BTreeMap::new(),
+            use_ir_lowering: false,
         }
     }
 
@@ -336,6 +341,15 @@ pub fn objects_with_options(
 
     let mut builder_context = FunctionBuilderContext::new();
     let mut context = Context::new();
+
+    // IR-based lowering: lower the whole module to Segel IR once, then compile
+    // each function from IR to Cranelift.
+    let ir_module = if options.use_ir_lowering {
+        Some(segel_ir::lower::lower_module(checked).map_err(|e| e.to_string())?)
+    } else {
+        None
+    };
+
     for (index, function) in program.functions.iter().enumerate() {
         if is_llvm_fn[index] {
             // LLVM-selected function: body defined in LLVM module, skip Cranelift lowering.
@@ -359,20 +373,37 @@ pub fn objects_with_options(
             Function::with_name_signature(UserFuncName::user(0, index as u32), signature);
         let builder = FunctionBuilder::new(&mut context.func, &mut builder_context);
         let trap = target_module.declare_func_in_func(target_imports.trap, builder.func);
-        Lower::function(
-            builder,
-            target_module,
-            program,
-            target_ids,
-            Imports {
-                trap,
-                malloc: target_imports.malloc,
-                free: target_imports.free,
-                streams: target_imports.streams,
-            },
-            function,
-            options.optimization_for(&function.name),
-        );
+        if options.use_ir_lowering {
+            let ir_module = ir_module.as_ref().expect("IR module");
+            let ir_func = &ir_module.functions[index];
+            let ir_lower = ir_lower::IrLower::new(
+                builder,
+                target_module,
+                target_ids,
+                target_imports.trap, // FuncId, converted to FuncRef inside new()
+                target_imports.malloc,
+                target_imports.free,
+                target_imports.streams,
+                &ir_module.struct_layouts,
+                options.optimization_for(&function.name) == Optimization::Speed,
+            );
+            ir_lower.lower_function(ir_func)?;
+        } else {
+            Lower::function(
+                builder,
+                target_module,
+                program,
+                target_ids,
+                Imports {
+                    trap,
+                    malloc: target_imports.malloc,
+                    free: target_imports.free,
+                    streams: target_imports.streams,
+                },
+                function,
+                options.optimization_for(&function.name),
+            );
+        }
         target_module.define_function(target_id, &mut context)?;
         target_module.clear_context(&mut context);
     }
