@@ -1443,6 +1443,494 @@ impl<'p> Builder<'p> {
     }
 }
 
+// === IR-based emission (shared IR pipeline) ===
+
+/// Generate LLVM IR text from Segel IR, defining only the functions whose
+/// indices are in `include` (when `Some`). When `None`, all functions are
+/// defined. All functions are declared (external) so cross-module calls
+/// resolve at link time.
+pub fn generate_ir_from_ir(
+    ir_module: &segel_ir::Module,
+    include: Option<&std::collections::HashSet<usize>>,
+) -> Result<String> {
+    let entry_index = ir_module.entry.0 as usize;
+    let mut out = String::new();
+    out.push_str("target triple = \"x86_64-unknown-linux-gnu\"\n");
+    out.push_str(
+        "target datalayout = \"e-m:e-p270:32:32-p271:32:32-p272:64:64-i64:64-f80:128-n8:16:32:64-S128\"\n",
+    );
+    out.push('\n');
+    out.push_str("declare void @__segel_trap(i32, i32, i32)\n");
+    out.push_str("declare i64 @malloc(i64)\n");
+    out.push_str("declare void @free(i64)\n");
+    out.push_str("declare { i64, i64 } @__segel_read(i64, i64)\n");
+    out.push_str("declare { i64, i64 } @__segel_write(i64, i64)\n");
+    out.push('\n');
+
+    // Declare functions not in `include` as external.
+    for (index, func) in ir_module.functions.iter().enumerate() {
+        let should_define = match include {
+            Some(set) => set.contains(&index),
+            None => true,
+        };
+        if should_define {
+            continue;
+        }
+        let name = if index == entry_index {
+            "segel_entry".to_string()
+        } else {
+            format!("segel_fn_{index}")
+        };
+        let (rets, params) = llvm_ir_signature(&ir_module.struct_layouts, func);
+        let ret_str = if rets.is_empty() {
+            "void".into()
+        } else {
+            rets.join(", ")
+        };
+        let param_str = params.join(", ");
+        out.push_str(&format!(
+            "declare external {ret_str} @{name}({param_str})\n"
+        ));
+    }
+    out.push('\n');
+
+    // Define functions in `include` (or all when `include` is None).
+    for (index, func) in ir_module.functions.iter().enumerate() {
+        let should_define = match include {
+            Some(set) => set.contains(&index),
+            None => true,
+        };
+        if !should_define {
+            continue;
+        }
+        let link = if include.is_some() {
+            "external"
+        } else {
+            "internal"
+        };
+        let is_entry = index == entry_index;
+        let name = if is_entry {
+            "segel_entry".to_string()
+        } else {
+            format!("segel_fn_{index}")
+        };
+        let (rets, params) = llvm_ir_signature(&ir_module.struct_layouts, func);
+        let ret_str = if rets.is_empty() {
+            "void".into()
+        } else {
+            rets.join(", ")
+        };
+        let param_str: Vec<String> = params
+            .iter()
+            .enumerate()
+            .map(|(i, t)| format!("{t} %a{i}"))
+            .collect();
+        out.push_str(&format!(
+            "define {link} {ret_str} @{name}({}) {{\n",
+            param_str.join(", ")
+        ));
+        out.push_str("entry:\n");
+
+        // Allocate locals.
+        for (i, ty) in func.locals.iter().enumerate() {
+            let lt = llvm_ir_type_for(*ty);
+            out.push_str(&format!("  %local{i} = alloca {lt}, align 8\n"));
+        }
+
+        // Bind parameters to locals.
+        let mut param_idx = 0;
+        for (_val, pty) in func.parameters.iter() {
+            // Only scalar types occupy the initial scalar slots.
+            let is_scalar = matches!(
+                *pty,
+                segel_ir::IrType::I8
+                    | segel_ir::IrType::I16
+                    | segel_ir::IrType::I32
+                    | segel_ir::IrType::I64
+                    | segel_ir::IrType::Isize
+                    | segel_ir::IrType::U8
+                    | segel_ir::IrType::U16
+                    | segel_ir::IrType::U32
+                    | segel_ir::IrType::U64
+                    | segel_ir::IrType::Usize
+            );
+            if is_scalar {
+                let lt = llvm_ir_type_for(*pty);
+                let local = format!("%local{param_idx}");
+                out.push_str(&format!(
+                    "  store {lt} %a{param_idx}, {lt}* {local}, align 8\n",
+                ));
+                param_idx += 1;
+            }
+        }
+
+        let mut builder = IrLlvmBuilder {
+            out: &mut out,
+            struct_layouts: &ir_module.struct_layouts,
+            label: 0,
+            locals: std::collections::HashMap::new(),
+            falls_through: true,
+        };
+        builder.lower_function_body(func)?;
+
+        if builder.falls_through {
+            out.push_str("  ret void\n");
+        }
+        out.push_str("}\n");
+        out.push('\n');
+    }
+    Ok(out)
+}
+
+/// Emit an object file from Segel IR, lowering only the functions whose
+/// indices are in `include` (when `Some`).
+pub fn emit_object_from_ir(
+    ir_module: &segel_ir::Module,
+    include: Option<&std::collections::HashSet<usize>>,
+) -> Result<Vec<u8>> {
+    let ir = generate_ir_from_ir(ir_module, include)?;
+    let temp = tempfile::tempdir()?;
+    let ll_path = temp.path().join("program_ir.ll");
+    let o_path = temp.path().join("program_ir.o");
+    fs::write(&ll_path, &ir)?;
+    let output = Command::new("clang")
+        .args([
+            "-O2",
+            "-c",
+            ll_path.to_str().ok_or("invalid path")?,
+            "-o",
+            o_path.to_str().ok_or("invalid path")?,
+        ])
+        .output()
+        .map_err(|e| format!("failed to invoke clang: {e}"))?;
+    if !output.status.success() {
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        return Err(format!("clang failed to compile LLVM IR:\n{stderr}").into());
+    }
+    Ok(fs::read(&o_path)?)
+}
+
+/// LLVM IR function signature from Segel IR function.
+fn llvm_ir_signature(
+    struct_layouts: &[segel_ir::StructLayout],
+    func: &segel_ir::IrFunction,
+) -> (Vec<String>, Vec<String>) {
+    let mut params: Vec<String> = Vec::new();
+    // Hidden return pointer for non-packed struct returns.
+    if matches!(func.result, segel_ir::IrType::Struct(_)) {
+        let sid = match func.result {
+            segel_ir::IrType::Struct(id) => id,
+            _ => unreachable!(),
+        };
+        let layout = struct_layouts.get(sid as usize);
+        let is_packed = layout.map(|l| l.packed).unwrap_or(false);
+        if !is_packed {
+            params.push("i64*".into());
+        }
+    }
+    for p in &func.parameters {
+        match p.1 {
+            segel_ir::IrType::Unit => params.push("i8".into()),
+            segel_ir::IrType::Bool => params.push("i8".into()),
+            segel_ir::IrType::I8 => params.push("i8".into()),
+            segel_ir::IrType::I16 => params.push("i16".into()),
+            segel_ir::IrType::I32 => params.push("i32".into()),
+            segel_ir::IrType::I64 => params.push("i64".into()),
+            segel_ir::IrType::Isize => params.push("i64".into()),
+            segel_ir::IrType::U8 => params.push("i8".into()),
+            segel_ir::IrType::U16 => params.push("i16".into()),
+            segel_ir::IrType::U32 => params.push("i32".into()),
+            segel_ir::IrType::U64 => params.push("i64".into()),
+            segel_ir::IrType::Usize => params.push("i64".into()),
+            segel_ir::IrType::Enum(_) => params.push("i128".into()),
+            segel_ir::IrType::Struct(_) => params.push("i64".into()),
+            segel_ir::IrType::Ptr => params.push("i64".into()),
+        }
+    }
+    let rets: Vec<String> = match func.result {
+        segel_ir::IrType::Struct(id)
+            if {
+                let l = struct_layouts.get(id as usize);
+                l.map(|l| l.packed).unwrap_or(false)
+            } =>
+        {
+            vec!["i64".into()]
+        }
+        segel_ir::IrType::Enum(_) => vec!["i128".into()],
+        segel_ir::IrType::Struct(_) => vec![],
+        segel_ir::IrType::Unit => vec![],
+        ty => vec![llvm_ir_type_for(ty)],
+    };
+    (rets, params)
+}
+
+/// Map Segel IR types to LLVM register types.
+fn llvm_ir_type_for(ty: segel_ir::IrType) -> String {
+    match ty {
+        segel_ir::IrType::Unit
+        | segel_ir::IrType::Bool
+        | segel_ir::IrType::I8
+        | segel_ir::IrType::U8 => "i8".into(),
+        segel_ir::IrType::I16 | segel_ir::IrType::U16 => "i16".into(),
+        segel_ir::IrType::I32 | segel_ir::IrType::U32 => "i32".into(),
+        segel_ir::IrType::I64
+        | segel_ir::IrType::Isize
+        | segel_ir::IrType::U64
+        | segel_ir::IrType::Usize
+        | segel_ir::IrType::Ptr => "i64".into(),
+        segel_ir::IrType::Enum(_) => "i128".into(),
+        segel_ir::IrType::Struct(_) => "i64".into(),
+    }
+}
+
+/// Builder for lowering Segel IR function bodies to LLVM IR text.
+#[allow(dead_code)]
+struct IrLlvmBuilder<'a> {
+    out: &'a mut String,
+    struct_layouts: &'a [segel_ir::StructLayout],
+    label: u32,
+    locals: std::collections::HashMap<usize, String>,
+    falls_through: bool,
+}
+
+#[allow(dead_code)]
+impl<'a> IrLlvmBuilder<'a> {
+    fn fresh(&mut self) -> String {
+        let l = self.label;
+        self.label += 1;
+        format!(".L{l}")
+    }
+
+    fn temp(&mut self) -> String {
+        let t = self.label;
+        self.label += 1;
+        format!("%t{t}")
+    }
+
+    fn emit(&mut self, s: &str) {
+        self.out.push_str(s);
+    }
+
+    fn emitln(&mut self, s: &str) {
+        self.out.push_str(s);
+        self.out.push('\n');
+    }
+
+    fn lower_function_body(&mut self, func: &segel_ir::IrFunction) -> Result<()> {
+        self.locals.clear();
+        self.falls_through = true;
+
+        for stmt in &func.blocks[0].instructions {
+            self.lower_instruction(stmt)?;
+        }
+        if let Some(term) = &func.blocks[0].terminator {
+            self.lower_terminator(term)?;
+        }
+        Ok(())
+    }
+
+    fn lower_instruction(&mut self, inst: &segel_ir::Instruction) -> Result<()> {
+        match inst {
+            segel_ir::Instruction::Const { dest, value } => {
+                let lt = match value {
+                    segel_ir::Constant::Unit => "i8".into(),
+                    segel_ir::Constant::Bool(_) => "i8".into(),
+                    segel_ir::Constant::Int(ty, _) => {
+                        llvm_ir_type_for(segel_ir::IrType::from_core(*ty))
+                    }
+                };
+                let val = match value {
+                    segel_ir::Constant::Unit => "0".to_string(),
+                    segel_ir::Constant::Bool(b) => format!("{}", if *b { 1 } else { 0 }),
+                    segel_ir::Constant::Int(_, bits) => bits.to_string(),
+                };
+                self.emitln(&format!("  {} = {lt} {val}", dest.0));
+                Ok(())
+            }
+            segel_ir::Instruction::Local { dest, slot, .. } => {
+                let alloca = self.locals.get(slot).ok_or("missing local")?.clone();
+                let lt = llvm_ir_type_for(segel_ir::IrType::I64);
+                let t = self.temp();
+                self.emitln(&format!("  {t} = load {lt}, {lt}* {alloca}, align 8"));
+                self.locals.insert(dest.0 as usize, t.clone());
+                Ok(())
+            }
+            segel_ir::Instruction::SetLocal { slot, value } => {
+                let val = self.get_value(*value)?;
+                let alloca = self.locals.get(slot).ok_or("missing local")?;
+                self.emitln(&format!("  store {val}, {val}* {alloca}, align 8"));
+                Ok(())
+            }
+            segel_ir::Instruction::Binary {
+                dest,
+                op,
+                left,
+                right,
+                ..
+            } => {
+                let left = self.get_value(*left)?;
+                let right = self.get_value(*right)?;
+                let t = self.temp();
+                let (llvm_op, _) = match op {
+                    segel_core::Binary::Add => ("add", "i64"),
+                    segel_core::Binary::Sub => ("sub", "i64"),
+                    segel_core::Binary::Mul => ("mul", "i64"),
+                    segel_core::Binary::Div => ("udiv", "i64"),
+                    segel_core::Binary::Rem => ("urem", "i64"),
+                    segel_core::Binary::BitAnd => ("and", "i64"),
+                    segel_core::Binary::BitOr => ("or", "i64"),
+                    segel_core::Binary::BitXor => ("xor", "i64"),
+                    segel_core::Binary::Shl => ("shl", "i64"),
+                    segel_core::Binary::Shr => ("lshr", "i64"),
+                    segel_core::Binary::Eq => ("icmp eq", "i1"),
+                    segel_core::Binary::Ne => ("icmp ne", "i1"),
+                    segel_core::Binary::Lt => ("icmp ult", "i1"),
+                    segel_core::Binary::Le => ("icmp ule", "i1"),
+                    segel_core::Binary::Gt => ("icmp ugt", "i1"),
+                    segel_core::Binary::Ge => ("icmp uge", "i1"),
+                    _ => return Err("binary op not yet supported in IR->LLVM".into()),
+                };
+                self.emitln(&format!("  {t} = {llvm_op} {left}, {right}"));
+                self.locals.insert(dest.0 as usize, t.clone());
+                Ok(())
+            }
+            segel_ir::Instruction::Call {
+                dest,
+                func: func_ref,
+                arguments,
+                ..
+            } => {
+                let args: Vec<String> = arguments
+                    .iter()
+                    .map(|a| self.get_value(*a))
+                    .collect::<std::result::Result<Vec<_>, _>>()?;
+                let name = if func_ref.0 as usize == 0 {
+                    "segel_entry"
+                } else {
+                    &format!("segel_fn_{}", func_ref.0)
+                };
+                let t = self.temp();
+                self.emitln(&format!("  {t} = call i64 @{name}({})", args.join(", ")));
+                self.locals.insert(dest.0 as usize, t.clone());
+                Ok(())
+            }
+            segel_ir::Instruction::Assert {
+                condition,
+                kind,
+                span,
+            } => {
+                let cond = self.get_value(*condition)?;
+                let t = self.temp();
+                self.emitln(&format!("  {t} = icmp eq i64 {cond}, 0"));
+                self.emitln(&format!(
+                    "  br i1 {t}, label %trap{}, label %cont{}",
+                    self.label, self.label
+                ));
+                self.label += 2;
+                // trap block
+                self.emitln(&format!("trap{}:", self.label - 2));
+                let kind_code = kind.code();
+                let k = self.temp();
+                self.emitln(&format!("  {k} = i32 {kind_code}"));
+                self.emitln(&format!(
+                    "  call void @__segel_trap(i32 {k}, i32 {}, i32 {})",
+                    span.start, span.end
+                ));
+                self.emitln("  unreachable");
+                // cont block
+                self.emitln(&format!("cont{}:", self.label - 1));
+                Ok(())
+            }
+            segel_ir::Instruction::Contract {
+                condition,
+                kind,
+                span,
+            } => {
+                let cond = self.get_value(*condition)?;
+                let t = self.temp();
+                self.emitln(&format!("  {t} = icmp eq i64 {cond}, 0"));
+                self.emitln(&format!(
+                    "  br i1 {t}, label %trap{}, label %cont{}",
+                    self.label, self.label
+                ));
+                self.label += 2;
+                self.emitln(&format!("trap{}:", self.label - 2));
+                let kind_code = kind.code();
+                let k = self.temp();
+                self.emitln(&format!("  {k} = i32 {kind_code}"));
+                self.emitln(&format!(
+                    "  call void @__segel_trap(i32 {k}, i32 {}, i32 {})",
+                    span.start, span.end
+                ));
+                self.emitln("  unreachable");
+                self.emitln(&format!("cont{}:", self.label - 1));
+                Ok(())
+            }
+            segel_ir::Instruction::Store { .. }
+            | segel_ir::Instruction::Load { .. }
+            | segel_ir::Instruction::Struct { .. }
+            | segel_ir::Instruction::Field { .. }
+            | segel_ir::Instruction::Variant { .. }
+            | segel_ir::Instruction::Alloc { .. }
+            | segel_ir::Instruction::Free { .. }
+            | segel_ir::Instruction::Nop
+            | segel_ir::Instruction::Cast { .. }
+            | segel_ir::Instruction::Unary { .. }
+            | segel_ir::Instruction::LoadWord { .. }
+            | segel_ir::Instruction::StoreWord { .. }
+            | segel_ir::Instruction::SetField { .. }
+            | segel_ir::Instruction::StreamRead { .. }
+            | segel_ir::Instruction::StreamWrite { .. }
+            | segel_ir::Instruction::ViewLength { .. }
+            | segel_ir::Instruction::Trap { .. } => {
+                Err(format!("{:?} not yet supported in IR->LLVM lowering", inst).into())
+            }
+        }
+    }
+
+    fn lower_terminator(&mut self, term: &segel_ir::Terminator) -> Result<()> {
+        match term {
+            segel_ir::Terminator::Return { value, .. } => {
+                if let Some(v) = value {
+                    let val = self.get_value(*v)?;
+                    self.emitln(&format!("  ret i64 {val}"));
+                } else {
+                    self.emitln("  ret void");
+                }
+                Ok(())
+            }
+            segel_ir::Terminator::Jump { target } => {
+                let _ = target;
+                self.emitln("  br label %cont");
+                Ok(())
+            }
+            segel_ir::Terminator::Branch {
+                condition,
+                then,
+                r#else: else_block,
+            } => {
+                let cond = self.get_value(*condition)?;
+                self.emitln(&format!(
+                    "  br i1 {cond}, label %{}, label %{}",
+                    then.0, else_block.0
+                ));
+                Ok(())
+            }
+            segel_ir::Terminator::Switch { .. } | segel_ir::Terminator::Unreachable { .. } => {
+                Err("terminator not yet supported in IR->LLVM".into())
+            }
+        }
+    }
+
+    fn get_value(&self, v: segel_ir::Value) -> Result<String> {
+        self.locals
+            .get(&(v.0 as usize))
+            .cloned()
+            .ok_or_else(|| format!("undefined SSA value: {:?}", v).into())
+    }
+}
+
+#[cfg(feature = "llvm")]
 #[cfg(test)]
 #[cfg(feature = "llvm")]
 mod tests {
