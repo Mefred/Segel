@@ -4,9 +4,9 @@
 //! linking, or external process startup. Optimized for low-latency testing,
 //! debugging, and automated validation.
 
-use segel_core::{Binary, CastMode, Span, Trap, Type, Unary};
-#[allow(unused_imports)]
-use segel_ir::{Block, Constant, Func, Instruction, IrType, Module as IrModule, Terminator, Value};
+use segel_core::{ArrayBase, Binary, ByteOrder, CastMode, Span, Trap, Type, Unary};
+use segel_ir::{Block, Constant, Instruction, IrType, Module as IrModule, Terminator, Value};
+use std::collections::HashMap;
 
 /// Runtime value in the interpreter.
 #[derive(Clone, Debug, PartialEq)]
@@ -96,10 +96,12 @@ impl RuntimeValue {
     }
 }
 
-/// Execution context: locals, heap, and execution limits.
+/// Execution context: locals, SSA values, heap, and execution limits.
 struct Context {
     /// Local variable values by slot index.
     locals: Vec<RuntimeValue>,
+    /// SSA value definitions: value index -> runtime value.
+    ssa_values: HashMap<Value, RuntimeValue>,
     /// Heap-allocated memory.
     heap: Vec<u8>,
     /// Next heap allocation pointer.
@@ -116,6 +118,7 @@ impl Context {
     fn new(fuel: u64, max_depth: u64) -> Self {
         Self {
             locals: Vec::new(),
+            ssa_values: HashMap::new(),
             heap: Vec::new(),
             heap_ptr: 0,
             fuel,
@@ -132,6 +135,53 @@ impl Context {
             self.heap.resize(ptr + size, 0);
         }
         ptr
+    }
+
+    fn read_value(&self, ptr: usize, ty: IrType) -> Option<RuntimeValue> {
+        let size = ty.width_bits() as usize / 8;
+        if ptr + size > self.heap.len() {
+            return None;
+        }
+        let bytes = &self.heap[ptr..ptr + size];
+        match ty {
+            IrType::I8 => Some(RuntimeValue::I8(i8::from_le_bytes([bytes[0]]))),
+            IrType::I16 => Some(RuntimeValue::I16(i16::from_le_bytes([bytes[0], bytes[1]]))),
+            IrType::I32 => Some(RuntimeValue::I32(i32::from_le_bytes([
+                bytes[0], bytes[1], bytes[2], bytes[3],
+            ]))),
+            IrType::I64 => Some(RuntimeValue::I64(i64::from_le_bytes(
+                bytes.try_into().ok()?,
+            ))),
+            IrType::U8 => Some(RuntimeValue::U8(bytes[0])),
+            IrType::U16 => Some(RuntimeValue::U16(u16::from_le_bytes([bytes[0], bytes[1]]))),
+            IrType::U32 => Some(RuntimeValue::U32(u32::from_le_bytes([
+                bytes[0], bytes[1], bytes[2], bytes[3],
+            ]))),
+            IrType::U64 => Some(RuntimeValue::U64(u64::from_le_bytes(
+                bytes.try_into().ok()?,
+            ))),
+            _ => None,
+        }
+    }
+
+    fn write_value(&mut self, ptr: usize, ty: IrType, value: &RuntimeValue) -> bool {
+        let size = ty.width_bits() as usize / 8;
+        if ptr + size > self.heap.len() {
+            return false;
+        }
+        let bytes = &mut self.heap[ptr..ptr + size];
+        match (ty, value) {
+            (IrType::I8, RuntimeValue::I8(v)) => bytes[0] = *v as u8,
+            (IrType::I16, RuntimeValue::I16(v)) => bytes.copy_from_slice(&v.to_le_bytes()),
+            (IrType::I32, RuntimeValue::I32(v)) => bytes.copy_from_slice(&v.to_le_bytes()),
+            (IrType::I64, RuntimeValue::I64(v)) => bytes.copy_from_slice(&v.to_le_bytes()),
+            (IrType::U8, RuntimeValue::U8(v)) => bytes[0] = *v,
+            (IrType::U16, RuntimeValue::U16(v)) => bytes.copy_from_slice(&v.to_le_bytes()),
+            (IrType::U32, RuntimeValue::U32(v)) => bytes.copy_from_slice(&v.to_le_bytes()),
+            (IrType::U64, RuntimeValue::U64(v)) => bytes.copy_from_slice(&v.to_le_bytes()),
+            _ => return false,
+        }
+        true
     }
 }
 
@@ -158,8 +208,6 @@ pub enum ExecResult {
 /// The IR interpreter.
 pub struct Interpreter {
     module: IrModule,
-    /// Function values: function index -> (compiled closure, or interpreted)
-    /// We interpret directly.
     context: Context,
 }
 
@@ -186,13 +234,21 @@ impl Interpreter {
     fn execute_function(&mut self, func_index: usize, arguments: Vec<RuntimeValue>) -> ExecResult {
         let func = &self.module.functions[func_index];
 
-        // Set up locals.
-        self.context.locals.clear();
-        for (i, _param) in func.parameters.iter().enumerate() {
+        // Save previous SSA values and locals.
+        let prev_ssa = std::mem::take(&mut self.context.ssa_values);
+        let prev_locals = std::mem::take(&mut self.context.locals);
+
+        // Set up locals from arguments.
+        for (i, param) in func.parameters.iter().enumerate() {
             if i < arguments.len() {
                 self.context.locals.push(arguments[i].clone());
+                // Also bind parameter SSA value.
+                self.context
+                    .ssa_values
+                    .insert(param.0, arguments[i].clone());
             } else {
                 self.context.locals.push(RuntimeValue::Unit);
+                self.context.ssa_values.insert(param.0, RuntimeValue::Unit);
             }
         }
         for _ in 0..func.locals.len() {
@@ -200,7 +256,13 @@ impl Interpreter {
         }
 
         let entry = func.entry;
-        self.execute_block(func_index, entry)
+        let result = self.execute_block(func_index, entry);
+
+        // Restore previous state.
+        self.context.ssa_values = prev_ssa;
+        self.context.locals = prev_locals;
+
+        result
     }
 
     fn execute_block(&mut self, func_index: usize, block: Block) -> ExecResult {
@@ -213,17 +275,13 @@ impl Interpreter {
             if self.context.fuel == 0 {
                 return ExecResult::OutOfFuel;
             }
-            let inst_clone = inst.clone();
-            match self.execute_inst(func_index, &inst_clone) {
+            match self.execute_inst(func_index, inst) {
                 ExecResult::Trap { kind, span } => {
                     return ExecResult::Trap { kind, span };
                 }
                 ExecResult::OutOfFuel => return ExecResult::OutOfFuel,
                 ExecResult::MaxDepthExceeded => return ExecResult::MaxDepthExceeded,
                 ExecResult::Return(_) => unreachable!("return inside block"),
-                ExecResult::Call { func, args } => {
-                    return self.call(func, args);
-                }
                 _ => {}
             }
         }
@@ -274,18 +332,18 @@ impl Interpreter {
 
     fn execute_inst(&mut self, _func_index: usize, inst: &Instruction) -> ExecResult {
         match inst {
-            Instruction::Const { dest: _, value } => {
+            Instruction::Const { dest, value } => {
                 let rv = match value {
                     Constant::Unit => RuntimeValue::Unit,
                     Constant::Bool(b) => RuntimeValue::Bool(*b),
                     Constant::Int(ty, bits) => self.int_from_bits(*ty, *bits),
                 };
-                self.context.locals.push(rv); // placeholder - use SSA map
+                self.context.ssa_values.insert(*dest, rv);
                 ExecResult::Continue
             }
-            Instruction::Local { dest: _, slot, .. } => {
-                let _rv = self.context.locals[*slot].clone();
-                // Store SSA value mapping
+            Instruction::Local { dest, slot, .. } => {
+                let rv = self.context.locals[*slot].clone();
+                self.context.ssa_values.insert(*dest, rv);
                 ExecResult::Continue
             }
             Instruction::SetLocal { slot, value } => {
@@ -303,7 +361,7 @@ impl Interpreter {
                     Unary::BitNot => RuntimeValue::U64(!in_v.as_u64()),
                     Unary::PopCount => RuntimeValue::U32(in_v.as_u64().count_ones()),
                 };
-                let _ = (dest, rv);
+                self.context.ssa_values.insert(*dest, rv);
                 ExecResult::Continue
             }
             Instruction::Binary {
@@ -316,7 +374,7 @@ impl Interpreter {
                 let left_v = self.value_from_ssa(*left);
                 let right_v = self.value_from_ssa(*right);
                 let rv = self.eval_binary(op, &left_v, &right_v);
-                let _ = (dest, rv);
+                self.context.ssa_values.insert(*dest, rv);
                 ExecResult::Continue
             }
             Instruction::Cast {
@@ -328,7 +386,7 @@ impl Interpreter {
             } => {
                 let in_v = self.value_from_ssa(*input);
                 let rv = self.cast_value(&in_v, *target, *mode);
-                let _ = (dest, rv);
+                self.context.ssa_values.insert(*dest, rv);
                 ExecResult::Continue
             }
             Instruction::Call {
@@ -341,12 +399,20 @@ impl Interpreter {
                     arguments.iter().map(|a| self.value_from_ssa(*a)).collect();
                 let func_idx = func.0 as usize;
                 let _ = dest;
-                // Execute call - need to handle borrow checker
-                // Save call info, then execute after match
-                ExecResult::Call {
-                    func: func_idx,
-                    args: arg_values,
+                // Execute the call inline and store the result.
+                let call_result = self.call(func_idx, arg_values);
+                match call_result {
+                    ExecResult::Return(rv) => {
+                        self.context.ssa_values.insert(*dest, rv);
+                    }
+                    ExecResult::Trap { kind, span } => {
+                        return ExecResult::Trap { kind, span };
+                    }
+                    ExecResult::OutOfFuel => return ExecResult::OutOfFuel,
+                    ExecResult::MaxDepthExceeded => return ExecResult::MaxDepthExceeded,
+                    _ => {}
                 }
+                ExecResult::Continue
             }
             Instruction::Trap { kind, span } => ExecResult::Trap {
                 kind: *kind,
@@ -382,13 +448,28 @@ impl Interpreter {
             }
             Instruction::Load {
                 dest,
-                ty: _,
+                ty,
                 array,
                 index,
             } => {
                 let idx = self.value_from_ssa(*index).as_u64() as usize;
-                let _rv = RuntimeValue::U64(0); // placeholder
-                let _ = (dest, array, idx, _rv);
+                let base = self.array_base_address(*array);
+                if let Some(addr) = base {
+                    let elem_addr = addr + idx * (ty.width_bits() as usize / 8);
+                    if let Some(rv) = self.context.read_value(elem_addr, *ty) {
+                        self.context.ssa_values.insert(*dest, rv);
+                    } else {
+                        return ExecResult::Trap {
+                            kind: Trap::IndexOutOfBounds,
+                            span: Span::default(),
+                        };
+                    }
+                } else {
+                    return ExecResult::Trap {
+                        kind: Trap::IndexOutOfBounds,
+                        span: Span::default(),
+                    };
+                }
                 ExecResult::Continue
             }
             Instruction::Store {
@@ -398,39 +479,102 @@ impl Interpreter {
             } => {
                 let idx = self.value_from_ssa(*index).as_u64() as usize;
                 let val = self.value_from_ssa(*value);
-                let _ = (array, idx, val);
+                let base = self.array_base_address(*array);
+                if let Some(addr) = base {
+                    // Store as U64 (default element size)
+                    let elem_addr = addr + idx * 8;
+                    if self.context.write_value(elem_addr, IrType::U64, &val) {
+                        // OK
+                    } else {
+                        return ExecResult::Trap {
+                            kind: Trap::IndexOutOfBounds,
+                            span: Span::default(),
+                        };
+                    }
+                } else {
+                    return ExecResult::Trap {
+                        kind: Trap::IndexOutOfBounds,
+                        span: Span::default(),
+                    };
+                }
                 ExecResult::Continue
             }
             Instruction::LoadWord {
                 dest,
-                ty: _,
+                ty,
                 array,
                 index,
                 order,
             } => {
-                let _ = (dest, array, index, order);
+                let idx = self.value_from_ssa(*index).as_u64() as usize;
+                let base = self.array_base_address(*array);
+                if let Some(addr) = base {
+                    let elem_addr = addr + idx * 8;
+                    let bytes: [u8; 8] = self
+                        .context
+                        .heap
+                        .get(elem_addr..elem_addr + 8)
+                        .and_then(|s| s.try_into().ok())
+                        .unwrap_or([0; 8]);
+                    let value = match order {
+                        ByteOrder::Little => u64::from_le_bytes(bytes),
+                        ByteOrder::Big => u64::from_be_bytes(bytes),
+                    };
+                    let rv = self.int_from_bits(ty.to_core(), value);
+                    self.context.ssa_values.insert(*dest, rv);
+                } else {
+                    return ExecResult::Trap {
+                        kind: Trap::IndexOutOfBounds,
+                        span: Span::default(),
+                    };
+                }
                 ExecResult::Continue
             }
             Instruction::StoreWord {
                 array,
                 index,
                 value,
-                word,
+                word: _,
                 order,
             } => {
-                let _ = (array, index, value, word, order);
+                let idx = self.value_from_ssa(*index).as_u64() as usize;
+                let val = self.value_from_ssa(*value);
+                let base = self.array_base_address(*array);
+                if let Some(addr) = base {
+                    let elem_addr = addr + idx * 8;
+                    let bits = val.as_u64();
+                    let bytes = match order {
+                        ByteOrder::Little => bits.to_le_bytes(),
+                        ByteOrder::Big => bits.to_be_bytes(),
+                    };
+                    if let Some(slice) = self.context.heap.get_mut(elem_addr..elem_addr + 8) {
+                        slice.copy_from_slice(&bytes);
+                    } else {
+                        return ExecResult::Trap {
+                            kind: Trap::IndexOutOfBounds,
+                            span: Span::default(),
+                        };
+                    }
+                } else {
+                    return ExecResult::Trap {
+                        kind: Trap::IndexOutOfBounds,
+                        span: Span::default(),
+                    };
+                }
                 ExecResult::Continue
             }
             Instruction::Struct {
                 dest,
-                struct_ty,
+                struct_ty: _,
                 struct_id,
                 fields,
-                ..
             } => {
                 let field_values: Vec<RuntimeValue> =
                     fields.iter().map(|f| self.value_from_ssa(*f)).collect();
-                let _ = (dest, struct_ty, struct_id, field_values);
+                self.context
+                    .ssa_values
+                    .insert(*dest, RuntimeValue::Struct(field_values));
+                let _ = struct_id;
                 ExecResult::Continue
             }
             Instruction::Field {
@@ -440,7 +584,15 @@ impl Interpreter {
                 base,
                 field,
             } => {
-                let _ = (dest, field_ty, struct_id, base, field);
+                let base_v = self.value_from_ssa(*base);
+                let rv = match &base_v {
+                    RuntimeValue::Struct(fields) => {
+                        fields.get(*field).cloned().unwrap_or(RuntimeValue::Unit)
+                    }
+                    _ => RuntimeValue::Unit,
+                };
+                self.context.ssa_values.insert(*dest, rv);
+                let _ = (field_ty, struct_id);
                 ExecResult::Continue
             }
             Instruction::SetField {
@@ -449,25 +601,41 @@ impl Interpreter {
                 field,
                 value,
             } => {
-                let _ = (base, struct_id, field, value);
+                let base_v = self.value_from_ssa(*base);
+                let _val = self.value_from_ssa(*value);
+                if let RuntimeValue::Struct(_) = &base_v {
+                    // Can't mutate Struct in place easily; this is a limitation.
+                    // For now, skip.
+                }
+                let _ = (struct_id, field);
                 ExecResult::Continue
             }
             Instruction::Variant {
                 dest,
-                enum_ty,
+                enum_ty: _,
                 enum_id,
                 tag,
                 payload,
-                ..
             } => {
                 let payload_v = payload.as_ref().map(|p| self.value_from_ssa(*p));
-                let _ = (dest, enum_ty, enum_id, tag, payload_v);
+                self.context.ssa_values.insert(
+                    *dest,
+                    RuntimeValue::Enum {
+                        tag: *tag,
+                        payload: payload_v.map(Box::new),
+                    },
+                );
+                let _ = enum_id;
                 ExecResult::Continue
             }
             Instruction::Alloc { dest, size, view } => {
                 let sz = self.value_from_ssa(*size).as_u64() as usize;
                 let ptr = self.context.alloc(sz);
-                let _ = (dest, view, ptr);
+                self.context
+                    .ssa_values
+                    .insert(*dest, RuntimeValue::Ptr(ptr));
+                self.context.locals.push(RuntimeValue::Ptr(ptr));
+                let _ = view;
                 ExecResult::Continue
             }
             Instruction::Free { view } => {
@@ -497,6 +665,25 @@ impl Interpreter {
                 ExecResult::Continue
             }
             Instruction::Nop => ExecResult::Continue,
+        }
+    }
+
+    fn array_base_address(&self, array: ArrayBase) -> Option<usize> {
+        match array {
+            ArrayBase::Local(slot) => {
+                if let Some(RuntimeValue::Ptr(ptr)) = self.context.locals.get(slot).cloned() {
+                    Some(ptr)
+                } else {
+                    None
+                }
+            }
+            ArrayBase::View { slot } => {
+                if let Some(RuntimeValue::Ptr(ptr)) = self.context.locals.get(slot).cloned() {
+                    Some(ptr)
+                } else {
+                    None
+                }
+            }
         }
     }
 
@@ -549,10 +736,12 @@ impl Interpreter {
         RuntimeValue::Unit
     }
 
-    fn value_from_ssa(&self, _v: Value) -> RuntimeValue {
-        // In a real implementation, this would look up SSA values.
-        // For now, return Unit as a placeholder.
-        RuntimeValue::Unit
+    fn value_from_ssa(&self, v: Value) -> RuntimeValue {
+        self.context
+            .ssa_values
+            .get(&v)
+            .cloned()
+            .unwrap_or(RuntimeValue::Unit)
     }
 
     fn int_from_bits(&self, ty: Type, bits: u64) -> RuntimeValue {
@@ -574,12 +763,10 @@ impl Interpreter {
     }
 }
 
-/// Continue variant for execution flow (alias for ExecResult::Continue).
-pub const CONTINUE: ExecResult = ExecResult::Continue;
-
 #[cfg(test)]
 mod tests {
     use super::*;
+    use segel_ir::Func;
 
     #[test]
     fn int_from_bits_i32() {
