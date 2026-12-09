@@ -374,35 +374,38 @@ pub fn objects_with_options(
     }
     // Hybrid backend: emit LLVM-selected functions into a separate object module.
     if has_llvm {
-        let llvm_fn_set: std::collections::HashSet<usize> = is_llvm_fn
-            .iter()
-            .enumerate()
-            .filter_map(|(i, is_llvm)| if *is_llvm { Some(i) } else { None })
-            .collect();
-        let llvm_ir = llvm_backend::generate_ir(checked, Some(&llvm_fn_set))?;
-        let temp = tempfile::tempdir()?;
-        let ll_path = temp.path().join("program_llvm.ll");
-        let o_path = temp.path().join("program_llvm.o");
-        fs::write(&ll_path, &llvm_ir)?;
-        let output = Command::new("clang")
-            .args([
-                "-O2",
-                "-c",
-                ll_path.to_str().ok_or("invalid path")?,
-                "-o",
-                o_path.to_str().ok_or("invalid path")?,
-            ])
-            .output()
-            .map_err(|e| format!("failed to invoke clang: {e}"))?;
-        if !output.status.success() {
-            let stderr = String::from_utf8_lossy(&output.stderr);
-            return Err(format!(
-                "clang failed to compile LLVM IR:
+        #[cfg(feature = "llvm")]
+        {
+            let llvm_fn_set: std::collections::HashSet<usize> = is_llvm_fn
+                .iter()
+                .enumerate()
+                .filter_map(|(i, is_llvm)| if *is_llvm { Some(i) } else { None })
+                .collect();
+            let llvm_ir = llvm_backend::generate_ir(checked, Some(&llvm_fn_set))?;
+            let temp = tempfile::tempdir()?;
+            let ll_path = temp.path().join("program_llvm.ll");
+            let o_path = temp.path().join("program_llvm.o");
+            fs::write(&ll_path, &llvm_ir)?;
+            let output = Command::new("clang")
+                .args([
+                    "-O2",
+                    "-c",
+                    ll_path.to_str().ok_or("invalid path")?,
+                    "-o",
+                    o_path.to_str().ok_or("invalid path")?,
+                ])
+                .output()
+                .map_err(|e| format!("failed to invoke clang: {e}"))?;
+            if !output.status.success() {
+                let stderr = String::from_utf8_lossy(&output.stderr);
+                return Err(format!(
+                    "clang failed to compile LLVM IR:
 {stderr}"
-            )
-            .into());
+                )
+                .into());
+            }
+            objects.push(fs::read(&o_path)?);
         }
-        objects.push(fs::read(&o_path)?);
     }
     Ok(objects)
 }
