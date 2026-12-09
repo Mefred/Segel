@@ -143,6 +143,39 @@ def extract_code(text: str) -> str:
     return fences[0][1] if fences else (text.strip() + "\n")
 
 
+SEGEL_SYNTAX_REF = """
+Segel syntax reference (follow this exactly):
+- No `module` keyword; top-level declarations are functions only.
+- Expression-bodied function: `fn name(a: i32, b: i32) -> i32 = a + b;` (only simple expressions after `=`)
+- Block-bodied function: `fn name(a: i32) -> i32 { if (a < 0) { return 0; } return a; }` (use `return` inside `{}`)
+- Entry point must be `pub fn main() -> i32 { ... return N; }`
+- Variables: `let x = value;` (immutable), `var x = value;` (mutable)
+- Arrays: `let a: [i32; 4] = [1, 2, 3, 4];` or `let a = [0u32; 4];`
+- Indexing: `a[i]`; length: `a.len`
+- Loops: `for (i in 0..n) { ... }` or `for (x in array) { ... }` (parens required; no `.iter()`, no `.sum()`)
+- Conditionals: `if (cond) { ... } else { ... }` (parens required; `if` is a statement, not an expression after `=`)
+- `assert(condition);`
+- Statements end with `;`; `return expr;` inside block bodies.
+
+Examples:
+fn add(a: i32, b: i32) -> i32 = a + b;
+pub fn main() -> i32 { return add(1, 2); }
+
+fn clamp(x: u16, lo: u16, hi: u16) -> u16 {
+    if (x < lo) { return lo; }
+    if (x > hi) { return hi; }
+    return x;
+}
+pub fn main() -> i32 { return 0; }
+
+pub fn main() -> i32 {
+    let a: [i32; 4] = [1, 2, 3, 4];
+    var sum = 0;
+    for (x in a) { sum = sum + x; }
+    return sum;
+}
+"""
+
 def build_prompt(task: dict, attempt: int, previous: dict | None) -> str:
     base = f"""You are writing Segel code.
 Return ONLY the complete Segel source file. No explanation.
@@ -154,26 +187,29 @@ Specification:
 Required interface/signature:
 {task.get('signature', '(see spec)')}
 
+{SEGEL_SYNTAX_REF}
+
 Constraints:
-- Use valid Segel syntax.
+- Use valid Segel syntax (see reference above).
 - Keep behavior deterministic and safe.
 - The program must compile with `segel check`.
 """
     if task.get("entry"):
         base += f"- Entry/main requirement:\n{task['entry']}\n"
     if attempt > 1 and previous is not None:
+        check = previous.get("validation", {}).get("checks", [{}])[0]
         base += f"""
 Previous attempt failed.
-Compiler/check command: {' '.join(previous['check']['cmd'])}
-Exit code: {previous['check']['rc']}
+Compiler/check command: {' '.join(check.get('cmd', []))}
+Exit code: {check.get('rc', '?')}
 Stdout:
-{previous['check']['stdout']}
+{check.get('stdout', '')}
 Stderr:
-{previous['check']['stderr']}
+{check.get('stderr', '')}
 
 Previous code:
 ```segel
-{previous['code']}
+{previous.get('code', '')}
 ```
 Fix the code. Return ONLY the complete corrected Segel source file.
 """
