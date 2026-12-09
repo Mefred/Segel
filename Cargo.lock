@@ -431,6 +431,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "segel-ir"
+version = "0.1.0"
+dependencies = [
+ "segel-core",
+ "segel-frontend",
+ "serde",
+]
+
+[[package]]
 name = "segel-model"
 version = "0.1.0"
 dependencies = [
@@ -448,6 +457,7 @@ dependencies = [
  "cranelift-object",
  "segel-core",
  "segel-frontend",
+ "segel-ir",
  "segel-model",
  "target-lexicon",
  "tempfile",

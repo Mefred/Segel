@@ -1,5 +1,5 @@
 [workspace]
-members = ["crates/segel-core", "crates/segel-model", "crates/segel-frontend", "crates/segel-cli", "crates/segel-native"]
+members = ["crates/segel-core", "crates/segel-model", "crates/segel-frontend", "crates/segel-native", "crates/segel-ir", "crates/segel-cli"]
 resolver = "3"
 
 [workspace.package]
@@ -12,5 +12,7 @@ segel-core = { path = "crates/segel-core" }
 segel-frontend = { path = "crates/segel-frontend" }
 segel-model = { path = "crates/segel-model" }
 segel-native = { path = "crates/segel-native" }
+segel-ir = { path = "crates/segel-ir" }
+segel-cli = { path = "crates/segel-cli" }
 serde = { version = "1.0", features = ["derive"] }
 serde_json = "1.0"

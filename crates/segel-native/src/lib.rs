@@ -1,5 +1,6 @@
 //! x86-64 Linux native lowering for checked Segel modules.
 
+pub mod interpreter;
 #[cfg(feature = "llvm")]
 pub mod llvm_backend;
 mod lower;
@@ -104,6 +105,15 @@ impl BuildOptions {
             .copied()
             .unwrap_or(self.backend)
     }
+}
+
+/// Lower a checked module into Segel IR using the shared lowering pipeline.
+///
+/// This is the single entry point for converting `CheckedModule` into the
+/// backend-independent `segel_ir::Module`. All backends (Cranelift, LLVM,
+/// interpreter) consume the same IR.
+pub fn lower_to_ir(checked: &CheckedModule) -> Result<segel_ir::Module> {
+    segel_ir::lower::lower_module(checked).map_err(|e| e.to_string().into())
 }
 
 pub fn object(checked: &CheckedModule, optimization: Optimization) -> Result<Vec<u8>> {

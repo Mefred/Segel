@@ -1,0 +1,9 @@
+[package]
+name = "segel-ir"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+segel-core = { path = "../segel-core" }
+segel-frontend = { path = "../segel-frontend" }
+serde = { version = "1.0", features = ["derive"] }
