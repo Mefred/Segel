@@ -501,6 +501,25 @@ pub struct StructType {
     pub copyable: bool,
 }
 
+impl StructType {
+    /// Byte width for the packed-register ABI, when all fields are scalars
+    /// at adjacent byte offsets and the tail padding fits the register.
+    pub fn packed_size(&self) -> Option<u32> {
+        if !matches!(self.size, 1 | 2 | 4 | 8) {
+            return None;
+        }
+        let mut end = 0u32;
+        for field in &self.fields {
+            let bits = field.ty.width().or((field.ty == Type::Bool).then_some(8))?;
+            if field.offset != end {
+                return None;
+            }
+            end = end.checked_add(bits / 8)?;
+        }
+        (end <= self.size).then_some(self.size)
+    }
+}
+
 #[derive(Clone, Copy, Debug)]
 pub struct Layout {
     pub size: u32,

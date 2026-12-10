@@ -112,7 +112,7 @@ fn cranelift(
         let builder = FunctionBuilder::new(&mut context.func, &mut builder_context);
         let trap = module.declare_func_in_func(trap, builder.func);
         let compare = module.declare_func_in_func(compare, builder.func);
-        ir_lower::lower(builder, &mut module, &ids, [trap, compare], function);
+        ir_lower::lower(builder, &mut module, &ids, [trap, compare], function, ir);
         module.define_function(ids[index], &mut context)?;
         module.clear_context(&mut context);
     }

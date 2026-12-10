@@ -16,6 +16,7 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent / "scalar"))
 import run as scalar
 
+MASK16 = 2**16 - 1
 MASK32 = 2**32 - 1
 MASK64 = 2**64 - 1
 
@@ -48,9 +49,36 @@ def workloads():
             return digest;
         }}
     """
+    records = [(0, 0)] * 256
+    packed_digest = 1
+    for i in range(rounds):
+        slot = i & 255
+        previous = (slot - 1) & 255
+        low = (records[slot][0] + (i | 1)) & MASK16
+        high = (records[previous][1] + low) & MASK16
+        records[slot] = (low, high)
+        packed_digest = (packed_digest * 1099511628211 ^ ((high << 16) | low)) & MASK64
+    packed = f"""
+        struct Pair {{ low: u16, high: u16 }}
+        fn kernel() -> u64 {{
+            var table: [Pair; 256] = [Pair {{ low: 0, high: 0 }}; 256];
+            var digest: u64 = 1;
+            for (i in 0..{rounds}usize) {{
+                let slot = i & 255;
+                let previous = core::wrapping_sub(slot, 1) & 255;
+                let low = core::wrapping_add(table[slot].low, (i & 65535) as u16 | 1);
+                let high = core::wrapping_add(table[previous].high, low);
+                table[slot] = Pair {{ low: low, high: high }};
+                digest = core::wrapping_mul(digest, 1099511628211)
+                    ^ (((high as u64) << 16) | (low as u64));
+            }}
+            return digest;
+        }}
+    """
     return {
         "scalar": (scalar_source, scalar_result, "u32"),
         "fixed_frame": (frame, digest, "u64"),
+        "packed_records": (packed, packed_digest, "u64"),
     }
 
 
@@ -119,15 +147,20 @@ def main():
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--peak-rss", type=lambda path: Path(path).resolve(strict=True))
     parser.add_argument("--perf", action="store_true")
+    parser.add_argument("--workload", action="append")
     parser.add_argument("--samples", type=int, default=12)
     parser.add_argument("--cpu", type=int, default=min(os.sched_getaffinity(0)))
     args = parser.parse_args()
     if args.samples < 1:
         parser.error("at least one measured sample is required")
     os.sched_setaffinity(0, {args.cpu})
+    available = workloads()
+    selected = args.workload or available
+    unknown = set(selected).difference(available)
+    if unknown:
+        parser.error(f"unknown workloads: {', '.join(sorted(unknown))}")
     with tempfile.TemporaryDirectory(prefix="segel-hybrid-") as staging:
-        results = {name: measure(args, Path(staging), name, workload)
-                   for name, workload in workloads().items()}
+        results = {name: measure(args, Path(staging), name, available[name]) for name in selected}
     args.output.write_text(json.dumps({
         "platform": platform.platform(),
         "cpu": args.cpu,

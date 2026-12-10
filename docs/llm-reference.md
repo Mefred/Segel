@@ -266,13 +266,17 @@ the batch object. The session reuses the interpreter while the checked revision
 stays current. Same-width scalar body edits preserve function identities and
 refresh only changed interpreter functions. Interface edits, shifted source spans,
 or nominal and hosted projects use the full checker. The shared profile supports
-scalar parameters and results, scalar slices and local fixed arrays, and
-endian word access.
+scalar and packed struct parameters and results, fixed arrays and slices of
+those types, and endian word access. Supply packed structs as JSON objects
+keyed by field name, for example `{"value":-42,"flag":false}`. Packed struct
+results have status `return_aggregate` and a value with the struct `name` and
+typed `fields`. Mutable slices of packed structs return one field object for
+every element in the snapshot.
 
 Use JSON arrays for slice arguments. A byte slice also accepts
 `{"hex":"112a"}`, where each pair of hex digits denotes one byte. Mutable
 arguments return a `mutated` array with argument positions and typed values,
 including writes preceding a trap. A case can check these values with
 `"expect_mutated":[{"argument":0,"values":[{"type":"u8","value":43}]}]`.
-Host capabilities and nominal aggregates still use the established backend
+Host capabilities, unpacked structs, and enums use the established backend
 or reference evaluator where supported.

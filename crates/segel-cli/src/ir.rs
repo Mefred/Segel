@@ -8,7 +8,7 @@ use std::{
 use segel_core::{Parameter, Type, Value as CoreValue};
 use segel_ir::{Instruction as Inst, IrFunction, MemoryBase, Terminator, ValueType};
 use segel_native::interpreter::{
-    ExecResult, Input as Argument, Interpreter, Invocation, Mutation, RuntimeValue,
+    ExecResult, Input as Argument, Interpreter, Invocation, Mutation, RuntimeValue, SliceValue,
 };
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -60,12 +60,24 @@ pub fn emit(arguments: &[OsString]) -> Result<(), u8> {
         }).collect();
         println!(
             "{}",
-            json!({"version": 2, "entry": ir.entry, "functions": entries})
+            json!({"version": 2, "entry": ir.entry, "structs": ir.structs, "functions": entries})
         );
     } else {
         let mut output = String::new();
         if let Some(entry) = ir.entry {
             writeln!(output, "entry @{}", entry.0).unwrap();
+        }
+        for (id, structure) in ir.structs.iter().enumerate() {
+            let Some(structure) = structure else {
+                continue;
+            };
+            let fields = structure
+                .fields
+                .iter()
+                .map(|field| format!("{}: {:?} @{}", field.name, field.ty, field.offset))
+                .collect::<Vec<_>>()
+                .join(", ");
+            writeln!(output, "struct #{id} {} {{ {fields} }}", structure.name).unwrap();
         }
         for (index, function) in functions {
             if let Some(report) = diagnostics.as_ref().map(|reports| reports[index]) {
@@ -149,6 +161,20 @@ fn write_function(out: &mut String, index: usize, function: &IrFunction) {
                 } => {
                     writeln!(out, "select %{}, %{}, %{}", condition.0, yes.0, no.0)
                 }
+                Inst::PackStruct { ref fields, .. } => {
+                    let operands = fields
+                        .iter()
+                        .map(|value| format!("%{}", value.0))
+                        .collect::<Vec<_>>()
+                        .join(", ");
+                    writeln!(out, "pack ({operands})")
+                }
+                Inst::ExtractField { base, field, .. } => {
+                    writeln!(out, "field %{}.{}", base.0, field)
+                }
+                Inst::ReplaceField {
+                    base, field, value, ..
+                } => writeln!(out, "replace %{}.{}, %{}", base.0, field, value.0),
                 Inst::Call {
                     function,
                     ref arguments,
@@ -343,7 +369,7 @@ impl Engines {
                         .zip(case.args)
                         .enumerate()
                         .map(|(index, (&parameter, value))| {
-                            convert_arg(parameter, &value).ok_or_else(|| {
+                            convert_arg(parameter, &value, engine.module()).ok_or_else(|| {
                                 format!("argument {index} does not fit {parameter:?}")
                             })
                         })
@@ -358,13 +384,15 @@ impl Engines {
                 };
                 let matched = if case.expect.is_some() || case.expect_mutated.is_some() {
                     Some(
-                        case.expect
-                            .map_or(matches!(result, ExecResult::Return(_)), |expected| {
-                                result == expected
-                            })
-                            && case
-                                .expect_mutated
-                                .is_none_or(|expected| mutated == expected),
+                        case.expect.map_or(
+                            matches!(
+                                result,
+                                ExecResult::Return(_) | ExecResult::ReturnAggregate { .. }
+                            ),
+                            |expected| result == expected,
+                        ) && case
+                            .expect_mutated
+                            .is_none_or(|expected| mutated == expected),
                     )
                 } else {
                     None
@@ -377,21 +405,32 @@ impl Engines {
             })
             .collect();
         let passed = results.iter().all(|case| {
-            case.matched
-                .unwrap_or(matches!(case.result, ExecResult::Return(_)))
+            case.matched.unwrap_or(matches!(
+                case.result,
+                ExecResult::Return(_) | ExecResult::ReturnAggregate { .. }
+            ))
         });
         Ok((passed, json!({"passed": passed, "cases": results})))
     }
 }
 
-fn convert_arg(parameter: Parameter, value: &Value) -> Option<Argument> {
+fn convert_arg(parameter: Parameter, value: &Value, module: &segel_ir::Module) -> Option<Argument> {
     match parameter {
+        Parameter::Scalar(ty @ Type::Struct(_)) => {
+            aggregate_arg(ty, value, module).map(Argument::Aggregate)
+        }
         Parameter::Scalar(ty) => scalar_arg(ty, value).map(Argument::Scalar),
         Parameter::View(view) => {
             let values = if let Some(items) = value.as_array() {
                 items
                     .iter()
-                    .map(|item| scalar_arg(view.element, item))
+                    .map(|item| {
+                        if matches!(view.element, Type::Struct(_)) {
+                            aggregate_arg(view.element, item, module).map(SliceValue::Aggregate)
+                        } else {
+                            scalar_arg(view.element, item).map(SliceValue::Scalar)
+                        }
+                    })
                     .collect::<Option<Vec<_>>>()?
             } else if view.element == Type::U8 {
                 let hex = value.get("hex")?.as_str()?;
@@ -403,7 +442,7 @@ fn convert_arg(parameter: Parameter, value: &Value) -> Option<Argument> {
                     .map(|index| {
                         u8::from_str_radix(&hex[index..index + 2], 16)
                             .ok()
-                            .map(RuntimeValue::U8)
+                            .map(|byte| SliceValue::Scalar(RuntimeValue::U8(byte)))
                     })
                     .collect::<Option<Vec<_>>>()?
             } else {
@@ -413,6 +452,25 @@ fn convert_arg(parameter: Parameter, value: &Value) -> Option<Argument> {
         }
         Parameter::Stream(_) => None,
     }
+}
+
+fn aggregate_arg(
+    ty: Type,
+    value: &Value,
+    module: &segel_ir::Module,
+) -> Option<std::collections::BTreeMap<String, RuntimeValue>> {
+    let fields = value.as_object()?;
+    let layout = module.packed_struct(ty)?;
+    if fields.len() != layout.fields.len() {
+        return None;
+    }
+    layout
+        .fields
+        .iter()
+        .map(|field| {
+            scalar_arg(field.ty, fields.get(&field.name)?).map(|value| (field.name.clone(), value))
+        })
+        .collect()
 }
 
 fn scalar_arg(ty: Type, value: &Value) -> Option<RuntimeValue> {

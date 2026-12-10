@@ -1270,7 +1270,6 @@ fn llvm_backend_enum_call_chain_matches_model() {
 }
 
 #[cfg(feature = "llvm")]
-#[ignore = "Struct/Field/SetField instructions not yet supported in IR->LLVM lowering"]
 #[test]
 fn llvm_backend_packed_struct_matches_model() {
     compare_llvm(
@@ -1286,7 +1285,6 @@ fn llvm_backend_packed_struct_matches_model() {
 }
 
 #[cfg(feature = "llvm")]
-#[ignore = "Struct/Field/SetField instructions not yet supported in IR->LLVM lowering"]
 #[test]
 fn llvm_backend_struct_set_field_matches_model() {
     compare_llvm(
@@ -1915,4 +1913,90 @@ fn unpacked_enum_payload_is_evaluated_without_emitting_a_dangling_pointer() {
         );
         assert_eq!(std::fs::read(&destination).unwrap(), b"previous artifact");
     }
+}
+
+#[test]
+fn shared_packed_structs_preserve_field_order_and_mixed_calls() {
+    let source = r#"
+        struct Point { val: i16, valid: bool }
+        fn invert(point: Point) -> Point {
+            var result_point = point;
+            result_point.val -= 1;
+            result_point.valid = !result_point.valid;
+            return result_point;
+        }
+        pub fn main() -> i32 {
+            let point = Point { valid: false, val: -42 };
+            let adjusted = invert(point);
+            assert(adjusted.valid && !point.valid);
+            assert((adjusted.val as i32) == -43);
+            return 42;
+        }
+    "#;
+    let mut profiles = shared_profiles();
+    if cfg!(feature = "llvm") {
+        for name in ["invert", "main"] {
+            let mut mode = BuildOptions::new(Optimization::Speed);
+            mode.function_backend
+                .insert(name.into(), segel_native::Backend::Llvm);
+            profiles.push(mode);
+        }
+    }
+    compare_shared(source, profiles);
+    compare_shared(
+        r#"
+        struct Pair { first: i32, second: i32 }
+        fn fail() -> i32 = 1 / 0;
+        fn overflow() -> i32 { let x = 2147483647i32; return x + 1; }
+        pub fn main() -> i32 { let pair = Pair { second: fail(), first: overflow() }; return pair.second; }
+    "#,
+        shared_profiles(),
+    );
+}
+
+#[test]
+fn shared_packed_struct_arrays_and_slices_keep_exact_element_stride() {
+    let source = r#"
+        struct Pair { signed: i8, other: u8 }
+        fn adjust(data: &mut [Pair]) -> Pair {
+            let saved = data[0];
+            data[1].signed += 1;
+            data[0] = Pair { other: 99, signed: 11 };
+            return saved;
+        }
+        pub fn main() -> i32 {
+            var pairs = [Pair { signed: -5, other: 23 }; 4];
+            let anchors = [Pair { signed: 3, other: 41 }, Pair { signed: -31, other: 57 }];
+            pairs[2] = anchors[1];
+            let previous = adjust(&mut pairs[1..3]);
+            assert(previous.signed == -5 && previous.other == 23);
+            assert(pairs[0].signed == -5 && pairs[0].other == 23);
+            assert(pairs[1].signed == 11 && pairs[1].other == 99);
+            assert(pairs[2].signed == -30 && pairs[2].other == 57);
+            assert(pairs[3].signed == -5 && pairs[3].other == 23);
+            return 42;
+        }
+    "#;
+    let mut profiles = shared_profiles();
+    if cfg!(feature = "llvm") {
+        for name in ["adjust", "main"] {
+            let mut mode = BuildOptions::new(Optimization::Speed);
+            mode.function_backend
+                .insert(name.into(), segel_native::Backend::Llvm);
+            profiles.push(mode);
+        }
+    }
+    compare_shared(source, profiles);
+    compare_shared(
+        r#"
+        struct Pair { left: i16, right: i16 }
+        fn fail() -> i16 = 1 / 0;
+        pub fn main() -> i32 {
+            var pairs = [Pair { left: 1, right: 2 }; 1];
+            pairs[1].left = fail();
+            return 0;
+        }
+        "#,
+        shared_profiles(),
+    );
 }

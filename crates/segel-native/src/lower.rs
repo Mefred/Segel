@@ -6,8 +6,7 @@ use cranelift_module::{DataDescription, FuncId, Module};
 use cranelift_object::ObjectModule;
 use segel_core::{
     Argument, ArrayBase, Binary, Borrow, ByteOrder, CastMode, Expr, ExprKind, Function, IoError,
-    MatchArm, Parameter, Program, Span, Stmt, StmtKind, StructPlace, StructType, Trap, Type, Unary,
-    Value,
+    MatchArm, Parameter, Program, Span, Stmt, StmtKind, StructPlace, Trap, Type, Unary, Value,
 };
 
 use crate::Optimization;
@@ -90,26 +89,6 @@ impl StructLayoutInfo {
     }
 }
 
-/// The exact memory width of a struct represented as one I64 value.
-pub(crate) fn packed_struct_width(structure: &StructType) -> Option<ir::Type> {
-    let width = match structure.size {
-        1 => types::I8,
-        2 => types::I16,
-        4 => types::I32,
-        8 => types::I64,
-        _ => return None,
-    };
-    let mut end = 0;
-    for field in &structure.fields {
-        let bits = field.ty.width().or((field.ty == Type::Bool).then_some(8))?;
-        if field.offset != end {
-            return None;
-        }
-        end += bits / 8;
-    }
-    (end <= structure.size).then_some(width)
-}
-
 pub(crate) struct Layouts<'p> {
     program: &'p Program,
     packed: Vec<Option<StructLayoutInfo>>,
@@ -121,7 +100,7 @@ impl<'p> Layouts<'p> {
             .structs
             .iter()
             .map(|structure| {
-                packed_struct_width(structure).map(|_| StructLayoutInfo {
+                structure.packed_size().map(|_| StructLayoutInfo {
                     fields: structure
                         .fields
                         .iter()

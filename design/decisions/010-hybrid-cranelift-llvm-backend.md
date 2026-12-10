@@ -65,11 +65,13 @@ Selective hybrid backend (planned):
 ## Measured implementation
 
 The shared route lowers checked functions once, groups them by backend and
-optimization level, and links objects with one symbol convention. Scalar
-slice arguments use a pointer followed by an element count on x86-64 Linux.
+optimization level, and links objects with one symbol convention. Slices of
+scalars and packed structs use a pointer followed by an element count on
+x86-64 Linux. Packed scalar-field structs cross calls in one integer register
+while array and slice operations use their declared byte stride.
 The verifier checks value definitions, dominating operands, widths, call
 signatures and read/write permissions. The production Cranelift route remains
-available for nominal aggregates, owned storage and hosted I/O.
+available for unpacked structs, owned storage and hosted I/O.
 
 The scalar and fixed-frame pilot measured higher build times with LLVM and
 hybrid selection and found no runtime benefit. Retain explicit function

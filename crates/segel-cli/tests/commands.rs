@@ -361,3 +361,62 @@ fn ir_batch_accepts_binary_slices_and_checks_mutated_memory_before_traps() {
     assert_eq!(reply["cases"][1]["matched"], true, "{reply:?}");
     assert_eq!(reply["cases"][2]["result"]["status"], "invalid_invocation");
 }
+
+#[test]
+fn ir_batch_accepts_packed_struct_arguments_by_named_field() {
+    use serde_json::{Value, json};
+    use std::{fs, io::Write, process::Stdio};
+
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("point.sg");
+    fs::write(
+        &path,
+        r#"
+        struct Point { value: i16, flag: bool }
+        fn toggle(input: Point) -> Point {
+            var output = input;
+            output.flag = !output.flag;
+            return output;
+        }
+        fn toggle_first(points: &mut [Point]) -> Point {
+            points[0] = toggle(points[0]);
+            return points[0];
+        }
+    "#,
+    )
+    .unwrap();
+    let mut process = Command::new(env!("CARGO_BIN_EXE_segel"))
+        .arg("test-ir")
+        .arg(&path)
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .spawn()
+        .unwrap();
+    let mut stdin = process.stdin.take().unwrap();
+    writeln!(
+        stdin,
+        "{}",
+        json!({
+            "function": "toggle_first",
+            "cases": [{
+                "args": [[{"value": -42, "flag": false}, {"value": 7, "flag": true}]],
+                "expect": {"status": "return_aggregate", "value": {
+                    "name": "Point", "fields": {
+                        "value": {"type": "i16", "value": -42},
+                        "flag": {"type": "bool", "value": true}
+                    }
+                }},
+                "expect_mutated": [{"argument": 0, "values": [
+                    {"value": {"type": "i16", "value": -42}, "flag": {"type": "bool", "value": true}},
+                    {"value": {"type": "i16", "value": 7}, "flag": {"type": "bool", "value": true}}
+                ]}]
+            }]
+        })
+    )
+    .unwrap();
+    drop(stdin);
+    let output = process.wait_with_output().unwrap();
+    assert!(output.status.success(), "{output:?}");
+    let report: Value = serde_json::from_slice(&output.stdout).unwrap();
+    assert_eq!(report["cases"][0]["matched"], true);
+}

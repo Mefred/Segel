@@ -21,9 +21,8 @@ The differential suite compares 10,000 deterministic scalar inputs with the
 reference evaluator and both interpreter modes, then checks accumulated results
 through both native backends and both directions of mixed calls. Targeted cases
 check exact trap bytes, bounds before right-hand effects, short-circuiting,
-signed widths, saturation, and postconditions. Five inherited aggregate LLVM
-tests remain pending. The established Cranelift path remains the default until
-aggregate, borrowed-memory, owned-buffer and hosted coverage are ready.
+signed widths, saturation, and postconditions. The established Cranelift path
+remains the default while shared IR coverage expands.
 
 The audit reproduced and repaired an allocation defect in the default
 path. Core format 13 preserves the checked body of `with core::alloc`.
@@ -73,6 +72,16 @@ after evaluating their elements in source order. Verification checks definite
 initialization of locals and arrays along reachable paths before a backend
 can read or borrow them. The legacy frontend also indexes move state by
 scalar slot, including contract result and synthetic loop slots.
+
+
+Shared IR now supports packed scalar-field structs in function arguments and
+results, fixed arrays and slices. Calls carry one 64-bit word. Array and slice
+memory use the exact declared layout size. Differential tests cover packed
+values across both mixed-backend call directions, two-byte array elements,
+mutable slice updates, source-order field initialization and bounds traps.
+The CLI accepts named fields for packed interpreter inputs and returns named
+fields in result values and mutable slice snapshots. Three inherited LLVM
+cases still exercise capabilities outside this profile.
 
 ## Verified snapshot
 

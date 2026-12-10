@@ -1,6 +1,8 @@
 //! Typed control-flow IR shared by the native backends and interpreter.
 
-use segel_core::{Binary, ByteOrder, Parameter, Span, Trap, Type, Unary, ViewType};
+use segel_core::{
+    Binary, ByteOrder, Parameter, Span, StructField, StructType, Trap, Type, Unary, ViewType,
+};
 use serde::{Deserialize, Serialize};
 
 pub mod lower;
@@ -44,7 +46,7 @@ pub fn parameter_type(parameter: Parameter) -> Option<ValueType> {
     }
 }
 
-/// A fixed frame allocation with element layout derived from the shared scalar layout.
+/// A fixed frame allocation whose stride comes from the module layout.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Array {
     pub length: u32,
@@ -100,6 +102,21 @@ pub enum Instruction {
         condition: Value,
         yes: Value,
         no: Value,
+    },
+    PackStruct {
+        dest: Value,
+        fields: Vec<Value>,
+    },
+    ExtractField {
+        dest: Value,
+        base: Value,
+        field: usize,
+    },
+    ReplaceField {
+        dest: Value,
+        base: Value,
+        field: usize,
+        value: Value,
     },
     Call {
         dest: Value,
@@ -178,6 +195,9 @@ impl Instruction {
             | Overflow { dest, .. }
             | Convert { dest, .. }
             | Select { dest, .. }
+            | PackStruct { dest, .. }
+            | ExtractField { dest, .. }
+            | ReplaceField { dest, .. }
             | Call { dest, .. }
             | Address { dest, .. }
             | Borrow { dest, .. }
@@ -244,6 +264,28 @@ pub struct IrFunction {
 pub struct Module {
     pub entry: Option<Func>,
     pub functions: Vec<IrFunction>,
+    pub structs: Vec<Option<StructType>>,
+}
+
+impl Module {
+    pub fn packed_struct(&self, ty: Type) -> Option<&StructType> {
+        if let Type::Struct(id) = ty {
+            self.structs.get(id as usize)?.as_ref()
+        } else {
+            None
+        }
+    }
+
+    pub fn storage_size(&self, ty: Type) -> u32 {
+        self.packed_struct(ty)
+            .map_or_else(|| segel_core::Layout::scalar(ty).size, |layout| layout.size)
+    }
+}
+
+pub fn field_bits(field: &StructField) -> (u32, u64) {
+    let shift = field.offset * 8;
+    let width = field.ty.width().unwrap_or(8);
+    (shift, u64::MAX >> (64 - width))
 }
 
 pub fn is_scalar(ty: Type) -> bool {
@@ -258,7 +300,7 @@ pub fn comparison(operator: Binary) -> bool {
 }
 
 impl Array {
-    pub fn stride(self) -> u32 {
-        segel_core::Layout::scalar(self.element).size
+    pub fn stride(self, module: &Module) -> u32 {
+        module.storage_size(self.element)
     }
 }

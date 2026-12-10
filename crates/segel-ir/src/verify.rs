@@ -1,6 +1,6 @@
 use std::{collections::BTreeMap, error::Error, fmt};
 
-use segel_core::{Binary, ByteOrder, Layout, Type, Unary, ViewType};
+use segel_core::{Binary, ByteOrder, Type, Unary, ViewType};
 
 use crate::{
     Block, Instruction as Inst, IrFunction, MemoryBase, Module, Terminator, Value, ValueType,
@@ -48,6 +48,19 @@ impl Module {
                 block: None,
                 instruction: None,
                 message: "entry must name a function with signature () -> i32".into(),
+            });
+        }
+        if self
+            .structs
+            .iter()
+            .flatten()
+            .any(|layout| layout.packed_size().is_none())
+        {
+            return Err(VerifyError {
+                function: None,
+                block: None,
+                instruction: None,
+                message: "invalid packed struct layout".into(),
             });
         }
         for function in &self.functions {
@@ -114,20 +127,24 @@ impl<'a> Verifier<'a> {
 
     fn verify(mut self) -> Result<()> {
         let function = self.function;
-        self.require(is_scalar(function.result), "unsupported result type")?;
+        self.require(self.is_register(function.result), "unsupported result type")?;
         self.require(
-            function.locals.iter().copied().all(is_scalar),
+            function
+                .locals
+                .iter()
+                .copied()
+                .all(|ty| self.is_register(ty)),
             "unsupported local type",
         )?;
         for array in &function.arrays {
             self.require(
-                is_scalar(array.element) && array.element != Type::Unit,
+                self.is_register(array.element) && array.element != Type::Unit,
                 "invalid array element type",
             )?;
             self.require(
                 array
                     .length
-                    .checked_mul(Layout::scalar(array.element).size)
+                    .checked_mul(array.stride(self.module))
                     .is_some_and(|bytes| bytes <= i32::MAX as u32),
                 "array allocation exceeds native frame limits",
             )?;
@@ -138,8 +155,10 @@ impl<'a> Verifier<'a> {
                 .ok_or_else(|| self.error("unsupported parameter type"))?;
             self.require(
                 match ty {
-                    ValueType::Scalar(ty) => is_scalar(ty),
-                    ValueType::View(view) => is_scalar(view.element) && view.element != Type::Unit,
+                    ValueType::Scalar(ty) => self.is_register(ty),
+                    ValueType::View(view) => {
+                        self.is_register(view.element) && view.element != Type::Unit
+                    }
                     _ => false,
                 },
                 "unsupported parameter type",
@@ -279,6 +298,19 @@ impl<'a> Verifier<'a> {
             .ok_or_else(|| self.error("invalid local slot"))
     }
 
+    fn is_register(&self, ty: Type) -> bool {
+        is_scalar(ty) || self.module.packed_struct(ty).is_some()
+    }
+
+    fn packed(&self, value: ValueType) -> Result<&segel_core::StructType> {
+        if let ValueType::Scalar(ty) = value
+            && let Some(layout) = self.module.packed_struct(ty)
+        {
+            return Ok(layout);
+        }
+        Err(self.error("operation requires a packed struct"))
+    }
+
     fn verify_instruction(&self, instruction: &Inst) -> Result<()> {
         use ValueType::{Address, Scalar};
         match *instruction {
@@ -379,6 +411,40 @@ impl<'a> Verifier<'a> {
                 let ty = self.operand(yes)?;
                 self.require(matches!(ty, Scalar(_)), "select requires scalar operands")?;
                 self.operand_type(no, ty)?;
+                self.expect_type(dest, ty)
+            }
+            Inst::PackStruct { dest, ref fields } => {
+                let layout = self.packed(self.value_type(dest)?)?;
+                self.require(
+                    fields.len() == layout.fields.len(),
+                    "incorrect number of struct fields",
+                )?;
+                for (&value, field) in fields.iter().zip(&layout.fields) {
+                    self.operand_type(value, Scalar(field.ty))?;
+                }
+                Ok(())
+            }
+            Inst::ExtractField { dest, base, field } => {
+                let layout = self.packed(self.operand(base)?)?;
+                let field = layout
+                    .fields
+                    .get(field)
+                    .ok_or_else(|| self.error("unknown struct field"))?;
+                self.expect_type(dest, Scalar(field.ty))
+            }
+            Inst::ReplaceField {
+                dest,
+                base,
+                field,
+                value,
+            } => {
+                let ty = self.operand(base)?;
+                let layout = self.packed(ty)?;
+                let field = layout
+                    .fields
+                    .get(field)
+                    .ok_or_else(|| self.error("unknown struct field"))?;
+                self.operand_type(value, Scalar(field.ty))?;
                 self.expect_type(dest, ty)
             }
             Inst::Call {

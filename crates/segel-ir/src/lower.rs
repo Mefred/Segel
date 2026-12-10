@@ -4,7 +4,7 @@ use std::{error::Error, fmt};
 
 use segel_core::{
     Argument, ArrayBase, Binary, Borrow, ByteOrder, CastMode, Expr, ExprKind, Function, Parameter,
-    Program, Span, Stmt, StmtKind, Trap, Type, Unary, Value as CoreValue, ViewType,
+    Program, Span, Stmt, StmtKind, StructPlace, Trap, Type, Unary, Value as CoreValue, ViewType,
 };
 
 use crate::{
@@ -36,6 +36,11 @@ pub fn lower_module(checked: &segel_frontend::Module) -> Result<Module> {
     let program = checked.program();
     Ok(Module {
         entry: checked.entry().map(|index| Func(index as u32)),
+        structs: program
+            .structs
+            .iter()
+            .map(|structure| structure.packed_size().map(|_| structure.clone()))
+            .collect(),
         functions: program
             .functions
             .iter()
@@ -92,7 +97,13 @@ impl<'a> Lower<'a> {
             loop_targets: None,
             return_target: None,
         };
-        if !is_scalar(function.result) || !function.locals.iter().copied().all(is_scalar) {
+        if !lower.is_register(function.result)
+            || !function
+                .locals
+                .iter()
+                .copied()
+                .all(|ty| lower.is_register(ty))
+        {
             return Err(lower.unsupported("aggregate values"));
         }
         let arrays: Vec<_> = function
@@ -105,15 +116,15 @@ impl<'a> Lower<'a> {
             .collect();
         if arrays
             .iter()
-            .any(|array| !is_scalar(array.element) || array.element == Type::Unit)
+            .any(|array| !lower.is_register(array.element) || array.element == Type::Unit)
         {
-            return Err(lower.unsupported("aggregate arrays"));
+            return Err(lower.unsupported("unpacked aggregate arrays"));
         }
         lower.current = Some(lower.block());
         let mut scalar_slot = 0;
         for &parameter in &function.parameters {
             match parameter {
-                Parameter::Scalar(ty) if is_scalar(ty) => {
+                Parameter::Scalar(ty) if lower.is_register(ty) => {
                     let value = lower.scalar(ty);
                     lower.emit(Inst::WriteLocal {
                         slot: scalar_slot,
@@ -121,7 +132,9 @@ impl<'a> Lower<'a> {
                     });
                     scalar_slot += 1;
                 }
-                Parameter::View(ty) if is_scalar(ty.element) && ty.element != Type::Unit => {
+                Parameter::View(ty)
+                    if lower.is_register(ty.element) && ty.element != Type::Unit =>
+                {
                     let view = lower.value(ValueType::View(ty));
                     lower.views.push(Some(view));
                 }
@@ -156,6 +169,11 @@ impl<'a> Lower<'a> {
             values: lower.values,
             blocks,
         })
+    }
+
+    fn is_register(&self, ty: Type) -> bool {
+        is_scalar(ty)
+            || matches!(ty, Type::Struct(id) if self.program.structs[id as usize].packed_size().is_some())
     }
 
     fn block(&mut self) -> Block {
@@ -538,8 +556,8 @@ impl<'a> Lower<'a> {
                     });
                 }
                 let ty = self.program.functions[*function].result;
-                if !is_scalar(ty) {
-                    return Err(self.unsupported("aggregate call results"));
+                if !self.is_register(ty) {
+                    return Err(self.unsupported("unpacked aggregate call results"));
                 }
                 let dest = self.scalar(ty);
                 self.emit(Inst::Call {
@@ -583,13 +601,41 @@ impl<'a> Lower<'a> {
                 self.length(view)
             }
             ExprKind::StreamIo { .. } => return Err(self.unsupported("host streams")),
-            ExprKind::Struct { .. } | ExprKind::Field { .. } => {
-                return Err(self.unsupported("struct expressions"));
+            ExprKind::Struct { ty, fields } => {
+                let ty = Type::Struct(*ty);
+                if !self.is_register(ty) {
+                    return Err(self.unsupported("unpacked struct values"));
+                }
+                let mut values = vec![None; fields.len()];
+                for (field, expr) in fields {
+                    values[*field] = Some(self.expr(expr)?);
+                }
+                let fields = values
+                    .into_iter()
+                    .map(|field| field.expect("checked struct initializer"))
+                    .collect();
+                let dest = self.scalar(ty);
+                self.emit(Inst::PackStruct { dest, fields });
+                dest
+            }
+            ExprKind::Field { base, field } => {
+                let base = self.expr(base)?;
+                self.extract_field(base, *field)
             }
             ExprKind::Variant { .. } | ExprKind::Match { .. } | ExprKind::Propagate { .. } => {
                 return Err(self.unsupported("enum expressions"));
             }
         })
+    }
+
+    fn extract_field(&mut self, base: Value, field: usize) -> Value {
+        let Type::Struct(id) = self.ty(base) else {
+            unreachable!("checked field base");
+        };
+        let ty = self.program.structs[id as usize].fields[field].ty;
+        let dest = self.scalar(ty);
+        self.emit(Inst::ExtractField { dest, base, field });
+        dest
     }
 
     fn statements(&mut self, stmts: &[Stmt]) -> Result<()> {
@@ -759,7 +805,54 @@ impl<'a> Lower<'a> {
             StmtKind::AllocScope { .. } | StmtKind::Alloc { .. } | StmtKind::Free { .. } => {
                 return Err(self.unsupported("owned buffers"));
             }
-            StmtKind::SetField { .. } => return Err(self.unsupported("struct updates")),
+            StmtKind::SetField {
+                place,
+                fields,
+                value,
+                update,
+            } => {
+                let [field] = fields.as_slice() else {
+                    return Err(self.unsupported("nested struct updates"));
+                };
+                let (base, address) = match place {
+                    StructPlace::Local { slot } => (self.read_local(*slot), None),
+                    StructPlace::Element { array, index, span } => {
+                        let memory = self.base(*array)?;
+                        let ty = self.view_type(memory).element;
+                        let index = self.expr(index)?;
+                        let address = self.address(memory, index, ty, *span);
+                        (self.load(address, ty, ByteOrder::Little), Some(address))
+                    }
+                };
+                let old = update.map(|_| self.extract_field(base, *field));
+                let mut value = self.expr(value)?;
+                if let (Some(op), Some(old)) = (update, old) {
+                    value = self.binary(*op, old, value, span);
+                }
+                let dest = self.scalar(self.ty(base));
+                self.emit(Inst::ReplaceField {
+                    dest,
+                    base,
+                    field: *field,
+                    value,
+                });
+                match (place, address) {
+                    (StructPlace::Local { slot }, None) => {
+                        self.emit(Inst::WriteLocal {
+                            slot: *slot,
+                            value: dest,
+                        });
+                    }
+                    (_, Some(address)) => {
+                        self.emit(Inst::Store {
+                            address,
+                            value: dest,
+                            order: ByteOrder::Little,
+                        });
+                    }
+                    _ => unreachable!("checked struct place"),
+                }
+            }
             StmtKind::Match { .. } => return Err(self.unsupported("enum matches")),
         }
         Ok(())

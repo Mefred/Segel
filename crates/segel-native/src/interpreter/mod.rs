@@ -1,10 +1,11 @@
 //! Execute verified Segel IR directly, with indexed registers and bounded frames.
 
-use segel_core::{ByteOrder, Layout, Parameter, Span, Trap, Type, Value as CoreValue};
+use segel_core::{ByteOrder, Parameter, Span, Trap, Type, Value as CoreValue};
 use segel_ir::{
     Instruction, IrFunction, MemoryBase, Module, Terminator, Value, ValueType, scalar::*,
 };
 use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(tag = "type", content = "value", rename_all = "snake_case")]
@@ -98,7 +99,14 @@ impl RuntimeValue {
 #[serde(tag = "status", content = "value", rename_all = "snake_case")]
 pub enum ExecResult {
     Return(RuntimeValue),
-    Trap { kind: Trap, span: Span },
+    ReturnAggregate {
+        name: String,
+        fields: BTreeMap<String, RuntimeValue>,
+    },
+    Trap {
+        kind: Trap,
+        span: Span,
+    },
     OutOfFuel,
     MaxDepthExceeded,
     MemoryLimitExceeded,
@@ -108,13 +116,21 @@ pub enum ExecResult {
 
 pub enum Input {
     Scalar(RuntimeValue),
-    Slice(Vec<RuntimeValue>),
+    Slice(Vec<SliceValue>),
+    Aggregate(BTreeMap<String, RuntimeValue>),
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(untagged)]
+pub enum SliceValue {
+    Scalar(RuntimeValue),
+    Aggregate(BTreeMap<String, RuntimeValue>),
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize, Serialize)]
 pub struct Mutation {
     pub argument: usize,
-    pub values: Vec<RuntimeValue>,
+    pub values: Vec<SliceValue>,
 }
 
 pub struct Invocation {
@@ -147,13 +163,13 @@ struct FrameLayout {
 }
 
 impl FrameLayout {
-    fn new(function: &IrFunction) -> Result<Self, String> {
+    fn new(function: &IrFunction, module: &Module) -> Result<Self, String> {
         let mut array_bytes = 0usize;
         let mut arrays = Vec::with_capacity(function.arrays.len());
         for array in &function.arrays {
             arrays.push(array_bytes);
             array_bytes = array_bytes
-                .checked_add(array.length as usize * array.stride() as usize)
+                .checked_add(array.length as usize * array.stride(module) as usize)
                 .ok_or("frame layout exceeds address space")?;
         }
         let has_views = function
@@ -234,7 +250,13 @@ impl Interpreter {
         let layouts = module
             .verify()
             .map_err(|error| error.to_string())
-            .and_then(|()| module.functions.iter().map(FrameLayout::new).collect());
+            .and_then(|()| {
+                module
+                    .functions
+                    .iter()
+                    .map(|function| FrameLayout::new(function, &module))
+                    .collect()
+            });
         Self {
             module,
             layouts,
@@ -253,7 +275,7 @@ impl Interpreter {
             .verify_replacement(index, &function)
             .map_err(|error| error.to_string())?;
         let layouts = self.layouts.as_mut().map_err(|error| error.clone())?;
-        let layout = FrameLayout::new(&function)?;
+        let layout = FrameLayout::new(&function, &self.module)?;
         self.module.functions[index] = function;
         layouts[index] = layout;
         Ok(())
@@ -302,17 +324,37 @@ impl Interpreter {
                 (Parameter::Scalar(ty), Input::Scalar(value)) if ty == value.ty() => {
                     registers.push((value.bits(), None));
                 }
-                (Parameter::View(view), Input::Slice(values))
-                    if values.iter().all(|value| value.ty() == view.element) =>
-                {
-                    let stride = Layout::scalar(view.element).size as usize;
+                (Parameter::Scalar(ty @ Type::Struct(_)), Input::Aggregate(fields)) => {
+                    let Some(bits) = encode_fields(&self.module, ty, &fields) else {
+                        return Invocation::failed(ExecResult::InvalidInvocation(format!(
+                            "incorrect fields in argument {index}"
+                        )));
+                    };
+                    registers.push((bits, None));
+                }
+                (Parameter::View(view), Input::Slice(values)) => {
+                    let stride = self.module.storage_size(view.element) as usize;
                     if values.len() > (self.max_memory - initial_bytes - memory.len()) / stride {
                         return Invocation::failed(ExecResult::MemoryLimitExceeded);
                     }
                     let start = memory.len();
                     registers.push((start as u64, Some(values.len() as u64)));
-                    for value in values {
-                        memory.extend_from_slice(&value.bits().to_le_bytes()[..stride]);
+                    for (element, value) in values.into_iter().enumerate() {
+                        let bits = match value {
+                            SliceValue::Scalar(value) if value.ty() == view.element => {
+                                Some(value.bits())
+                            }
+                            SliceValue::Aggregate(fields) => {
+                                encode_fields(&self.module, view.element, &fields)
+                            }
+                            _ => None,
+                        };
+                        let Some(bits) = bits else {
+                            return Invocation::failed(ExecResult::InvalidInvocation(format!(
+                                "incorrect type at element {element} of argument {index}"
+                            )));
+                        };
+                        memory.extend_from_slice(&bits.to_le_bytes()[..stride]);
                     }
                     if view.mutable {
                         mutable.push((index, start..memory.len(), view.element, stride));
@@ -339,7 +381,14 @@ impl Interpreter {
             .map(|(argument, range, ty, stride)| {
                 let values = memory[range]
                     .chunks_exact(stride)
-                    .map(|bytes| RuntimeValue::from_bits(ty, read_word(bytes, ByteOrder::Little)))
+                    .map(|bytes| {
+                        let bits = read_word(bytes, ByteOrder::Little);
+                        if let Some(layout) = self.module.packed_struct(ty) {
+                            SliceValue::Aggregate(decode_fields(layout, bits))
+                        } else {
+                            SliceValue::Scalar(RuntimeValue::from_bits(ty, bits))
+                        }
+                    })
                     .collect();
                 Mutation { argument, values }
             })
@@ -397,9 +446,14 @@ impl Interpreter {
                         }
                     }
                     stack.push(called);
-                } else if let Err(error) =
-                    execute(inst, frame, code, &layouts[frame.function], memory)
-                {
+                } else if let Err(error) = execute(
+                    inst,
+                    frame,
+                    code,
+                    &layouts[frame.function],
+                    memory,
+                    &self.module,
+                ) {
                     return error;
                 }
                 continue;
@@ -415,6 +469,12 @@ impl Interpreter {
                     if let Some(dest) = return_to {
                         stack.last_mut().unwrap().set(dest, result);
                     } else {
+                        if let Some(layout) = self.module.packed_struct(code.result) {
+                            return ExecResult::ReturnAggregate {
+                                name: layout.name.clone(),
+                                fields: decode_fields(layout, result),
+                            };
+                        }
                         return ExecResult::Return(RuntimeValue::from_bits(code.result, result));
                     }
                 }
@@ -437,6 +497,7 @@ fn execute(
     code: &IrFunction,
     layout: &FrameLayout,
     memory: &mut [u8],
+    module: &Module,
 ) -> Result<(), ExecResult> {
     let ty = |value: Value| match code.values[value.0 as usize] {
         ValueType::Scalar(ty) => ty,
@@ -492,6 +553,39 @@ fn execute(
             dest,
             frame.get(if frame.get(condition) != 0 { yes } else { no }),
         ),
+        Instruction::PackStruct { dest, ref fields } => {
+            let info = module
+                .packed_struct(ty(dest))
+                .expect("verified struct layout");
+            let mut packed = 0;
+            for (&value, field) in fields.iter().zip(&info.fields) {
+                let (shift, _) = segel_ir::field_bits(field);
+                packed |= frame.get(value) << shift;
+            }
+            (dest, packed)
+        }
+        Instruction::ExtractField { dest, base, field } => {
+            let info = module
+                .packed_struct(ty(base))
+                .expect("verified struct layout");
+            let (shift, mask) = segel_ir::field_bits(&info.fields[field]);
+            (dest, (frame.get(base) >> shift) & mask)
+        }
+        Instruction::ReplaceField {
+            dest,
+            base,
+            field,
+            value,
+        } => {
+            let info = module
+                .packed_struct(ty(base))
+                .expect("verified struct layout");
+            let (shift, mask) = segel_ir::field_bits(&info.fields[field]);
+            (
+                dest,
+                (frame.get(base) & !(mask << shift)) | (frame.get(value) << shift),
+            )
+        }
         Instruction::Guard {
             condition,
             kind,
@@ -509,9 +603,9 @@ fn execute(
             access,
             span,
         } => {
-            let (ptr, len, stride) = frame_memory(frame, code, layout, base);
+            let (ptr, len, stride) = frame_memory(frame, code, layout, base, module);
             let index = frame.get(index);
-            let elements = u64::from(Layout::scalar(access).size / stride);
+            let elements = u64::from(module.storage_size(access) / stride);
             if !len.checked_sub(elements).is_some_and(|last| index <= last) {
                 return Err(ExecResult::Trap {
                     kind: Trap::IndexOutOfBounds,
@@ -527,7 +621,7 @@ fn execute(
             span,
             ..
         } => {
-            let (mut ptr, mut length, stride) = frame_memory(frame, code, layout, base);
+            let (mut ptr, mut length, stride) = frame_memory(frame, code, layout, base, module);
             if let Some((start, end)) = range {
                 let (start, end) = (frame.get(start), frame.get(end));
                 if start > end || end > length {
@@ -548,7 +642,7 @@ fn execute(
             address,
             order,
         } => {
-            let size = Layout::scalar(ty(address)).size as usize;
+            let size = module.storage_size(ty(address)) as usize;
             let offset = frame.get(address) as usize;
             (dest, read_word(&memory[offset..offset + size], order))
         }
@@ -557,7 +651,7 @@ fn execute(
             value,
             order,
         } => {
-            let size = Layout::scalar(ty(address)).size as usize;
+            let size = module.storage_size(ty(address)) as usize;
             let offset = frame.get(address) as usize;
             let mut bytes = frame.get(value).to_le_bytes();
             if order == ByteOrder::Big {
@@ -568,7 +662,7 @@ fn execute(
         }
         Instruction::ArrayEqual { dest, left, right } => {
             let info = code.arrays[left];
-            let size = info.length as usize * info.stride() as usize;
+            let size = info.length as usize * info.stride(module) as usize;
             let left = frame.memory_base + layout.arrays[left];
             let right = frame.memory_base + layout.arrays[right];
             (
@@ -578,7 +672,7 @@ fn execute(
         }
         Instruction::Fill { array, value } => {
             let info = code.arrays[array];
-            let stride = info.stride() as usize;
+            let stride = info.stride(module) as usize;
             let start = frame.memory_base + layout.arrays[array];
             let end = start + info.length as usize * stride;
             let bytes = frame.get(value).to_le_bytes();
@@ -591,7 +685,7 @@ fn execute(
             array,
             ref elements,
         } => {
-            let stride = code.arrays[array].stride() as usize;
+            let stride = code.arrays[array].stride(module) as usize;
             let start = frame.memory_base + layout.arrays[array];
             for (index, &element) in elements.iter().enumerate() {
                 let offset = start + index * stride;
@@ -616,6 +710,7 @@ fn frame_memory(
     code: &IrFunction,
     layout: &FrameLayout,
     base: MemoryBase,
+    module: &Module,
 ) -> (u64, u64, u32) {
     match base {
         MemoryBase::Array(slot) => {
@@ -623,7 +718,7 @@ fn frame_memory(
             (
                 (frame.memory_base + layout.arrays[slot]) as u64,
                 u64::from(info.length),
-                info.stride(),
+                info.stride(module),
             )
         }
         MemoryBase::View(view) => {
@@ -633,10 +728,44 @@ fn frame_memory(
             (
                 frame.get(view),
                 frame.lengths[view.0 as usize],
-                Layout::scalar(ty.element).size,
+                module.storage_size(ty.element),
             )
         }
     }
+}
+
+fn encode_fields(
+    module: &Module,
+    ty: Type,
+    fields: &BTreeMap<String, RuntimeValue>,
+) -> Option<u64> {
+    let layout = module.packed_struct(ty)?;
+    if layout.fields.len() != fields.len() {
+        return None;
+    }
+    let mut bits = 0;
+    for field in &layout.fields {
+        let value = fields
+            .get(&field.name)
+            .filter(|value| value.ty() == field.ty)?;
+        let (shift, _) = segel_ir::field_bits(field);
+        bits |= value.bits() << shift;
+    }
+    Some(bits)
+}
+
+fn decode_fields(layout: &segel_core::StructType, bits: u64) -> BTreeMap<String, RuntimeValue> {
+    layout
+        .fields
+        .iter()
+        .map(|field| {
+            let (shift, mask) = segel_ir::field_bits(field);
+            (
+                field.name.clone(),
+                RuntimeValue::from_bits(field.ty, (bits >> shift) & mask),
+            )
+        })
+        .collect()
 }
 
 fn read_word(bytes: &[u8], order: ByteOrder) -> u64 {

@@ -7,9 +7,10 @@ use cranelift_codegen::ir::{
 use cranelift_frontend::{FunctionBuilder, Variable};
 use cranelift_module::{FuncId, Module};
 use cranelift_object::ObjectModule;
-use segel_core::{Binary, ByteOrder, Layout, Parameter, Span, Trap, Type, Unary};
+use segel_core::{Binary, ByteOrder, Parameter, Span, StructType, Trap, Type, Unary};
 use segel_ir::{
-    Instruction, IrFunction, MemoryBase, OverflowOp, Terminator, Value as Register, ValueType,
+    Instruction, IrFunction, MemoryBase, Module as IrModule, OverflowOp, Terminator,
+    Value as Register, ValueType,
 };
 
 use crate::lower::ir_type;
@@ -21,6 +22,7 @@ struct Emitter<'a, 'm> {
     trap: FuncRef,
     compare: FuncRef,
     function: &'m IrFunction,
+    ir: &'m IrModule,
     blocks: Vec<Block>,
     values: Vec<Option<Value>>,
     lengths: Vec<Option<Value>>,
@@ -34,6 +36,7 @@ pub(crate) fn lower(
     ids: &[FuncId],
     [trap, compare]: [FuncRef; 2],
     function: &IrFunction,
+    ir: &IrModule,
 ) {
     let blocks: Vec<_> = function
         .blocks
@@ -68,11 +71,11 @@ pub(crate) fn lower(
         .arrays
         .iter()
         .map(|array| {
-            let size = array.length * array.stride();
+            let size = array.length * array.stride(ir);
             builder.create_sized_stack_slot(StackSlotData::new(
                 StackSlotKind::ExplicitSlot,
                 size.max(1),
-                array.stride().trailing_zeros() as u8,
+                array.stride(ir).trailing_zeros() as u8,
             ))
         })
         .collect();
@@ -83,6 +86,7 @@ pub(crate) fn lower(
         trap,
         compare,
         function,
+        ir,
         blocks,
         values,
         lengths,
@@ -138,6 +142,39 @@ impl Emitter<'_, '_> {
         }
     }
 
+    fn fields(&self, register: Register) -> &StructType {
+        self.ir
+            .packed_struct(self.ty(register))
+            .expect("verified layout")
+    }
+
+    fn storage_type(&self, ty: Type) -> ClType {
+        ClType::int(self.ir.storage_size(ty) as u16 * 8).expect("verified storage width")
+    }
+
+    fn storage_value(&mut self, value: Value, ty: Type) -> Value {
+        let width = self.storage_type(ty);
+        if self.builder.func.dfg.value_type(value) == width {
+            value
+        } else {
+            self.builder.ins().ireduce(width, value)
+        }
+    }
+
+    fn packed_field(&mut self, value: Register, shift: u32, ty: Type) -> Value {
+        let value = self.get(value);
+        let bits = if ir_type(ty) == types::I64 {
+            value
+        } else {
+            self.builder.ins().uextend(types::I64, value)
+        };
+        if shift == 0 {
+            bits
+        } else {
+            self.builder.ins().ishl_imm_u(bits, i64::from(shift))
+        }
+    }
+
     fn memory(&mut self, base: MemoryBase) -> (Value, Value, u32) {
         match base {
             MemoryBase::Array(slot) => {
@@ -150,12 +187,12 @@ impl Emitter<'_, '_> {
                     .builder
                     .ins()
                     .iconst(types::I64, i64::from(layout.length));
-                (address, length, layout.stride())
+                (address, length, layout.stride(self.ir))
             }
             MemoryBase::View(view) => (
                 self.get(view),
                 self.lengths[view.0 as usize].expect("verified view length"),
-                Layout::scalar(self.ty(view)).size,
+                self.ir.storage_size(self.ty(view)),
             ),
         }
     }
@@ -279,6 +316,45 @@ impl Emitter<'_, '_> {
                 let (condition, yes, no) = (self.get(condition), self.get(yes), self.get(no));
                 (dest, self.builder.ins().select(condition, yes, no))
             }
+            Instruction::PackStruct { dest, ref fields } => {
+                let mut packed = self.builder.ins().iconst(types::I64, 0);
+                for (index, &value) in fields.iter().enumerate() {
+                    let field = &self.fields(dest).fields[index];
+                    let (shift, _) = segel_ir::field_bits(field);
+                    let bits = self.packed_field(value, shift, field.ty);
+                    packed = self.builder.ins().bor(packed, bits);
+                }
+                (dest, packed)
+            }
+            Instruction::ExtractField { dest, base, field } => {
+                let field = &self.fields(base).fields[field];
+                let width = ir_type(field.ty);
+                let (shift, _) = segel_ir::field_bits(field);
+                let packed = self.get(base);
+                let bits = self.builder.ins().ushr_imm_u(packed, i64::from(shift));
+                (
+                    dest,
+                    if width == types::I64 {
+                        bits
+                    } else {
+                        self.builder.ins().ireduce(width, bits)
+                    },
+                )
+            }
+            Instruction::ReplaceField {
+                dest,
+                base,
+                field,
+                value,
+            } => {
+                let field = &self.fields(base).fields[field];
+                let (shift, mask) = segel_ir::field_bits(field);
+                let ty = field.ty;
+                let base = self.get(base);
+                let bits = self.packed_field(value, shift, ty);
+                let retained = self.builder.ins().band_imm_u(base, !(mask << shift) as i64);
+                (dest, self.builder.ins().bor(retained, bits))
+            }
             Instruction::Call {
                 dest,
                 function,
@@ -314,7 +390,7 @@ impl Emitter<'_, '_> {
             } => {
                 let (ptr, length, stride) = self.memory(base);
                 let index = self.get(index);
-                let elements = i64::from(Layout::scalar(access).size / stride);
+                let elements = i64::from(self.ir.storage_size(access) / stride);
                 let fits = self.index_fits(index, length, elements);
                 self.guard(fits, Trap::IndexOutOfBounds, span);
                 let offset = self.builder.ins().imul_imm_u(index, i64::from(stride));
@@ -356,18 +432,27 @@ impl Emitter<'_, '_> {
                 address,
                 order,
             } => {
-                let ty = ir_type(self.ty(address));
+                let storage = self.ty(address);
+                let ty = self.storage_type(storage);
                 let address = self.get(address);
                 let value = self.builder.ins().load(ty, MemFlagsData::new(), address, 0);
-                (dest, self.byte_order(ty, order, value))
+                let value = self.byte_order(ty, order, value);
+                let register = ir_type(storage);
+                let value = if ty == register {
+                    value
+                } else {
+                    self.builder.ins().uextend(register, value)
+                };
+                (dest, value)
             }
             Instruction::Store {
                 address,
                 value,
                 order,
             } => {
-                let ty = ir_type(self.ty(address));
-                let value = self.byte_order(ty, order, self.get(value));
+                let storage = self.ty(address);
+                let value = self.storage_value(self.get(value), storage);
+                let value = self.byte_order(self.storage_type(storage), order, value);
                 let address = self.get(address);
                 self.builder
                     .ins()
@@ -386,7 +471,7 @@ impl Emitter<'_, '_> {
                     .stack_addr(types::I64, self.arrays[right], 0);
                 let bytes = self.builder.ins().iconst(
                     types::I64,
-                    i64::from(info.length) * i64::from(info.stride()),
+                    i64::from(info.length) * i64::from(info.stride(self.ir)),
                 );
                 let call = self.builder.ins().call(self.compare, &[lhs, rhs, bytes]);
                 let result = self.builder.inst_results(call)[0];
@@ -401,9 +486,10 @@ impl Emitter<'_, '_> {
                 ref elements,
             } => {
                 let slot = self.arrays[array];
-                let stride = self.function.arrays[array].stride() as i32;
+                let stride = self.function.arrays[array].stride(self.ir) as i32;
                 for (index, &element) in elements.iter().enumerate() {
-                    let value = self.get(element);
+                    let value =
+                        self.storage_value(self.get(element), self.function.arrays[array].element);
                     self.builder
                         .ins()
                         .stack_store(types::I64, value, slot, index as i32 * stride);
@@ -451,6 +537,7 @@ impl Emitter<'_, '_> {
         if info.length == 0 {
             return;
         }
+        let value = self.storage_value(value, info.element);
         let loop_block = self.builder.create_block();
         let exit = self.builder.create_block();
         let cursor = self.builder.append_block_param(loop_block, types::I64);
@@ -458,10 +545,10 @@ impl Emitter<'_, '_> {
             .builder
             .ins()
             .stack_addr(types::I64, self.arrays[array], 0);
-        let end = self
-            .builder
-            .ins()
-            .iadd_imm_u(base, i64::from(info.length) * i64::from(info.stride()));
+        let end = self.builder.ins().iadd_imm_u(
+            base,
+            i64::from(info.length) * i64::from(info.stride(self.ir)),
+        );
         self.builder.ins().jump(loop_block, &[base.into()]);
         self.builder.switch_to_block(loop_block);
         self.builder
@@ -470,7 +557,7 @@ impl Emitter<'_, '_> {
         let next = self
             .builder
             .ins()
-            .iadd_imm_u(cursor, i64::from(info.stride()));
+            .iadd_imm_u(cursor, i64::from(info.stride(self.ir)));
         let done = self.builder.ins().icmp(IntCC::Equal, next, end);
         self.builder
             .ins()
