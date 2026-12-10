@@ -1819,3 +1819,100 @@ fn shared_views_preserve_mutations_bounds_and_mixed_abi() {
         shared_profiles(),
     );
 }
+
+#[test]
+fn narrow_struct_elements_and_nested_fields_use_exact_memory_widths() {
+    compare(
+        r#"
+        struct Pair { lo: u8, hi: u8 }
+        struct Container { pair: Pair, marker: u64 }
+        fn make(lo: u8, hi: u8) -> Container {
+            return Container { pair: Pair { lo: lo, hi: hi }, marker: 0xFEDCBA9876543210 };
+        }
+        fn read(value: Container) -> Pair = value.pair;
+        pub fn main() -> i32 {
+            var first = make(17, 19);
+            let second = first;
+            first.pair.lo = 23;
+            assert(read(first).lo == 23);
+            assert(read(second).lo == 17 && second.marker == 0xFEDCBA9876543210);
+            var small = [read(first), read(second), Pair { lo: 31, hi: 41 }];
+            small[1] = Pair { lo: 5, hi: 7 };
+            assert(small[0].lo == 23 && small[2].hi == 41);
+            let repeated = [read(second); 5];
+            assert(repeated[0].hi == 19 && repeated[4].lo == 17);
+            var wide = [first; 2];
+            wide[1].pair = small[1];
+            assert(wide[1].marker == first.marker && wide[1].pair.hi == 7);
+            return (wide[0].pair.lo as i32) + (wide[1].pair.lo as i32);
+        }
+    "#,
+    );
+}
+
+#[test]
+fn packed_enum_payload_has_value_semantics_across_calls() {
+    compare(
+        r#"
+        struct Payload { value: u16, other: u16 }
+        enum Reading { Full(Payload), Empty }
+        fn make(value: u16) -> Reading = .Full(Payload { value: value, other: 99 });
+        fn unpack(reading: Reading) -> i32 {
+            return match (reading) {
+                .Full(payload) => payload.value as i32,
+                .Empty => 0,
+            };
+        }
+        pub fn main() -> i32 {
+            let old = make(21);
+            let fresh = make(42);
+            assert(old == make(21) && old != fresh);
+            assert(unpack(fresh) == 42);
+            return unpack(old);
+        }
+    "#,
+    );
+}
+
+#[test]
+fn unpacked_enum_payload_is_evaluated_without_emitting_a_dangling_pointer() {
+    let source = r#"
+        struct Payload { value: u64, other: u64 }
+        enum Reading { Full(Payload), Empty }
+        fn make(value: u64) -> Reading = .Full(Payload { value: value, other: 99 });
+        fn unpack(reading: Reading) -> i32 {
+            return match (reading) {
+                .Full(payload) => payload.value as i32,
+                .Empty => 0,
+            };
+        }
+        pub fn main() -> i32 {
+            let old = make(21);
+            let fresh = make(42);
+            assert(unpack(fresh) == 42);
+            return unpack(old);
+        }
+    "#;
+    let module = segel_frontend::check(source).unwrap();
+    let expected = evaluate(
+        module.program(),
+        module.entry().unwrap(),
+        &[],
+        Limits::default(),
+    )
+    .unwrap();
+    assert_eq!(expected, Value::Int(segel_core::Type::I32, 21));
+    let tmp = tempfile::tempdir().unwrap();
+    let destination = tmp.path().join("program");
+    std::fs::write(&destination, b"previous artifact").unwrap();
+    for mode in [Optimization::None, Optimization::Speed] {
+        let error = executable(&module, mode, &destination)
+            .unwrap_err()
+            .to_string();
+        assert!(
+            error.contains("Reading::Full") && error.contains("packed register"),
+            "{error}"
+        );
+        assert_eq!(std::fs::read(&destination).unwrap(), b"previous artifact");
+    }
+}

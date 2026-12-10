@@ -516,6 +516,7 @@ impl<'f, 's> Body<'f, 's> {
     fn slot(&mut self, ty: Type) -> usize {
         let n = self.locals.len();
         self.locals.push(ty);
+        self.moved.push(false);
         n
     }
 
@@ -559,7 +560,6 @@ impl<'f, 's> Body<'f, 's> {
                 slot
             }
         };
-        self.moved.push(false);
         self.scopes
             .last_mut()
             .unwrap()

@@ -517,6 +517,26 @@ impl Emitter<'_> {
                 emit!(self, "  %v{dest} = zext i1 %equal{dest} to i8");
             }
             Inst::Fill { array, value } => self.fill(array, value),
+            Inst::InitArray {
+                array,
+                ref elements,
+            } => {
+                let info = self.function.arrays[array];
+                let ty = llvm_type(info.element);
+                let batch = self.fresh();
+                for (index, &element) in elements.iter().enumerate() {
+                    emit!(
+                        self,
+                        "  %init{batch}_{index} = getelementptr {ty}, ptr %array{array}, i64 {index}"
+                    );
+                    emit!(
+                        self,
+                        "  store {ty} %v{}, ptr %init{batch}_{index}, align {}",
+                        element.0,
+                        info.stride()
+                    );
+                }
+            }
             Inst::InitBytes { array, ref bytes } => {
                 if !bytes.is_empty() {
                     let mut encoded = String::with_capacity(bytes.len() * 3);

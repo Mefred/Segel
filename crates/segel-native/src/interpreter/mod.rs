@@ -587,6 +587,19 @@ fn execute(
             }
             return Ok(());
         }
+        Instruction::InitArray {
+            array,
+            ref elements,
+        } => {
+            let stride = code.arrays[array].stride() as usize;
+            let start = frame.memory_base + layout.arrays[array];
+            for (index, &element) in elements.iter().enumerate() {
+                let offset = start + index * stride;
+                memory[offset..offset + stride]
+                    .copy_from_slice(&frame.get(element).to_le_bytes()[..stride]);
+            }
+            return Ok(());
+        }
         Instruction::InitBytes { array, ref bytes } => {
             let start = frame.memory_base + layout.arrays[array];
             memory[start..start + bytes.len()].copy_from_slice(bytes);

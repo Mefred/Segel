@@ -149,6 +149,10 @@ pub enum Instruction {
         array: usize,
         value: Value,
     },
+    InitArray {
+        array: usize,
+        elements: Vec<Value>,
+    },
     InitBytes {
         array: usize,
         bytes: Vec<u8>,
@@ -180,9 +184,12 @@ impl Instruction {
             | ViewLength { dest, .. }
             | Load { dest, .. }
             | ArrayEqual { dest, .. } => Some(dest),
-            WriteLocal { .. } | Guard { .. } | Store { .. } | Fill { .. } | InitBytes { .. } => {
-                None
-            }
+            WriteLocal { .. }
+            | Guard { .. }
+            | Store { .. }
+            | Fill { .. }
+            | InitArray { .. }
+            | InitBytes { .. } => None,
         }
     }
 }

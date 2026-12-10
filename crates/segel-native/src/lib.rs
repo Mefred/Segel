@@ -23,37 +23,6 @@ use segel_frontend::Module as CheckedModule;
 
 use lower::{Imports, Lower, ir_type};
 
-/// Determine if a struct can be returned in registers instead of via a hidden pointer.
-/// Returns the register type if the struct is small enough and all fields are scalar.
-fn struct_register_return_type(
-    program: &segel_core::Program,
-    struct_id: u32,
-) -> Option<types::Type> {
-    let structure = &program.structs[struct_id as usize];
-    let mut packed_end = 0u32;
-    for field in &structure.fields {
-        match field.ty {
-            segel_core::Type::Struct(_) | segel_core::Type::Enum(_) => return None,
-            ty if ty.width().is_some() || matches!(ty, segel_core::Type::Bool) => {
-                let size = (ty.width().unwrap_or(8) / 8).max(1);
-                if field.offset != packed_end {
-                    return None;
-                }
-                packed_end += size;
-            }
-            _ => return None,
-        }
-    }
-    if packed_end <= structure.size
-        && structure.size <= 8
-        && matches!(structure.size, 1 | 2 | 4 | 8)
-    {
-        Some(types::I64)
-    } else {
-        None
-    }
-}
-
 type Result<T> = std::result::Result<T, Box<dyn Error + Send + Sync>>;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -207,6 +176,17 @@ fn legacy_objects(
     entry: usize,
 ) -> Result<Vec<Vec<u8>>> {
     let program = checked.program();
+    let layouts = lower::Layouts::new(program);
+    for definition in &program.enums {
+        for variant in &definition.variants {
+            if let Some(segel_core::Type::Struct(id)) = variant.payload
+                && !layouts.packed(id)
+            {
+                return Err(format!("native enum payload for `{}::{}` requires a struct that fits in one packed register", definition.name, variant.name).into());
+            }
+        }
+    }
+
     let default_opt = options.optimization;
     let alt_opt = if default_opt == Optimization::Speed {
         Optimization::None
@@ -295,8 +275,8 @@ fn legacy_objects(
                 segel_core::Type::Struct(id) => id,
                 _ => unreachable!("non-struct result matched as struct"),
             };
-            if let Some(return_ty) = struct_register_return_type(program, struct_id) {
-                sig.returns.push(AbiParam::new(return_ty));
+            if layouts.packed(struct_id) {
+                sig.returns.push(AbiParam::new(types::I64));
             } else {
                 sig.params.push(AbiParam::new(types::I64));
             }
@@ -364,7 +344,7 @@ fn legacy_objects(
         Lower::function(
             builder,
             target_module,
-            program,
+            &layouts,
             target_ids,
             Imports {
                 trap,

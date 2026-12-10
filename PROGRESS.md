@@ -56,6 +56,24 @@ even after a trap. Array fills and comparisons cover LLVM's freestanding
 memory calls. The initial scalar and fixed-frame pilot found no runtime
 benefit from LLVM or hybrid selection. [Backend measurements](benchmarks/hybrid/README.md).
 
+
+The native aggregate audit found that small packed structs used full
+eight-byte array accesses even when elements occupied fewer bytes. A packed
+struct stored as a nested field could also be mistaken for a pointer.
+The established backend now uses the same layout decision for ABI and exact
+memory reads and writes. The reference evaluator preserves structured enum
+payloads at matches and propagation. Native builds diagnose unpacked struct
+payload declarations until a return-safe inline enum layout is implemented.
+The baseline executable incorrectly returned 42 after retaining an earlier
+payload whose value should have been 21.
+
+
+Shared IR explicit initializers now write arrays at their declared stride
+after evaluating their elements in source order. Verification checks definite
+initialization of locals and arrays along reachable paths before a backend
+can read or borrow them. The legacy frontend also indexes move state by
+scalar slot, including contract result and synthetic loop slots.
+
 ## Verified snapshot
 
 This research prototype accepts one `.sg` module or a closed local project. It supports fixed-width integers, booleans, unit, checked arithmetic, bit operations, integer conversions, explicit function signatures, contracts, and ordinary control flow. Fixed arrays, byte strings, slice parameters and ranged argument borrows support caller-owned buffers and endian word access. Copyable nested structs support by-value calls, field mutation, arrays and slice parameters. Nominal enums support scalar and payloadless-enum payloads, exhaustive matches, the prelude `Option` and `Result`, and `?` propagation. The reference evaluator and the Cranelift x86-64 backend use the same checked core.

@@ -681,6 +681,18 @@ impl Evaluator<'_, '_> {
         if !frame.io || !frame.streams[stream as usize] {
             return Err(Failure::InvalidCore("stream operation lacks effect or grant").into());
         }
+        let Some(result_type) = self.program.enums.get(result as usize) else {
+            return Err(Failure::InvalidCore("unknown stream result type").into());
+        };
+        let [success, failure] = result_type.variants.as_slice() else {
+            return Err(Failure::InvalidCore("stream result must have two variants").into());
+        };
+        let Some(Type::Enum(io_error)) = failure.payload else {
+            return Err(Failure::InvalidCore("stream result must carry an error enum").into());
+        };
+        if success.payload != Some(Type::Usize) {
+            return Err(Failure::InvalidCore("stream result must carry a usize count").into());
+        }
         let view = self.borrow_argument(buffer, frame)?;
         if view.ty.element != Type::U8 || view.ty.mutable != (stream == Stream::Stdin) {
             return Err(Failure::InvalidCore("invalid view for stream operation").into());
@@ -729,34 +741,20 @@ impl Evaluator<'_, '_> {
             }
         };
         let (tag, payload) = match transfer {
-            Ok(count) => (0, Some(Box::new(Value::Int(Type::U64, count as u64)))),
-            Err(error) => {
-                // The Err payload of Result<T, E> is E. Look up E from the Result enum definition.
-                let io_error_ty = self
-                    .program
-                    .enums
-                    .get(result as usize)
-                    .and_then(|def| def.variants.get(1))
-                    .and_then(|v| v.payload)
-                    .unwrap_or(Type::Enum(0));
-                let io_error_id = match io_error_ty {
-                    Type::Enum(id) => id,
-                    _ => 0,
-                };
-                (
-                    1,
-                    Some(Box::new(Value::Enum {
-                        ty: io_error_id,
-                        tag: error as u32,
-                        payload: None,
-                    })),
-                )
-            }
+            Ok(count) => (0, Value::Int(Type::Usize, count as u64)),
+            Err(error) => (
+                1,
+                Value::Enum {
+                    ty: io_error,
+                    tag: error as u32,
+                    payload: None,
+                },
+            ),
         };
         Ok(Value::Enum {
             ty: result,
             tag,
-            payload,
+            payload: Some(Box::new(payload)),
         })
     }
 
@@ -1125,17 +1123,8 @@ fn select_arm<'a, T>(
 }
 
 fn payload_value(ty: Type, payload: Value) -> Result<Value, Failure> {
-    match (ty, payload) {
-        (Type::Unit, Value::Unit) => Ok(Value::Unit),
-        (Type::Bool, Value::Bool(b)) => Ok(Value::Bool(b)),
-        (ty, Value::Int(_, bits)) if ty.width().is_some() => Ok(Value::Int(ty, bits)),
-        (Type::Enum(et), Value::Enum { tag, .. }) => Ok(Value::Enum {
-            ty: et,
-            tag,
-            payload: None,
-        }),
-        _ => Err(Failure::InvalidCore("value has incorrect type")),
-    }
+    validate_scalar(&payload, ty)?;
+    Ok(payload)
 }
 
 fn index_value(value: Value) -> Result<usize, Failure> {
@@ -1271,20 +1260,42 @@ fn unary(op: Unary, value: Value, span: Span) -> Result<Value, Failure> {
 
 fn validate(program: &Program, value: &Value, ty: Type, depth: usize) -> Result<(), Failure> {
     validate_scalar(value, ty)?;
-    if let Value::Struct { ty, fields } = value {
-        if depth >= 32 {
-            return Err(Failure::InvalidCore("struct exceeds maximum nesting"));
+    match value {
+        Value::Struct { ty, fields } => {
+            if depth >= 32 {
+                return Err(Failure::InvalidCore("aggregate exceeds maximum nesting"));
+            }
+            let definition = program
+                .structs
+                .get(*ty as usize)
+                .ok_or(Failure::InvalidCore("unknown struct type"))?;
+            if definition.fields.len() != fields.len() {
+                return Err(Failure::InvalidCore("unexpected number of struct fields"));
+            }
+            for (field, value) in definition.fields.iter().zip(fields) {
+                validate(program, value, field.ty, depth + 1)?;
+            }
         }
-        let definition = program
-            .structs
-            .get(*ty as usize)
-            .ok_or(Failure::InvalidCore("unknown struct type"))?;
-        if definition.fields.len() != fields.len() {
-            return Err(Failure::InvalidCore("unexpected number of struct fields"));
+        Value::Enum { ty, tag, payload } => {
+            if depth >= 32 {
+                return Err(Failure::InvalidCore("aggregate exceeds maximum nesting"));
+            }
+            let variant = program
+                .enums
+                .get(*ty as usize)
+                .and_then(|definition| definition.variants.get(*tag as usize))
+                .ok_or(Failure::InvalidCore("unknown enum variant"))?;
+            match (variant.payload, payload) {
+                (Some(ty), Some(value)) => validate(program, value, ty, depth + 1)?,
+                (None, None) => {}
+                _ => {
+                    return Err(Failure::InvalidCore(
+                        "enum payload does not match its definition",
+                    ));
+                }
+            }
         }
-        for (field, value) in definition.fields.iter().zip(fields) {
-            validate(program, value, field.ty, depth + 1)?;
-        }
+        _ => {}
     }
     Ok(())
 }

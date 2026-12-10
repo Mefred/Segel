@@ -200,6 +200,17 @@ fn write_function(out: &mut String, index: usize, function: &IrFunction) {
                 } => writeln!(out, "store.{order:?} %{}, %{}", address.0, value.0),
                 Inst::ArrayEqual { left, right, .. } => writeln!(out, "equal a{left}, a{right}"),
                 Inst::Fill { array, value } => writeln!(out, "fill a{array}, %{}", value.0),
+                Inst::InitArray {
+                    array,
+                    ref elements,
+                } => {
+                    let args = elements
+                        .iter()
+                        .map(|arg| format!("%{}", arg.0))
+                        .collect::<Vec<_>>()
+                        .join(", ");
+                    writeln!(out, "init a{array}, [{args}]")
+                }
                 Inst::InitBytes { array, ref bytes } => {
                     write!(out, "bytes a{array}, {} [", bytes.len()).unwrap();
                     for (index, byte) in bytes.iter().take(16).enumerate() {

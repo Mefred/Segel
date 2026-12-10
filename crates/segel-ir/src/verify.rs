@@ -1,4 +1,4 @@
-use std::{error::Error, fmt};
+use std::{collections::BTreeMap, error::Error, fmt};
 
 use segel_core::{Binary, ByteOrder, Layout, Type, Unary, ViewType};
 
@@ -184,7 +184,7 @@ impl<'a> Verifier<'a> {
                 Terminator::Jump { .. } => {}
             }
         }
-        Ok(())
+        self.verify_initialization()
     }
 
     fn define(&mut self, value: Value, definition: Definition) -> Result<()> {
@@ -220,19 +220,26 @@ impl<'a> Verifier<'a> {
         }
     }
 
+    fn dominates(&self, definition: (usize, usize), use_site: (usize, usize)) -> bool {
+        let (block, index) = definition;
+        let (current, instruction) = use_site;
+        if block == current {
+            index < instruction
+        } else {
+            let (start, end) = self.dominance[block];
+            start <= self.dominance[current].0 && self.dominance[current].1 <= end
+        }
+    }
+
     fn operand(&self, value: Value) -> Result<ValueType> {
         let ty = self.value_type(value)?;
-        if let Some(Definition::Instruction { block, index }) = self.definitions[value.0 as usize] {
-            let current = self.block.unwrap();
-            let (start, end) = self.dominance[block];
-            let dominates = if block == current {
-                index < self.instruction.unwrap()
-            } else {
-                start <= self.dominance[current].0 && self.dominance[current].1 <= end
-            };
-            if !dominates {
-                return Err(self.error(format!("v{} does not dominate its use", value.0)));
-            }
+        if let Some(Definition::Instruction { block, index }) = self.definitions[value.0 as usize]
+            && !self.dominates(
+                (block, index),
+                (self.block.unwrap(), self.instruction.unwrap()),
+            )
+        {
+            return Err(self.error(format!("v{} does not dominate its use", value.0)));
         }
         Ok(ty)
     }
@@ -479,6 +486,20 @@ impl<'a> Verifier<'a> {
             Inst::Fill { array, value } => {
                 self.operand_type(value, Scalar(self.array(array)?.element))
             }
+            Inst::InitArray {
+                array,
+                ref elements,
+            } => {
+                let array = self.array(array)?;
+                self.require(
+                    array.length as usize == elements.len(),
+                    "initializer length disagrees with the array",
+                )?;
+                for &element in elements {
+                    self.operand_type(element, Scalar(array.element))?;
+                }
+                Ok(())
+            }
             Inst::InitBytes { array, ref bytes } => {
                 let array = self.array(array)?;
                 self.require(
@@ -487,6 +508,96 @@ impl<'a> Verifier<'a> {
                 )
             }
         }
+    }
+
+    fn verify_initialization(&mut self) -> Result<()> {
+        let locals = self.function.locals.len();
+        let mut first_writes = vec![None; locals + self.function.arrays.len()];
+        let mut writes = Vec::new();
+        let mut pending = BTreeMap::<usize, Vec<(usize, usize)>>::new();
+
+        for (block, body) in self.function.blocks.iter().enumerate() {
+            for (index, inst) in body.instructions.iter().enumerate() {
+                let position = (block, index);
+                let read = match *inst {
+                    Inst::ReadLocal { slot, .. } => [Some(slot), None],
+                    Inst::Address {
+                        base: MemoryBase::Array(slot),
+                        ..
+                    }
+                    | Inst::Borrow {
+                        base: MemoryBase::Array(slot),
+                        ..
+                    } => [Some(locals + slot), None],
+                    Inst::ArrayEqual { left, right, .. } => {
+                        [Some(locals + left), Some(locals + right)]
+                    }
+                    _ => [None, None],
+                };
+                for slot in read.into_iter().flatten() {
+                    if !first_writes[slot].is_some_and(|def| self.dominates(def, position)) {
+                        pending.entry(slot).or_default().push(position);
+                    }
+                }
+                let write = match *inst {
+                    Inst::WriteLocal { slot, .. } => Some(slot),
+                    Inst::Fill { array, .. }
+                    | Inst::InitArray { array, .. }
+                    | Inst::InitBytes { array, .. } => Some(locals + array),
+                    _ => None,
+                };
+                if let Some(slot) = write {
+                    first_writes[slot].get_or_insert(position);
+                    writes.push((slot, position));
+                }
+            }
+        }
+        if pending.is_empty() {
+            return Ok(());
+        }
+        writes.sort_unstable();
+        let blocks = &self.function.blocks;
+        let mut written_at = vec![usize::MAX; blocks.len()];
+        let mut reachable = vec![false; blocks.len()];
+        let mut stack = Vec::new();
+        for (slot, reads) in pending {
+            written_at.fill(usize::MAX);
+            reachable.fill(false);
+            let start = writes.partition_point(|(written, _)| *written < slot);
+            for &(_, (block, index)) in writes[start..]
+                .iter()
+                .take_while(|(written, _)| *written == slot)
+            {
+                written_at[block] = written_at[block].min(index);
+            }
+
+            // Explore only paths that reach a block without initializing this slot.
+            stack.push(0);
+            while let Some(block) = stack.pop() {
+                if !std::mem::replace(&mut reachable[block], true)
+                    && written_at[block] == usize::MAX
+                {
+                    stack.extend(
+                        blocks[block]
+                            .terminator
+                            .successors()
+                            .map(|id| id.0 as usize),
+                    );
+                }
+            }
+            for (block, index) in reads {
+                if reachable[block] && written_at[block] >= index {
+                    self.block = Some(block);
+                    self.instruction = Some(index);
+                    return Err(self.error(if slot < locals {
+                        "local may be uninitialized"
+                    } else {
+                        "array may be uninitialized"
+                    }));
+                }
+            }
+        }
+        Ok(())
     }
 
     fn dominators(&self) -> Result<Vec<(usize, usize)>> {
@@ -626,6 +737,49 @@ mod tests {
         assert_eq!(
             module.verify().unwrap_err().message,
             "incorrect argument count"
+        );
+    }
+
+    #[test]
+    fn rejects_uninitialized_local_and_array_on_reachable_paths() {
+        let mut module = lowered("pub fn main() -> i32 { var x = 1; x = x + 2; return x; }");
+        let body = &mut module.functions[0].blocks[0].instructions;
+        let first = body
+            .iter()
+            .position(|inst| matches!(inst, Instruction::WriteLocal { .. }))
+            .unwrap();
+        body.remove(first);
+        assert_eq!(
+            module.verify().unwrap_err().message,
+            "local may be uninitialized"
+        );
+
+        let mut module =
+            lowered("pub fn main() -> i32 { let data = b\"a\"; return data[0] as i32; }");
+        module.functions[0].blocks[0]
+            .instructions
+            .retain(|inst| !matches!(inst, Instruction::InitBytes { .. }));
+        assert_eq!(
+            module.verify().unwrap_err().message,
+            "array may be uninitialized"
+        );
+    }
+
+    #[test]
+    fn merge_reads_require_initialization_on_every_incoming_edge() {
+        let mut module = lowered("fn f(flag: bool) -> bool = flag && true;");
+        let function = &mut module.functions[0];
+        // The short-circuit expression writes its result slot in both paths.
+        let entry = &mut function.blocks[0];
+        let index = entry
+            .instructions
+            .iter()
+            .position(|inst| matches!(inst, Instruction::WriteLocal { slot: 1, .. }))
+            .unwrap();
+        entry.instructions.remove(index);
+        assert_eq!(
+            module.verify().unwrap_err().message,
+            "local may be uninitialized"
         );
     }
 

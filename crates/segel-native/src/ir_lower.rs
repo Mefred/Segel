@@ -396,6 +396,20 @@ impl Emitter<'_, '_> {
                 self.fill(array, self.get(value));
                 return;
             }
+            Instruction::InitArray {
+                array,
+                ref elements,
+            } => {
+                let slot = self.arrays[array];
+                let stride = self.function.arrays[array].stride() as i32;
+                for (index, &element) in elements.iter().enumerate() {
+                    let value = self.get(element);
+                    self.builder
+                        .ins()
+                        .stack_store(types::I64, value, slot, index as i32 * stride);
+                }
+                return;
+            }
             Instruction::InitBytes { array, ref bytes } => {
                 let slot = self.arrays[array];
                 let mut offset = 0;

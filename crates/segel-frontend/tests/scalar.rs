@@ -991,3 +991,21 @@ fn scoped_buffer_liveness_tracks_branches_loops_and_loans() {
         assert!(segel_frontend::check(source).is_ok(), "{source}");
     }
 }
+
+#[test]
+fn noncopy_move_slots_follow_scalar_locals_and_synthetic_loop_bounds() {
+    let source = r#"
+        struct noncopy Node { value: u32 }
+        fn main() -> i32 ensures(result == 0) {
+            for (i in 0..2) {
+                let first = Node { value: i as u32 };
+                let second = first;
+                assert(second.value == i as u32);
+            }
+            return 0;
+        }
+    "#;
+    assert!(segel_frontend::check(source).is_ok());
+    let invalid = source.replace("assert(second.value", "assert(first.value");
+    assert_eq!(segel_frontend::check(&invalid).err().unwrap().code, "S0115");
+}

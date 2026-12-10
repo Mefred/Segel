@@ -673,17 +673,14 @@ impl<'a> Lower<'a> {
             StmtKind::Break => self.jump(self.loop_targets.expect("checked loop").1),
             StmtKind::Continue => self.jump(self.loop_targets.expect("checked loop").0),
             StmtKind::InitArray { array, elements } => {
-                let ty = self.function.arrays[*array].element;
-                for (index, element) in elements.iter().enumerate() {
-                    let value = self.expr(element)?;
-                    let index = self.constant(Type::Usize, index as u64);
-                    let address = self.address(MemoryBase::Array(*array), index, ty, span);
-                    self.emit(Inst::Store {
-                        address,
-                        value,
-                        order: ByteOrder::Little,
-                    });
-                }
+                let elements = elements
+                    .iter()
+                    .map(|element| self.expr(element))
+                    .collect::<Result<Vec<_>>>()?;
+                self.emit(Inst::InitArray {
+                    array: *array,
+                    elements,
+                });
             }
             StmtKind::InitBytes { array, bytes } => {
                 self.emit(Inst::InitBytes {

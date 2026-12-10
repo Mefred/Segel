@@ -108,7 +108,12 @@ core formats 11 and 12 for fixture compatibility.
 
 Core format 12 adds a `copyable` flag to `StructType`. Structs are copyable by default; `copyable: false` marks a struct as non-copyable. Non-copyable structs can only be moved, never implicitly copied. The frontend statically tracks moved state and rejects use-after-move.
 
-Core format 13 changes `Value::Enum.payload` from `u64` to `Option<Box<Value>>` to support aggregate (struct) enum payloads. Enum variants may now carry struct payloads in addition to scalar or payloadless payloads. Pattern matching binds the payload to a local variable of the variant's payload type. The native lowering represents enum values as a tag word followed by payload words (scalar bits or struct fields).
+The checked-core enum payload is an `Option<Box<Value>>`. Variants can
+carry copyable struct payloads in the reference evaluator. The established
+native route supports scalar payloads, payloadless enum payloads, and
+struct payloads that fit its packed register representation. Native builds
+diagnose declarations with unpacked struct payloads until the compiler has
+an inline representation that survives returns and nested copies.
 
 In core format 7, `init_bytes` initializes a fixed local `u8` array from a constant byte sequence of the exact declared length. The node has the same storage and access semantics as placing each constant byte in order. The independent evaluator charges fuel for the sequence length. Native lowering may initialize it with constant-width stores or a bounded copy from immutable data.
 
