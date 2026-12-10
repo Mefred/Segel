@@ -1,5 +1,41 @@
 [
   {
+    "type": "allocation_scope",
+    "named": true,
+    "fields": {
+      "body": {
+        "multiple": false,
+        "required": true,
+        "types": [
+          {
+            "type": "block",
+            "named": true
+          }
+        ]
+      },
+      "buffer": {
+        "multiple": false,
+        "required": true,
+        "types": [
+          {
+            "type": "identifier",
+            "named": true
+          }
+        ]
+      },
+      "size": {
+        "multiple": false,
+        "required": true,
+        "types": [
+          {
+            "type": "expression",
+            "named": true
+          }
+        ]
+      }
+    }
+  },
+  {
     "type": "arguments",
     "named": true,
     "fields": {},
@@ -275,6 +311,10 @@
       "required": false,
       "types": [
         {
+          "type": "allocation_scope",
+          "named": true
+        },
+        {
           "type": "assert_statement",
           "named": true
         },
@@ -303,6 +343,10 @@
           "named": true
         },
         {
+          "type": "free_statement",
+          "named": true
+        },
+        {
           "type": "if_statement",
           "named": true
         },
@@ -316,6 +360,10 @@
         },
         {
           "type": "return_statement",
+          "named": true
+        },
+        {
+          "type": "split_view_statement",
           "named": true
         },
         {
@@ -748,6 +796,22 @@
         "types": [
           {
             "type": "for_loop",
+            "named": true
+          }
+        ]
+      }
+    }
+  },
+  {
+    "type": "free_statement",
+    "named": true,
+    "fields": {
+      "buffer": {
+        "multiple": false,
+        "required": true,
+        "types": [
+          {
+            "type": "expression",
             "named": true
           }
         ]
@@ -1441,6 +1505,62 @@
     }
   },
   {
+    "type": "split_view_statement",
+    "named": true,
+    "fields": {
+      "at": {
+        "multiple": false,
+        "required": true,
+        "types": [
+          {
+            "type": "expression",
+            "named": true
+          }
+        ]
+      },
+      "body": {
+        "multiple": false,
+        "required": true,
+        "types": [
+          {
+            "type": "block",
+            "named": true
+          }
+        ]
+      },
+      "left": {
+        "multiple": false,
+        "required": true,
+        "types": [
+          {
+            "type": "identifier",
+            "named": true
+          }
+        ]
+      },
+      "parent": {
+        "multiple": false,
+        "required": true,
+        "types": [
+          {
+            "type": "expression",
+            "named": true
+          }
+        ]
+      },
+      "right": {
+        "multiple": false,
+        "required": true,
+        "types": [
+          {
+            "type": "identifier",
+            "named": true
+          }
+        ]
+      }
+    }
+  },
+  {
     "type": "stream_type",
     "named": true,
     "fields": {}
@@ -1929,6 +2049,10 @@
     "named": false
   },
   {
+    "type": "alloc",
+    "named": false
+  },
+  {
     "type": "as",
     "named": false
   },
@@ -1954,6 +2078,10 @@
   },
   {
     "type": "continue",
+    "named": false
+  },
+  {
+    "type": "core",
     "named": false
   },
   {
@@ -1986,6 +2114,10 @@
   },
   {
     "type": "for",
+    "named": false
+  },
+  {
+    "type": "free",
     "named": false
   },
   {
@@ -2050,6 +2182,10 @@
     "named": false
   },
   {
+    "type": "noncopy",
+    "named": false
+  },
+  {
     "type": "pub",
     "named": false
   },
@@ -2063,6 +2199,10 @@
   },
   {
     "type": "return",
+    "named": false
+  },
+  {
+    "type": "split_at_mut",
     "named": false
   },
   {
@@ -2107,6 +2247,10 @@
   },
   {
     "type": "while",
+    "named": false
+  },
+  {
+    "type": "with",
     "named": false
   },
   {

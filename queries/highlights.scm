@@ -24,6 +24,7 @@
 "pub" @keyword
 "enum" @keyword
 "struct" @keyword
+"noncopy" @keyword
 "use" @keyword
 "let" @keyword
 "var" @keyword
@@ -43,6 +44,9 @@
 "ensures" @keyword
 "effects" @keyword
 "io" @constant.builtin
+"with" @keyword
+"alloc" @function.builtin
+"free" @keyword
 
 ;; ---------------------------------------------------------------------------
 ;; Boolean literals

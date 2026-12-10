@@ -89,7 +89,7 @@ module.exports = grammar({
     // ------------------------------------------------------------------ enums
 
     struct_declaration: $ => seq(
-      optional('pub'), 'struct',
+      optional('pub'), 'struct', optional('noncopy'),
       field('name', $.identifier),
       '{',
       optional(seq($.struct_field, repeat(seq(',', $.struct_field)), optional(','))),
@@ -180,6 +180,9 @@ module.exports = grammar({
       $.if_statement,
       $.while_statement,
       $.for_statement,
+      $.split_view_statement,
+      $.allocation_scope,
+      $.free_statement,
       $.match_statement,
       $.return_statement,
       $.break_statement,
@@ -207,6 +210,20 @@ module.exports = grammar({
     assert_statement: $ => seq('assert', $.condition, ';'),
 
     condition: $ => seq('(', field('value', $.expression), ')'),
+
+    split_view_statement: $ => seq(
+      'with', 'core', '::', 'split_at_mut', '(',
+      field('parent', $.expression), ',', field('at', $.expression), ')',
+      'as', '(', field('left', $.identifier), ',', field('right', $.identifier), ')',
+      field('body', $.block),
+    ),
+
+    allocation_scope: $ => seq(
+      'with', 'core', '::', 'alloc', '(', field('size', $.expression), ')',
+      'as', field('buffer', $.identifier), field('body', $.block),
+    ),
+
+    free_statement: $ => seq('free', field('buffer', $.expression), ';'),
 
     if_statement: $ => choice(
       $._braced_if,
