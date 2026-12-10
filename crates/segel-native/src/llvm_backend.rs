@@ -20,8 +20,6 @@
 
 use std::{error::Error, fs, path::Path, process::Command};
 
-use segel_core::{ArrayBase, Binary, CastMode, Span, Trap, Type, Unary};
-
 use segel_frontend::Module as CheckedModule;
 
 type Result<T> = std::result::Result<T, Box<dyn Error + Send + Sync>>;
@@ -138,6 +136,9 @@ struct IrLlvmBuilder<'a> {
     ssa_values: std::collections::HashMap<segel_ir::Value, (String, segel_ir::IrType)>,
     local_slots: std::collections::HashMap<usize, (String, segel_ir::IrType)>,
     falls_through: bool,
+    array_elem_size: Vec<u64>,
+    array_elem_counts: Vec<u32>,
+    array_elem_types: Vec<segel_ir::IrType>,
 }
 
 #[allow(dead_code)]
@@ -194,6 +195,8 @@ impl<'a> IrLlvmBuilder<'a> {
 
         // Process all blocks with labels. Block 0 already has `entry:` above.
         let func_ret_ty = func.result;
+        self.array_elem_counts = func.arrays.iter().map(|(count, _)| *count).collect();
+        self.array_elem_types = func.arrays.iter().map(|(_, ty)| *ty).collect();
         for (block_idx, block) in func.blocks.iter().enumerate() {
             if block_idx > 0 {
                 self.emitln(&format!("block{}:", block_idx));
@@ -404,7 +407,6 @@ impl<'a> IrLlvmBuilder<'a> {
                 target,
                 input,
                 mode,
-                span,
             } => {
                 let (val, input_ty) = self.get_value(*input)?;
                 let lt = llvm_ir_type_for(*target);
@@ -473,8 +475,7 @@ impl<'a> IrLlvmBuilder<'a> {
                                     segel_core::Trap::ConversionOutOfRange.code()
                                 ));
                                 self.emitln(&format!(
-                                    "  call void @__segel_trap(i32 {kind_t}, i32 {}, i32 {})",
-                                    span.start, span.end
+                                    "  call void @__segel_trap(i32 {kind_t}, i32 0, i32 0)"
                                 ));
                                 self.emitln("  unreachable");
                                 // Continue block.
@@ -487,30 +488,87 @@ impl<'a> IrLlvmBuilder<'a> {
                 }
             }
             segel_ir::Instruction::Nop => Ok(()),
+            segel_ir::Instruction::Store {
+                array,
+                index,
+                value,
+            } => {
+                let (base_ptr, _elem_ty) = self.get_array_base(*array)?;
+                let (index_val, _index_ty) = self.get_value(*index)?;
+                let (value_val, value_ty) = self.get_value(*value)?;
+                let array_slot = match array {
+                    segel_core::ArrayBase::Local(slot) => *slot,
+                    segel_core::ArrayBase::View { slot } => *slot,
+                };
+                let elem_count = self.array_elem_counts.get(array_slot).copied().unwrap_or(0);
+                let elem_ty = self
+                    .array_elem_types
+                    .get(array_slot)
+                    .copied()
+                    .unwrap_or(segel_ir::IrType::U64);
+                let elem_lt = llvm_ir_type_for(elem_ty);
+                let array_lt = format!("[{elem_count} x {elem_lt}]");
+                let ptr_t = self.temp();
+                self.emitln(&format!(
+                    "  {ptr_t} = getelementptr {array_lt}, {array_lt}* {base_ptr}, i64 0, i64 {index_val}"
+                ));
+                let val_lt = llvm_ir_type_for(value_ty);
+                self.emitln(&format!(
+                    "  store {val_lt} {value_val}, {val_lt}* {ptr_t}, align 8"
+                ));
+                Ok(())
+            }
+            segel_ir::Instruction::Load {
+                dest,
+                ty,
+                array,
+                index,
+            } => {
+                let (base_ptr, _elem_ty) = self.get_array_base(*array)?;
+                let (index_val, _index_ty) = self.get_value(*index)?;
+                let array_slot = match array {
+                    segel_core::ArrayBase::Local(slot) => *slot,
+                    segel_core::ArrayBase::View { slot } => *slot,
+                };
+                let elem_count = self.array_elem_counts.get(array_slot).copied().unwrap_or(0);
+                let elem_ty = self
+                    .array_elem_types
+                    .get(array_slot)
+                    .copied()
+                    .unwrap_or(segel_ir::IrType::U64);
+                let elem_lt = llvm_ir_type_for(elem_ty);
+                let array_lt = format!("[{elem_count} x {elem_lt}]");
+                let ptr_t = self.temp();
+                self.emitln(&format!(
+                    "  {ptr_t} = getelementptr {array_lt}, {array_lt}* {base_ptr}, i64 0, i64 {index_val}"
+                ));
+                let load_lt = llvm_ir_type_for(*ty);
+                let val_t = self.temp();
+                self.emitln(&format!(
+                    "  {val_t} = load {load_lt}, {load_lt}* {ptr_t}, align 8"
+                ));
+                self.ssa_values.insert(*dest, (val_t.clone(), *ty));
+                Ok(())
+            }
             segel_ir::Instruction::Alloc { dest, size, view } => {
-                let (sz, _sz_ty) = self.get_value(*size)?;
-                let t = self.temp();
-                self.emitln(&format!("  {t} = call ptr @malloc(i64 {sz})"));
-                self.ssa_values.insert(*dest, (t.clone(), segel_ir::IrType::Ptr));
-                self.local_slots.insert(*view, (t.clone(), segel_ir::IrType::Ptr));
+                let (size_val, _size_ty) = self.get_value(*size)?;
+                let ptr_t = self.temp();
+                self.emitln(&format!("  {ptr_t} = call i8* @malloc(i64 {size_val})"));
+                self.ssa_values
+                    .insert(*dest, (ptr_t.clone(), segel_ir::IrType::Ptr));
+                self.local_slots
+                    .insert(*view, (ptr_t.clone(), segel_ir::IrType::Ptr));
                 Ok(())
             }
             segel_ir::Instruction::Free { view } => {
-                let (ptr, _ptr_ty) = self
-                    .local_slots
-                    .get(view)
-                    .cloned()
-                    .ok_or_else(|| format!("missing view slot {view} for free"))?;
-                self.emitln(&format!("  call void @free(i64 {ptr})"));
+                let (base_ptr, _ptr_ty) =
+                    self.get_array_base(segel_core::ArrayBase::View { slot: *view })?;
+                self.emitln(&format!("  call void @free(i8* {base_ptr})"));
                 Ok(())
             }
-            segel_ir::Instruction::Store { .. }
-            | segel_ir::Instruction::Load { .. }
-            | segel_ir::Instruction::Struct { .. }
+            segel_ir::Instruction::Struct { .. }
             | segel_ir::Instruction::Field { .. }
             | segel_ir::Instruction::Variant { .. }
-            | segel_ir::Instruction::Alloc { .. }
-            | segel_ir::Instruction::Free { .. }
             | segel_ir::Instruction::LoadWord { .. }
             | segel_ir::Instruction::StoreWord { .. }
             | segel_ir::Instruction::SetField { .. }
@@ -570,6 +628,17 @@ impl<'a> IrLlvmBuilder<'a> {
             .get(&v)
             .cloned()
             .ok_or_else(|| format!("undefined SSA value: {:?}", v).into())
+    }
+
+    fn get_array_base(&self, array: segel_core::ArrayBase) -> Result<(String, segel_ir::IrType)> {
+        let slot = match array {
+            segel_core::ArrayBase::Local(slot) => slot,
+            segel_core::ArrayBase::View { slot } => slot,
+        };
+        self.local_slots
+            .get(&slot)
+            .cloned()
+            .ok_or_else(|| format!("missing array slot {slot}").into())
     }
 }
 
@@ -670,6 +739,13 @@ pub fn generate_ir_from_ir(
             ssa_values: std::collections::HashMap::new(),
             local_slots: std::collections::HashMap::new(),
             falls_through: true,
+            array_elem_size: func
+                .arrays
+                .iter()
+                .map(|(_, ty)| (ty.width_bits() / 8) as u64)
+                .collect(),
+            array_elem_counts: func.arrays.iter().map(|(count, _)| *count).collect(),
+            array_elem_types: func.arrays.iter().map(|(_, ty)| *ty).collect(),
         };
         builder.lower_function_body(func)?;
 

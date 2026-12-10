@@ -101,6 +101,7 @@ pub fn lower_module(checked: &CheckedModule) -> LowerResult<IrModule> {
             next_block: 0,
             value_types: HashMap::new(),
             local_slots: HashMap::new(),
+            array_elem_types: HashMap::new(),
             current_block: None,
             blocks: Vec::new(),
             block_params: HashMap::new(),
@@ -136,6 +137,7 @@ struct Lower<'p> {
     next_block: u32,
     value_types: HashMap<Value, IrType>,
     local_slots: HashMap<usize, Value>, // local slot -> most recent SSA definition
+    array_elem_types: HashMap<usize, IrType>, // array index -> element type
     current_block: Option<Block>,
     blocks: Vec<BasicBlock>,
     block_params: HashMap<Block, Vec<(Value, IrType)>>,
@@ -259,6 +261,28 @@ impl<'p> Lower<'p> {
                 });
                 param_idx += 1;
             }
+        }
+
+        // Allocate base pointers for all fixed-size arrays.
+        // Each array gets an Alloc instruction with its total byte size,
+        // and the result pointer is stored in local_slots at the array index.
+        for (array_idx, array_ty) in function.arrays.iter().enumerate() {
+            let elem_ty = self.ir_type(array_ty.element);
+            let elem_size = elem_ty.width_bits() as u64 / 8;
+            let total_size = (array_ty.length as u64) * elem_size;
+            let size_val = self.new_value(IrType::U64);
+            self.emit(Instruction::Const {
+                dest: size_val,
+                value: Constant::Int(Type::U64, total_size),
+            });
+            let dest = self.new_value(IrType::Ptr);
+            self.emit(Instruction::Alloc {
+                dest,
+                size: size_val,
+                view: array_idx,
+            });
+            self.local_slots.insert(array_idx, dest);
+            self.array_elem_types.insert(array_idx, elem_ty);
         }
 
         // Lower statements.
@@ -703,18 +727,11 @@ impl<'p> Lower<'p> {
                 });
                 Ok(dest)
             }
-            ExprKind::Local { slot } => {
-                let val = self.local_slots.get(slot).copied()
-                    .ok_or_else(|| LowerError::Unsupported(format!("missing local slot {slot}")))?;
-                let ty = self.value_types.get(&val).copied().unwrap_or(IrType::Unit);
-                let dest = self.new_value(ty);
-                self.emit(Instruction::Local {
-                    dest,
-                    ty,
-                    slot: *slot,
-                });
-                Ok(dest)
-            }
+            ExprKind::Local { slot } => self
+                .local_slots
+                .get(slot)
+                .copied()
+                .ok_or_else(|| LowerError::Unsupported(format!("missing local slot {slot}"))),
             ExprKind::Unary { operator, input } => {
                 let in_v = self.lower_expr(input)?;
                 let in_ty = self.value_types.get(&in_v).copied().unwrap_or(IrType::Unit);
@@ -762,7 +779,6 @@ impl<'p> Lower<'p> {
                     target: target_ty,
                     input: in_v,
                     mode: *mode,
-                    span: expr.span,
                 });
                 Ok(dest)
             }
@@ -879,10 +895,20 @@ impl<'p> Lower<'p> {
                 let base = self.array_base_address(*array)?;
                 let _ = base;
                 let idx = self.lower_expr(index)?;
-                let dest = self.new_value(IrType::U64);
+                // Use the actual element type from the array declaration.
+                let array_idx = match array {
+                    segel_core::ArrayBase::Local(slot) => slot,
+                    segel_core::ArrayBase::View { slot } => slot,
+                };
+                let elem_ty = self
+                    .array_elem_types
+                    .get(array_idx)
+                    .copied()
+                    .unwrap_or(IrType::U64);
+                let dest = self.new_value(elem_ty);
                 self.emit(Instruction::Load {
                     dest,
-                    ty: IrType::U64,
+                    ty: elem_ty,
                     array: *array,
                     index: idx,
                 });

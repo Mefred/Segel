@@ -266,7 +266,6 @@ impl<'a> IrLower<'a> {
                 target,
                 input,
                 mode,
-                span: _span,
             } => {
                 let val = self.get_value(*input)?;
                 let target_ty = self.core_type(*target);
