@@ -83,4 +83,46 @@ __segel_release:
     ret
 .size __segel_release, .-__segel_release
 
+/* LLVM may lower verified fixed-frame copies and fills to these SysV calls. */
+.globl memcpy
+.hidden memcpy
+.type memcpy,@function
+memcpy:
+    movq %rdi, %rax
+    movq %rdx, %rcx
+    rep movsb
+    ret
+.size memcpy, .-memcpy
+
+.globl memset
+.hidden memset
+.type memset,@function
+memset:
+    movq %rdi, %r8
+    movq %rdx, %rcx
+    movl %esi, %eax
+    rep stosb
+    movq %r8, %rax
+    ret
+.size memset, .-memset
+
+.globl memcmp
+.hidden memcmp
+.type memcmp,@function
+memcmp:
+    xorl %eax, %eax
+    testq %rdx, %rdx
+    jz .Lmemcmp_done
+    movq %rdx, %rcx
+    repe cmpsb
+    movzbl -1(%rdi), %eax
+    movzbl -1(%rsi), %edx
+    subl %edx, %eax
+.Lmemcmp_done:
+    ret
+.size memcmp, .-memcmp
+.globl bcmp
+.hidden bcmp
+.set bcmp, memcmp
+
 .section .note.GNU-stack,"",@progbits

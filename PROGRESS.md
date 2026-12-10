@@ -46,6 +46,16 @@ function index. These figures apply to same-width scalar-body transactions.
 Edits which can affect global interfaces, nominal types or source offsets
 use the full checker. [Session measurements](benchmarks/session/README.md).
 
+
+Shared IR now supports read-only and mutable scalar slices, including ranged
+reborrows, word accesses and disjoint splits. Both native backends pass pointer
+and length as consecutive ABI arguments. Mixed calls exercise a view split
+across register and stack positions. Direct interpreter batches accept typed
+JSON array inputs or hex-encoded byte inputs and can validate mutable memory
+even after a trap. Array fills and comparisons cover LLVM's freestanding
+memory calls. The initial scalar and fixed-frame pilot found no runtime
+benefit from LLVM or hybrid selection. [Backend measurements](benchmarks/hybrid/README.md).
+
 ## Verified snapshot
 
 This research prototype accepts one `.sg` module or a closed local project. It supports fixed-width integers, booleans, unit, checked arithmetic, bit operations, integer conversions, explicit function signatures, contracts, and ordinary control flow. Fixed arrays, byte strings, slice parameters and ranged argument borrows support caller-owned buffers and endian word access. Copyable nested structs support by-value calls, field mutation, arrays and slice parameters. Nominal enums support scalar and payloadless-enum payloads, exhaustive matches, the prelude `Option` and `Result`, and `?` propagation. The reference evaluator and the Cranelift x86-64 backend use the same checked core.

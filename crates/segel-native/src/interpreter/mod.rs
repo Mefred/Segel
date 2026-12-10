@@ -1,7 +1,9 @@
 //! Execute verified Segel IR directly, with indexed registers and bounded frames.
 
-use segel_core::{ByteOrder, Layout, Span, Trap, Type, Value as CoreValue};
-use segel_ir::{Instruction, IrFunction, Module, Terminator, Value, ValueType, scalar::*};
+use segel_core::{ByteOrder, Layout, Parameter, Span, Trap, Type, Value as CoreValue};
+use segel_ir::{
+    Instruction, IrFunction, MemoryBase, Module, Terminator, Value, ValueType, scalar::*,
+};
 use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, Serialize)]
@@ -104,6 +106,31 @@ pub enum ExecResult {
     InvalidIr(String),
 }
 
+pub enum Input {
+    Scalar(RuntimeValue),
+    Slice(Vec<RuntimeValue>),
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize, Serialize)]
+pub struct Mutation {
+    pub argument: usize,
+    pub values: Vec<RuntimeValue>,
+}
+
+pub struct Invocation {
+    pub result: ExecResult,
+    pub mutated: Vec<Mutation>,
+}
+
+impl Invocation {
+    fn failed(result: ExecResult) -> Self {
+        Self {
+            result,
+            mutated: Vec::new(),
+        }
+    }
+}
+
 pub struct Interpreter {
     module: Module,
     layouts: Result<Vec<FrameLayout>, String>,
@@ -115,6 +142,7 @@ pub struct Interpreter {
 struct FrameLayout {
     arrays: Vec<usize>,
     array_bytes: usize,
+    has_views: bool,
     total_bytes: usize,
 }
 
@@ -128,15 +156,25 @@ impl FrameLayout {
                 .checked_add(array.length as usize * array.stride() as usize)
                 .ok_or("frame layout exceeds address space")?;
         }
+        let has_views = function
+            .values
+            .iter()
+            .any(|value| matches!(value, ValueType::View(_)));
+        let regs = function
+            .values
+            .len()
+            .checked_mul(if has_views { 2 } else { 1 })
+            .and_then(|size| size.checked_add(function.locals.len()))
+            .and_then(|words| words.checked_mul(8))
+            .ok_or("frame layout exceeds address space")?;
         let total_bytes = array_bytes
             .checked_add(std::mem::size_of::<Frame>())
-            .and_then(|size| {
-                size.checked_add((function.values.len() + function.locals.len()).checked_mul(8)?)
-            })
+            .and_then(|size| size.checked_add(regs))
             .ok_or("frame layout exceeds address space")?;
         Ok(Self {
             arrays,
             array_bytes,
+            has_views,
             total_bytes,
         })
     }
@@ -149,7 +187,8 @@ struct Frame {
     return_to: Option<Value>,
     registers: Vec<u64>,
     locals: Vec<u64>,
-    memory: Vec<u8>,
+    lengths: Vec<u64>,
+    memory_base: usize,
 }
 
 impl Frame {
@@ -158,7 +197,10 @@ impl Frame {
         code: &IrFunction,
         layout: &FrameLayout,
         return_to: Option<Value>,
+        memory: &mut Vec<u8>,
     ) -> Self {
+        let memory_base = memory.len();
+        memory.resize(memory_base + layout.array_bytes, 0);
         Self {
             function,
             block: 0,
@@ -166,7 +208,15 @@ impl Frame {
             return_to,
             registers: vec![0; code.values.len()],
             locals: vec![0; code.locals.len()],
-            memory: vec![0; layout.array_bytes],
+            lengths: vec![
+                0;
+                if layout.has_views {
+                    code.values.len()
+                } else {
+                    0
+                }
+            ],
+            memory_base,
         }
     }
 
@@ -216,39 +266,95 @@ impl Interpreter {
 
     /// Each invocation gets a fresh frame stack and the full execution budget.
     pub fn call(&self, function: usize, arguments: Vec<RuntimeValue>) -> ExecResult {
+        self.invoke(function, arguments.into_iter().map(Input::Scalar).collect())
+            .result
+    }
+
+    pub fn invoke(&self, function: usize, arguments: Vec<Input>) -> Invocation {
         let layouts = match &self.layouts {
             Ok(layouts) => layouts,
-            Err(error) => return ExecResult::InvalidIr(error.clone()),
+            Err(error) => return Invocation::failed(ExecResult::InvalidIr(error.clone())),
         };
         let Some(code) = self.module.functions.get(function) else {
-            return ExecResult::InvalidInvocation(format!("unknown function index {function}"));
+            return Invocation::failed(ExecResult::InvalidInvocation(format!(
+                "unknown function index {function}"
+            )));
         };
         if code.parameters.len() != arguments.len() {
-            return ExecResult::InvalidInvocation(format!(
+            return Invocation::failed(ExecResult::InvalidInvocation(format!(
                 "expected {} arguments, got {}",
                 code.parameters.len(),
                 arguments.len()
-            ));
-        }
-        for (index, (&ty, arg)) in code.parameters.iter().zip(&arguments).enumerate() {
-            if arg.ty() != ty {
-                return ExecResult::InvalidInvocation(format!(
-                    "argument {index} requires {ty:?}, got {:?}",
-                    arg.ty()
-                ));
-            }
+            )));
         }
         if self.max_depth == 0 {
-            return ExecResult::MaxDepthExceeded;
+            return Invocation::failed(ExecResult::MaxDepthExceeded);
         }
-        let mut memory = layouts[function].total_bytes;
-        if memory > self.max_memory {
-            return ExecResult::MemoryLimitExceeded;
+        let initial_bytes = layouts[function].total_bytes;
+        if initial_bytes > self.max_memory {
+            return Invocation::failed(ExecResult::MemoryLimitExceeded);
         }
-        let mut initial = Frame::new(function, code, &layouts[function], None);
-        for (slot, value) in initial.registers.iter_mut().zip(arguments) {
-            *slot = value.bits();
+        let mut memory = Vec::new();
+        let mut registers = Vec::with_capacity(arguments.len());
+        let mut mutable = Vec::new();
+        for (index, (&parameter, arg)) in code.parameters.iter().zip(arguments).enumerate() {
+            match (parameter, arg) {
+                (Parameter::Scalar(ty), Input::Scalar(value)) if ty == value.ty() => {
+                    registers.push((value.bits(), None));
+                }
+                (Parameter::View(view), Input::Slice(values))
+                    if values.iter().all(|value| value.ty() == view.element) =>
+                {
+                    let stride = Layout::scalar(view.element).size as usize;
+                    if values.len() > (self.max_memory - initial_bytes - memory.len()) / stride {
+                        return Invocation::failed(ExecResult::MemoryLimitExceeded);
+                    }
+                    let start = memory.len();
+                    registers.push((start as u64, Some(values.len() as u64)));
+                    for value in values {
+                        memory.extend_from_slice(&value.bits().to_le_bytes()[..stride]);
+                    }
+                    if view.mutable {
+                        mutable.push((index, start..memory.len(), view.element, stride));
+                    }
+                }
+                _ => {
+                    return Invocation::failed(ExecResult::InvalidInvocation(format!(
+                        "argument {index} disagrees with {parameter:?}"
+                    )));
+                }
+            }
         }
+        let mut initial = Frame::new(function, code, &layouts[function], None, &mut memory);
+        for (index, (bits, length)) in registers.into_iter().enumerate() {
+            initial.registers[index] = bits;
+            if let Some(length) = length {
+                initial.lengths[index] = length;
+            }
+        }
+
+        let result = self.execute(initial, layouts, &mut memory, initial_bytes);
+        let mutated = mutable
+            .into_iter()
+            .map(|(argument, range, ty, stride)| {
+                let values = memory[range]
+                    .chunks_exact(stride)
+                    .map(|bytes| RuntimeValue::from_bits(ty, read_word(bytes, ByteOrder::Little)))
+                    .collect();
+                Mutation { argument, values }
+            })
+            .collect();
+        Invocation { result, mutated }
+    }
+
+    fn execute(
+        &self,
+        initial: Frame,
+        layouts: &[FrameLayout],
+        memory: &mut Vec<u8>,
+        frame_bytes: usize,
+    ) -> ExecResult {
+        let mut used = frame_bytes + initial.memory_base;
         let mut stack = vec![initial];
         let mut fuel = self.fuel;
         loop {
@@ -272,18 +378,28 @@ impl Interpreter {
                     }
                     let callee = function.0 as usize;
                     let layout = &layouts[callee];
-                    if layout.total_bytes > self.max_memory - memory {
+                    if layout.total_bytes > self.max_memory - used {
                         return ExecResult::MemoryLimitExceeded;
                     }
-                    memory += layout.total_bytes;
-                    let mut called =
-                        Frame::new(callee, &self.module.functions[callee], layout, Some(*dest));
+                    used += layout.total_bytes;
+                    let mut called = Frame::new(
+                        callee,
+                        &self.module.functions[callee],
+                        layout,
+                        Some(*dest),
+                        memory,
+                    );
                     let caller = stack.last().unwrap();
-                    for (slot, &value) in called.registers.iter_mut().zip(arguments) {
-                        *slot = caller.get(value);
+                    for (index, &value) in arguments.iter().enumerate() {
+                        called.registers[index] = caller.get(value);
+                        if matches!(code.values[value.0 as usize], ValueType::View(_)) {
+                            called.lengths[index] = caller.lengths[value.0 as usize];
+                        }
                     }
                     stack.push(called);
-                } else if let Err(error) = execute(inst, frame, code, &layouts[frame.function]) {
+                } else if let Err(error) =
+                    execute(inst, frame, code, &layouts[frame.function], memory)
+                {
                     return error;
                 }
                 continue;
@@ -293,7 +409,8 @@ impl Interpreter {
                 Terminator::Return { value } => {
                     let result = frame.get(value);
                     let return_to = frame.return_to;
-                    memory -= layouts[frame.function].total_bytes;
+                    used -= layouts[frame.function].total_bytes;
+                    memory.truncate(frame.memory_base);
                     stack.pop();
                     if let Some(dest) = return_to {
                         stack.last_mut().unwrap().set(dest, result);
@@ -319,9 +436,11 @@ fn execute(
     frame: &mut Frame,
     code: &IrFunction,
     layout: &FrameLayout,
+    memory: &mut [u8],
 ) -> Result<(), ExecResult> {
     let ty = |value: Value| match code.values[value.0 as usize] {
-        ValueType::Scalar(ty) | ValueType::Address(ty) => ty,
+        ValueType::Scalar(ty) => ty,
+        ValueType::Address(view) | ValueType::View(view) => view.element,
     };
     let (dest, result) = match *inst {
         Instruction::Constant { dest, bits, .. } => (dest, bits),
@@ -385,22 +504,45 @@ fn execute(
         }
         Instruction::Address {
             dest,
-            array,
+            base,
             index,
             access,
             span,
         } => {
-            let info = code.arrays[array];
+            let (ptr, len, stride) = frame_memory(frame, code, layout, base);
             let index = frame.get(index);
-            if index >= u64::from(info.accessible_indices(access)) {
+            let elements = u64::from(Layout::scalar(access).size / stride);
+            if !len.checked_sub(elements).is_some_and(|last| index <= last) {
                 return Err(ExecResult::Trap {
                     kind: Trap::IndexOutOfBounds,
                     span,
                 });
             }
-            let offset = layout.arrays[array] as u64 + index * u64::from(info.stride());
-            (dest, offset)
+            (dest, ptr + index * u64::from(stride))
         }
+        Instruction::Borrow {
+            dest,
+            base,
+            range,
+            span,
+            ..
+        } => {
+            let (mut ptr, mut length, stride) = frame_memory(frame, code, layout, base);
+            if let Some((start, end)) = range {
+                let (start, end) = (frame.get(start), frame.get(end));
+                if start > end || end > length {
+                    return Err(ExecResult::Trap {
+                        kind: Trap::IndexOutOfBounds,
+                        span,
+                    });
+                }
+                ptr += start * u64::from(stride);
+                length = end - start;
+            }
+            frame.lengths[dest.0 as usize] = length;
+            (dest, ptr)
+        }
+        Instruction::ViewLength { dest, view } => (dest, frame.lengths[view.0 as usize]),
         Instruction::Load {
             dest,
             address,
@@ -408,12 +550,7 @@ fn execute(
         } => {
             let size = Layout::scalar(ty(address)).size as usize;
             let offset = frame.get(address) as usize;
-            let mut bytes = [0; 8];
-            bytes[..size].copy_from_slice(&frame.memory[offset..offset + size]);
-            if order == ByteOrder::Big {
-                bytes[..size].reverse();
-            }
-            (dest, u64::from_le_bytes(bytes))
+            (dest, read_word(&memory[offset..offset + size], order))
         }
         Instruction::Store {
             address,
@@ -426,27 +563,74 @@ fn execute(
             if order == ByteOrder::Big {
                 bytes[..size].reverse();
             }
-            frame.memory[offset..offset + size].copy_from_slice(&bytes[..size]);
+            memory[offset..offset + size].copy_from_slice(&bytes[..size]);
             return Ok(());
+        }
+        Instruction::ArrayEqual { dest, left, right } => {
+            let info = code.arrays[left];
+            let size = info.length as usize * info.stride() as usize;
+            let left = frame.memory_base + layout.arrays[left];
+            let right = frame.memory_base + layout.arrays[right];
+            (
+                dest,
+                u64::from(memory[left..left + size] == memory[right..right + size]),
+            )
         }
         Instruction::Fill { array, value } => {
             let info = code.arrays[array];
             let stride = info.stride() as usize;
-            let start = layout.arrays[array];
+            let start = frame.memory_base + layout.arrays[array];
             let end = start + info.length as usize * stride;
             let bytes = frame.get(value).to_le_bytes();
-            for target in frame.memory[start..end].chunks_exact_mut(stride) {
+            for target in memory[start..end].chunks_exact_mut(stride) {
                 target.copy_from_slice(&bytes[..stride]);
             }
             return Ok(());
         }
         Instruction::InitBytes { array, ref bytes } => {
-            let start = layout.arrays[array];
-            frame.memory[start..start + bytes.len()].copy_from_slice(bytes);
+            let start = frame.memory_base + layout.arrays[array];
+            memory[start..start + bytes.len()].copy_from_slice(bytes);
             return Ok(());
         }
         Instruction::Call { .. } => unreachable!("handled by the frame stack"),
     };
     frame.set(dest, result);
     Ok(())
+}
+
+fn frame_memory(
+    frame: &Frame,
+    code: &IrFunction,
+    layout: &FrameLayout,
+    base: MemoryBase,
+) -> (u64, u64, u32) {
+    match base {
+        MemoryBase::Array(slot) => {
+            let info = code.arrays[slot];
+            (
+                (frame.memory_base + layout.arrays[slot]) as u64,
+                u64::from(info.length),
+                info.stride(),
+            )
+        }
+        MemoryBase::View(view) => {
+            let ValueType::View(ty) = code.values[view.0 as usize] else {
+                unreachable!("verified view");
+            };
+            (
+                frame.get(view),
+                frame.lengths[view.0 as usize],
+                Layout::scalar(ty.element).size,
+            )
+        }
+    }
+}
+
+fn read_word(bytes: &[u8], order: ByteOrder) -> u64 {
+    let mut word = [0; 8];
+    word[..bytes.len()].copy_from_slice(bytes);
+    if order == ByteOrder::Big {
+        word[..bytes.len()].reverse();
+    }
+    u64::from_le_bytes(word)
 }

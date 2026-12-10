@@ -1,6 +1,6 @@
 //! Typed control-flow IR shared by the native backends and interpreter.
 
-use segel_core::{Binary, ByteOrder, Span, Trap, Type, Unary};
+use segel_core::{Binary, ByteOrder, Parameter, Span, Trap, Type, Unary, ViewType};
 use serde::{Deserialize, Serialize};
 
 pub mod lower;
@@ -25,7 +25,23 @@ pub struct Func(pub u32);
 #[serde(rename_all = "snake_case")]
 pub enum ValueType {
     Scalar(Type),
-    Address(Type),
+    Address(ViewType),
+    View(ViewType),
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum MemoryBase {
+    Array(usize),
+    View(Value),
+}
+
+pub fn parameter_type(parameter: Parameter) -> Option<ValueType> {
+    match parameter {
+        Parameter::Scalar(ty) => Some(ValueType::Scalar(ty)),
+        Parameter::View(view) => Some(ValueType::View(view)),
+        Parameter::Stream(_) => None,
+    }
 }
 
 /// A fixed frame allocation with element layout derived from the shared scalar layout.
@@ -98,10 +114,21 @@ pub enum Instruction {
     /// A checked address in the current frame. A word access uses a byte index.
     Address {
         dest: Value,
-        array: usize,
+        base: MemoryBase,
         index: Value,
         access: Type,
         span: Span,
+    },
+    Borrow {
+        dest: Value,
+        base: MemoryBase,
+        range: Option<(Value, Value)>,
+        view: ViewType,
+        span: Span,
+    },
+    ViewLength {
+        dest: Value,
+        view: Value,
     },
     Load {
         dest: Value,
@@ -112,6 +139,11 @@ pub enum Instruction {
         address: Value,
         value: Value,
         order: ByteOrder,
+    },
+    ArrayEqual {
+        dest: Value,
+        left: usize,
+        right: usize,
     },
     Fill {
         array: usize,
@@ -144,7 +176,10 @@ impl Instruction {
             | Select { dest, .. }
             | Call { dest, .. }
             | Address { dest, .. }
-            | Load { dest, .. } => Some(dest),
+            | Borrow { dest, .. }
+            | ViewLength { dest, .. }
+            | Load { dest, .. }
+            | ArrayEqual { dest, .. } => Some(dest),
             WriteLocal { .. } | Guard { .. } | Store { .. } | Fill { .. } | InitBytes { .. } => {
                 None
             }
@@ -189,7 +224,7 @@ pub struct BasicBlock {
 pub struct IrFunction {
     pub name: String,
     /// Parameter values occupy the first registers in declaration order.
-    pub parameters: Vec<Type>,
+    pub parameters: Vec<Parameter>,
     pub result: Type,
     pub locals: Vec<Type>,
     pub arrays: Vec<Array>,
@@ -216,12 +251,6 @@ pub fn comparison(operator: Binary) -> bool {
 }
 
 impl Array {
-    /// Count of legal indices for an access. Zero also covers an oversized word.
-    pub fn accessible_indices(self, access: Type) -> u32 {
-        let bytes = segel_core::Layout::scalar(access).size;
-        self.length.saturating_sub(bytes / self.stride() - 1)
-    }
-
     pub fn stride(self) -> u32 {
         segel_core::Layout::scalar(self.element).size
     }

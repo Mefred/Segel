@@ -7,8 +7,10 @@ use cranelift_codegen::ir::{
 use cranelift_frontend::{FunctionBuilder, Variable};
 use cranelift_module::{FuncId, Module};
 use cranelift_object::ObjectModule;
-use segel_core::{Binary, ByteOrder, Span, Trap, Type, Unary};
-use segel_ir::{Instruction, IrFunction, OverflowOp, Terminator, Value as Register, ValueType};
+use segel_core::{Binary, ByteOrder, Layout, Parameter, Span, Trap, Type, Unary};
+use segel_ir::{
+    Instruction, IrFunction, MemoryBase, OverflowOp, Terminator, Value as Register, ValueType,
+};
 
 use crate::lower::ir_type;
 
@@ -17,9 +19,11 @@ struct Emitter<'a, 'm> {
     module: &'m mut ObjectModule,
     ids: &'m [FuncId],
     trap: FuncRef,
+    compare: FuncRef,
     function: &'m IrFunction,
     blocks: Vec<Block>,
     values: Vec<Option<Value>>,
+    lengths: Vec<Option<Value>>,
     locals: Vec<Variable>,
     arrays: Vec<StackSlot>,
 }
@@ -28,7 +32,7 @@ pub(crate) fn lower(
     mut builder: FunctionBuilder<'_>,
     module: &mut ObjectModule,
     ids: &[FuncId],
-    trap: FuncRef,
+    [trap, compare]: [FuncRef; 2],
     function: &IrFunction,
 ) {
     let blocks: Vec<_> = function
@@ -39,8 +43,21 @@ pub(crate) fn lower(
     let entry = blocks[0];
     builder.append_block_params_for_function_params(entry);
     let mut values = vec![None; function.values.len()];
-    for (slot, &param) in values.iter_mut().zip(builder.block_params(entry)) {
-        *slot = Some(param);
+    let mut lengths = if function
+        .values
+        .iter()
+        .any(|value| matches!(value, ValueType::View(_)))
+    {
+        vec![None; function.values.len()]
+    } else {
+        Vec::new()
+    };
+    let mut params = builder.block_params(entry).iter().copied();
+    for (slot, parameter) in function.parameters.iter().enumerate() {
+        values[slot] = params.next();
+        if matches!(parameter, Parameter::View(_)) {
+            lengths[slot] = params.next();
+        }
     }
     let locals = function
         .locals
@@ -64,9 +81,11 @@ pub(crate) fn lower(
         module,
         ids,
         trap,
+        compare,
         function,
         blocks,
         values,
+        lengths,
         locals,
         arrays,
     };
@@ -114,7 +133,49 @@ impl Emitter<'_, '_> {
 
     fn ty(&self, value: Register) -> Type {
         match self.function.values[value.0 as usize] {
-            ValueType::Scalar(ty) | ValueType::Address(ty) => ty,
+            ValueType::Scalar(ty) => ty,
+            ValueType::Address(view) | ValueType::View(view) => view.element,
+        }
+    }
+
+    fn memory(&mut self, base: MemoryBase) -> (Value, Value, u32) {
+        match base {
+            MemoryBase::Array(slot) => {
+                let layout = self.function.arrays[slot];
+                let address = self
+                    .builder
+                    .ins()
+                    .stack_addr(types::I64, self.arrays[slot], 0);
+                let length = self
+                    .builder
+                    .ins()
+                    .iconst(types::I64, i64::from(layout.length));
+                (address, length, layout.stride())
+            }
+            MemoryBase::View(view) => (
+                self.get(view),
+                self.lengths[view.0 as usize].expect("verified view length"),
+                Layout::scalar(self.ty(view)).size,
+            ),
+        }
+    }
+
+    fn index_fits(&mut self, index: Value, length: Value, elements: i64) -> Value {
+        if elements == 1 {
+            self.builder
+                .ins()
+                .icmp(IntCC::UnsignedLessThan, index, length)
+        } else {
+            let long_enough =
+                self.builder
+                    .ins()
+                    .icmp_imm_u(IntCC::UnsignedGreaterThanOrEqual, length, elements);
+            let limit = self.builder.ins().iadd_imm_s(length, -elements);
+            let in_range = self
+                .builder
+                .ins()
+                .icmp(IntCC::UnsignedLessThanOrEqual, index, limit);
+            self.builder.ins().band(long_enough, in_range)
         }
     }
 
@@ -223,7 +284,13 @@ impl Emitter<'_, '_> {
                 function,
                 ref arguments,
             } => {
-                let args: Vec<_> = arguments.iter().map(|&arg| self.get(arg)).collect();
+                let mut args = Vec::with_capacity(arguments.len());
+                for &arg in arguments {
+                    args.push(self.get(arg));
+                    if matches!(self.function.values[arg.0 as usize], ValueType::View(_)) {
+                        args.push(self.lengths[arg.0 as usize].expect("verified view"));
+                    }
+                }
                 let handle = self
                     .module
                     .declare_func_in_func(self.ids[function.0 as usize], self.builder.func);
@@ -240,29 +307,50 @@ impl Emitter<'_, '_> {
             }
             Instruction::Address {
                 dest,
-                array,
+                base,
                 index,
                 access,
                 span,
             } => {
-                let info = self.function.arrays[array];
+                let (ptr, length, stride) = self.memory(base);
                 let index = self.get(index);
-                let limit = info.accessible_indices(access);
-                let fits =
-                    self.builder
-                        .ins()
-                        .icmp_imm_u(IntCC::UnsignedLessThan, index, i64::from(limit));
+                let elements = i64::from(Layout::scalar(access).size / stride);
+                let fits = self.index_fits(index, length, elements);
                 self.guard(fits, Trap::IndexOutOfBounds, span);
-                let offset = self
-                    .builder
-                    .ins()
-                    .imul_imm_u(index, i64::from(info.stride()));
-                let base = self
-                    .builder
-                    .ins()
-                    .stack_addr(types::I64, self.arrays[array], 0);
-                (dest, self.builder.ins().iadd(base, offset))
+                let offset = self.builder.ins().imul_imm_u(index, i64::from(stride));
+                (dest, self.builder.ins().iadd(ptr, offset))
             }
+            Instruction::Borrow {
+                dest,
+                base,
+                range,
+                span,
+                ..
+            } => {
+                let (mut ptr, mut length, stride) = self.memory(base);
+                if let Some((start, end)) = range {
+                    let (start, end) = (self.get(start), self.get(end));
+                    let ordered =
+                        self.builder
+                            .ins()
+                            .icmp(IntCC::UnsignedLessThanOrEqual, start, end);
+                    let within =
+                        self.builder
+                            .ins()
+                            .icmp(IntCC::UnsignedLessThanOrEqual, end, length);
+                    let fits = self.builder.ins().band(ordered, within);
+                    self.guard(fits, Trap::IndexOutOfBounds, span);
+                    let offset = self.builder.ins().imul_imm_u(start, i64::from(stride));
+                    ptr = self.builder.ins().iadd(ptr, offset);
+                    length = self.builder.ins().isub(end, start);
+                }
+                self.lengths[dest.0 as usize] = Some(length);
+                (dest, ptr)
+            }
+            Instruction::ViewLength { dest, view } => (
+                dest,
+                self.lengths[view.0 as usize].expect("verified view length"),
+            ),
             Instruction::Load {
                 dest,
                 address,
@@ -285,6 +373,24 @@ impl Emitter<'_, '_> {
                     .ins()
                     .store(MemFlagsData::new(), value, address, 0);
                 return;
+            }
+            Instruction::ArrayEqual { dest, left, right } => {
+                let info = self.function.arrays[left];
+                let lhs = self
+                    .builder
+                    .ins()
+                    .stack_addr(types::I64, self.arrays[left], 0);
+                let rhs = self
+                    .builder
+                    .ins()
+                    .stack_addr(types::I64, self.arrays[right], 0);
+                let bytes = self.builder.ins().iconst(
+                    types::I64,
+                    i64::from(info.length) * i64::from(info.stride()),
+                );
+                let call = self.builder.ins().call(self.compare, &[lhs, rhs, bytes]);
+                let result = self.builder.inst_results(call)[0];
+                (dest, self.builder.ins().icmp_imm_s(IntCC::Equal, result, 0))
             }
             Instruction::Fill { array, value } => {
                 self.fill(array, self.get(value));

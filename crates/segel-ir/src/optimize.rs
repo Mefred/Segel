@@ -30,7 +30,8 @@ pub fn optimize_function(function: &mut IrFunction) -> Report {
     let mut report = Report::default();
     let mut known = vec![None; function.values.len()];
     let ty = |value: Value| match function.values[value.0 as usize] {
-        ValueType::Scalar(ty) | ValueType::Address(ty) => ty,
+        ValueType::Scalar(ty) => ty,
+        ValueType::Address(view) | ValueType::View(view) => view.element,
     };
     for block in &mut function.blocks {
         let mut instructions = Vec::with_capacity(block.instructions.len());

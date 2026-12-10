@@ -1,0 +1,143 @@
+"""Compare verified shared Cranelift, LLVM and explicitly selected LLVM kernels."""
+
+import argparse
+import hashlib
+import json
+import os
+from pathlib import Path
+import platform
+import random
+import statistics
+import subprocess
+import sys
+import tempfile
+
+HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE.parent / "scalar"))
+import run as scalar
+
+MASK32 = 2**32 - 1
+MASK64 = 2**64 - 1
+
+
+def workloads():
+    scalar_source = (HERE.parent / "scalar" / "main.sg").read_text()
+    assert scalar_source.startswith("pub fn main() -> i32 {")
+    scalar_source = scalar_source.replace("pub fn main() -> i32 {", "fn kernel() -> u32 {", 1)
+    scalar_source = scalar_source[:scalar_source.index("    if (hash")]
+    scalar_source += "    return hash;\n}\n"
+    scalar_result = scalar.validate_digest()
+
+    rounds = 2_000_000
+    table = [0] * 256
+    digest = 1
+    for i in range(rounds):
+        slot = i & 255
+        table[slot] = (table[slot] + (i | 1)) & MASK32
+        digest = (digest * 1099511628211 ^ table[slot]) & MASK64
+    frame = f"""
+        fn kernel() -> u64 {{
+            var table: [u32; 256] = [0; 256];
+            var digest: u64 = 1;
+            for (i in 0..{rounds}usize) {{
+                let slot = i & 255;
+                let value = core::wrapping_add(table[slot], (i as u32) | 1);
+                table[slot] = value;
+                digest = core::wrapping_mul(digest, 1099511628211) ^ (value as u64);
+            }}
+            return digest;
+        }}
+    """
+    return {
+        "scalar": (scalar_source, scalar_result, "u32"),
+        "fixed_frame": (frame, digest, "u64"),
+    }
+
+
+def measure(args, directory, label, workload):
+    body, expected, ty = workload
+    source = directory / f"{label}.sg"
+    source.write_text(body + f"pub fn main() -> i32 {{ assert(kernel() == {expected}{ty}); return 0; }}\n")
+    flags = {
+        "legacy": [],
+        "cranelift": ["--shared-ir"],
+        "cranelift_none": ["--shared-ir", "--no-opt"],
+        "llvm": ["--backend=llvm"],
+        "llvm_none": ["--backend=llvm", "--no-opt"],
+        "hybrid": ["--backend-fn=kernel:llvm"],
+    }
+    env = dict(os.environ)
+    lanes = {lane: {"flags": options, "samples": []} for lane, options in flags.items()}
+    order = list(flags)
+    rng = random.Random(0xF91CE)
+    with tempfile.TemporaryFile() as log:
+        for block in range(args.samples + 1):
+            rng.shuffle(order)
+            for lane in order:
+                binary = directory / lane
+                binary.unlink(missing_ok=True)
+                command = [args.segel, "build", *flags[lane], source, "-o", binary]
+                data = lanes[lane]
+                if "error" in data:
+                    continue
+                phase = "build"
+                try:
+                    build = scalar.invoke(command, env, log)
+                    phase = "run"
+                    native = scalar.invoke([binary], env, log)
+                except RuntimeError as error:
+                    data["error"] = {"sample": block, "phase": phase, "diagnostic": str(error)}
+                    continue
+                if block:
+                    data["samples"].append({"build": build, "run": native})
+                else:
+                    data["initial"] = {"build": build, "run": native}
+                    data["executable_bytes"] = binary.stat().st_size
+                    if args.peak_rss is not None:
+                        data["compiler_peak"] = scalar.peak(args.peak_rss, command, env)
+                        data["executable_peak"] = scalar.peak(args.peak_rss, [binary], env)
+                    if args.perf:
+                        perf = subprocess.run(
+                            ["perf", "stat", "-x,", "-e", "instructions,cycles", "--", binary],
+                            capture_output=True, text=True,
+                        )
+                        data["perf"] = {"status": perf.returncode, "counters": perf.stderr}
+    for lane, data in lanes.items():
+        if "error" in data:
+            print(f"{label}/{lane}: {data['error']['phase']} failed")
+            continue
+        build = statistics.median(sample["build"]["wall_ns"] for sample in data["samples"]) / 1e6
+        run = statistics.median(sample["run"]["wall_ns"] for sample in data["samples"]) / 1e6
+        print(f"{label}/{lane}: {build:.2f} ms build, {run:.2f} ms run")
+    return {"oracle": expected, "source": source.read_text(), "results": lanes}
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--segel", type=lambda path: Path(path).resolve(strict=True), required=True)
+    parser.add_argument("--compiler-revision", required=True)
+    parser.add_argument("--output", type=Path, required=True)
+    parser.add_argument("--peak-rss", type=lambda path: Path(path).resolve(strict=True))
+    parser.add_argument("--perf", action="store_true")
+    parser.add_argument("--samples", type=int, default=12)
+    parser.add_argument("--cpu", type=int, default=min(os.sched_getaffinity(0)))
+    args = parser.parse_args()
+    if args.samples < 1:
+        parser.error("at least one measured sample is required")
+    os.sched_setaffinity(0, {args.cpu})
+    with tempfile.TemporaryDirectory(prefix="segel-hybrid-") as staging:
+        results = {name: measure(args, Path(staging), name, workload)
+                   for name, workload in workloads().items()}
+    args.output.write_text(json.dumps({
+        "platform": platform.platform(),
+        "cpu": args.cpu,
+        "cpu_state": scalar.cpu_state(args.cpu),
+        "compiler_revision": args.compiler_revision,
+        "compiler_sha256": hashlib.sha256(args.segel.read_bytes()).hexdigest(),
+        "clang": subprocess.check_output(["clang", "--version"], text=True).splitlines()[0],
+        "workloads": results,
+    }, indent=2) + "\n")
+
+
+if __name__ == "__main__":
+    main()

@@ -94,18 +94,18 @@ ASCII rows. [Hosted example](examples/hex-dump/project.sgproject).
 ## Shared IR builds and tests
 
 `segel build --shared-ir` uses the shared IR Cranelift route for scalar functions
-and local fixed arrays of scalars. Build Segel with
+and scalar slices and fixed arrays. Build Segel with
 `cargo build --release -p segel --features llvm` to enable
 `--backend=llvm` and per-function selection such as `--backend-fn=helper:llvm`.
 LLVM requires `clang` on PATH. Both adapters use the same verified IR in mixed
 builds. `--no-opt` and `--opt-fn=helper:speed` control optimization per group.
-The established Cranelift route remains the default for views, aggregates,
-owned buffers, and hosted projects while shared lowering gains those features.
+The established Cranelift route remains the default. Aggregates,
+owned buffers, and hosted projects still use that route.
 
 `segel emit-ir --opt --function=helper example.sg` prints one function and its
 folding counts. Add `--json` for a versioned representation. The IR interpreter
-uses the same instructions and supports batches of typed scalar calls with
-independent resource limits. Use `segel test-ir example.sg` with a JSON
+uses the same instructions and supports batches of scalar and slice calls with
+independent resource limits and mutable argument snapshots. Use `segel test-ir example.sg` with a JSON
 request on stdin or send `test_ir` to `segel session` with the current
 protocol and revision. [IR commands and input format](docs/llm-reference.md#shared-ir-testing).
 

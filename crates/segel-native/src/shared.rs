@@ -67,16 +67,27 @@ fn cranelift(
     let mut trap_signature = module.make_signature();
     trap_signature.params.extend([AbiParam::new(types::I32); 3]);
     let trap = module.declare_function("__segel_trap", Linkage::Import, &trap_signature)?;
+    let mut compare_signature = module.make_signature();
+    compare_signature
+        .params
+        .extend([AbiParam::new(types::I64); 3]);
+    compare_signature.returns.push(AbiParam::new(types::I32));
+    let compare = module.declare_function("memcmp", Linkage::Import, &compare_signature)?;
     let mut ids = Vec::with_capacity(ir.functions.len());
     let mut signatures = Vec::with_capacity(ir.functions.len());
     for (index, function) in ir.functions.iter().enumerate() {
         let mut signature = module.make_signature();
-        signature.params.extend(
-            function
-                .parameters
-                .iter()
-                .map(|&ty| AbiParam::new(ir_type(ty))),
-        );
+        for &param in &function.parameters {
+            match param {
+                segel_core::Parameter::Scalar(ty) => {
+                    signature.params.push(AbiParam::new(ir_type(ty)))
+                }
+                segel_core::Parameter::View(_) => {
+                    signature.params.extend([AbiParam::new(types::I64); 2])
+                }
+                segel_core::Parameter::Stream(_) => unreachable!("verified signature"),
+            }
+        }
         signature
             .returns
             .push(AbiParam::new(ir_type(function.result)));
@@ -100,7 +111,8 @@ fn cranelift(
             Function::with_name_signature(UserFuncName::user(0, index as u32), signature);
         let builder = FunctionBuilder::new(&mut context.func, &mut builder_context);
         let trap = module.declare_func_in_func(trap, builder.func);
-        ir_lower::lower(builder, &mut module, &ids, trap, function);
+        let compare = module.declare_func_in_func(compare, builder.func);
+        ir_lower::lower(builder, &mut module, &ids, [trap, compare], function);
         module.define_function(ids[index], &mut context)?;
         module.clear_context(&mut context);
     }

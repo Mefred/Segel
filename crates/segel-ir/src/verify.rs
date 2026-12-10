@@ -1,10 +1,10 @@
 use std::{error::Error, fmt};
 
-use segel_core::{Binary, ByteOrder, Layout, Type, Unary};
+use segel_core::{Binary, ByteOrder, Layout, Type, Unary, ViewType};
 
 use crate::{
-    Block, Instruction as Inst, IrFunction, Module, Terminator, Value, ValueType, comparison,
-    is_scalar,
+    Block, Instruction as Inst, IrFunction, MemoryBase, Module, Terminator, Value, ValueType,
+    comparison, is_scalar, parameter_type,
 };
 
 #[derive(Debug)]
@@ -133,10 +133,19 @@ impl<'a> Verifier<'a> {
             )?;
         }
         self.dominance = self.dominators()?;
-        for (index, &ty) in function.parameters.iter().enumerate() {
-            self.require(is_scalar(ty), "unsupported parameter type")?;
+        for (index, &parameter) in function.parameters.iter().enumerate() {
+            let ty = parameter_type(parameter)
+                .ok_or_else(|| self.error("unsupported parameter type"))?;
+            self.require(
+                match ty {
+                    ValueType::Scalar(ty) => is_scalar(ty),
+                    ValueType::View(view) => is_scalar(view.element) && view.element != Type::Unit,
+                    _ => false,
+                },
+                "unsupported parameter type",
+            )?;
             let value = Value(index as u32);
-            self.expect_type(value, ValueType::Scalar(ty))?;
+            self.expect_type(value, ty)?;
             self.define(value, Definition::Parameter)?;
         }
         for (block, body) in function.blocks.iter().enumerate() {
@@ -239,6 +248,19 @@ impl<'a> Verifier<'a> {
             .get(slot)
             .copied()
             .ok_or_else(|| self.error("invalid array slot"))
+    }
+
+    fn memory(&self, base: MemoryBase) -> Result<ViewType> {
+        match base {
+            MemoryBase::Array(slot) => Ok(ViewType {
+                element: self.array(slot)?.element,
+                mutable: true,
+            }),
+            MemoryBase::View(view) => match self.operand(view)? {
+                ValueType::View(ty) => Ok(ty),
+                _ => Err(self.error("memory operand requires a view")),
+            },
+        }
     }
 
     fn local(&self, slot: usize) -> Result<ValueType> {
@@ -366,55 +388,93 @@ impl<'a> Verifier<'a> {
                     callee.parameters.len() == arguments.len(),
                     "incorrect argument count",
                 )?;
-                for (&arg, &ty) in arguments.iter().zip(&callee.parameters) {
-                    self.operand_type(arg, Scalar(ty))?;
+                for (&arg, &parameter) in arguments.iter().zip(&callee.parameters) {
+                    let ty = parameter_type(parameter)
+                        .ok_or_else(|| self.error("unsupported call parameter"))?;
+                    self.operand_type(arg, ty)?;
                 }
                 self.expect_type(dest, Scalar(callee.result))
             }
             Inst::Guard { condition, .. } => self.operand_type(condition, Scalar(Type::Bool)),
             Inst::Address {
                 dest,
-                array,
+                base,
                 index,
                 access,
                 ..
             } => {
-                let array = self.array(array)?;
+                let view = self.memory(base)?;
                 self.operand_type(index, Scalar(Type::Usize))?;
                 self.require(
-                    access == array.element
-                        || (array.element == Type::U8 && access.width().is_some()),
-                    "access disagrees with the array layout",
+                    access == view.element
+                        || (view.element == Type::U8 && access.width().is_some()),
+                    "access disagrees with the memory layout",
                 )?;
-                self.expect_type(dest, Address(access))
+                self.expect_type(
+                    dest,
+                    Address(ViewType {
+                        element: access,
+                        ..view
+                    }),
+                )
+            }
+            Inst::Borrow {
+                dest,
+                base,
+                range,
+                view,
+                ..
+            } => {
+                let source = self.memory(base)?;
+                self.require(
+                    source.element == view.element && (!view.mutable || source.mutable),
+                    "borrow changes element type or increases permissions",
+                )?;
+                if let Some((start, end)) = range {
+                    self.operand_type(start, Scalar(Type::Usize))?;
+                    self.operand_type(end, Scalar(Type::Usize))?;
+                }
+                self.expect_type(dest, ValueType::View(view))
+            }
+            Inst::ViewLength { dest, view } => {
+                self.memory(MemoryBase::View(view))?;
+                self.expect_type(dest, Scalar(Type::Usize))
             }
             Inst::Load {
                 dest,
                 address,
                 order,
             } => {
-                let Address(ty) = self.operand(address)? else {
+                let Address(view) = self.operand(address)? else {
                     return Err(self.error("load requires a checked address"));
                 };
                 self.require(
-                    order == ByteOrder::Little || ty.width().is_some(),
+                    order == ByteOrder::Little || view.element.width().is_some(),
                     "byte swap requires an integer",
                 )?;
-                self.expect_type(dest, Scalar(ty))
+                self.expect_type(dest, Scalar(view.element))
             }
             Inst::Store {
                 address,
                 value,
                 order,
             } => {
-                let Address(ty) = self.operand(address)? else {
+                let Address(view) = self.operand(address)? else {
                     return Err(self.error("store requires a checked address"));
                 };
+                self.require(view.mutable, "store requires writable memory")?;
                 self.require(
-                    order == ByteOrder::Little || ty.width().is_some(),
+                    order == ByteOrder::Little || view.element.width().is_some(),
                     "byte swap requires an integer",
                 )?;
-                self.operand_type(value, Scalar(ty))
+                self.operand_type(value, Scalar(view.element))
+            }
+            Inst::ArrayEqual { dest, left, right } => {
+                self.require(
+                    self.array(left)? == self.array(right)?,
+                    "array comparison requires identical layouts",
+                )?;
+                self.expect_type(dest, Scalar(Type::Bool))
             }
             Inst::Fill { array, value } => {
                 self.operand_type(value, Scalar(self.array(array)?.element))

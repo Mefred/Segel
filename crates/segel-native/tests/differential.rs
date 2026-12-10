@@ -1532,6 +1532,8 @@ fn shared_scalar_checks_preserve_width_signedness_and_first_trap() {
 #[test]
 fn shared_arrays_check_width_and_address_before_right_operand() {
     for body in [
+        "var a: [u16; 257] = [5; 257]; let b: [u16; 257] = [5; 257]; a[256] = 42; assert(a != b); a[256] = 5; assert(a == b); return 42;",
+        "let a: [u16; 0] = []; let b: [u16; 0] = []; assert(a == b); return 42;",
         "var data: [u16; 3] = [7; 3]; data[1] += 20; assert(data[0] == 7 && data[2] == 7); return data[1] as i32;",
         "var data: [u16; 0] = [8; 0]; return data[0] as i32;",
         "var data: [u16; 1] = [7]; data[1] += (1u16 / 0); return 0;",
@@ -1738,4 +1740,82 @@ fn owned_buffer_errors_have_the_allocation_or_access_site() {
     ] {
         compare(source);
     }
+}
+
+#[test]
+fn shared_fixed_frame_keeps_bulk_fill_live_through_a_loop() {
+    compare_shared(
+        r#"
+        fn kernel(count: usize) -> u32 {
+            var words: [u32; 256] = [0; 256];
+            var sum: u32 = 0;
+            for (i in 0..count) {
+                let slot = i & 255;
+                words[slot] += 1;
+                sum += words[slot];
+            }
+            return sum;
+        }
+        pub fn main() -> i32 { assert(kernel(1024) == 2560); return 42; }
+    "#,
+        shared_profiles(),
+    );
+}
+
+#[test]
+fn shared_views_preserve_mutations_bounds_and_mixed_abi() {
+    let source = r#"
+        fn step(a: i32, b: i32, c: i32, d: i32, e: i32, bytes: &mut [u8], limit: usize) -> i32 {
+            if (limit == 0) return a + b + c + d + e;
+            bytes[0] += 1;
+            return step(a, b, c, d, e, &mut *bytes[1..bytes.len], limit - 1);
+        }
+        pub fn main() -> i32 {
+            var data = b"abcde";
+            with core::split_at_mut(&mut data[1..5], 2) as (left, right) {
+                assert(step(1, 2, 3, 4, 5, left, 2) == 15);
+                assert(step(2, 4, 6, 8, 10, right, 2) == 30);
+            }
+            assert(data[0] == b'a' && data[1] == b'c' && data[2] == b'd');
+            assert(data[3] == b'e' && data[4] == b'f');
+            return 42;
+        }
+    "#;
+    let mut profiles = shared_profiles();
+    if cfg!(feature = "llvm") {
+        for name in ["step", "main"] {
+            let mut options = BuildOptions::new(Optimization::Speed);
+            options
+                .function_backend
+                .insert(name.into(), segel_native::Backend::Llvm);
+            profiles.push(options);
+        }
+    }
+    compare_shared(source, profiles);
+    for expression in [
+        "read(&bytes[2..1], 1 / 0)",
+        "read(&bytes[0..18446744073709551615], 1 / 0)",
+        "read(&bytes[1..2], 0)",
+        "read(&bytes[2..2], 0)",
+        "read(&bytes[1 / 0..1 << 64], 0)",
+        "read(&bytes[2..1 / 0], 0)",
+    ] {
+        compare_shared(
+            &format!(
+                r#"
+            fn read(data: &[u8], ignored: i32) -> i32 = core::load_le::<u16>(data, 0) as i32;
+            pub fn main() -> i32 {{ let bytes = [1u8, 2, 3]; return {expression}; }}
+        "#
+            ),
+            shared_profiles(),
+        );
+    }
+    compare_shared(
+        include_str!("../../../examples/buffer-window.sg"),
+        shared_profiles(),
+    );
+    compare_shared(
+        include_str!("../../../examples/split-buffer.sg"),
+        shared_profiles(),
+    );
 }

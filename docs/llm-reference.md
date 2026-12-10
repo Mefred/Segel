@@ -265,7 +265,14 @@ For a persistent session, add `"protocol":1,"op":"test_ir","version":N` to
 the batch object. The session reuses the interpreter while the checked revision
 stays current. Same-width scalar body edits preserve function identities and
 refresh only changed interpreter functions. Interface edits, shifted source spans,
-or nominal and hosted projects use the full checker. The shared profile supports scalar parameters and results,
-local fixed arrays of scalars and endian word access. Views, host capabilities,
-and nominal aggregate arguments still require the established backend or
-reference evaluator where supported.
+or nominal and hosted projects use the full checker. The shared profile supports
+scalar parameters and results, scalar slices and local fixed arrays, and
+endian word access.
+
+Use JSON arrays for slice arguments. A byte slice also accepts
+`{"hex":"112a"}`, where each pair of hex digits denotes one byte. Mutable
+arguments return a `mutated` array with argument positions and typed values,
+including writes preceding a trap. A case can check these values with
+`"expect_mutated":[{"argument":0,"values":[{"type":"u8","value":43}]}]`.
+Host capabilities and nominal aggregates still use the established backend
+or reference evaluator where supported.

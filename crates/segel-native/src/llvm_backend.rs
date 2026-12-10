@@ -7,9 +7,11 @@ use std::{
     process::Command,
 };
 
-use segel_core::{Binary, ByteOrder, Layout, Span, Trap, Type, Unary};
+use segel_core::{Binary, ByteOrder, Layout, Parameter, Span, Trap, Type, Unary};
 use segel_frontend::Module as CheckedModule;
-use segel_ir::{Instruction as Inst, IrFunction, Module, OverflowOp, Terminator, Value, ValueType};
+use segel_ir::{
+    Instruction as Inst, IrFunction, MemoryBase, Module, OverflowOp, Terminator, Value, ValueType,
+};
 
 use crate::{Backend, BuildOptions, Optimization, Result, lower_to_ir, symbol};
 
@@ -90,20 +92,28 @@ pub(crate) fn generate_verified(module: &Module, include: Option<&HashSet<usize>
         let name = symbol(index, entry);
         let result = llvm_type(function.result);
         let define = include.is_none_or(|selected| selected.contains(&index));
-        let params = function
-            .parameters
-            .iter()
-            .enumerate()
-            .map(|(index, ty)| {
-                let ty = llvm_type(*ty);
-                if define {
-                    format!("{ty} %v{index}")
-                } else {
-                    ty.to_owned()
+        let mut params = Vec::new();
+        for (index, &parameter) in function.parameters.iter().enumerate() {
+            match parameter {
+                Parameter::Scalar(ty) => {
+                    let ty = llvm_type(ty);
+                    params.push(if define {
+                        format!("{ty} %v{index}")
+                    } else {
+                        ty.into()
+                    });
                 }
-            })
-            .collect::<Vec<_>>()
-            .join(", ");
+                Parameter::View(_) => {
+                    if define {
+                        params.extend([format!("ptr %v{index}"), format!("i64 %l{index}")]);
+                    } else {
+                        params.extend(["ptr".into(), "i64".into()]);
+                    }
+                }
+                Parameter::Stream(_) => unreachable!("verified signature"),
+            }
+        }
+        let params = params.join(", ");
         if !define {
             writeln!(out, "declare {result} @{name}({params})").unwrap();
             continue;
@@ -157,7 +167,26 @@ macro_rules! emit {
 impl Emitter<'_> {
     fn ty(&self, value: Value) -> Type {
         match self.function.values[value.0 as usize] {
-            ValueType::Scalar(ty) | ValueType::Address(ty) => ty,
+            ValueType::Scalar(ty) => ty,
+            ValueType::Address(view) | ValueType::View(view) => view.element,
+        }
+    }
+
+    fn memory(&self, base: MemoryBase) -> (String, String, Type) {
+        match base {
+            MemoryBase::Array(slot) => {
+                let layout = self.function.arrays[slot];
+                (
+                    format!("%array{slot}"),
+                    layout.length.to_string(),
+                    layout.element,
+                )
+            }
+            MemoryBase::View(Value(view)) => (
+                format!("%v{view}"),
+                format!("%l{view}"),
+                self.ty(Value(view)),
+            ),
         }
     }
 
@@ -357,17 +386,21 @@ impl Emitter<'_> {
                 function,
                 ref arguments,
             } => {
-                let args = arguments
-                    .iter()
-                    .map(|&arg| format!("{} %v{}", llvm_type(self.ty(arg)), arg.0))
-                    .collect::<Vec<_>>()
-                    .join(", ");
+                let mut args = Vec::with_capacity(arguments.len());
+                for &arg in arguments {
+                    if matches!(self.function.values[arg.0 as usize], ValueType::View(_)) {
+                        args.push(format!("ptr %v{}, i64 %l{}", arg.0, arg.0));
+                    } else {
+                        args.push(format!("{} %v{}", llvm_type(self.ty(arg)), arg.0));
+                    }
+                }
                 emit!(
                     self,
-                    "  %v{} = call {} @{}({args})",
+                    "  %v{} = call {} @{}({})",
                     dest.0,
                     llvm_type(self.ty(dest)),
-                    symbol(function.0 as usize, self.entry)
+                    symbol(function.0 as usize, self.entry),
+                    args.join(", ")
                 );
             }
             Inst::Guard {
@@ -381,20 +414,60 @@ impl Emitter<'_> {
             }
             Inst::Address {
                 dest: Value(dest),
-                array,
+                base,
                 index: Value(index),
                 access,
                 span,
             } => {
-                let layout = self.function.arrays[array];
-                let limit = layout.accessible_indices(access);
-                emit!(self, "  %bounds{dest} = icmp ult i64 %v{index}, {limit}");
+                let (ptr, length, element) = self.memory(base);
+                let count = Layout::scalar(access).size / Layout::scalar(element).size;
+                if count == 1 {
+                    emit!(self, "  %bounds{dest} = icmp ult i64 %v{index}, {length}");
+                } else {
+                    emit!(self, "  %long{dest} = icmp uge i64 {length}, {count}");
+                    emit!(self, "  %lim{dest} = sub i64 {length}, {count}");
+                    emit!(self, "  %within{dest} = icmp ule i64 %v{index}, %lim{dest}");
+                    emit!(self, "  %bounds{dest} = and i1 %long{dest}, %within{dest}");
+                }
                 self.guard(&format!("%bounds{dest}"), Trap::IndexOutOfBounds, span);
                 emit!(
                     self,
-                    "  %v{dest} = getelementptr {}, ptr %array{array}, i64 %v{index}",
-                    llvm_type(layout.element)
+                    "  %v{dest} = getelementptr {}, ptr {ptr}, i64 %v{index}",
+                    llvm_type(element)
                 );
+            }
+            Inst::Borrow {
+                dest: Value(dest),
+                base,
+                range,
+                span,
+                ..
+            } => {
+                let (ptr, length, element) = self.memory(base);
+                if let Some((Value(start), Value(end))) = range {
+                    emit!(self, "  %ordered{dest} = icmp ule i64 %v{start}, %v{end}");
+                    emit!(self, "  %within{dest} = icmp ule i64 %v{end}, {length}");
+                    emit!(
+                        self,
+                        "  %bounds{dest} = and i1 %ordered{dest}, %within{dest}"
+                    );
+                    self.guard(&format!("%bounds{dest}"), Trap::IndexOutOfBounds, span);
+                    emit!(
+                        self,
+                        "  %v{dest} = getelementptr {}, ptr {ptr}, i64 %v{start}",
+                        llvm_type(element)
+                    );
+                    emit!(self, "  %l{dest} = sub i64 %v{end}, %v{start}");
+                } else {
+                    emit!(self, "  %v{dest} = getelementptr i8, ptr {ptr}, i64 0");
+                    emit!(self, "  %l{dest} = or i64 {length}, 0");
+                }
+            }
+            Inst::ViewLength {
+                dest: Value(dest),
+                view: Value(view),
+            } => {
+                emit!(self, "  %v{dest} = or i64 %l{view}, 0");
             }
             Inst::Load {
                 dest: Value(dest),
@@ -426,6 +499,22 @@ impl Emitter<'_> {
                     bits = swapped;
                 }
                 emit!(self, "  store {ty} {bits}, ptr %v{}, align 1", address.0);
+            }
+            Inst::ArrayEqual {
+                dest: Value(dest),
+                left,
+                right,
+            } => {
+                let info = self.function.arrays[left];
+                let bytes = u64::from(info.stride()) * u64::from(info.length);
+                self.intrinsics
+                    .insert("declare i32 @memcmp(ptr, ptr, i64)".into());
+                emit!(
+                    self,
+                    "  %diff{dest} = call i32 @memcmp(ptr %array{left}, ptr %array{right}, i64 {bytes})"
+                );
+                emit!(self, "  %equal{dest} = icmp eq i32 %diff{dest}, 0");
+                emit!(self, "  %v{dest} = zext i1 %equal{dest} to i8");
             }
             Inst::Fill { array, value } => self.fill(array, value),
             Inst::InitBytes { array, ref bytes } => {

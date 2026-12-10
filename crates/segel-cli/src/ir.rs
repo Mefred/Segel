@@ -5,9 +5,11 @@ use std::{
     path::Path,
 };
 
-use segel_core::{Type, Value as CoreValue};
-use segel_ir::{Instruction as Inst, IrFunction, Terminator, ValueType};
-use segel_native::interpreter::{ExecResult, Interpreter, RuntimeValue};
+use segel_core::{Parameter, Type, Value as CoreValue};
+use segel_ir::{Instruction as Inst, IrFunction, MemoryBase, Terminator, ValueType};
+use segel_native::interpreter::{
+    ExecResult, Input as Argument, Interpreter, Invocation, Mutation, RuntimeValue,
+};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
@@ -58,7 +60,7 @@ pub fn emit(arguments: &[OsString]) -> Result<(), u8> {
         }).collect();
         println!(
             "{}",
-            json!({"version": 1, "entry": ir.entry, "functions": entries})
+            json!({"version": 2, "entry": ir.entry, "functions": entries})
         );
     } else {
         let mut output = String::new();
@@ -113,7 +115,8 @@ fn write_function(out: &mut String, index: usize, function: &IrFunction) {
             if let Some(dest) = instruction.destination() {
                 let ty = match function.values[dest.0 as usize] {
                     ValueType::Scalar(ty) => format!("{ty:?}"),
-                    ValueType::Address(ty) => format!("&{ty:?}"),
+                    ValueType::Address(view) => format!("address({view:?})"),
+                    ValueType::View(view) => format!("view({view:?})"),
                 };
                 write!(out, "%{}: {ty}", dest.0).unwrap();
                 if let Inst::Overflow { overflow, .. } = *instruction {
@@ -168,18 +171,34 @@ fn write_function(out: &mut String, index: usize, function: &IrFunction) {
                     condition.0, span.start, span.end
                 ),
                 Inst::Address {
-                    array, index, span, ..
-                } => writeln!(
-                    out,
-                    "address a{array}[%{}] @{}..{}",
-                    index.0, span.start, span.end
-                ),
+                    base, index, span, ..
+                } => {
+                    writeln!(
+                        out,
+                        "address {}[%{}] @{}..{}",
+                        memory_name(base),
+                        index.0,
+                        span.start,
+                        span.end
+                    )
+                }
+                Inst::Borrow {
+                    base, range, span, ..
+                } => {
+                    let base = memory_name(base);
+                    let range = range
+                        .map(|(start, end)| format!("[%{}..%{}]", start.0, end.0))
+                        .unwrap_or_default();
+                    writeln!(out, "borrow {base}{range} @{}..{}", span.start, span.end)
+                }
+                Inst::ViewLength { view, .. } => writeln!(out, "length %{}", view.0),
                 Inst::Load { address, order, .. } => writeln!(out, "load.{order:?} %{}", address.0),
                 Inst::Store {
                     address,
                     value,
                     order,
                 } => writeln!(out, "store.{order:?} %{}, %{}", address.0, value.0),
+                Inst::ArrayEqual { left, right, .. } => writeln!(out, "equal a{left}, a{right}"),
                 Inst::Fill { array, value } => writeln!(out, "fill a{array}, %{}", value.0),
                 Inst::InitBytes { array, ref bytes } => {
                     write!(out, "bytes a{array}, {} [", bytes.len()).unwrap();
@@ -209,6 +228,13 @@ fn write_function(out: &mut String, index: usize, function: &IrFunction) {
     out.push_str("}\n");
 }
 
+fn memory_name(base: MemoryBase) -> String {
+    match base {
+        MemoryBase::Array(slot) => format!("a{slot}"),
+        MemoryBase::View(view) => format!("%{}", view.0),
+    }
+}
+
 #[derive(Deserialize)]
 pub(crate) struct Batch {
     function: String,
@@ -222,11 +248,14 @@ struct Case {
     #[serde(default)]
     args: Vec<Value>,
     expect: Option<ExecResult>,
+    expect_mutated: Option<Vec<Mutation>>,
 }
 
 #[derive(Serialize)]
 struct CaseResult {
     result: ExecResult,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    mutated: Vec<Mutation>,
     #[serde(skip_serializing_if = "Option::is_none")]
     matched: Option<bool>,
 }
@@ -291,30 +320,48 @@ impl Engines {
             .cases
             .into_iter()
             .map(|case| {
-                let result = if case.args.len() != types.len() {
-                    ExecResult::InvalidInvocation(format!(
+                let args = if case.args.len() != types.len() {
+                    Err(format!(
                         "expected {} arguments, got {}",
                         types.len(),
                         case.args.len()
                     ))
                 } else {
-                    let args = types
+                    types
                         .iter()
                         .zip(case.args)
                         .enumerate()
-                        .map(|(index, (&ty, value))| {
-                            scalar_arg(ty, &value)
-                                .ok_or_else(|| format!("argument {index} does not fit {ty:?}"))
+                        .map(|(index, (&parameter, value))| {
+                            convert_arg(parameter, &value).ok_or_else(|| {
+                                format!("argument {index} does not fit {parameter:?}")
+                            })
                         })
-                        .collect::<Result<Vec<_>, _>>();
-                    match args {
-                        Ok(args) => engine.call(index, args),
-                        Err(error) => ExecResult::InvalidInvocation(error),
-                    }
+                        .collect::<Result<Vec<_>, _>>()
+                };
+                let Invocation { result, mutated } = match args {
+                    Ok(args) => engine.invoke(index, args),
+                    Err(error) => Invocation {
+                        result: ExecResult::InvalidInvocation(error),
+                        mutated: Vec::new(),
+                    },
+                };
+                let matched = if case.expect.is_some() || case.expect_mutated.is_some() {
+                    Some(
+                        case.expect
+                            .map_or(matches!(result, ExecResult::Return(_)), |expected| {
+                                result == expected
+                            })
+                            && case
+                                .expect_mutated
+                                .is_none_or(|expected| mutated == expected),
+                    )
+                } else {
+                    None
                 };
                 CaseResult {
-                    matched: case.expect.map(|expected| result == expected),
+                    matched,
                     result,
+                    mutated,
                 }
             })
             .collect();
@@ -323,6 +370,37 @@ impl Engines {
                 .unwrap_or(matches!(case.result, ExecResult::Return(_)))
         });
         Ok((passed, json!({"passed": passed, "cases": results})))
+    }
+}
+
+fn convert_arg(parameter: Parameter, value: &Value) -> Option<Argument> {
+    match parameter {
+        Parameter::Scalar(ty) => scalar_arg(ty, value).map(Argument::Scalar),
+        Parameter::View(view) => {
+            let values = if let Some(items) = value.as_array() {
+                items
+                    .iter()
+                    .map(|item| scalar_arg(view.element, item))
+                    .collect::<Option<Vec<_>>>()?
+            } else if view.element == Type::U8 {
+                let hex = value.get("hex")?.as_str()?;
+                if !hex.is_ascii() || !hex.len().is_multiple_of(2) {
+                    return None;
+                }
+                (0..hex.len())
+                    .step_by(2)
+                    .map(|index| {
+                        u8::from_str_radix(&hex[index..index + 2], 16)
+                            .ok()
+                            .map(RuntimeValue::U8)
+                    })
+                    .collect::<Option<Vec<_>>>()?
+            } else {
+                return None;
+            };
+            Some(Argument::Slice(values))
+        }
+        Parameter::Stream(_) => None,
     }
 }
 

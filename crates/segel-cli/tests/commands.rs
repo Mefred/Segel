@@ -314,3 +314,50 @@ fn incremental_project_body_edits_reuse_imported_signatures_and_interpreters() {
     assert_eq!(replies[4]["rechecked_functions"], 2);
     assert_eq!(replies[7]["rechecked_functions"], 3);
 }
+
+#[test]
+fn ir_batch_accepts_binary_slices_and_checks_mutated_memory_before_traps() {
+    use serde_json::{Value, json};
+    use std::{io::Write, process::Stdio};
+
+    let source = "fn update(data: &mut [u8], stop: bool) -> u8 { data[1] += 1; assert(!stop); return data[0]; }";
+    let at = source.find("assert").unwrap();
+    let end = at + "assert".len();
+    let mutations = json!([{"argument": 0, "values": [
+        {"type": "u8", "value": 17}, {"type": "u8", "value": 43}
+    ]}]);
+    let batch = json!({
+        "protocol":1,"version":1,"op":"test_ir","function":"update","optimized":true,
+        "cases":[
+            {"args":[{"hex":"112a"},false],
+             "expect":{"status":"return","value":{"type":"u8","value":17}},
+             "expect_mutated":mutations},
+            {"args":[[17,42],true],
+             "expect":{"status":"trap","value":{"kind":"assertion_false","span":{"start":at,"end":end}}},
+             "expect_mutated":mutations},
+            {"args":[{"hex":"€"},false]}
+        ]
+    });
+    let mut process = Command::new(env!("CARGO_BIN_EXE_segel"))
+        .arg("session")
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .spawn()
+        .unwrap();
+    let mut input = process.stdin.take().unwrap();
+    writeln!(
+        input,
+        "{}",
+        json!({"protocol":1,"op":"open","source":source})
+    )
+    .unwrap();
+    writeln!(input, "{batch}").unwrap();
+    drop(input);
+    let output = process.wait_with_output().unwrap();
+    assert!(output.status.success(), "{output:?}");
+    let reply: Value =
+        serde_json::from_slice(output.stdout.split(|&byte| byte == b'\n').nth(1).unwrap()).unwrap();
+    assert_eq!(reply["cases"][0]["matched"], true, "{reply:?}");
+    assert_eq!(reply["cases"][1]["matched"], true, "{reply:?}");
+    assert_eq!(reply["cases"][2]["result"]["status"], "invalid_invocation");
+}

@@ -3,13 +3,13 @@
 use std::{error::Error, fmt};
 
 use segel_core::{
-    Argument, ArrayBase, Binary, ByteOrder, CastMode, Expr, ExprKind, Function, Parameter, Program,
-    Span, Stmt, StmtKind, Trap, Type, Unary, Value as CoreValue,
+    Argument, ArrayBase, Binary, Borrow, ByteOrder, CastMode, Expr, ExprKind, Function, Parameter,
+    Program, Span, Stmt, StmtKind, Trap, Type, Unary, Value as CoreValue, ViewType,
 };
 
 use crate::{
-    Array, BasicBlock, Block, Func, Instruction as Inst, IrFunction, Module, OverflowOp,
-    Terminator as Term, Value, ValueType, comparison, is_scalar,
+    Array, BasicBlock, Block, Func, Instruction as Inst, IrFunction, MemoryBase, Module,
+    OverflowOp, Terminator as Term, Value, ValueType, comparison, is_scalar,
 };
 
 #[derive(Debug)]
@@ -64,6 +64,7 @@ struct Lower<'a> {
     program: &'a Program,
     function: &'a Function,
     locals: Vec<Type>,
+    views: Vec<Option<Value>>,
     values: Vec<ValueType>,
     blocks: Vec<PendingBlock>,
     current: Option<Block>,
@@ -84,6 +85,7 @@ impl<'a> Lower<'a> {
             program,
             function,
             locals: function.locals.clone(),
+            views: Vec::new(),
             values: Vec::new(),
             blocks: Vec::new(),
             current: None,
@@ -108,17 +110,23 @@ impl<'a> Lower<'a> {
             return Err(lower.unsupported("aggregate arrays"));
         }
         lower.current = Some(lower.block());
-        let mut parameters = Vec::new();
-        for (slot, parameter) in function.parameters.iter().enumerate() {
-            let Parameter::Scalar(ty) = *parameter else {
-                return Err(lower.unsupported("view or stream parameters"));
-            };
-            if !is_scalar(ty) {
-                return Err(lower.unsupported("aggregate parameters"));
+        let mut scalar_slot = 0;
+        for &parameter in &function.parameters {
+            match parameter {
+                Parameter::Scalar(ty) if is_scalar(ty) => {
+                    let value = lower.scalar(ty);
+                    lower.emit(Inst::WriteLocal {
+                        slot: scalar_slot,
+                        value,
+                    });
+                    scalar_slot += 1;
+                }
+                Parameter::View(ty) if is_scalar(ty.element) && ty.element != Type::Unit => {
+                    let view = lower.value(ValueType::View(ty));
+                    lower.views.push(Some(view));
+                }
+                _ => return Err(lower.unsupported("aggregate or stream parameters")),
             }
-            let value = lower.scalar(ty);
-            parameters.push(ty);
-            lower.emit(Inst::WriteLocal { slot, value });
         }
         if function.postcondition.is_some() {
             lower.return_target = Some(lower.block());
@@ -141,7 +149,7 @@ impl<'a> Lower<'a> {
         let blocks = lower.finish_blocks();
         Ok(IrFunction {
             name: function.name.clone(),
-            parameters,
+            parameters: function.parameters.clone(),
             result: function.result,
             locals: lower.locals,
             arrays,
@@ -389,22 +397,82 @@ impl<'a> Lower<'a> {
         Ok(self.read_local(result))
     }
 
-    fn array(&self, base: ArrayBase) -> Result<usize> {
+    fn base(&self, base: ArrayBase) -> Result<MemoryBase> {
         match base {
-            ArrayBase::Local(slot) => Ok(slot),
-            ArrayBase::View { .. } => Err(self.unsupported("view accesses")),
+            ArrayBase::Local(slot) => Ok(MemoryBase::Array(slot)),
+            ArrayBase::View { slot } => self
+                .views
+                .get(slot)
+                .and_then(|&view| view)
+                .map(MemoryBase::View)
+                .ok_or_else(|| self.unsupported("unknown view")),
         }
     }
 
-    fn address(&mut self, array: usize, index: Value, access: Type, span: Span) -> Value {
-        let dest = self.value(ValueType::Address(access));
+    fn view_type(&self, base: MemoryBase) -> ViewType {
+        match base {
+            MemoryBase::Array(slot) => ViewType {
+                element: self.function.arrays[slot].element,
+                mutable: true,
+            },
+            MemoryBase::View(value) => match self.values[value.0 as usize] {
+                ValueType::View(ty) => ty,
+                _ => unreachable!("view register"),
+            },
+        }
+    }
+
+    fn address(&mut self, base: MemoryBase, index: Value, access: Type, span: Span) -> Value {
+        let view = ViewType {
+            element: access,
+            mutable: self.view_type(base).mutable,
+        };
+        let dest = self.value(ValueType::Address(view));
         self.emit(Inst::Address {
             dest,
-            array,
+            base,
             index,
             access,
             span,
         });
+        dest
+    }
+
+    fn make_borrow(
+        &mut self,
+        base: MemoryBase,
+        range: Option<(Value, Value)>,
+        mutable: bool,
+        span: Span,
+    ) -> Value {
+        let view = ViewType {
+            mutable,
+            ..self.view_type(base)
+        };
+        let dest = self.value(ValueType::View(view));
+        self.emit(Inst::Borrow {
+            dest,
+            base,
+            range,
+            view,
+            span,
+        });
+        dest
+    }
+
+    fn borrow(&mut self, borrow: &Borrow) -> Result<Value> {
+        let range = if let Some(range) = &borrow.range {
+            Some((self.expr(&range.start)?, self.expr(&range.end)?))
+        } else {
+            None
+        };
+        let base = self.base(borrow.base)?;
+        Ok(self.make_borrow(base, range, borrow.mutable, borrow.span))
+    }
+
+    fn length(&mut self, view: Value) -> Value {
+        let dest = self.scalar(Type::Usize);
+        self.emit(Inst::ViewLength { dest, view });
         dest
     }
 
@@ -463,10 +531,11 @@ impl<'a> Lower<'a> {
             } => {
                 let mut values = Vec::with_capacity(arguments.len());
                 for argument in arguments {
-                    let Argument::Scalar(expr) = argument else {
-                        return Err(self.unsupported("view or stream arguments"));
-                    };
-                    values.push(self.expr(expr)?);
+                    values.push(match argument {
+                        Argument::Scalar(expr) => self.expr(expr)?,
+                        Argument::Borrow { borrow } => self.borrow(borrow)?,
+                        Argument::Stream { .. } => return Err(self.unsupported("stream arguments")),
+                    });
                 }
                 let ty = self.program.functions[*function].result;
                 if !is_scalar(ty) {
@@ -481,10 +550,10 @@ impl<'a> Lower<'a> {
                 dest
             }
             ExprKind::Element { array, index } => {
-                let array = self.array(*array)?;
-                let ty = self.function.arrays[array].element;
+                let base = self.base(*array)?;
+                let ty = self.view_type(base).element;
                 let index = self.expr(index)?;
-                let address = self.address(array, index, ty, span);
+                let address = self.address(base, index, ty, span);
                 self.load(address, ty, ByteOrder::Little)
             }
             ExprKind::LoadWord {
@@ -493,13 +562,26 @@ impl<'a> Lower<'a> {
                 word,
                 order,
             } => {
-                let array = self.array(*array)?;
+                let base = self.base(*array)?;
                 let index = self.expr(index)?;
-                let address = self.address(array, index, *word, span);
+                let address = self.address(base, index, *word, span);
                 self.load(address, *word, *order)
             }
-            ExprKind::ArrayEqual { .. } => return Err(self.unsupported("array equality")),
-            ExprKind::ViewLength { .. } => return Err(self.unsupported("view length")),
+            ExprKind::ArrayEqual { left, right } => {
+                let dest = self.scalar(Type::Bool);
+                self.emit(Inst::ArrayEqual {
+                    dest,
+                    left: *left,
+                    right: *right,
+                });
+                dest
+            }
+            ExprKind::ViewLength { view } => {
+                let MemoryBase::View(view) = self.base(ArrayBase::View { slot: *view })? else {
+                    unreachable!("view length")
+                };
+                self.length(view)
+            }
             ExprKind::StreamIo { .. } => return Err(self.unsupported("host streams")),
             ExprKind::Struct { .. } | ExprKind::Field { .. } => {
                 return Err(self.unsupported("struct expressions"));
@@ -595,7 +677,7 @@ impl<'a> Lower<'a> {
                 for (index, element) in elements.iter().enumerate() {
                     let value = self.expr(element)?;
                     let index = self.constant(Type::Usize, index as u64);
-                    let address = self.address(*array, index, ty, span);
+                    let address = self.address(MemoryBase::Array(*array), index, ty, span);
                     self.emit(Inst::Store {
                         address,
                         value,
@@ -623,10 +705,10 @@ impl<'a> Lower<'a> {
                 update,
                 place_span,
             } => {
-                let array = self.array(*array)?;
-                let ty = self.function.arrays[array].element;
+                let base = self.base(*array)?;
+                let ty = self.view_type(base).element;
                 let index = self.expr(index)?;
-                let address = self.address(array, index, ty, *place_span);
+                let address = self.address(base, index, ty, *place_span);
                 let old = update.map(|_| self.load(address, ty, ByteOrder::Little));
                 let mut value = self.expr(value)?;
                 if let (Some(operator), Some(old)) = (update, old) {
@@ -645,9 +727,9 @@ impl<'a> Lower<'a> {
                 word,
                 order,
             } => {
-                let array = self.array(*array)?;
+                let base = self.base(*array)?;
                 let index = self.expr(index)?;
-                let address = self.address(array, index, *word, span);
+                let address = self.address(base, index, *word, span);
                 let value = self.expr(value)?;
                 self.emit(Inst::Store {
                     address,
@@ -655,7 +737,28 @@ impl<'a> Lower<'a> {
                     order: *order,
                 });
             }
-            StmtKind::SplitView { .. } => return Err(self.unsupported("split views")),
+            StmtKind::SplitView {
+                parent,
+                at,
+                left,
+                right,
+                body,
+            } => {
+                let parent = self.borrow(parent)?;
+                let at = self.expr(at)?;
+                let base = MemoryBase::View(parent);
+                let zero = self.constant(Type::Usize, 0);
+                let length = self.length(parent);
+                let left_view = self.make_borrow(base, Some((zero, at)), true, span);
+                let right_view = self.make_borrow(base, Some((at, length)), true, span);
+                self.views
+                    .resize(self.views.len().max(left.max(right) + 1), None);
+                self.views[*left] = Some(left_view);
+                self.views[*right] = Some(right_view);
+                self.statements(body)?;
+                self.views[*left] = None;
+                self.views[*right] = None;
+            }
             StmtKind::AllocScope { .. } | StmtKind::Alloc { .. } | StmtKind::Free { .. } => {
                 return Err(self.unsupported("owned buffers"));
             }

@@ -60,3 +60,18 @@ Selective hybrid backend (planned):
 - Differential/model equivalence for existing tests and benchmark programs.
 - Benchmark provenance: compiler SHA, backend/opt map, target, CPU governor/freq, tool versions, commands.
 - Report compile-time delta, runtime delta, and total task cost delta; include failures/uncertainty.
+
+
+## Measured implementation
+
+The shared route lowers checked functions once, groups them by backend and
+optimization level, and links objects with one symbol convention. Scalar
+slice arguments use a pointer followed by an element count on x86-64 Linux.
+The verifier checks value definitions, dominating operands, widths, call
+signatures and read/write permissions. The production Cranelift route remains
+available for nominal aggregates, owned storage and hosted I/O.
+
+The scalar and fixed-frame pilot measured higher build times with LLVM and
+hybrid selection and found no runtime benefit. Retain explicit function
+selection while developing workloads that can justify an automatic policy.
+[Benchmark protocol and samples](../../benchmarks/hybrid/README.md).
