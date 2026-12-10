@@ -1221,7 +1221,6 @@ fn llvm_backend_cast_matches_model() {
 }
 
 #[cfg(feature = "llvm")]
-#[ignore = "Call lowering needs proper signature/arg/return type handling from IR function table"]
 #[test]
 fn llvm_backend_function_call_matches_model() {
     compare_llvm(
