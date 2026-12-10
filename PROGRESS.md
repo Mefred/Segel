@@ -1,5 +1,36 @@
 # Segel implementation log
 
+
+## December 10 compiler audit
+
+The active baseline was `3545cc2`. Its default workspace tests passed.
+The all-feature run passed with 13 tests ignored. The divergent history at
+`7495d42` is preserved on `audit/recovered-shared-ir`. A clean all-feature
+build of that revision reproduced 32 failures in the native differential
+suite after the shared path became the default. The work-in-progress stash
+remains available.
+
+Shared IR now uses typed dense values, explicit ordered checks and verified
+control flow. The scalar and fixed-array profile runs through Cranelift,
+LLVM, and a direct interpreter. Mixed builds lower once and use a common
+scalar ABI. The CLI passes through backend overrides, accepts direct LLVM
+selection in feature-enabled builds, and exposes text/JSON IR inspection and
+versioned function testing in sessions. CI exercises those routes.
+
+The differential suite compares 10,000 deterministic scalar inputs with the
+reference evaluator and both interpreter modes, then checks accumulated results
+through both native backends and both directions of mixed calls. Targeted cases
+check exact trap bytes, bounds before right-hand effects, short-circuiting,
+signed widths, saturation, and postconditions. Five inherited aggregate LLVM
+tests remain pending. The established Cranelift path remains the default until
+aggregate, borrowed-memory, owned-buffer and hosted coverage are ready.
+
+The audit also reproduced an allocation defect in the default path. The
+frontend discarded the checked body of `with core::alloc`, and the linked
+bump allocator lacked a bound check or reclamation. This makes the prior
+allocation test results insufficient evidence of ownership or cleanup.
+[Baseline methodology and results](benchmarks/local/compiler-audit.md).
+
 ## Verified snapshot
 
 This research prototype accepts one `.sg` module or a closed local project. It supports fixed-width integers, booleans, unit, checked arithmetic, bit operations, integer conversions, explicit function signatures, contracts, and ordinary control flow. Fixed arrays, byte strings, slice parameters and ranged argument borrows support caller-owned buffers and endian word access. Copyable nested structs support by-value calls, field mutation, arrays and slice parameters. Nominal enums support scalar and payloadless-enum payloads, exhaustive matches, the prelude `Option` and `Result`, and `?` propagation. The reference evaluator and the Cranelift x86-64 backend use the same checked core.

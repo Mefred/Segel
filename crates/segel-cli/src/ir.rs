@@ -1,0 +1,361 @@
+use std::{
+    ffi::OsString,
+    fmt::Write as _,
+    io::{self, Read},
+    path::Path,
+};
+
+use segel_core::{Type, Value as CoreValue};
+use segel_ir::{Instruction as Inst, IrFunction, Terminator, ValueType};
+use segel_native::interpreter::{ExecResult, Interpreter, RuntimeValue};
+use serde::{Deserialize, Serialize};
+use serde_json::{Value, json};
+
+use crate::{Input, USAGE, session::MAX_REQUEST_BYTES};
+
+pub fn emit(arguments: &[OsString]) -> Result<(), u8> {
+    let mut json_output = false;
+    let mut optimize = false;
+    let mut selected = None;
+    let mut path = None;
+    for arg in arguments {
+        if arg == "--json" {
+            json_output = true;
+        } else if arg == "--opt" {
+            optimize = true;
+        } else if let Some(name) = arg.to_str().and_then(|arg| arg.strip_prefix("--function=")) {
+            selected = Some(name);
+        } else if path.replace(Path::new(arg)).is_some() {
+            eprintln!("{USAGE}");
+            return Err(2);
+        }
+    }
+    let Some(path) = path else {
+        eprintln!("{USAGE}");
+        return Err(2);
+    };
+    let module = Input::read(path)?.check(false)?;
+    let mut ir = segel_native::lower_to_ir(&module).map_err(|error| {
+        eprintln!("{}: {error}", path.display());
+        1
+    })?;
+    let diagnostics = optimize.then(|| segel_ir::optimize::functions(&mut ir, |_| true));
+    let functions: Vec<_> = ir
+        .functions
+        .iter()
+        .enumerate()
+        .filter(|(_, function)| selected.is_none_or(|name| function.name == name))
+        .collect();
+    if let Some(name) = selected
+        && functions.is_empty()
+    {
+        eprintln!("unknown function `{name}`");
+        return Err(2);
+    }
+    if json_output {
+        let entries: Vec<_> = functions.iter().map(|(index, function)| {
+            json!({"id": index, "function": function, "optimization": diagnostics.as_ref().map(|reports| reports[*index])})
+        }).collect();
+        println!(
+            "{}",
+            json!({"version": 1, "entry": ir.entry, "functions": entries})
+        );
+    } else {
+        let mut output = String::new();
+        if let Some(entry) = ir.entry {
+            writeln!(output, "entry @{}", entry.0).unwrap();
+        }
+        for (index, function) in functions {
+            if let Some(report) = diagnostics.as_ref().map(|reports| reports[index]) {
+                writeln!(
+                    output,
+                    "; {} constants folded, {} guards removed",
+                    report.constants_folded, report.guards_removed
+                )
+                .unwrap();
+            }
+            write_function(&mut output, index, function);
+        }
+        print!("{output}");
+    }
+    Ok(())
+}
+
+fn write_function(out: &mut String, index: usize, function: &IrFunction) {
+    let parameters = function
+        .parameters
+        .iter()
+        .enumerate()
+        .map(|(index, ty)| format!("%{index}: {ty:?}"))
+        .collect::<Vec<_>>()
+        .join(", ");
+    writeln!(
+        out,
+        "fn @{} {}({parameters}) -> {:?} {{",
+        index, function.name, function.result
+    )
+    .unwrap();
+    for (slot, ty) in function.locals.iter().enumerate() {
+        writeln!(out, "  local l{slot}: {ty:?}").unwrap();
+    }
+    for (slot, array) in function.arrays.iter().enumerate() {
+        writeln!(
+            out,
+            "  array a{slot}: [{:?}; {}]",
+            array.element, array.length
+        )
+        .unwrap();
+    }
+    for (index, block) in function.blocks.iter().enumerate() {
+        writeln!(out, "b{index}:").unwrap();
+        for instruction in &block.instructions {
+            out.push_str("  ");
+            if let Some(dest) = instruction.destination() {
+                let ty = match function.values[dest.0 as usize] {
+                    ValueType::Scalar(ty) => format!("{ty:?}"),
+                    ValueType::Address(ty) => format!("&{ty:?}"),
+                };
+                write!(out, "%{}: {ty}", dest.0).unwrap();
+                if let Inst::Overflow { overflow, .. } = *instruction {
+                    write!(out, ", %{}: Bool", overflow.0).unwrap();
+                }
+                out.push_str(" = ");
+            }
+            match *instruction {
+                Inst::Constant { bits, .. } => writeln!(out, "const {bits}"),
+                Inst::ReadLocal { slot, .. } => writeln!(out, "read l{slot}"),
+                Inst::WriteLocal { slot, value } => writeln!(out, "write l{slot}, %{}", value.0),
+                Inst::Unary {
+                    operator, input, ..
+                } => writeln!(out, "{operator:?} %{}", input.0),
+                Inst::Binary {
+                    operator,
+                    left,
+                    right,
+                    ..
+                } => writeln!(out, "{operator:?} %{}, %{}", left.0, right.0),
+                Inst::Overflow {
+                    operator,
+                    left,
+                    right,
+                    ..
+                } => writeln!(out, "{operator:?}.overflow %{}, %{}", left.0, right.0),
+                Inst::Convert { input, .. } => writeln!(out, "convert %{}", input.0),
+                Inst::Select {
+                    condition, yes, no, ..
+                } => {
+                    writeln!(out, "select %{}, %{}, %{}", condition.0, yes.0, no.0)
+                }
+                Inst::Call {
+                    function,
+                    ref arguments,
+                    ..
+                } => {
+                    let args = arguments
+                        .iter()
+                        .map(|arg| format!("%{}", arg.0))
+                        .collect::<Vec<_>>()
+                        .join(", ");
+                    writeln!(out, "call @{}({args})", function.0)
+                }
+                Inst::Guard {
+                    condition,
+                    kind,
+                    span,
+                } => writeln!(
+                    out,
+                    "guard %{}, {kind:?} @{}..{}",
+                    condition.0, span.start, span.end
+                ),
+                Inst::Address {
+                    array, index, span, ..
+                } => writeln!(
+                    out,
+                    "address a{array}[%{}] @{}..{}",
+                    index.0, span.start, span.end
+                ),
+                Inst::Load { address, order, .. } => writeln!(out, "load.{order:?} %{}", address.0),
+                Inst::Store {
+                    address,
+                    value,
+                    order,
+                } => writeln!(out, "store.{order:?} %{}, %{}", address.0, value.0),
+                Inst::Fill { array, value } => writeln!(out, "fill a{array}, %{}", value.0),
+                Inst::InitBytes { array, ref bytes } => {
+                    write!(out, "bytes a{array}, {} [", bytes.len()).unwrap();
+                    for (index, byte) in bytes.iter().take(16).enumerate() {
+                        if index != 0 {
+                            out.push(' ');
+                        }
+                        write!(out, "{byte:02x}").unwrap();
+                    }
+                    if bytes.len() > 16 {
+                        out.push_str(" …");
+                    }
+                    writeln!(out, "]")
+                }
+            }
+            .unwrap();
+        }
+        match block.terminator {
+            Terminator::Return { value } => writeln!(out, "  return %{}", value.0),
+            Terminator::Jump { target } => writeln!(out, "  jump b{}", target.0),
+            Terminator::Branch { condition, yes, no } => {
+                writeln!(out, "  branch %{}, b{}, b{}", condition.0, yes.0, no.0)
+            }
+        }
+        .unwrap();
+    }
+    out.push_str("}\n");
+}
+
+#[derive(Deserialize)]
+pub(crate) struct Batch {
+    function: String,
+    cases: Vec<Case>,
+    #[serde(default)]
+    optimized: bool,
+}
+
+#[derive(Deserialize)]
+struct Case {
+    #[serde(default)]
+    args: Vec<Value>,
+    expect: Option<ExecResult>,
+}
+
+#[derive(Serialize)]
+struct CaseResult {
+    result: ExecResult,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    matched: Option<bool>,
+}
+
+pub(crate) struct Engines {
+    plain: Interpreter,
+    optimized: std::cell::OnceCell<Interpreter>,
+}
+
+impl Engines {
+    pub(crate) fn new(module: &segel_frontend::Module) -> Result<Self, String> {
+        let ir = segel_native::lower_to_ir(module).map_err(|error| error.to_string())?;
+        let plain = Interpreter::new(ir, 1_000_000, 256);
+        Ok(Self {
+            plain,
+            optimized: std::cell::OnceCell::new(),
+        })
+    }
+
+    pub(crate) fn run(&self, batch: Batch) -> Result<(bool, Value), String> {
+        if !(1..=256).contains(&batch.cases.len()) {
+            return Err("a batch requires 1 to 256 cases".into());
+        }
+        let (index, function) = self
+            .plain
+            .module()
+            .functions
+            .iter()
+            .enumerate()
+            .find(|(_, function)| function.name == batch.function)
+            .ok_or_else(|| format!("unknown function `{}`", batch.function))?;
+        let engine = if batch.optimized {
+            self.optimized.get_or_init(|| {
+                let mut ir = self.plain.module().clone();
+                segel_ir::optimize::functions(&mut ir, |_| true);
+                Interpreter::new(ir, 1_000_000, 256)
+            })
+        } else {
+            &self.plain
+        };
+        let types = &function.parameters;
+        let results: Vec<_> = batch
+            .cases
+            .into_iter()
+            .map(|case| {
+                let result = if case.args.len() != types.len() {
+                    ExecResult::InvalidInvocation(format!(
+                        "expected {} arguments, got {}",
+                        types.len(),
+                        case.args.len()
+                    ))
+                } else {
+                    let args = types
+                        .iter()
+                        .zip(case.args)
+                        .enumerate()
+                        .map(|(index, (&ty, value))| {
+                            scalar_arg(ty, &value)
+                                .ok_or_else(|| format!("argument {index} does not fit {ty:?}"))
+                        })
+                        .collect::<Result<Vec<_>, _>>();
+                    match args {
+                        Ok(args) => engine.call(index, args),
+                        Err(error) => ExecResult::InvalidInvocation(error),
+                    }
+                };
+                CaseResult {
+                    matched: case.expect.map(|expected| result == expected),
+                    result,
+                }
+            })
+            .collect();
+        let passed = results.iter().all(|case| {
+            case.matched
+                .unwrap_or(matches!(case.result, ExecResult::Return(_)))
+        });
+        Ok((passed, json!({"passed": passed, "cases": results})))
+    }
+}
+
+fn scalar_arg(ty: Type, value: &Value) -> Option<RuntimeValue> {
+    let core = match ty {
+        Type::Unit if value.is_null() => CoreValue::Unit,
+        Type::Bool => CoreValue::Bool(value.as_bool()?),
+        _ => {
+            let width = ty.width()?;
+            let mask = u64::MAX >> (64 - width);
+            let bits = if ty.signed() {
+                let signed = i128::from(value.as_i64()?);
+                let bound = 1_i128 << (width - 1);
+                if !(-bound..bound).contains(&signed) {
+                    return None;
+                }
+                signed as u64 & mask
+            } else {
+                value.as_u64()?
+            };
+            CoreValue::Int(ty, bits)
+        }
+    };
+    RuntimeValue::from_core(&core)
+}
+
+pub fn test(arguments: &[OsString]) -> Result<(), u8> {
+    let [path] = arguments else {
+        eprintln!("{USAGE}");
+        return Err(2);
+    };
+    let path = Path::new(path);
+    let module = Input::read(path)?.check(false)?;
+    let mut bytes = Vec::new();
+    io::stdin()
+        .take((MAX_REQUEST_BYTES + 1) as u64)
+        .read_to_end(&mut bytes)
+        .map_err(crate::session_failure)?;
+    if bytes.len() > MAX_REQUEST_BYTES {
+        eprintln!("IR test request is too large");
+        return Err(2);
+    }
+    let batch = serde_json::from_slice(&bytes).map_err(|error| {
+        eprintln!("invalid IR test request: {error}");
+        2
+    })?;
+    let (passed, reply) = Engines::new(&module)
+        .and_then(|engines| engines.run(batch))
+        .map_err(|error| {
+            eprintln!("{}: {error}", path.display());
+            1
+        })?;
+    println!("{reply}");
+    if passed { Ok(()) } else { Err(1) }
+}

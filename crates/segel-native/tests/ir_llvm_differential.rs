@@ -1,6 +1,6 @@
 #![cfg(all(target_os = "linux", target_arch = "x86_64", feature = "llvm"))]
 
-use segel_core::{Trap, Type, Value};
+use segel_core::{Trap, Value};
 use segel_frontend::Module as CheckedModule;
 use segel_ir::lower::lower_module;
 use segel_model::{Failure, Limits, evaluate};

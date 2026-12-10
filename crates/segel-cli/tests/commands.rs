@@ -179,3 +179,66 @@ fn project_sessions_retrieve_focused_context_and_commit_cross_module_edits_atomi
     assert_eq!(replies[7]["probe"]["write_calls"], 3);
     assert_eq!(replies[8]["code"], "probe_input_limit");
 }
+
+#[test]
+fn ir_inspection_and_session_tests_follow_the_checked_revision() {
+    use serde_json::{Value, json};
+    use std::{io::Write, process::Stdio};
+
+    let source = "fn double(x: i32) -> i32 = x + x;";
+    let start = source.find("x + x").unwrap();
+    let request = |version, optimized, expected| {
+        json!({
+            "protocol": 1, "op": "test_ir", "version": version, "function": "double", "optimized": optimized,
+            "cases": [
+                {"args": [21], "expect": {"status": "return", "value": {"type": "i32", "value": expected}}},
+                {"args": [2147483647], "expect": {"status": "trap", "value": {
+                    "kind": "arithmetic_overflow", "span": {"start": start + 2, "end": start + 3}
+                }}}
+            ]
+        })
+    };
+    let mut child = Command::new(env!("CARGO_BIN_EXE_segel"))
+        .arg("session")
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .spawn()
+        .unwrap();
+    let mut stdin = child.stdin.take().unwrap();
+    for request in [
+        json!({"protocol": 1, "op": "open", "source": source}),
+        request(1, false, 42),
+        request(1, true, 42),
+        json!({"protocol": 1, "op": "edit", "version": 1,
+            "edits": [{"start": start + 2, "end": start + 3, "expected": "+", "replacement": "-"}]}),
+        request(1, false, 42),
+        request(2, false, 0),
+    ] {
+        writeln!(stdin, "{request}").unwrap();
+    }
+    drop(stdin);
+    let output = child.wait_with_output().unwrap();
+    assert!(output.status.success());
+    let replies: Vec<Value> = String::from_utf8(output.stdout)
+        .unwrap()
+        .lines()
+        .map(|line| serde_json::from_str(line).unwrap())
+        .collect();
+    assert_eq!(replies[1]["passed"], true, "{replies:?}");
+    assert_eq!(replies[2]["passed"], true, "{replies:?}");
+    assert_eq!(replies[4]["code"], "stale_version");
+    assert_eq!(replies[5]["cases"][0]["matched"], true);
+    assert_eq!(replies[5]["cases"][1]["matched"], false);
+
+    let input = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples/sum.sg");
+    let output = Command::new(env!("CARGO_BIN_EXE_segel"))
+        .args(["emit-ir", "--json", "--opt", "--function=main"])
+        .arg(input)
+        .output()
+        .unwrap();
+    assert!(output.status.success(), "{:?}", output.stderr);
+    let ir: Value = serde_json::from_slice(&output.stdout).unwrap();
+    assert_eq!(ir["functions"].as_array().unwrap().len(), 1);
+    assert_eq!(ir["functions"][0]["function"]["name"], "main");
+    assert!(ir["functions"][0]["optimization"]["constants_folded"].is_number());
+}

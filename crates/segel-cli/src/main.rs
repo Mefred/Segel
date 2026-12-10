@@ -1,4 +1,5 @@
 mod construction;
+mod ir;
 mod project;
 mod session;
 
@@ -9,7 +10,7 @@ use segel_frontend::{Diagnostic, Module};
 use segel_model::{Failure, Limits};
 use segel_native::Optimization;
 
-const USAGE: &str = "Usage: segel check [--json] <file.sg|project.sgproject>\n       segel eval <file.sg|project.sgproject>\n       segel build [--no-opt] [--backend=cranelift] [--backend-fn=name:llvm|cranelift] [--opt-fn=name:speed|none] <file.sg|project.sgproject> -o <executable>\n       segel session [project.sgproject]\n       segel construct\n       segel build-graph [--no-opt] [--backend=cranelift] [--backend-fn=name:llvm|cranelift] [--opt-fn=name:speed|none] <snapshot.json> -o <executable>";
+const USAGE: &str = "Usage: segel check [--json] <file.sg|project.sgproject>\n       segel eval <file.sg|project.sgproject>\n       segel build [--no-opt] [--backend=cranelift|llvm] [--shared-ir] [--backend-fn=name:llvm|cranelift] [--opt-fn=name:speed|none] <file.sg|project.sgproject> -o <executable>\n       segel emit-ir [--json] [--opt] [--function=name] <file.sg|project.sgproject>\n       segel test-ir <file.sg|project.sgproject>  (reads JSON from stdin)\n       segel session [project.sgproject]\n       segel construct\n       segel build-graph [--no-opt] [--backend=cranelift|llvm] [--shared-ir] [--backend-fn=name:llvm|cranelift] [--opt-fn=name:speed|none] <snapshot.json> -o <executable>";
 
 fn main() -> ExitCode {
     match run(env::args_os().skip(1).collect()) {
@@ -46,6 +47,14 @@ fn run(args: Vec<std::ffi::OsString>) -> Result<(), u8> {
         && (command == "build" || command == "build-graph")
     {
         return build(arguments, command == "build-graph");
+    }
+    if let [command, arguments @ ..] = args.as_slice() {
+        if command == "emit-ir" {
+            return ir::emit(arguments);
+        }
+        if command == "test-ir" {
+            return ir::test(arguments);
+        }
     }
     let (command, path, json) = match args.as_slice() {
         [flag] if flag == "--help" || flag == "-h" => {
@@ -106,6 +115,7 @@ fn session_failure(error: std::io::Error) -> u8 {
 fn build(args: &[std::ffi::OsString], graph: bool) -> Result<(), u8> {
     let mut optimization = Optimization::Speed;
     let mut backend = segel_native::Backend::Cranelift;
+    let mut use_ir_lowering = false;
     let mut function_optimization = BTreeMap::new();
     let mut function_backend = BTreeMap::new();
     let mut rest = Vec::new();
@@ -115,11 +125,11 @@ fn build(args: &[std::ffi::OsString], graph: bool) -> Result<(), u8> {
         } else if arg == "--backend=cranelift" {
             backend = segel_native::Backend::Cranelift;
         } else if arg == "--backend=llvm" {
-            // Reserved for selective hybrid compilation. Keep the Cranelift path free of LLVM init/cost.
-            eprintln!("LLVM backend is not implemented yet (Cranelift is the default/fast path)");
-            return Err(2);
+            backend = segel_native::Backend::Llvm;
+        } else if arg == "--shared-ir" {
+            use_ir_lowering = true;
         } else if let Some(value) = arg.to_str().and_then(|s| s.strip_prefix("--backend=")) {
-            eprintln!("unknown backend `{value}` (supported: cranelift)");
+            eprintln!("unknown backend `{value}` (supported: cranelift, llvm)");
             return Err(2);
         } else if let Some(spec) = arg.to_str().and_then(|s| s.strip_prefix("--opt-fn=")) {
             // Selective optimization island: --opt-fn=name:speed|name:none
@@ -186,8 +196,8 @@ fn build(args: &[std::ffi::OsString], graph: bool) -> Result<(), u8> {
         optimization,
         backend,
         function_optimization,
-        function_backend: std::collections::BTreeMap::new(),
-        use_ir_lowering: false,
+        function_backend,
+        use_ir_lowering,
     };
     segel_native::executable_with_options(&module, options, output).map_err(|failure| {
         eprintln!("{}: {failure}", input.display());

@@ -8,6 +8,7 @@ rust-version.workspace = true
 segel-core.workspace = true
 segel-frontend.workspace = true
 segel-ir.workspace = true
+serde.workspace = true
 tempfile = "3.20"
 cranelift-codegen = { version = "0.138.1", default-features = false, features = ["std", "x86"] }
 cranelift-frontend = "0.138.1"

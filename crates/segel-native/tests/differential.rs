@@ -1189,7 +1189,6 @@ fn llvm_backend_binary_arithmetic_matches_model() {
 }
 
 #[cfg(feature = "llvm")]
-#[ignore = "SSA dominance: return of cross-block local var requires Local load in IR lowering"]
 #[test]
 fn llvm_backend_if_and_while_matches_model() {
     compare_llvm(
@@ -1214,14 +1213,12 @@ fn llvm_backend_assert_trap_matches_model() {
 }
 
 #[cfg(feature = "llvm")]
-#[ignore = "Checked cast trap uses Span::default() but model expects source span; Cast IR instruction lacks span field"]
 #[test]
 fn llvm_backend_cast_matches_model() {
     compare_llvm("pub fn main() -> i32 { return (300u16 as u8) as i32; }");
 }
 
 #[cfg(feature = "llvm")]
-#[ignore = "Call lowering needs proper signature/arg/return type handling from IR function table"]
 #[test]
 fn llvm_backend_function_call_matches_model() {
     compare_llvm(
@@ -1356,11 +1353,7 @@ fn llvm_backend_array_fill_matches_model() {
     compare_llvm(
         r#"
         pub fn main() -> i32 {
-            var data: [u32; 4] = [0, 0, 0, 0];
-            data[0] = 7;
-            data[1] = 7;
-            data[2] = 7;
-            data[3] = 7;
+            var data: [u32; 4] = [7; 4];
             return (data[0] + data[1] + data[2] + data[3]) as i32;
         }
     "#,
@@ -1398,7 +1391,6 @@ fn compare_hybrid(source: &str, llvm_fns: &[&str]) {
 }
 
 #[cfg(feature = "llvm")]
-#[ignore = "Hybrid per-function backend selection not yet fully implemented in objects_with_options"]
 #[test]
 fn hybrid_split_add_llvm_matches_model() {
     compare_hybrid(
@@ -1411,7 +1403,6 @@ fn hybrid_split_add_llvm_matches_model() {
 }
 
 #[cfg(feature = "llvm")]
-#[ignore = "Hybrid per-function backend selection not yet fully implemented in objects_with_options"]
 #[test]
 fn hybrid_split_mul_llvm_matches_model() {
     compare_hybrid(
@@ -1424,7 +1415,6 @@ fn hybrid_split_mul_llvm_matches_model() {
 }
 
 #[cfg(feature = "llvm")]
-#[ignore = "Hybrid per-function backend selection not yet fully implemented in objects_with_options"]
 #[test]
 fn hybrid_main_on_llvm_matches_model() {
     compare_hybrid(
@@ -1444,7 +1434,6 @@ fn hybrid_main_on_llvm_matches_model() {
 }
 
 #[cfg(feature = "llvm")]
-#[ignore = "Hybrid per-function backend selection not yet fully implemented in objects_with_options"]
 #[test]
 fn hybrid_multiple_fns_split_matches_model() {
     compare_hybrid(
@@ -1457,4 +1446,225 @@ fn hybrid_multiple_fns_split_matches_model() {
     "#,
         &["add", "mul"],
     );
+}
+
+fn shared_profiles() -> Vec<BuildOptions> {
+    let mut modes = Vec::new();
+    for optimization in [Optimization::None, Optimization::Speed] {
+        modes.push(BuildOptions {
+            use_ir_lowering: true,
+            ..BuildOptions::new(optimization)
+        });
+        if cfg!(feature = "llvm") {
+            modes.push(BuildOptions {
+                backend: segel_native::Backend::Llvm,
+                ..BuildOptions::new(optimization)
+            });
+        }
+    }
+    modes
+}
+
+fn compare_shared(source: &str, modes: Vec<BuildOptions>) {
+    use segel_native::{
+        interpreter::{ExecResult, Interpreter, RuntimeValue},
+        lower_to_ir,
+    };
+    let checked =
+        segel_frontend::check(source).unwrap_or_else(|error| panic!("{error:?}\n{source}"));
+    let entry = checked.entry().unwrap();
+    let expected = evaluate(checked.program(), entry, &[], Limits::default());
+    let ir = lower_to_ir(&checked).unwrap();
+    let expected_ir = match &expected {
+        Ok(value) => ExecResult::Return(RuntimeValue::from_core(value).unwrap()),
+        Err(Failure::Trap { kind, span }) => ExecResult::Trap {
+            kind: *kind,
+            span: *span,
+        },
+        other => panic!("unexpected oracle result {other:?}"),
+    };
+    for optimize in [false, true] {
+        let mut ir = ir.clone();
+        if optimize {
+            segel_ir::optimize::functions(&mut ir, |_| true);
+            ir.verify().unwrap();
+        }
+        let vm = Interpreter::new(ir, 2_000_000, 256);
+        assert_eq!(vm.call(entry, vec![]), expected_ir, "{source}");
+    }
+    let temp = tempfile::tempdir().unwrap();
+    let exe = temp.path().join("program");
+    for mode in modes {
+        executable_with_options(&checked, mode.clone(), &exe)
+            .unwrap_or_else(|error| panic!("{error}\n{mode:?}\n{source}"));
+        run_checked(&exe, &expected);
+    }
+}
+
+#[test]
+fn shared_scalar_checks_preserve_width_signedness_and_first_trap() {
+    for body in [
+        "let x: i8 = -128; return (-x) as i32;",
+        "let x: u8 = 255; return (x + 1) as i32;",
+        "let x: i8 = -128; return (x % -1) as i32;",
+        "let x: i8 = -128; return (x / 0) as i32;",
+        "let x: u16 = 65000; return (x * 2) as i32;",
+        "let x: u64 = 0xffff_ffff_ffff_ffff; return (x * x) as i32;",
+        "let x: u8 = 255; return (x as i8) as i32;",
+        "let x: i8 = -1; return (x as u16) as i32;",
+        "let x: i16 = 255; return (x as u8) as i32;",
+        "let x: u64 = 0xffff_ffff_ffff_ffff; return (x as i64) as i32;",
+        "let x: u8 = 1; return (x << 256) as i32;",
+        "let x: i16 = -1000; assert((x >> 9) == -2); return (x / 9) as i32;",
+        "let a = false && 1 / 0 == 0; let b = true || 1 / 0 == 0; assert(!a && b); return 42;",
+        "let x: i8 = -128; return core::saturating_sub(x, 101) as i32;",
+        "let x: u64 = 0xffff_ffff_ffff_ffff; assert(core::saturating_add(x, x) == x); return 42;",
+        "let x: u8 = 200; return core::rotate_left(x, 264) as i32;",
+        "let x: u8 = 200; return core::pop_count(x) as i32;",
+    ] {
+        compare_shared(
+            &format!("pub fn main() -> i32 {{ {body} }}"),
+            shared_profiles(),
+        );
+    }
+}
+
+#[test]
+fn shared_arrays_check_width_and_address_before_right_operand() {
+    for body in [
+        "var data: [u16; 3] = [7; 3]; data[1] += 20; assert(data[0] == 7 && data[2] == 7); return data[1] as i32;",
+        "var data: [u16; 0] = [8; 0]; return data[0] as i32;",
+        "var data: [u16; 1] = [7]; data[1] += (1u16 / 0); return 0;",
+        "var data: [u16; 1] = [65535]; data[0] += 1; return 0;",
+        "var data: [u64; 3] = [1, 2, 3]; data[2] = 42; return data[2] as i32;",
+        "var data: [bool; 3] = [true; 3]; data[2] = false; assert(data[0] && !data[2]); return 42;",
+        "var data = b\"1234\"; return core::load_be::<u32>(data, 1) as i32;",
+    ] {
+        compare_shared(
+            &format!("pub fn main() -> i32 {{ {body} }}"),
+            shared_profiles(),
+        );
+    }
+}
+
+#[test]
+fn shared_returns_run_postconditions_and_while_edges() {
+    for source in [
+        "fn f(x: i32) -> i32 ensures(result > 0) { if (x > 0) return x; return -1; } pub fn main() -> i32 = f(0);",
+        "fn step(x: i32) -> i32 { while (x < 0) { return -x; } return x; } pub fn main() -> i32 = step(42);",
+        "pub fn main() -> i32 { var i = 0; var sum = 0; while (i < 100) { i += 1; if (i == 25) break; if (i == 3) continue; sum += i; } return sum; }",
+    ] {
+        compare_shared(source, shared_profiles());
+    }
+}
+
+#[test]
+fn shared_integer_kernel_matches_reference_for_10000_seeded_inputs() {
+    use segel_core::Type;
+    use segel_native::interpreter::{ExecResult, Interpreter, RuntimeValue};
+
+    const COUNT: u64 = 10_000;
+    const SEED: u64 = 0x6ace43f5ddcf343b;
+    let source = r#"
+        fn mix(value: u64) -> u64 {
+            let x: i16 = core::bit_cast::<i16>(core::trunc_cast::<u16>(value));
+            let y: i16 = core::bit_cast::<i16>(core::trunc_cast::<u16>(value >> 32));
+            let shift = (value & 15) as usize;
+            let low = core::bit_cast::<u16>(core::saturating_add(x, y)) as u64;
+            let high = core::bit_cast::<u16>(core::wrapping_mul(x, y)) as u64;
+            let signed = core::bit_cast::<u16>((x >> shift) / 7) as u64;
+            let word = core::rotate_left(value, shift);
+            if (x < y) { return word ^ (high << 16) ^ low ^ signed; }
+            return (word >> shift) ^ high ^ (low << 32) ^ signed;
+        }
+    "#;
+    let checked = segel_frontend::check(source).unwrap();
+    let ir = segel_native::lower_to_ir(&checked).unwrap();
+    let plain = Interpreter::new(ir.clone(), 10_000, 32);
+    let mut ir = ir;
+    segel_ir::optimize::functions(&mut ir, |_| true);
+    let optimized = Interpreter::new(ir, 10_000, 32);
+    let mut checksum = 0u64;
+    let mut state = SEED;
+    for _ in 0..COUNT {
+        state ^= state << 13;
+        state ^= state >> 7;
+        state ^= state << 17;
+        let expected = evaluate(
+            checked.program(),
+            0,
+            &[Value::Int(Type::U64, state)],
+            Limits::default(),
+        )
+        .unwrap();
+        let Value::Int(Type::U64, bits) = expected else {
+            panic!("{expected:?}");
+        };
+        let expected = ExecResult::Return(RuntimeValue::U64(bits));
+        assert_eq!(
+            plain.call(0, vec![RuntimeValue::U64(state)]),
+            expected,
+            "input {state:#018x}"
+        );
+        assert_eq!(
+            optimized.call(0, vec![RuntimeValue::U64(state)]),
+            expected,
+            "input {state:#018x}"
+        );
+        checksum = checksum.rotate_left(1) ^ bits;
+    }
+    let source = format!(
+        "{source}
+        pub fn main() -> i32 {{
+            var state: u64 = {SEED};
+            var checksum: u64 = 0;
+            for (i in 0..{COUNT}) {{
+                state = state ^ (state << 13);
+                state = state ^ (state >> 7);
+                state = state ^ (state << 17);
+                checksum = core::rotate_left(checksum, 1) ^ mix(state);
+            }}
+            assert(checksum == {checksum});
+            return 0;
+        }}
+    "
+    );
+    let checked =
+        segel_frontend::check(&source).unwrap_or_else(|error| panic!("{error:?}\n{source}"));
+    let temp = tempfile::tempdir().unwrap();
+    let exe = temp.path().join("program");
+    let mut profiles = shared_profiles();
+    if cfg!(feature = "llvm") {
+        for name in ["mix", "main"] {
+            let mut options = BuildOptions::new(Optimization::Speed);
+            options
+                .function_backend
+                .insert(name.into(), segel_native::Backend::Llvm);
+            profiles.push(options);
+        }
+    }
+    for options in profiles {
+        executable_with_options(&checked, options.clone(), &exe)
+            .unwrap_or_else(|error| panic!("{options:?}: {error}"));
+        run_checked(&exe, &Ok(Value::Int(Type::I32, 0)));
+    }
+}
+
+#[test]
+fn shared_large_fixed_arrays_link_in_freestanding_executables() {
+    let bytes = "abcdefgh".repeat(128);
+    let source = format!(
+        r#"
+        pub fn main() -> i32 {{
+            var bytes = b"{bytes}";
+            var zeros: [u8; 512] = [0; 512];
+            for (i in 0..512usize) {{
+                zeros[i] = bytes[i + 512];
+            }}
+            assert(zeros[511] == bytes[1023]);
+            return zeros[510] as i32;
+        }}
+    "#
+    );
+    compare_shared(&source, shared_profiles());
 }

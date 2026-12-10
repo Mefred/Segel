@@ -28,11 +28,26 @@ jobs:
       - name: Run workspace tests
         run: cargo test --workspace --locked
 
+      - name: Verify LLVM and shared-IR compiler routes
+        run: |
+          clang --version
+          cargo test --workspace --all-features --locked
+          cargo run --locked -p segel --features llvm -- build --shared-ir examples/sum.sg -o /tmp/segel-shared
+          cargo run --locked -p segel --features llvm -- build --backend=llvm examples/sum.sg -o /tmp/segel-llvm
+          cargo run --locked -p segel --features llvm -- build --backend-fn=main:llvm examples/sum.sg -o /tmp/segel-selected
+          python3 - <<'PYTEST'
+          import subprocess
+
+          for lane in ("shared", "llvm", "selected"):
+              result = subprocess.run([f"/tmp/segel-{lane}"], capture_output=True)
+              assert (result.returncode, result.stdout, result.stderr) == (115, b"", b""), result
+          PYTEST
+
       - name: Formatting check
         run: cargo fmt --all --check
 
       - name: Clippy (deny warnings)
-        run: cargo clippy --workspace --all-targets --locked -- -D warnings
+        run: cargo clippy --workspace --all-features --all-targets --locked -- -D warnings
 
       - name: Verify all Segel examples check and eval
         run: |

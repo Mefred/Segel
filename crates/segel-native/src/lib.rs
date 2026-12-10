@@ -5,6 +5,7 @@ mod ir_lower;
 #[cfg(feature = "llvm")]
 pub mod llvm_backend;
 mod lower;
+mod shared;
 
 use std::{error::Error, fs, path::Path, process::Command};
 
@@ -66,7 +67,6 @@ pub enum Optimization {
 pub enum Backend {
     #[default]
     Cranelift,
-    /// Reserved for selective/hybrid compilation. Not implemented yet.
     Llvm,
 }
 
@@ -112,13 +112,35 @@ impl BuildOptions {
     }
 }
 
-/// Lower a checked module into Segel IR using the shared lowering pipeline.
-///
-/// This is the single entry point for converting `CheckedModule` into the
-/// backend-independent `segel_ir::Module`. All backends (Cranelift, LLVM,
-/// interpreter) consume the same IR.
+/// Lower and verify a checked module for shared-IR consumers.
 pub fn lower_to_ir(checked: &CheckedModule) -> Result<segel_ir::Module> {
-    segel_ir::lower::lower_module(checked).map_err(|e| e.to_string().into())
+    let module = segel_ir::lower::lower_module(checked)?;
+    module.verify()?;
+    Ok(module)
+}
+
+fn symbol(index: usize, entry: Option<usize>) -> String {
+    if entry == Some(index) {
+        "segel_entry".into()
+    } else {
+        format!("segel_fn_{index}")
+    }
+}
+
+fn make_isa(opt: Optimization) -> Result<std::sync::Arc<dyn cranelift_codegen::isa::TargetIsa>> {
+    let target: target_lexicon::Triple = "x86_64-unknown-linux-gnu"
+        .parse()
+        .map_err(|error| format!("invalid native target: {error}"))?;
+    let mut settings = settings::builder();
+    settings.set(
+        "opt_level",
+        match opt {
+            Optimization::None => "none",
+            Optimization::Speed => "speed",
+        },
+    )?;
+    settings.set("enable_verifier", "true")?;
+    Ok(isa::lookup(target)?.finish(settings::Flags::new(settings))?)
 }
 
 pub fn object(checked: &CheckedModule, optimization: Optimization) -> Result<Vec<u8>> {
@@ -126,22 +148,14 @@ pub fn object(checked: &CheckedModule, optimization: Optimization) -> Result<Vec
 }
 
 pub fn object_with_options(checked: &CheckedModule, options: BuildOptions) -> Result<Vec<u8>> {
-    let objects = objects_with_options(checked, options)?;
-    match objects.as_slice() {
-        [one] => Ok(one.clone()),
-        _ => Err(
-            "multiple object modules require linking via executable_with_options (optimization islands)".into(),
-        ),
+    let mut objects = objects_with_options(checked, options)?;
+    if objects.len() == 1 {
+        Ok(objects.pop().unwrap())
+    } else {
+        Err("multiple objects require linking via executable_with_options".into())
     }
 }
 
-/// Lower every function into one object module per Cranelift opt level.
-///
-/// When `function_optimization` contains overrides, the default-opt functions go
-/// into the `segel` module and the overridden functions go into a second
-/// `segel_opt_island` module. Cross-module calls use `Export`/`Import` linkage so
-/// the linker resolves them, keeping ABI/layout/trap/runtime identical across
-/// both modules (Cranelift-only; LLVM reserved). No LLVM is touched.
 pub fn objects_with_options(
     checked: &CheckedModule,
     options: BuildOptions,
@@ -150,43 +164,49 @@ pub fn objects_with_options(
         .entry()
         .ok_or("native build requires a root `main` entry")?;
     let program = checked.program();
-    let target: target_lexicon::Triple = "x86_64-unknown-linux-gnu"
-        .parse()
-        .map_err(|err| format!("invalid native target: {err}"))?;
-    if options.backend == Backend::Llvm {
-        #[cfg(feature = "llvm")]
+    for name in options
+        .function_backend
+        .keys()
+        .chain(options.function_optimization.keys())
+    {
+        if !program
+            .functions
+            .iter()
+            .any(|function| function.name == *name)
         {
-            let bytes = llvm_backend::emit_object(checked)?;
-            return Ok(vec![bytes]);
-        }
-        #[cfg(not(feature = "llvm"))]
-        {
-            return Err(
-                "LLVM backend requires the `llvm` feature; Cranelift is the default/fast path"
-                    .into(),
-            );
+            return Err(format!("unknown function override `{name}`").into());
         }
     }
-    if options.backend != Backend::Cranelift {
-        return Err(
-            "LLVM backend is not implemented yet; Cranelift is the default/fast path (selection is reserved for hybrid compilation)".into(),
-        );
+    if options.use_ir_lowering
+        || options.backend == Backend::Llvm
+        || options
+            .function_backend
+            .values()
+            .any(|&backend| backend == Backend::Llvm)
+    {
+        if !cfg!(feature = "llvm")
+            && program
+                .functions
+                .iter()
+                .any(|func| options.backend_for(&func.name) == Backend::Llvm)
+        {
+            return Err("LLVM backend requires the `llvm` feature".into());
+        }
+        let mut ir = lower_to_ir(checked)?;
+        segel_ir::optimize::functions(&mut ir, |name| {
+            options.optimization_for(name) == Optimization::Speed
+        });
+        return shared::objects(&ir, &options);
     }
+    legacy_objects(checked, options, entry)
+}
 
-    let make_isa =
-        |opt: Optimization| -> Result<std::sync::Arc<dyn cranelift_codegen::isa::TargetIsa>> {
-            let mut settings = settings::builder();
-            settings.set(
-                "opt_level",
-                match opt {
-                    Optimization::None => "none",
-                    Optimization::Speed => "speed",
-                },
-            )?;
-            settings.set("enable_verifier", "true")?;
-            Ok(isa::lookup(target.clone())?.finish(settings::Flags::new(settings))?)
-        };
-
+fn legacy_objects(
+    checked: &CheckedModule,
+    options: BuildOptions,
+    entry: usize,
+) -> Result<Vec<Vec<u8>>> {
+    let program = checked.program();
     let default_opt = options.optimization;
     let alt_opt = if default_opt == Optimization::Speed {
         Optimization::None
@@ -200,15 +220,6 @@ pub fn objects_with_options(
         is_alt_fn[i] = alt;
         has_alt |= alt;
     }
-    // Hybrid backend: functions selected for LLVM via function_backend.
-    let mut is_llvm_fn = vec![false; program.functions.len()];
-    let mut has_llvm = false;
-    for (i, function) in program.functions.iter().enumerate() {
-        let llvm = options.backend_for(&function.name) == Backend::Llvm;
-        is_llvm_fn[i] = llvm;
-        has_llvm |= llvm;
-    }
-
     let mut module = ObjectModule::new(ObjectBuilder::new(
         make_isa(default_opt)?,
         b"segel".to_vec(),
@@ -301,26 +312,11 @@ pub fn objects_with_options(
         } else if !matches!(function.result, segel_core::Type::Struct(_)) {
             sig.returns.push(AbiParam::new(ir_type(function.result)));
         }
-        let (name, exported) = if is_llvm_fn[index] {
-            if index == entry {
-                // Entry function on LLVM: Cranelift does not declare it at all;
-                // the LLVM module defines segel_entry as the entry point.
-                continue;
-            }
-            // LLVM-selected function: import in Cranelift module (body defined in LLVM module).
-            (format!("segel_fn_{index}"), Linkage::Import)
-        } else if index == entry {
-            ("segel_entry".to_owned(), Linkage::Export)
+        let name = symbol(index, Some(entry));
+        let exported = if index == entry || has_alt {
+            Linkage::Export
         } else {
-            // Export when islands or LLVM hybrid are used so cross-object calls resolve.
-            (
-                format!("segel_fn_{index}"),
-                if has_alt || has_llvm {
-                    Linkage::Export
-                } else {
-                    Linkage::Local
-                },
-            )
+            Linkage::Local
         };
         let alt = is_alt_fn[index];
         if alt {
@@ -342,19 +338,7 @@ pub fn objects_with_options(
     let mut builder_context = FunctionBuilderContext::new();
     let mut context = Context::new();
 
-    // IR-based lowering: lower the whole module to Segel IR once, then compile
-    // each function from IR to Cranelift.
-    let ir_module = if options.use_ir_lowering {
-        Some(segel_ir::lower::lower_module(checked).map_err(|e| e.to_string())?)
-    } else {
-        None
-    };
-
     for (index, function) in program.functions.iter().enumerate() {
-        if is_llvm_fn[index] {
-            // LLVM-selected function: body defined in LLVM module, skip Cranelift lowering.
-            continue;
-        }
         let alt = is_alt_fn[index];
         let target_module: &mut ObjectModule = if alt {
             alt_module.as_mut().expect("alt module")
@@ -373,37 +357,20 @@ pub fn objects_with_options(
             Function::with_name_signature(UserFuncName::user(0, index as u32), signature);
         let builder = FunctionBuilder::new(&mut context.func, &mut builder_context);
         let trap = target_module.declare_func_in_func(target_imports.trap, builder.func);
-        if options.use_ir_lowering {
-            let ir_module = ir_module.as_ref().expect("IR module");
-            let ir_func = &ir_module.functions[index];
-            let ir_lower = ir_lower::IrLower::new(
-                builder,
-                target_module,
-                target_ids,
-                target_imports.trap, // FuncId, converted to FuncRef inside new()
-                target_imports.malloc,
-                target_imports.free,
-                target_imports.streams,
-                &ir_module.struct_layouts,
-                options.optimization_for(&function.name) == Optimization::Speed,
-            );
-            ir_lower.lower_function(ir_func)?;
-        } else {
-            Lower::function(
-                builder,
-                target_module,
-                program,
-                target_ids,
-                Imports {
-                    trap,
-                    malloc: target_imports.malloc,
-                    free: target_imports.free,
-                    streams: target_imports.streams,
-                },
-                function,
-                options.optimization_for(&function.name),
-            );
-        }
+        Lower::function(
+            builder,
+            target_module,
+            program,
+            target_ids,
+            Imports {
+                trap,
+                malloc: target_imports.malloc,
+                free: target_imports.free,
+                streams: target_imports.streams,
+            },
+            function,
+            options.optimization_for(&function.name),
+        );
         target_module.define_function(target_id, &mut context)?;
         target_module.clear_context(&mut context);
     }
@@ -412,48 +379,6 @@ pub fn objects_with_options(
     objects.push(module.finish().emit()?);
     if has_alt {
         objects.push(alt_module.expect("alt module").finish().emit()?);
-    }
-    // Hybrid backend: emit LLVM-selected functions into a separate object module.
-    if has_llvm {
-        #[cfg(feature = "llvm")]
-        {
-            let llvm_fn_set: std::collections::HashSet<usize> = is_llvm_fn
-                .iter()
-                .enumerate()
-                .filter_map(|(i, is_llvm)| if *is_llvm { Some(i) } else { None })
-                .collect();
-            let llvm_ir = if options.use_ir_lowering {
-                let ir_module = ir_module.as_ref().expect("IR module");
-                llvm_backend::generate_ir_from_ir(ir_module, Some(&llvm_fn_set))?
-            } else {
-                let ir_module =
-                    segel_ir::lower::lower_module(checked).map_err(|e| e.to_string())?;
-                llvm_backend::generate_ir_from_ir(&ir_module, Some(&llvm_fn_set))?
-            };
-            let temp = tempfile::tempdir()?;
-            let ll_path = temp.path().join("program_llvm.ll");
-            let o_path = temp.path().join("program_llvm.o");
-            fs::write(&ll_path, &llvm_ir)?;
-            let output = Command::new("clang")
-                .args([
-                    "-O2",
-                    "-c",
-                    ll_path.to_str().ok_or("invalid path")?,
-                    "-o",
-                    o_path.to_str().ok_or("invalid path")?,
-                ])
-                .output()
-                .map_err(|e| format!("failed to invoke clang: {e}"))?;
-            if !output.status.success() {
-                let stderr = String::from_utf8_lossy(&output.stderr);
-                return Err(format!(
-                    "clang failed to compile LLVM IR:
-{stderr}"
-                )
-                .into());
-            }
-            objects.push(fs::read(&o_path)?);
-        }
     }
     Ok(objects)
 }

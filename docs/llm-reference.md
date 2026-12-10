@@ -228,3 +228,43 @@ For a multi-module program, create a `.sgproject` JSON manifest with format 1, a
 ### Reading and writing byte buffers
 
 Load words with `core::load_le::<u32>(bytes, offset)` or `core::load_be::<u32>(bytes, offset)`. Use `core::store_be::<u32>(bytes, offset, value);` to write to a mutable byte buffer. Choose `u16`, `u32` or `u64` and pass a `usize` offset. An out-of-bounds store traps before evaluating its value. [Byte buffer example](../examples/byte-buffer.sg).
+
+
+## Shared IR testing
+
+Inspect a checked scalar function with
+`segel emit-ir --function=helper --json --opt file.sg`. The optimized report
+counts folded constants and redundant guards removed.
+
+Run a JSON batch with `segel test-ir file.sg`. Each case has positional
+`args` in declaration order. Use JSON integers, booleans, and `null` for
+unit. The signature determines the exact input widths. A file containing only
+`fn double(x: i32) -> i32 = x + x;` supports this request.
+
+```json
+{
+  "function": "double",
+  "optimized": true,
+  "cases": [
+    {
+      "args": [21],
+      "expect": {"status": "return", "value": {"type": "i32", "value": 42}}
+    }
+  ]
+}
+```
+
+The reply contains `passed`, a structured `result` per case, and `matched`
+where the request specifies an expectation. Trap results use
+`{"status":"trap","value":{"kind":"division_by_zero","span":{"start":0,"end":1}}}`
+with the actual byte offsets of the failing operator. Out-of-fuel,
+call-depth, memory-limit, and invalid-invocation results have distinct status
+codes. Each call gets a fresh execution budget.
+
+For a persistent session, add `"protocol":1,"op":"test_ir","version":N` to
+the batch object. The session reuses the interpreter while the checked revision
+stays current. An accepted edit creates a new checked revision and invalidates
+that interpreter. The shared profile supports scalar parameters and results,
+local fixed arrays of scalars and endian word access. Views, host capabilities,
+and nominal aggregate arguments still require the established backend or
+reference evaluator where supported.

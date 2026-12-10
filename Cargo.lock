@@ -408,6 +408,7 @@ version = "0.1.0"
 dependencies = [
  "segel-core",
  "segel-frontend",
+ "segel-ir",
  "segel-model",
  "segel-native",
  "serde",
@@ -459,6 +460,7 @@ dependencies = [
  "segel-frontend",
  "segel-ir",
  "segel-model",
+ "serde",
  "target-lexicon",
  "tempfile",
 ]

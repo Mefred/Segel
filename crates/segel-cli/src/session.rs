@@ -50,6 +50,11 @@ enum Command {
         #[serde(default)]
         bodies: bool,
     },
+    TestIr {
+        version: u64,
+        #[serde(flatten)]
+        batch: crate::ir::Batch,
+    },
     ProbeStreams {
         version: u64,
         input: Vec<u8>,
@@ -119,6 +124,7 @@ struct Document {
     sources: Sources,
     checked: Result<Module, Diagnostic>,
     symbol_index: OnceCell<Vec<usize>>,
+    interpreter: OnceCell<Result<crate::ir::Engines, String>>,
 }
 
 impl Document {
@@ -127,6 +133,7 @@ impl Document {
             sources,
             checked,
             symbol_index: OnceCell::new(),
+            interpreter: OnceCell::new(),
         }
     }
 }
@@ -228,7 +235,8 @@ impl Session {
             | Command::Edit { version, .. }
             | Command::EditProject { version, .. }
             | Command::Context { version, .. }
-            | Command::ProbeStreams { version, .. } => *version,
+            | Command::ProbeStreams { version, .. }
+            | Command::TestIr { version, .. } => *version,
             Command::Open { .. } => unreachable!(),
         };
         if version != self.version {
@@ -238,6 +246,7 @@ impl Session {
             Command::Check { .. } => self.report(false),
             Command::Symbols { .. } => self.report(true),
             Command::Context { names, bodies, .. } => self.context(names, bodies),
+            Command::TestIr { batch, .. } => self.test_ir(batch),
             Command::ProbeStreams { input, chunk, .. } => self.probe_streams(&input, chunk),
             Command::Edit { edits, .. } => self.edit(edits),
             Command::EditProject { edits, .. } => self.edit_project(edits),
@@ -323,6 +332,38 @@ impl Session {
             Ok(candidate) if candidate == *source => self.report(false),
             Ok(candidate) => self.apply(Sources::Single(candidate)),
             Err(code) => self.error(code),
+        }
+    }
+
+    fn test_ir(&self, batch: crate::ir::Batch) -> Value {
+        let Some(document) = &self.document else {
+            return self.error("no_document");
+        };
+        let Ok(module) = &document.checked else {
+            return self.report(false);
+        };
+        match document
+            .interpreter
+            .get_or_init(|| crate::ir::Engines::new(module))
+        {
+            Ok(engines) => match engines.run(batch) {
+                Ok((_, mut reply)) => {
+                    reply["protocol"] = json!(PROTOCOL);
+                    reply["version"] = json!(self.version);
+                    reply["status"] = json!("ok");
+                    reply
+                }
+                Err(error) => {
+                    let mut reply = self.error("invalid_ir_test");
+                    reply["message"] = json!(error);
+                    reply
+                }
+            },
+            Err(error) => {
+                let mut reply = self.error("ir_unavailable");
+                reply["message"] = json!(error);
+                reply
+            }
         }
     }
 

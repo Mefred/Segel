@@ -1,0 +1,297 @@
+{
+  "meta": {
+    "kind": "local-ollama-devcost",
+    "timestamp_unix": 1796921082,
+    "platform": "Linux-7.2.11-arch1-1-x86_64-with-glibc2.44",
+    "python": "3.14.8 (main, Oct  2 2026, 10:23:31) [GCC 16.2.1 20260810]",
+    "machine": "x86_64",
+    "cwd": "/home/fred/Segel",
+    "base_url": "http://127.0.0.1:11434",
+    "model": "qwen2.5-coder:3b",
+    "segel": "/tmp/segel-audit-3545cc2",
+    "segel_sha256": "f44d647247a3102b5d2ee4d32a6cf7fd0a44cd5098689f8e0175e1da374b79e5",
+    "tasks_sha256": "daa6f51dc1f8e07901f5ffa0be32e512011b39644300e8ce030cd1b684c2d028",
+    "options": {
+      "temperature": 0.2,
+      "seed": 0
+    },
+    "max_attempts": 3,
+    "tasks_file": "/home/fred/Segel/benchmarks/llm-devcost/tasks.json",
+    "git_head": "3545cc29441dc0890dc014649c3741c86d64e343",
+    "rustc": "rustc 1.99.0 (b940084d7 2026-09-28)",
+    "ollama": "ollama version is 0.24.0"
+  },
+  "summary": {
+    "tasks": 3,
+    "solved": 3,
+    "unsolved": 0,
+    "total_attempts": 4,
+    "wall_ms": 129507.947189
+  },
+  "results": [
+    {
+      "task": "add_i32",
+      "solved": true,
+      "attempts": [
+        {
+          "attempt": 1,
+          "prompt_chars": 1760,
+          "generation": {
+            "ok": true,
+            "wall_ms": 30418.165936,
+            "error": null,
+            "observed": {
+              "model": "qwen2.5-coder:3b",
+              "created_at": "2026-12-10T16:45:13.435225817Z",
+              "done": true,
+              "done_reason": "stop",
+              "total_duration": 30398708617,
+              "load_duration": 2824817776,
+              "prompt_eval_count": 648,
+              "prompt_eval_duration": 23702814452,
+              "eval_count": 49,
+              "eval_duration": 3791951763
+            }
+          },
+          "response_chars": 97,
+          "code_chars": 85,
+          "validation": {
+            "checks": [
+              {
+                "cmd": [
+                  "/tmp/segel-audit-3545cc2",
+                  "check",
+                  "/tmp/segel-llm-task-idv5voeq/main.sg"
+                ],
+                "rc": 0,
+                "wall_ms": 1.732298,
+                "stdout": "",
+                "stderr": "",
+                "error": null
+              }
+            ],
+            "ok": true,
+            "build": {
+              "cmd": [
+                "/tmp/segel-audit-3545cc2",
+                "build",
+                "/tmp/segel-llm-task-idv5voeq/main.sg",
+                "-o",
+                "/tmp/segel-llm-task-idv5voeq/task_exe"
+              ],
+              "rc": 0,
+              "wall_ms": 19.831975,
+              "stdout": "",
+              "stderr": "",
+              "error": null
+            },
+            "run": {
+              "cmd": [
+                "/tmp/segel-llm-task-idv5voeq/task_exe"
+              ],
+              "rc": 42,
+              "wall_ms": 0.558636,
+              "stdout": "",
+              "stderr": "",
+              "error": null
+            }
+          },
+          "code": "fn add(a: i32, b: i32) -> i32 = a + b;\n\npub fn main() -> i32 { return add(20, 22); }\n",
+          "status": "ok"
+        }
+      ],
+      "attempt_count": 1,
+      "wall_ms": 30442.076096
+    },
+    {
+      "task": "clamp_u16",
+      "solved": true,
+      "attempts": [
+        {
+          "attempt": 1,
+          "prompt_chars": 1866,
+          "generation": {
+            "ok": true,
+            "wall_ms": 40259.183082,
+            "error": null,
+            "observed": {
+              "model": "qwen2.5-coder:3b",
+              "created_at": "2026-12-10T16:45:53.717893522Z",
+              "done": true,
+              "done_reason": "stop",
+              "total_duration": 40254421929,
+              "load_duration": 160153829,
+              "prompt_eval_count": 723,
+              "prompt_eval_duration": 26853010707,
+              "eval_count": 145,
+              "eval_duration": 13033142775
+            }
+          },
+          "response_chars": 296,
+          "code_chars": 284,
+          "validation": {
+            "checks": [
+              {
+                "cmd": [
+                  "/tmp/segel-audit-3545cc2",
+                  "check",
+                  "/tmp/segel-llm-task-txaebphr/main.sg"
+                ],
+                "rc": 1,
+                "wall_ms": 1.744924,
+                "stdout": "",
+                "stderr": "/tmp/segel-llm-task-txaebphr/main.sg:2:8: [S0002] expected `(`\n",
+                "error": null
+              }
+            ],
+            "ok": false
+          },
+          "code": "fn clamp_u16(x: u16, lo: u16, hi: u16) -> u16 {\n    if x < lo { return lo; }\n    if x > hi { return hi; }\n    return x;\n}\n\npub fn main() -> i32 {\n    assert(clamp_u16(5, 10, 20) == 10);\n    assert(clamp_u16(30, 10, 20) == 20);\n    assert(clamp_u16(15, 10, 20) == 15);\n    return 0;\n}\n",
+          "status": "failed_validation"
+        },
+        {
+          "attempt": 2,
+          "prompt_chars": 2460,
+          "generation": {
+            "ok": true,
+            "wall_ms": 25265.428242,
+            "error": null,
+            "observed": {
+              "model": "qwen2.5-coder:3b",
+              "created_at": "2026-12-10T16:46:18.985701477Z",
+              "done": true,
+              "done_reason": "stop",
+              "total_duration": 25260669845,
+              "load_duration": 166453511,
+              "prompt_eval_count": 968,
+              "prompt_eval_duration": 11826399355,
+              "eval_count": 149,
+              "eval_duration": 13063801575
+            }
+          },
+          "response_chars": 300,
+          "code_chars": 288,
+          "validation": {
+            "checks": [
+              {
+                "cmd": [
+                  "/tmp/segel-audit-3545cc2",
+                  "check",
+                  "/tmp/segel-llm-task-qh0bkg9g/main.sg"
+                ],
+                "rc": 0,
+                "wall_ms": 1.6868,
+                "stdout": "",
+                "stderr": "",
+                "error": null
+              }
+            ],
+            "ok": true,
+            "build": {
+              "cmd": [
+                "/tmp/segel-audit-3545cc2",
+                "build",
+                "/tmp/segel-llm-task-qh0bkg9g/main.sg",
+                "-o",
+                "/tmp/segel-llm-task-qh0bkg9g/task_exe"
+              ],
+              "rc": 0,
+              "wall_ms": 26.074366,
+              "stdout": "",
+              "stderr": "",
+              "error": null
+            },
+            "run": {
+              "cmd": [
+                "/tmp/segel-llm-task-qh0bkg9g/task_exe"
+              ],
+              "rc": 0,
+              "wall_ms": 0.423171,
+              "stdout": "",
+              "stderr": "",
+              "error": null
+            }
+          },
+          "code": "fn clamp_u16(x: u16, lo: u16, hi: u16) -> u16 {\n    if (x < lo) { return lo; }\n    if (x > hi) { return hi; }\n    return x;\n}\n\npub fn main() -> i32 {\n    assert(clamp_u16(5, 10, 20) == 10);\n    assert(clamp_u16(30, 10, 20) == 20);\n    assert(clamp_u16(15, 10, 20) == 15);\n    return 0;\n}\n",
+          "status": "ok"
+        }
+      ],
+      "attempt_count": 2,
+      "wall_ms": 65556.012078
+    },
+    {
+      "task": "sum_array",
+      "solved": true,
+      "attempts": [
+        {
+          "attempt": 1,
+          "prompt_chars": 1744,
+          "generation": {
+            "ok": true,
+            "wall_ms": 33480.92915,
+            "error": null,
+            "observed": {
+              "model": "qwen2.5-coder:3b",
+              "created_at": "2026-12-10T16:46:52.494085448Z",
+              "done": true,
+              "done_reason": "stop",
+              "total_duration": 33474489743,
+              "load_duration": 147985961,
+              "prompt_eval_count": 635,
+              "prompt_eval_duration": 26906462565,
+              "eval_count": 67,
+              "eval_duration": 6298446801
+            }
+          },
+          "response_chars": 142,
+          "code_chars": 130,
+          "validation": {
+            "checks": [
+              {
+                "cmd": [
+                  "/tmp/segel-audit-3545cc2",
+                  "check",
+                  "/tmp/segel-llm-task-ftcjl1tc/main.sg"
+                ],
+                "rc": 0,
+                "wall_ms": 2.150327,
+                "stdout": "",
+                "stderr": "",
+                "error": null
+              }
+            ],
+            "ok": true,
+            "build": {
+              "cmd": [
+                "/tmp/segel-audit-3545cc2",
+                "build",
+                "/tmp/segel-llm-task-ftcjl1tc/main.sg",
+                "-o",
+                "/tmp/segel-llm-task-ftcjl1tc/task_exe"
+              ],
+              "rc": 0,
+              "wall_ms": 24.778261,
+              "stdout": "",
+              "stderr": "",
+              "error": null
+            },
+            "run": {
+              "cmd": [
+                "/tmp/segel-llm-task-ftcjl1tc/task_exe"
+              ],
+              "rc": 10,
+              "wall_ms": 0.66067,
+              "stdout": "",
+              "stderr": "",
+              "error": null
+            }
+          },
+          "code": "pub fn main() -> i32 {\n    let a: [i32; 4] = [1, 2, 3, 4];\n    var sum = 0;\n    for (x in a) { sum = sum + x; }\n    return sum;\n}\n",
+          "status": "ok"
+        }
+      ],
+      "attempt_count": 1,
+      "wall_ms": 33509.675702
+    }
+  ]
+}

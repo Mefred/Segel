@@ -1,6 +1,6 @@
 #![cfg(all(target_os = "linux", target_arch = "x86_64"))]
 
-use segel_core::{Type, Value};
+use segel_core::Value;
 use segel_frontend::Module as CheckedModule;
 use segel_ir::lower::lower_module;
 use segel_model::{Failure, Limits, evaluate};
@@ -20,51 +20,14 @@ fn eval_model(checked: &CheckedModule) -> Result<Value, Failure> {
 
 fn eval_interpreter(checked: &CheckedModule) -> Result<Value, Failure> {
     let ir = lower_module(checked).expect("IR lowering should succeed");
-    let mut interp = Interpreter::new(ir, 10_000_000, 1000);
-
+    let interp = Interpreter::new(ir, 10_000_000, 1000);
     let entry = checked.entry().unwrap();
-    let func = &checked.program().functions[entry];
-
-    // Build argument values from parameters (all unit/zero for now)
-    let args: Vec<segel_native::interpreter::RuntimeValue> = func
-        .parameters
-        .iter()
-        .map(|_| segel_native::interpreter::RuntimeValue::Unit)
-        .collect();
-
-    match interp.call(entry, args) {
-        segel_native::interpreter::ExecResult::Return(v) => Ok(value_from_runtime(&v)),
+    match interp.call(entry, Vec::new()) {
+        segel_native::interpreter::ExecResult::Return(value) => Ok(value.to_core()),
         segel_native::interpreter::ExecResult::Trap { kind, span } => {
             Err(Failure::Trap { kind, span })
         }
-        segel_native::interpreter::ExecResult::OutOfFuel => Err(Failure::Trap {
-            kind: segel_core::Trap::AssertionFalse,
-            span: segel_core::Span::default(),
-        }),
-        segel_native::interpreter::ExecResult::MaxDepthExceeded => Err(Failure::Trap {
-            kind: segel_core::Trap::AssertionFalse,
-            span: segel_core::Span::default(),
-        }),
-        _ => Err(Failure::Trap {
-            kind: segel_core::Trap::AssertionFalse,
-            span: segel_core::Span::default(),
-        }),
-    }
-}
-
-fn value_from_runtime(v: &segel_native::interpreter::RuntimeValue) -> Value {
-    match v {
-        segel_native::interpreter::RuntimeValue::Unit => Value::Unit,
-        segel_native::interpreter::RuntimeValue::Bool(b) => Value::Bool(*b),
-        segel_native::interpreter::RuntimeValue::I8(val) => Value::Int(Type::I8, *val as u64),
-        segel_native::interpreter::RuntimeValue::I16(val) => Value::Int(Type::I16, *val as u64),
-        segel_native::interpreter::RuntimeValue::I32(val) => Value::Int(Type::I32, *val as u64),
-        segel_native::interpreter::RuntimeValue::I64(val) => Value::Int(Type::I64, *val as u64),
-        segel_native::interpreter::RuntimeValue::U8(val) => Value::Int(Type::U8, *val as u64),
-        segel_native::interpreter::RuntimeValue::U16(val) => Value::Int(Type::U16, *val as u64),
-        segel_native::interpreter::RuntimeValue::U32(val) => Value::Int(Type::U32, *val as u64),
-        segel_native::interpreter::RuntimeValue::U64(val) => Value::Int(Type::U64, *val),
-        _ => Value::Unit,
+        other => panic!("interpreter failed: {other:?}"),
     }
 }
 
@@ -73,27 +36,20 @@ fn compare_interpreter(source: &str) {
         segel_frontend::check(source).unwrap_or_else(|failure| panic!("{failure:?}\n{source}"));
     let expected = eval_model(&module);
     let actual = eval_interpreter(&module);
-
     match (&expected, &actual) {
-        (Ok(Value::Int(_, expected_bits)), Ok(Value::Int(_, actual_bits))) => {
-            assert_eq!(
-                expected_bits, actual_bits,
-                "interpreter result mismatch for:\n{source}"
-            );
+        (Ok(expected), Ok(actual)) => assert_eq!(expected, actual, "{source}"),
+        (
+            Err(Failure::Trap { kind: ek, span: es }),
+            Err(Failure::Trap {
+                kind: ak,
+                span: aspan,
+            }),
+        ) => {
+            assert_eq!((ek, es), (ak, aspan), "{source}");
         }
-        (Err(Failure::Trap { kind: ek, .. }), Err(Failure::Trap { kind: ak, .. })) => {
-            assert_eq!(ek, ak, "trap kind mismatch for:\n{source}");
-        }
-        (Ok(_), Err(_)) | (Err(_), Ok(_)) => {
-            panic!(
-                "model and interpreter disagree for:\n{source}\nexpected: {expected:?}\nactual: {actual:?}"
-            );
-        }
-        _ => {
-            panic!(
-                "unexpected result comparison for:\n{source}\nexpected: {expected:?}\nactual: {actual:?}"
-            );
-        }
+        _ => panic!(
+            "model and interpreter disagree for:\n{source}\nexpected: {expected:?}\nactual: {actual:?}"
+        ),
     }
 }
 

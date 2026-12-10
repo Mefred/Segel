@@ -1,0 +1,575 @@
+use std::{error::Error, fmt};
+
+use segel_core::{Binary, ByteOrder, Layout, Type, Unary};
+
+use crate::{
+    Block, Instruction as Inst, IrFunction, Module, Terminator, Value, ValueType, comparison,
+    is_scalar,
+};
+
+#[derive(Debug)]
+pub struct VerifyError {
+    pub function: Option<String>,
+    pub block: Option<usize>,
+    pub instruction: Option<usize>,
+    pub message: String,
+}
+
+impl fmt::Display for VerifyError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "invalid Segel IR")?;
+        if let Some(function) = &self.function {
+            write!(f, " in `{function}`")?;
+        }
+        if let Some(block) = self.block {
+            write!(f, " block {block}")?;
+        }
+        if let Some(instruction) = self.instruction {
+            write!(f, " instruction {instruction}")?;
+        }
+        write!(f, ": {}", self.message)
+    }
+}
+
+impl Error for VerifyError {}
+
+type Result<T> = std::result::Result<T, VerifyError>;
+
+impl Module {
+    pub fn verify(&self) -> Result<()> {
+        if let Some(entry) = self.entry
+            && !self
+                .functions
+                .get(entry.0 as usize)
+                .is_some_and(|func| func.parameters.is_empty() && func.result == Type::I32)
+        {
+            return Err(VerifyError {
+                function: None,
+                block: None,
+                instruction: None,
+                message: "entry must name a function with signature () -> i32".into(),
+            });
+        }
+        for function in &self.functions {
+            Verifier::new(self, function).verify()?;
+        }
+        Ok(())
+    }
+}
+
+#[derive(Clone, Copy)]
+enum Definition {
+    Parameter,
+    Instruction { block: usize, index: usize },
+}
+
+struct Verifier<'a> {
+    module: &'a Module,
+    function: &'a IrFunction,
+    block: Option<usize>,
+    instruction: Option<usize>,
+    definitions: Vec<Option<Definition>>,
+    // DFS intervals on the dominator tree.
+    dominance: Vec<(usize, usize)>,
+}
+
+impl<'a> Verifier<'a> {
+    fn new(module: &'a Module, function: &'a IrFunction) -> Self {
+        Self {
+            module,
+            function,
+            block: None,
+            instruction: None,
+            definitions: vec![None; function.values.len()],
+            dominance: Vec::new(),
+        }
+    }
+
+    fn error(&self, message: impl Into<String>) -> VerifyError {
+        VerifyError {
+            function: Some(self.function.name.clone()),
+            block: self.block,
+            instruction: self.instruction,
+            message: message.into(),
+        }
+    }
+
+    fn require(&self, ok: bool, message: &'static str) -> Result<()> {
+        if ok { Ok(()) } else { Err(self.error(message)) }
+    }
+
+    fn verify(mut self) -> Result<()> {
+        let function = self.function;
+        self.require(is_scalar(function.result), "unsupported result type")?;
+        self.require(
+            function.locals.iter().copied().all(is_scalar),
+            "unsupported local type",
+        )?;
+        for array in &function.arrays {
+            self.require(
+                is_scalar(array.element) && array.element != Type::Unit,
+                "invalid array element type",
+            )?;
+            self.require(
+                array
+                    .length
+                    .checked_mul(Layout::scalar(array.element).size)
+                    .is_some_and(|bytes| bytes <= i32::MAX as u32),
+                "array allocation exceeds native frame limits",
+            )?;
+        }
+        self.dominance = self.dominators()?;
+        for (index, &ty) in function.parameters.iter().enumerate() {
+            self.require(is_scalar(ty), "unsupported parameter type")?;
+            let value = Value(index as u32);
+            self.expect_type(value, ValueType::Scalar(ty))?;
+            self.define(value, Definition::Parameter)?;
+        }
+        for (block, body) in function.blocks.iter().enumerate() {
+            self.block = Some(block);
+            for (index, instruction) in body.instructions.iter().enumerate() {
+                self.instruction = Some(index);
+                let definition = Definition::Instruction { block, index };
+                if let Some(dest) = instruction.destination() {
+                    self.define(dest, definition)?;
+                }
+                if let Inst::Overflow { overflow, .. } = *instruction {
+                    self.define(overflow, definition)?;
+                }
+            }
+        }
+        self.block = None;
+        self.instruction = None;
+        self.require(
+            self.definitions.iter().all(Option::is_some),
+            "value table contains an undefined register",
+        )?;
+        for (block, body) in function.blocks.iter().enumerate() {
+            self.block = Some(block);
+            for (index, instruction) in body.instructions.iter().enumerate() {
+                self.instruction = Some(index);
+                self.verify_instruction(instruction)?;
+            }
+            self.instruction = Some(body.instructions.len());
+            match body.terminator {
+                Terminator::Return { value } => {
+                    self.operand_type(value, ValueType::Scalar(function.result))?
+                }
+                Terminator::Branch { condition, .. } => {
+                    self.operand_type(condition, ValueType::Scalar(Type::Bool))?
+                }
+                Terminator::Jump { .. } => {}
+            }
+        }
+        Ok(())
+    }
+
+    fn define(&mut self, value: Value, definition: Definition) -> Result<()> {
+        let Some(slot) = self.definitions.get_mut(value.0 as usize) else {
+            return Err(self.error(format!(
+                "definition v{} is outside the value table",
+                value.0
+            )));
+        };
+        if slot.replace(definition).is_some() {
+            return Err(self.error(format!("duplicate definition of v{}", value.0)));
+        }
+        Ok(())
+    }
+
+    fn value_type(&self, value: Value) -> Result<ValueType> {
+        self.function
+            .values
+            .get(value.0 as usize)
+            .copied()
+            .ok_or_else(|| self.error(format!("v{} is outside the value table", value.0)))
+    }
+
+    fn expect_type(&self, value: Value, expected: ValueType) -> Result<()> {
+        let actual = self.value_type(value)?;
+        if actual == expected {
+            Ok(())
+        } else {
+            Err(self.error(format!(
+                "v{} has type {actual:?}, expected {expected:?}",
+                value.0
+            )))
+        }
+    }
+
+    fn operand(&self, value: Value) -> Result<ValueType> {
+        let ty = self.value_type(value)?;
+        if let Some(Definition::Instruction { block, index }) = self.definitions[value.0 as usize] {
+            let current = self.block.unwrap();
+            let (start, end) = self.dominance[block];
+            let dominates = if block == current {
+                index < self.instruction.unwrap()
+            } else {
+                start <= self.dominance[current].0 && self.dominance[current].1 <= end
+            };
+            if !dominates {
+                return Err(self.error(format!("v{} does not dominate its use", value.0)));
+            }
+        }
+        Ok(ty)
+    }
+
+    fn operand_type(&self, value: Value, ty: ValueType) -> Result<()> {
+        self.operand(value)?;
+        self.expect_type(value, ty)
+    }
+
+    fn array(&self, slot: usize) -> Result<crate::Array> {
+        self.function
+            .arrays
+            .get(slot)
+            .copied()
+            .ok_or_else(|| self.error("invalid array slot"))
+    }
+
+    fn local(&self, slot: usize) -> Result<ValueType> {
+        self.function
+            .locals
+            .get(slot)
+            .copied()
+            .map(ValueType::Scalar)
+            .ok_or_else(|| self.error("invalid local slot"))
+    }
+
+    fn verify_instruction(&self, instruction: &Inst) -> Result<()> {
+        use ValueType::{Address, Scalar};
+        match *instruction {
+            Inst::Constant { dest, ty, bits } => {
+                let valid = match ty {
+                    Type::Unit => bits == 0,
+                    Type::Bool => bits <= 1,
+                    _ => ty
+                        .width()
+                        .is_some_and(|width| bits <= u64::MAX >> (64 - width)),
+                };
+                self.require(valid, "constant is outside its type")?;
+                self.expect_type(dest, Scalar(ty))
+            }
+            Inst::ReadLocal { dest, slot } => self.expect_type(dest, self.local(slot)?),
+            Inst::WriteLocal { slot, value } => self.operand_type(value, self.local(slot)?),
+            Inst::Unary {
+                dest,
+                operator,
+                input,
+            } => {
+                let ty = self.operand(input)?;
+                self.require(
+                    match operator {
+                        Unary::Not => ty == Scalar(Type::Bool),
+                        Unary::BitNot | Unary::PopCount => {
+                            matches!(ty, Scalar(t) if t.width().is_some())
+                        }
+                        Unary::Neg => false,
+                    },
+                    "invalid unary operation",
+                )?;
+                self.expect_type(dest, ty)
+            }
+            Inst::Binary {
+                dest,
+                operator,
+                left,
+                right,
+            } => {
+                let ty = self.operand(left)?;
+                self.operand_type(right, ty)?;
+                let valid = match operator {
+                    Binary::Add
+                    | Binary::Sub
+                    | Binary::Mul
+                    | Binary::SaturatingAdd
+                    | Binary::SaturatingSub => false,
+                    Binary::And | Binary::Or => ty == Scalar(Type::Bool),
+                    Binary::Eq | Binary::Ne if ty == Scalar(Type::Bool) => true,
+                    _ => matches!(ty, Scalar(t) if t.width().is_some()),
+                };
+                self.require(valid, "invalid binary operation")?;
+                self.expect_type(
+                    dest,
+                    if comparison(operator) {
+                        Scalar(Type::Bool)
+                    } else {
+                        ty
+                    },
+                )
+            }
+            Inst::Overflow {
+                dest,
+                overflow,
+                left,
+                right,
+                ..
+            } => {
+                let ty = self.operand(left)?;
+                self.require(
+                    matches!(ty, Scalar(t) if t.width().is_some()),
+                    "overflow operation requires integers",
+                )?;
+                self.operand_type(right, ty)?;
+                self.expect_type(dest, ty)?;
+                self.expect_type(overflow, Scalar(Type::Bool))
+            }
+            Inst::Convert {
+                dest,
+                target,
+                input,
+            } => {
+                self.require(
+                    target.width().is_some()
+                        && matches!(self.operand(input)?, Scalar(t) if t.width().is_some()),
+                    "conversion requires integers",
+                )?;
+                self.expect_type(dest, Scalar(target))
+            }
+            Inst::Select {
+                dest,
+                condition,
+                yes,
+                no,
+            } => {
+                self.operand_type(condition, Scalar(Type::Bool))?;
+                let ty = self.operand(yes)?;
+                self.require(matches!(ty, Scalar(_)), "select requires scalar operands")?;
+                self.operand_type(no, ty)?;
+                self.expect_type(dest, ty)
+            }
+            Inst::Call {
+                dest,
+                function,
+                ref arguments,
+            } => {
+                let callee = self
+                    .module
+                    .functions
+                    .get(function.0 as usize)
+                    .ok_or_else(|| self.error("unknown function"))?;
+                self.require(
+                    callee.parameters.len() == arguments.len(),
+                    "incorrect argument count",
+                )?;
+                for (&arg, &ty) in arguments.iter().zip(&callee.parameters) {
+                    self.operand_type(arg, Scalar(ty))?;
+                }
+                self.expect_type(dest, Scalar(callee.result))
+            }
+            Inst::Guard { condition, .. } => self.operand_type(condition, Scalar(Type::Bool)),
+            Inst::Address {
+                dest,
+                array,
+                index,
+                access,
+                ..
+            } => {
+                let array = self.array(array)?;
+                self.operand_type(index, Scalar(Type::Usize))?;
+                self.require(
+                    access == array.element
+                        || (array.element == Type::U8 && access.width().is_some()),
+                    "access disagrees with the array layout",
+                )?;
+                self.expect_type(dest, Address(access))
+            }
+            Inst::Load {
+                dest,
+                address,
+                order,
+            } => {
+                let Address(ty) = self.operand(address)? else {
+                    return Err(self.error("load requires a checked address"));
+                };
+                self.require(
+                    order == ByteOrder::Little || ty.width().is_some(),
+                    "byte swap requires an integer",
+                )?;
+                self.expect_type(dest, Scalar(ty))
+            }
+            Inst::Store {
+                address,
+                value,
+                order,
+            } => {
+                let Address(ty) = self.operand(address)? else {
+                    return Err(self.error("store requires a checked address"));
+                };
+                self.require(
+                    order == ByteOrder::Little || ty.width().is_some(),
+                    "byte swap requires an integer",
+                )?;
+                self.operand_type(value, Scalar(ty))
+            }
+            Inst::Fill { array, value } => {
+                self.operand_type(value, Scalar(self.array(array)?.element))
+            }
+            Inst::InitBytes { array, ref bytes } => {
+                let array = self.array(array)?;
+                self.require(
+                    array.element == Type::U8 && array.length as usize == bytes.len(),
+                    "byte initializer disagrees with the array layout",
+                )
+            }
+        }
+    }
+
+    fn dominators(&self) -> Result<Vec<(usize, usize)>> {
+        let blocks = &self.function.blocks;
+        self.require(!blocks.is_empty(), "missing entry block")?;
+        let mut predecessors = vec![Vec::new(); blocks.len()];
+        let mut reachable = vec![false; blocks.len()];
+        reachable[0] = true;
+        for (index, block) in blocks.iter().enumerate() {
+            self.require(
+                reachable[index],
+                "blocks must be reachable and stored in reverse postorder",
+            )?;
+            for Block(target) in block.terminator.successors() {
+                let target = target as usize;
+                self.require(
+                    target != 0 && target < blocks.len(),
+                    "invalid branch target",
+                )?;
+                predecessors[target].push(index);
+                reachable[target] = true;
+            }
+        }
+
+        // Iterative immediate dominators in reverse postorder.
+        let mut parent = vec![None; blocks.len()];
+        parent[0] = Some(0);
+        loop {
+            let mut changed = false;
+            for (block, incoming) in predecessors.iter().enumerate().skip(1) {
+                let immediate = incoming
+                    .iter()
+                    .copied()
+                    .filter(|&p| parent[p].is_some())
+                    .reduce(|mut a, mut b| {
+                        while a != b {
+                            while a > b {
+                                a = parent[a].unwrap();
+                            }
+                            while b > a {
+                                b = parent[b].unwrap();
+                            }
+                        }
+                        a
+                    });
+                changed |= parent[block] != immediate;
+                parent[block] = immediate;
+            }
+            if !changed {
+                break;
+            }
+        }
+        let mut children = vec![Vec::new(); blocks.len()];
+        for (block, immediate) in parent.into_iter().enumerate().skip(1) {
+            children[immediate.expect("reachable block has a dominator")].push(block);
+        }
+        let mut intervals = vec![(0, 0); blocks.len()];
+        let mut clock = 0;
+        let mut stack = vec![(0, false)];
+        while let Some((block, exit)) = stack.pop() {
+            if exit {
+                intervals[block].1 = clock;
+            } else {
+                intervals[block].0 = clock;
+                clock += 1;
+                stack.push((block, true));
+                stack.extend(children[block].iter().map(|&child| (child, false)));
+            }
+        }
+        Ok(intervals)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::{BasicBlock, Instruction, lower::lower_module};
+
+    fn lowered(source: &str) -> Module {
+        let checked = segel_frontend::check(source).unwrap();
+        let module = lower_module(&checked).unwrap();
+        module.verify().unwrap();
+        module
+    }
+
+    #[test]
+    fn rejects_value_from_a_sibling_branch() {
+        let mut module =
+            lowered("pub fn main() -> i32 { if (true) { return 1; } else { return 2; } }");
+        let function = &mut module.functions[0];
+        let [_, first, second] = &mut function.blocks[..] else {
+            panic!("expected separate branches");
+        };
+        let Terminator::Return { value } = first.terminator else {
+            panic!()
+        };
+        second.terminator = Terminator::Return { value };
+        assert!(
+            module
+                .verify()
+                .unwrap_err()
+                .message
+                .contains("does not dominate")
+        );
+    }
+
+    #[test]
+    fn rejects_duplicate_definition_bad_edges_and_call_signature() {
+        let mut module = lowered("fn f(x: i32) -> i32 = x; pub fn main() -> i32 = f(1);");
+        let mut duplicate = module.clone();
+        let main = &mut duplicate.functions[1].blocks[0];
+        main.instructions.insert(0, main.instructions[0].clone());
+        assert!(
+            duplicate
+                .verify()
+                .unwrap_err()
+                .message
+                .contains("duplicate definition")
+        );
+
+        let mut bad_edge = module.clone();
+        let BasicBlock { terminator, .. } = &mut bad_edge.functions[1].blocks[0];
+        *terminator = Terminator::Jump { target: Block(7) };
+        assert_eq!(
+            bad_edge.verify().unwrap_err().message,
+            "invalid branch target"
+        );
+
+        let Instruction::Call { arguments, .. } = module.functions[1].blocks[0]
+            .instructions
+            .last_mut()
+            .unwrap()
+        else {
+            panic!()
+        };
+        arguments.clear();
+        assert_eq!(
+            module.verify().unwrap_err().message,
+            "incorrect argument count"
+        );
+    }
+
+    #[test]
+    fn rejects_a_store_through_an_incompatible_address() {
+        let mut module = lowered("pub fn main() -> i32 { var a = [3u8]; a[0] = 4; return 0; }");
+        let instructions = &mut module.functions[0].blocks[0].instructions;
+        let address = instructions
+            .iter_mut()
+            .find_map(|inst| match inst {
+                Instruction::Store { address, .. } => Some(address),
+                _ => None,
+            })
+            .unwrap();
+        *address = Value(0);
+        assert_eq!(
+            module.verify().unwrap_err().message,
+            "store requires a checked address"
+        );
+    }
+}
