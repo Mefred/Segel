@@ -1,0 +1,218 @@
+{
+  "platform": "Linux-7.2.11-arch1-1-x86_64-with-glibc2.44",
+  "cpu": 4,
+  "compiler_revision": "ae152cf",
+  "compiler_sha256": "b8222dc433dad418120109a7e3ce28d47b8348994ef503bfff16192d12151d92",
+  "profiles": [
+    {
+      "functions": 1000,
+      "modules": 11,
+      "open_ns": 6354707,
+      "edit_cpu_ns": 20000000,
+      "session_memory": {
+        "cpu_ns": 20000000,
+        "rss_kib": 9224,
+        "peak_kib": 9500
+      },
+      "edits": [
+        {
+          "wall_ns": 4390839,
+          "request_bytes": 128,
+          "reply_bytes": 54,
+          "rechecked_functions": null
+        },
+        {
+          "wall_ns": 2846959,
+          "request_bytes": 128,
+          "reply_bytes": 54,
+          "rechecked_functions": null
+        },
+        {
+          "wall_ns": 3057709,
+          "request_bytes": 128,
+          "reply_bytes": 54,
+          "rechecked_functions": null
+        },
+        {
+          "wall_ns": 2382360,
+          "request_bytes": 128,
+          "reply_bytes": 54,
+          "rechecked_functions": null
+        },
+        {
+          "wall_ns": 2222216,
+          "request_bytes": 128,
+          "reply_bytes": 54,
+          "rechecked_functions": null
+        },
+        {
+          "wall_ns": 2299614,
+          "request_bytes": 128,
+          "reply_bytes": 54,
+          "rechecked_functions": null
+        },
+        {
+          "wall_ns": 2737820,
+          "request_bytes": 128,
+          "reply_bytes": 54,
+          "rechecked_functions": null
+        }
+      ],
+      "initial_interpreter": {
+        "wall_ns": 1317720,
+        "request_bytes": 140,
+        "reply_bytes": 145
+      },
+      "interpreter_after_edits": {
+        "wall_ns": 1240131,
+        "request_bytes": 140,
+        "reply_bytes": 145
+      },
+      "hot_interpreter": {
+        "wall_ns": 38190,
+        "request_bytes": 140,
+        "reply_bytes": 145
+      }
+    },
+    {
+      "functions": 10000,
+      "modules": 101,
+      "open_ns": 36477406,
+      "edit_cpu_ns": 200000000,
+      "session_memory": {
+        "cpu_ns": 240000000,
+        "rss_kib": 51396,
+        "peak_kib": 57284
+      },
+      "edits": [
+        {
+          "wall_ns": 38594032,
+          "request_bytes": 128,
+          "reply_bytes": 54,
+          "rechecked_functions": null
+        },
+        {
+          "wall_ns": 24749927,
+          "request_bytes": 128,
+          "reply_bytes": 54,
+          "rechecked_functions": null
+        },
+        {
+          "wall_ns": 29454537,
+          "request_bytes": 128,
+          "reply_bytes": 54,
+          "rechecked_functions": null
+        },
+        {
+          "wall_ns": 28516591,
+          "request_bytes": 128,
+          "reply_bytes": 54,
+          "rechecked_functions": null
+        },
+        {
+          "wall_ns": 28326817,
+          "request_bytes": 128,
+          "reply_bytes": 54,
+          "rechecked_functions": null
+        },
+        {
+          "wall_ns": 26362328,
+          "request_bytes": 128,
+          "reply_bytes": 54,
+          "rechecked_functions": null
+        },
+        {
+          "wall_ns": 26102764,
+          "request_bytes": 128,
+          "reply_bytes": 54,
+          "rechecked_functions": null
+        }
+      ],
+      "initial_interpreter": {
+        "wall_ns": 10517117,
+        "request_bytes": 141,
+        "reply_bytes": 146
+      },
+      "interpreter_after_edits": {
+        "wall_ns": 11824174,
+        "request_bytes": 141,
+        "reply_bytes": 146
+      },
+      "hot_interpreter": {
+        "wall_ns": 99780,
+        "request_bytes": 141,
+        "reply_bytes": 146
+      }
+    },
+    {
+      "functions": 100000,
+      "modules": 101,
+      "open_ns": 318649665,
+      "edit_cpu_ns": 1950000000,
+      "session_memory": {
+        "cpu_ns": 2340000000,
+        "rss_kib": 519416,
+        "peak_kib": 524596
+      },
+      "edits": [
+        {
+          "wall_ns": 228483772,
+          "request_bytes": 128,
+          "reply_bytes": 54,
+          "rechecked_functions": null
+        },
+        {
+          "wall_ns": 188737848,
+          "request_bytes": 128,
+          "reply_bytes": 54,
+          "rechecked_functions": null
+        },
+        {
+          "wall_ns": 220595589,
+          "request_bytes": 128,
+          "reply_bytes": 54,
+          "rechecked_functions": null
+        },
+        {
+          "wall_ns": 305024790,
+          "request_bytes": 128,
+          "reply_bytes": 54,
+          "rechecked_functions": null
+        },
+        {
+          "wall_ns": 321078190,
+          "request_bytes": 128,
+          "reply_bytes": 54,
+          "rechecked_functions": null
+        },
+        {
+          "wall_ns": 346952619,
+          "request_bytes": 128,
+          "reply_bytes": 54,
+          "rechecked_functions": null
+        },
+        {
+          "wall_ns": 338361764,
+          "request_bytes": 128,
+          "reply_bytes": 54,
+          "rechecked_functions": null
+        }
+      ],
+      "initial_interpreter": {
+        "wall_ns": 90131475,
+        "request_bytes": 141,
+        "reply_bytes": 146
+      },
+      "interpreter_after_edits": {
+        "wall_ns": 157069145,
+        "request_bytes": 141,
+        "reply_bytes": 146
+      },
+      "hot_interpreter": {
+        "wall_ns": 111503,
+        "request_bytes": 141,
+        "reply_bytes": 146
+      }
+    }
+  ]
+}

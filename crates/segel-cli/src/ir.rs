@@ -246,6 +246,25 @@ impl Engines {
         })
     }
 
+    pub(crate) fn refresh(
+        &mut self,
+        module: &segel_frontend::Module,
+        indices: impl Iterator<Item = usize>,
+    ) -> Result<(), String> {
+        for index in indices {
+            let function = segel_ir::lower::lower_function(module, index)
+                .ok_or("unknown revised function")?
+                .map_err(|error| error.to_string())?;
+            if let Some(engine) = self.optimized.get_mut() {
+                let mut optimized = function.clone();
+                segel_ir::optimize::optimize_function(&mut optimized);
+                engine.replace_function(index, optimized)?;
+            }
+            self.plain.replace_function(index, function)?;
+        }
+        Ok(())
+    }
+
     pub(crate) fn run(&self, batch: Batch) -> Result<(bool, Value), String> {
         if !(1..=256).contains(&batch.cases.len()) {
             return Err("a batch requires 1 to 256 cases".into());

@@ -263,8 +263,9 @@ codes. Each call gets a fresh execution budget.
 
 For a persistent session, add `"protocol":1,"op":"test_ir","version":N` to
 the batch object. The session reuses the interpreter while the checked revision
-stays current. An accepted edit creates a new checked revision and invalidates
-that interpreter. The shared profile supports scalar parameters and results,
+stays current. Same-width scalar body edits preserve function identities and
+refresh only changed interpreter functions. Interface edits, shifted source spans,
+or nominal and hosted projects use the full checker. The shared profile supports scalar parameters and results,
 local fixed arrays of scalars and endian word access. Views, host capabilities,
 and nominal aggregate arguments still require the established backend or
 reference evaluator where supported.

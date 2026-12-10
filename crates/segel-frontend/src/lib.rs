@@ -5,6 +5,7 @@ mod check;
 pub mod construction;
 mod lex;
 mod parse;
+mod recheck;
 
 use segel_core::{Parameter, Program, Span, Stream, Type};
 use serde::Serialize;
@@ -47,6 +48,8 @@ pub struct Module {
     entry: Option<usize>,
     symbols: Vec<Symbol>,
     streams: Vec<Stream>,
+    imports: std::collections::HashMap<String, std::collections::HashMap<String, usize>>,
+    body_lookup: std::sync::OnceLock<recheck::BodyLookup>,
 }
 
 impl Module {

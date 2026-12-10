@@ -145,6 +145,17 @@ impl Project {
         (&self.sources[0], Span::default())
     }
 
+    pub(crate) fn module_offset(&self, name: &str) -> Option<u32> {
+        let mut offset = 0;
+        for source in &self.sources {
+            if source.module == name {
+                return Some(offset);
+            }
+            offset += source.text.len() as u32 + 1;
+        }
+        None
+    }
+
     pub(crate) fn module_text_mut(&mut self, name: &str) -> Option<&mut Arc<str>> {
         let index = self
             .sources

@@ -1,6 +1,6 @@
 use std::{
     cell::OnceCell,
-    collections::BTreeMap,
+    collections::{BTreeMap, BTreeSet},
     io::{self, BufRead, Read, Write},
 };
 
@@ -328,9 +328,10 @@ impl Session {
         let Sources::Single(source) = &document.sources else {
             return self.error("project_session");
         };
+        let spans = edit_spans(&edits, 0);
         match edit_source(source, edits) {
             Ok(candidate) if candidate == *source => self.report(false),
-            Ok(candidate) => self.apply(Sources::Single(candidate)),
+            Ok(candidate) => self.apply(Sources::Single(candidate), spans),
             Err(code) => self.error(code),
         }
     }
@@ -401,7 +402,18 @@ impl Session {
         }
         let mut candidate = project.clone();
         let mut changed = false;
+        let mut spans = Some(Vec::new());
         for (name, edits) in grouped {
+            if let Some(current) = &mut spans {
+                if let Some(additional) = project
+                    .module_offset(&name)
+                    .and_then(|offset| edit_spans(&edits, offset))
+                {
+                    current.extend(additional);
+                } else {
+                    spans = None;
+                }
+            }
             let Some(source) = candidate.module_text_mut(&name) else {
                 return self.error("unknown_module");
             };
@@ -415,25 +427,104 @@ impl Session {
             }
         }
         if changed {
-            self.apply(Sources::Project(candidate))
+            self.apply(Sources::Project(candidate), spans)
         } else {
             self.report(false)
         }
     }
 
-    fn apply(&mut self, sources: Sources) -> Value {
-        let checked = sources.check();
-        if let Err(diagnostic) = &checked {
-            return json!({"protocol": PROTOCOL, "version": self.version, "status": "rejected",
-                "candidate_diagnostic": sources.diagnostic(diagnostic)});
-        }
+    fn apply(&mut self, sources: Sources, spans: Option<Vec<Span>>) -> Value {
         let Some(version) = self.version.checked_add(1) else {
             return self.error("version_exhausted");
         };
+        let rejected = |diagnostic: &Diagnostic| {
+            json!({"protocol": PROTOCOL, "version": self.version, "status": "rejected",
+                "candidate_diagnostic": sources.diagnostic(diagnostic)})
+        };
+        if let Some(spans) = spans
+            && let Some(document) = &mut self.document
+            && let Ok(module) = &mut document.checked
+            && let Some(candidates) = body_candidates(module, &sources, &spans)
+        {
+            match module.recheck_bodies(&candidates) {
+                Ok(true) => {
+                    let reply = json!({"protocol": PROTOCOL, "version": version, "status": "ok",
+                        "valid": true, "rechecked_functions": candidates.len()});
+                    if let Some(engine) = document.interpreter.get_mut() {
+                        let refreshed = engine.as_mut().is_ok_and(|engine| {
+                            engine
+                                .refresh(module, candidates.iter().map(|(index, _)| *index))
+                                .is_ok()
+                        });
+                        if !refreshed {
+                            document.interpreter.take();
+                        }
+                    }
+                    document.sources = sources;
+                    self.version = version;
+                    return reply;
+                }
+                Ok(false) => {}
+                Err(error) => return rejected(&error),
+            }
+        }
+        let checked = sources.check();
+        let count = match &checked {
+            Ok(module) => module.program().functions.len(),
+            Err(error) => return rejected(error),
+        };
         self.document = Some(Document::new(sources, checked));
         self.version = version;
-        self.report(false)
+        let mut reply = self.report(false);
+        reply["rechecked_functions"] = json!(count);
+        reply
     }
+}
+
+fn edit_spans(edits: &[Edit], offset: u32) -> Option<Vec<Span>> {
+    edits
+        .iter()
+        .filter(|edit| edit.expected != edit.replacement)
+        .map(|edit| {
+            if edit.expected.len() != edit.replacement.len() {
+                return None;
+            }
+            Some(Span {
+                start: offset.checked_add(u32::try_from(edit.start).ok()?)?,
+                end: offset.checked_add(u32::try_from(edit.end).ok()?)?,
+            })
+        })
+        .collect()
+}
+
+fn body_candidates<'s>(
+    module: &Module,
+    sources: &'s Sources,
+    spans: &[Span],
+) -> Option<Vec<(usize, &'s str)>> {
+    let mut changed = BTreeSet::new();
+    let symbols = module.symbols();
+    for span in spans {
+        let id = symbols
+            .partition_point(|symbol| symbol.body_span.start < span.start)
+            .checked_sub(1)?;
+        if span.end >= symbols[id].body_span.end {
+            return None;
+        }
+        changed.insert(id);
+    }
+    changed
+        .into_iter()
+        .map(|id| {
+            let symbol = &symbols[id];
+            let span = Span {
+                start: symbol.declaration_start,
+                end: symbol.body_span.end,
+            };
+            let (_, text, local) = sources.location(span);
+            Some((id, text.get(local.start as usize..local.end as usize)?))
+        })
+        .collect()
 }
 
 fn edit_source(source: &str, mut edits: Vec<Edit>) -> Result<String, &'static str> {

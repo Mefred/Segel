@@ -55,6 +55,20 @@ impl Module {
         }
         Ok(())
     }
+
+    /// Validate a function whose stable identity and signature keep all call sites valid.
+    pub fn verify_replacement(&self, index: usize, function: &IrFunction) -> Result<()> {
+        let verifier = Verifier::new(self, function);
+        verifier.require(
+            self.functions.get(index).is_some_and(|previous| {
+                previous.name == function.name
+                    && previous.parameters == function.parameters
+                    && previous.result == function.result
+            }),
+            "replacement changes function identity or signature",
+        )?;
+        verifier.verify()
+    }
 }
 
 #[derive(Clone, Copy)]

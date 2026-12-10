@@ -118,6 +118,30 @@ struct FrameLayout {
     total_bytes: usize,
 }
 
+impl FrameLayout {
+    fn new(function: &IrFunction) -> Result<Self, String> {
+        let mut array_bytes = 0usize;
+        let mut arrays = Vec::with_capacity(function.arrays.len());
+        for array in &function.arrays {
+            arrays.push(array_bytes);
+            array_bytes = array_bytes
+                .checked_add(array.length as usize * array.stride() as usize)
+                .ok_or("frame layout exceeds address space")?;
+        }
+        let total_bytes = array_bytes
+            .checked_add(std::mem::size_of::<Frame>())
+            .and_then(|size| {
+                size.checked_add((function.values.len() + function.locals.len()).checked_mul(8)?)
+            })
+            .ok_or("frame layout exceeds address space")?;
+        Ok(Self {
+            arrays,
+            array_bytes,
+            total_bytes,
+        })
+    }
+}
+
 struct Frame {
     function: usize,
     block: usize,
@@ -160,36 +184,7 @@ impl Interpreter {
         let layouts = module
             .verify()
             .map_err(|error| error.to_string())
-            .and_then(|()| {
-                module
-                    .functions
-                    .iter()
-                    .map(|function| {
-                        let mut array_bytes = 0usize;
-                        let mut arrays = Vec::with_capacity(function.arrays.len());
-                        for array in &function.arrays {
-                            arrays.push(array_bytes);
-                            array_bytes = array_bytes
-                                .checked_add(array.length as usize * array.stride() as usize)
-                                .ok_or("frame layout exceeds address space")?;
-                        }
-                        let total_bytes = array_bytes
-                            .checked_add(std::mem::size_of::<Frame>())
-                            .and_then(|size| {
-                                size.checked_add(
-                                    (function.values.len() + function.locals.len())
-                                        .checked_mul(8)?,
-                                )
-                            })
-                            .ok_or("frame layout exceeds address space")?;
-                        Ok(FrameLayout {
-                            arrays,
-                            array_bytes,
-                            total_bytes,
-                        })
-                    })
-                    .collect()
-            });
+            .and_then(|()| module.functions.iter().map(FrameLayout::new).collect());
         Self {
             module,
             layouts,
@@ -201,6 +196,17 @@ impl Interpreter {
 
     pub fn module(&self) -> &Module {
         &self.module
+    }
+
+    pub fn replace_function(&mut self, index: usize, function: IrFunction) -> Result<(), String> {
+        self.module
+            .verify_replacement(index, &function)
+            .map_err(|error| error.to_string())?;
+        let layouts = self.layouts.as_mut().map_err(|error| error.clone())?;
+        let layout = FrameLayout::new(&function)?;
+        self.module.functions[index] = function;
+        layouts[index] = layout;
+        Ok(())
     }
 
     pub fn with_memory_limit(mut self, bytes: usize) -> Self {

@@ -34,3 +34,25 @@ The response sizes describe wire data. An agent can also retrieve a focused sour
 python3 benchmarks/session/project.py --segel target/release/segel \
   --output /tmp/segel-project-session.json
 ```
+
+## Dependency-graph edits
+
+`dependency_graph.py` generates projects with a chain of imports and local
+call trees. It changes one leaf body, checks the revision, then verifies the
+result from the root function through the cached interpreter. The pilot
+used seven same-width edits per project on logical CPU 4. Commands,
+compiler hashes, process memory and per-operation timings are retained.
+[Before](results/dependency-before.json), [after](results/dependency-after.json).
+
+| Functions | Before median edit (ms) | After median edit (ms) | After first edit (ms) | First probe after final edit (ms), before / after |
+| ---: | ---: | ---: | ---: | ---: |
+| 1,000 | 2.738 | 0.019 | 0.231 | 1.240 / 0.034 |
+| 10,000 | 28.327 | 0.027 | 2.289 | 11.824 / 0.165 |
+| 100,000 | 305.025 | 0.021 | 18.303 | 157.069 / 0.156 |
+
+Every incremental transaction checked and lowered one function. Building the
+name and signature index accounts for the higher first-edit time. At
+100,000 functions, process peak RSS declined from 512 MiB to 281 MiB,
+and measured process CPU across the seven edits declined from 1.95 s to
+0.02 s at Linux's 10 ms process accounting resolution. Initial opening and
+first interpreter construction still scale with project size.

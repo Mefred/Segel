@@ -44,6 +44,17 @@ pub fn lower_module(checked: &segel_frontend::Module) -> Result<Module> {
     })
 }
 
+pub fn lower_function(
+    checked: &segel_frontend::Module,
+    index: usize,
+) -> Option<Result<IrFunction>> {
+    let program = checked.program();
+    program
+        .functions
+        .get(index)
+        .map(|function| Lower::function(program, function))
+}
+
 struct PendingBlock {
     instructions: Vec<Inst>,
     terminator: Option<Term>,

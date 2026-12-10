@@ -160,6 +160,18 @@ pub(crate) fn check(file: parse::File<'_>, streams: &[Stream]) -> Result<Module>
         }
         functions.push(checked);
     }
+    let imports = namespaces
+        .iter()
+        .filter(|namespace| !namespace.call_imports.is_empty())
+        .map(|namespace| {
+            let calls = namespace
+                .call_imports
+                .iter()
+                .map(|(&name, &origin)| (name.to_owned(), signatures[origin][name].id))
+                .collect();
+            (namespace.name.to_owned(), calls)
+        })
+        .collect();
     Ok(Module {
         program: Program {
             version: FORMAT_VERSION,
@@ -171,7 +183,16 @@ pub(crate) fn check(file: parse::File<'_>, streams: &[Stream]) -> Result<Module>
         entry,
         symbols,
         streams: streams.to_vec(),
+        imports,
+        body_lookup: std::sync::OnceLock::new(),
     })
+}
+
+pub(crate) fn recheck_scalar<'a>(
+    function: parse::Function<'_>,
+    signature: &'a SignatureLookup<'a>,
+) -> Result<Function> {
+    Body::lower(function, signature, &[], &[], None, false)
 }
 
 #[derive(Clone, Copy)]

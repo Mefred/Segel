@@ -242,3 +242,75 @@ fn ir_inspection_and_session_tests_follow_the_checked_revision() {
     assert_eq!(ir["functions"][0]["function"]["name"], "main");
     assert!(ir["functions"][0]["optimization"]["constants_folded"].is_number());
 }
+
+#[test]
+fn incremental_project_body_edits_reuse_imported_signatures_and_interpreters() {
+    use serde_json::{Value, json};
+    use std::{fs, io::Write, process::Stdio};
+
+    let directory = tempfile::tempdir().unwrap();
+    let manifest = directory.path().join("case.sgproject");
+    let main = "use lib::called;\nfn main() -> i32 = called(4) + 10;";
+    let library = "pub fn called(x: i32) -> i32 = x + 3;\nfn another(x: i32) -> i32 = x - 2;";
+    fs::write(directory.path().join("app.sg"), main).unwrap();
+    fs::write(directory.path().join("lib.sg"), library).unwrap();
+    fs::write(&manifest, r#"{"format":1,"root":"app","modules":[{"name":"app","path":"app.sg"},{"name":"lib","path":"lib.sg"}]}"#).unwrap();
+    let edit = |module, start, old: &str, new| {
+        json!({
+            "module": module, "start": start, "end": start + old.len(), "expected": old, "replacement": new
+        })
+    };
+    let apply =
+        |version, edits| json!({"protocol":1,"version":version,"op":"edit_project","edits":edits});
+    let probe = |version, optimized, expected| {
+        json!({
+            "protocol":1,"version":version,"op":"test_ir","function":"app::main","optimized":optimized,
+            "cases":[{"expect":{"status":"return","value":{"type":"i32","value":expected}}}]
+        })
+    };
+    let left = main.rfind("10").unwrap();
+    let right = library.find("+ 3").unwrap() + 2;
+    let mut child = Command::new(env!("CARGO_BIN_EXE_segel"))
+        .arg("session")
+        .arg(&manifest)
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .spawn()
+        .unwrap();
+    let mut input = child.stdin.take().unwrap();
+    for request in [
+        probe(1, false, 17),
+        probe(1, true, 17),
+        apply(
+            1,
+            vec![edit("app", left, "10", "20"), edit("lib", right, "3", "q")],
+        ),
+        probe(1, true, 17),
+        apply(
+            1,
+            vec![edit("app", left, "10", "20"), edit("lib", right, "3", "7")],
+        ),
+        probe(2, false, 31),
+        probe(2, true, 31),
+        apply(2, vec![edit("app", left, "20", "210")]),
+        probe(3, true, 221),
+    ] {
+        writeln!(input, "{request}").unwrap();
+    }
+    drop(input);
+    let output = child.wait_with_output().unwrap();
+    assert!(output.status.success(), "{output:?}");
+    let replies: Vec<Value> = String::from_utf8(output.stdout)
+        .unwrap()
+        .lines()
+        .map(|line| serde_json::from_str(line).unwrap())
+        .collect();
+    for index in [0, 1, 3, 5, 6, 8] {
+        assert_eq!(replies[index]["passed"], true, "{replies:?}");
+    }
+    assert_eq!(replies[2]["version"], 1);
+    assert_eq!(replies[2]["status"], "rejected");
+    assert_eq!(replies[2]["candidate_diagnostic"]["module"], "lib");
+    assert_eq!(replies[4]["rechecked_functions"], 2);
+    assert_eq!(replies[7]["rechecked_functions"], 3);
+}

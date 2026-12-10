@@ -34,6 +34,18 @@ return, propagation, break, and continue. A differential regression
 exercises these paths under a 12 MiB process address-space limit.
 [Baseline methodology and results](benchmarks/local/compiler-audit.md).
 
+
+Scalar source and project sessions now check only touched function bodies
+when a transaction preserves source offsets and existing interfaces. The
+session retains its function index and replaces only changed IR functions in
+already initialized interpreters. The dependency-graph pilot validated the
+published result after a leaf edit in 1,000-, 10,000-, and 100,000-function
+projects. The 100,000-function case went from a 305.0 ms median edit to
+0.021 ms across seven edits, including an 18.3 ms first edit to prepare the
+function index. These figures apply to same-width scalar-body transactions.
+Edits which can affect global interfaces, nominal types or source offsets
+use the full checker. [Session measurements](benchmarks/session/README.md).
+
 ## Verified snapshot
 
 This research prototype accepts one `.sg` module or a closed local project. It supports fixed-width integers, booleans, unit, checked arithmetic, bit operations, integer conversions, explicit function signatures, contracts, and ordinary control flow. Fixed arrays, byte strings, slice parameters and ranged argument borrows support caller-owned buffers and endian word access. Copyable nested structs support by-value calls, field mutation, arrays and slice parameters. Nominal enums support scalar and payloadless-enum payloads, exhaustive matches, the prelude `Option` and `Result`, and `?` propagation. The reference evaluator and the Cranelift x86-64 backend use the same checked core.

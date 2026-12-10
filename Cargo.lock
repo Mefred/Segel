@@ -413,6 +413,7 @@ dependencies = [
  "segel-native",
  "serde",
  "serde_json",
+ "tempfile",
 ]
 
 [[package]]

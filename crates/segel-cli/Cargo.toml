@@ -15,3 +15,6 @@ serde_json.workspace = true
 
 [features]
 llvm = ["segel-native/llvm"]
+
+[dev-dependencies]
+tempfile = "3.20"
