@@ -20,6 +20,8 @@
 
 use std::{error::Error, fs, path::Path, process::Command};
 
+use segel_core::{ArrayBase, Binary, CastMode, Span, Trap, Type, Unary};
+
 use segel_frontend::Module as CheckedModule;
 
 type Result<T> = std::result::Result<T, Box<dyn Error + Send + Sync>>;
@@ -483,6 +485,23 @@ impl<'a> IrLlvmBuilder<'a> {
                 }
             }
             segel_ir::Instruction::Nop => Ok(()),
+            segel_ir::Instruction::Alloc { dest, size, view } => {
+                let (sz, _sz_ty) = self.get_value(*size)?;
+                let t = self.temp();
+                self.emitln(&format!("  {t} = call ptr @malloc(i64 {sz})"));
+                self.ssa_values.insert(*dest, (t.clone(), segel_ir::IrType::Ptr));
+                self.local_slots.insert(*view, (t.clone(), segel_ir::IrType::Ptr));
+                Ok(())
+            }
+            segel_ir::Instruction::Free { view } => {
+                let (ptr, _ptr_ty) = self
+                    .local_slots
+                    .get(view)
+                    .cloned()
+                    .ok_or_else(|| format!("missing view slot {view} for free"))?;
+                self.emitln(&format!("  call void @free(i64 {ptr})"));
+                Ok(())
+            }
             segel_ir::Instruction::Store { .. }
             | segel_ir::Instruction::Load { .. }
             | segel_ir::Instruction::Struct { .. }
