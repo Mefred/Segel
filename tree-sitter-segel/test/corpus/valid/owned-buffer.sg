@@ -1,0 +1,9 @@
+struct noncopy Item { value: u32 }
+
+fn main() -> i32 {
+    with core::alloc(8) as bytes {
+        bytes[0] = 1;
+        free(bytes);
+    }
+    return 0;
+}

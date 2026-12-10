@@ -1,5 +1,41 @@
 [
   {
+    "type": "allocation_scope",
+    "named": true,
+    "fields": {
+      "body": {
+        "multiple": false,
+        "required": true,
+        "types": [
+          {
+            "type": "block",
+            "named": true
+          }
+        ]
+      },
+      "buffer": {
+        "multiple": false,
+        "required": true,
+        "types": [
+          {
+            "type": "identifier",
+            "named": true
+          }
+        ]
+      },
+      "size": {
+        "multiple": false,
+        "required": true,
+        "types": [
+          {
+            "type": "expression",
+            "named": true
+          }
+        ]
+      }
+    }
+  },
+  {
     "type": "arguments",
     "named": true,
     "fields": {},
@@ -275,6 +311,10 @@
       "required": false,
       "types": [
         {
+          "type": "allocation_scope",
+          "named": true
+        },
+        {
           "type": "assert_statement",
           "named": true
         },
@@ -300,6 +340,10 @@
         },
         {
           "type": "for_statement",
+          "named": true
+        },
+        {
+          "type": "free_statement",
           "named": true
         },
         {
@@ -752,6 +796,22 @@
         "types": [
           {
             "type": "for_loop",
+            "named": true
+          }
+        ]
+      }
+    }
+  },
+  {
+    "type": "free_statement",
+    "named": true,
+    "fields": {
+      "buffer": {
+        "multiple": false,
+        "required": true,
+        "types": [
+          {
+            "type": "expression",
             "named": true
           }
         ]
@@ -1989,6 +2049,10 @@
     "named": false
   },
   {
+    "type": "alloc",
+    "named": false
+  },
+  {
     "type": "as",
     "named": false
   },
@@ -2053,6 +2117,10 @@
     "named": false
   },
   {
+    "type": "free",
+    "named": false
+  },
+  {
     "type": "host",
     "named": false
   },
@@ -2111,6 +2179,10 @@
   },
   {
     "type": "mut",
+    "named": false
+  },
+  {
+    "type": "noncopy",
     "named": false
   },
   {
