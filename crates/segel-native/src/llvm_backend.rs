@@ -90,11 +90,18 @@ pub(crate) fn generate_verified(module: &Module, include: Option<&HashSet<usize>
     let mut intrinsics = BTreeSet::new();
     for (index, function) in module.functions.iter().enumerate() {
         let name = symbol(index, entry);
-        let result = llvm_type(function.result);
+        let result = abi_result(function.result);
         let define = include.is_none_or(|selected| selected.contains(&index));
         let mut params = Vec::new();
         for (index, &parameter) in function.parameters.iter().enumerate() {
             match parameter {
+                Parameter::Scalar(Type::Enum(_)) => {
+                    if define {
+                        params.extend([format!("i64 %p{index}"), format!("i64 %t{index}")]);
+                    } else {
+                        params.extend(["i64".into(), "i64".into()]);
+                    }
+                }
                 Parameter::Scalar(ty) => {
                     let ty = llvm_type(ty);
                     params.push(if define {
@@ -141,11 +148,20 @@ pub(crate) fn generate_verified(module: &Module, include: Option<&HashSet<usize>
     out
 }
 
-fn llvm_type(ty: Type) -> &'static str {
-    if matches!(ty, Type::Struct(_)) {
-        return "i64";
+fn abi_result(ty: Type) -> &'static str {
+    if matches!(ty, Type::Enum(_)) {
+        "{ i64, i64 }"
+    } else {
+        llvm_type(ty)
     }
-    llvm_int(Layout::scalar(ty).size)
+}
+
+fn llvm_type(ty: Type) -> &'static str {
+    match ty {
+        Type::Enum(_) => "i128",
+        Type::Struct(_) => "i64",
+        _ => llvm_int(Layout::scalar(ty).size),
+    }
 }
 
 fn llvm_int(bytes: u32) -> &'static str {
@@ -244,10 +260,40 @@ impl Emitter<'_> {
         label
     }
 
+    fn split_enum(&mut self, label: usize, input: Value) {
+        emit!(self, "  %payload{label} = trunc i128 %v{} to i64", input.0);
+        self.enum_tag(&format!("%tag{label}"), input, &format!("split{label}"));
+    }
+
+    fn enum_tag(&mut self, name: &str, input: Value, label: &str) {
+        emit!(self, "  %wide_tag{label} = lshr i128 %v{}, 64", input.0);
+        emit!(self, "  {name} = trunc i128 %wide_tag{label} to i64");
+    }
+
+    fn join_enum(&mut self, dest: Value, payload: &str, tag: &str) {
+        let Value(dest) = dest;
+        emit!(self, "  %wide_payload{dest} = zext i64 {payload} to i128");
+        emit!(self, "  %wide_tag_join{dest} = zext i64 {tag} to i128");
+        emit!(self, "  %upper{dest} = shl i128 %wide_tag_join{dest}, 64");
+        emit!(
+            self,
+            "  %v{dest} = or i128 %wide_payload{dest}, %upper{dest}"
+        );
+    }
+
     fn body(&mut self) {
         for (index, block) in self.function.blocks.iter().enumerate() {
             emit!(self, "b{index}:");
             if index == 0 {
+                for (index, parameter) in self.function.parameters.iter().enumerate() {
+                    if matches!(parameter, Parameter::Scalar(Type::Enum(_))) {
+                        self.join_enum(
+                            Value(index as u32),
+                            &format!("%p{index}"),
+                            &format!("%t{index}"),
+                        );
+                    }
+                }
                 for (slot, ty) in self.function.locals.iter().copied().enumerate() {
                     let align = if matches!(ty, Type::Struct(_)) {
                         8
@@ -275,10 +321,23 @@ impl Emitter<'_> {
                 self.instruction(instruction);
             }
             match block.terminator {
-                Terminator::Return {
-                    value: Value(value),
-                } => {
-                    emit!(self, "  ret {} %v{value}", llvm_type(self.function.result));
+                Terminator::Return { value } => {
+                    let ty = abi_result(self.function.result);
+                    if matches!(self.function.result, Type::Enum(_)) {
+                        let label = self.fresh();
+                        self.split_enum(label, value);
+                        emit!(
+                            self,
+                            "  %ret_low{label} = insertvalue {ty} poison, i64 %payload{label}, 0"
+                        );
+                        emit!(
+                            self,
+                            "  %ret_pair{label} = insertvalue {ty} %ret_low{label}, i64 %tag{label}, 1"
+                        );
+                        emit!(self, "  ret {ty} %ret_pair{label}");
+                    } else {
+                        emit!(self, "  ret {ty} %v{}", value.0);
+                    }
                 }
                 Terminator::Jump { target } => emit!(self, "  br label %b{}", target.0),
                 Terminator::Branch {
@@ -480,6 +539,58 @@ impl Emitter<'_> {
                 );
                 emit!(self, "  %v{} = or i64 %retained{}, {bits}", dest.0, dest.0);
             }
+            Inst::PackVariant { dest, tag, payload } => {
+                let bits = if let Some(value) = payload {
+                    match llvm_type(self.ty(value)) {
+                        "i128" => {
+                            let name = format!("%nested{}", dest.0);
+                            self.enum_tag(&name, value, &format!("pack{}", dest.0));
+                            name
+                        }
+                        "i64" => format!("%v{}", value.0),
+                        ty => {
+                            emit!(self, "  %extend{} = zext {ty} %v{} to i64", dest.0, value.0);
+                            format!("%extend{}", dest.0)
+                        }
+                    }
+                } else {
+                    "0".into()
+                };
+                self.join_enum(dest, &bits, &tag.to_string());
+            }
+            Inst::EnumTag { dest, input } => {
+                self.enum_tag(&format!("%v{}", dest.0), input, &format!("tag{}", dest.0));
+            }
+            Inst::VariantPayload { dest, input, tag } => {
+                let label = self.fresh();
+                self.split_enum(label, input);
+                emit!(
+                    self,
+                    "  %variant_eq{label} = icmp eq i64 %tag{label}, {tag}"
+                );
+                let ty = llvm_type(self.ty(dest));
+                if ty == "i64" {
+                    emit!(
+                        self,
+                        "  %v{} = select i1 %variant_eq{label}, i64 %payload{label}, i64 0",
+                        dest.0
+                    );
+                } else {
+                    emit!(
+                        self,
+                        "  %variant_bits{label} = select i1 %variant_eq{label}, i64 %payload{label}, i64 0"
+                    );
+                    if ty == "i128" {
+                        self.join_enum(dest, "0", &format!("%variant_bits{label}"));
+                    } else {
+                        emit!(
+                            self,
+                            "  %v{} = trunc i64 %variant_bits{label} to {ty}",
+                            dest.0
+                        );
+                    }
+                }
+            }
             Inst::Call {
                 dest,
                 function,
@@ -487,20 +598,38 @@ impl Emitter<'_> {
             } => {
                 let mut args = Vec::with_capacity(arguments.len());
                 for &arg in arguments {
-                    if matches!(self.function.values[arg.0 as usize], ValueType::View(_)) {
-                        args.push(format!("ptr %v{}, i64 %l{}", arg.0, arg.0));
-                    } else {
-                        args.push(format!("{} %v{}", llvm_type(self.ty(arg)), arg.0));
+                    match self.function.values[arg.0 as usize] {
+                        ValueType::View(_) => {
+                            args.push(format!("ptr %v{}, i64 %l{}", arg.0, arg.0))
+                        }
+                        ValueType::Scalar(Type::Enum(_)) => {
+                            let label = self.fresh();
+                            self.split_enum(label, arg);
+                            args.push(format!("i64 %payload{label}, i64 %tag{label}"));
+                        }
+                        _ => args.push(format!("{} %v{}", llvm_type(self.ty(arg)), arg.0)),
                     }
                 }
-                emit!(
-                    self,
-                    "  %v{} = call {} @{}({})",
-                    dest.0,
-                    llvm_type(self.ty(dest)),
-                    symbol(function.0 as usize, self.entry),
-                    args.join(", ")
-                );
+                let name = symbol(function.0 as usize, self.entry);
+                let args = args.join(", ");
+                let ty = self.ty(dest);
+                let result = abi_result(ty);
+                if matches!(ty, Type::Enum(_)) {
+                    let id = dest.0;
+                    emit!(self, "  %pair{id} = call {result} @{name}({args})");
+                    emit!(
+                        self,
+                        "  %call_payload{id} = extractvalue {result} %pair{id}, 0"
+                    );
+                    emit!(self, "  %call_tag{id} = extractvalue {result} %pair{id}, 1");
+                    self.join_enum(
+                        dest,
+                        &format!("%call_payload{id}"),
+                        &format!("%call_tag{id}"),
+                    );
+                } else {
+                    emit!(self, "  %v{} = call {result} @{name}({args})", dest.0);
+                }
             }
             Inst::Guard {
                 condition: Value(condition),

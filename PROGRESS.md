@@ -80,8 +80,22 @@ memory use the exact declared layout size. Differential tests cover packed
 values across both mixed-backend call directions, two-byte array elements,
 mutable slice updates, source-order field initialization and bounds traps.
 The CLI accepts named fields for packed interpreter inputs and returns named
-fields in result values and mutable slice snapshots. Three inherited LLVM
-cases still exercise capabilities outside this profile.
+fields in result values and mutable slice snapshots.
+
+Shared IR now handles enum construction, equality, pattern matching and
+`?` propagation with scalar, packed struct and tag-only enum payloads.
+Native calls pass separate payload and tag words. The recursive mixed
+test puts those words on opposite sides of the integer register limit and
+verifies propagation into a different result type. The interpreter batch
+API accepts named variants and typed structured replies. The two inherited
+LLVM enum tests now run and assert observable results. One LLVM test for
+unpacked struct arguments remains ignored.
+
+The packed-record benchmark measured a 25% reduction in runtime with a
+mixed build and an approximately 20 ms increase in build time compared
+with shared Cranelift. The measured workload pays back after about 15
+executions at those medians.
+[Packed workload and raw results](benchmarks/hybrid/README.md#packed-records).
 
 ## Verified snapshot
 

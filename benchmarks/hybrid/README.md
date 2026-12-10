@@ -24,6 +24,41 @@ The initial run pinned CPU 6, so cross-run times also reflect processor
 placement. The fixed-frame LLVM and mixed failures are retained in that
 log. [Initial samples](initial-ae152cf.json), [after the runtime fix](bulk-runtime.json).
 
-There is no break-even runtime on either measured workload. An automatic
-LLVM selector would need a workload where LLVM's runtime benefit pays for
-the added compiler time. Choice remains explicit at the function boundary.
+LLVM had no break-even on these two kernels.
+
+## Packed records
+
+The packed workload updates a 256-element table of two-field records for
+two million iterations. Each iteration combines fields from two neighboring
+records and updates a rolling checksum. A separate Python loop computes the
+expected digest, which each executable checks.
+
+| Route | Build wall (ms) | Run wall (ms) | Instructions | Executable bytes |
+| --- | ---: | ---: | ---: | ---: |
+| Established Cranelift | 9.75 | 5.73 | 64.0 M | 5,528 |
+| Shared Cranelift | 10.20 | 5.74 | 64.0 M | 5,536 |
+| LLVM | 30.49 | 4.30 | 34.0 M | 9,136 |
+| Mixed | 30.35 | 4.32 | 34.0 M | 5,368 |
+
+The table uses compiler `4408f0f`, Clang 23.1.3 and 12 randomized blocks
+pinned to CPU 0. Wall times are medians and instructions are single counters
+from the initial block. Mixed compilation cuts runtime by 25% on this
+kernel. The approximately 20 ms build penalty pays back after about 15 runs
+at the measured medians. The corresponding Cranelift and mixed executable
+processes each peaked at 12 KiB of RSS in the traced sample. The compiler RSS
+in the JSON is for the Segel process. Separate Clang and linker processes
+are outside that memory measure.
+
+[Raw measurements with RSS](packed-records-4408f0f.json) and [initial
+timing and counter replicate](packed-records-4408f0f-replicate.json).
+An intermediate run in the sandbox completed the timing blocks while the
+RSS probes failed because ptrace was unavailable. Its [raw measurements
+and errors](packed-records-4408f0f-sandbox.json) are retained.
+
+```sh
+cargo build --release --locked -p segel --features llvm
+cc -O2 benchmarks/tools/peak-rss.c -o /tmp/segel-peak-rss
+python3 benchmarks/hybrid/run.py --segel target/release/segel \
+  --compiler-revision 4408f0f --workload packed_records --samples 12 \
+  --cpu 0 --perf --peak-rss /tmp/segel-peak-rss --output /tmp/packed-records.json
+```

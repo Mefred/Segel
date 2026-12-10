@@ -1233,7 +1233,6 @@ fn llvm_backend_function_call_matches_model() {
 }
 
 #[cfg(feature = "llvm")]
-#[ignore = "Variant instruction not yet supported in IR->LLVM lowering"]
 #[test]
 fn llvm_backend_enum_variant_matches_model() {
     compare_llvm(
@@ -1244,14 +1243,14 @@ fn llvm_backend_enum_variant_matches_model() {
         pub fn main() -> i32 {
             let c1: Color = pick_red();
             let c2: Color = pick_green();
-            return 0;
+            assert(c1 != c2 && c1 == .Red);
+            return 42;
         }
     "#,
     );
 }
 
 #[cfg(feature = "llvm")]
-#[ignore = "Variant instruction not yet supported in IR->LLVM lowering"]
 #[test]
 fn llvm_backend_enum_call_chain_matches_model() {
     compare_llvm(
@@ -1263,7 +1262,8 @@ fn llvm_backend_enum_call_chain_matches_model() {
         }
         pub fn main() -> i32 {
             let c: Color = pick(0);
-            return 0;
+            assert(c == .Red && pick(7) == .Blue);
+            return 42;
         }
     "#,
     );
@@ -1995,6 +1995,72 @@ fn shared_packed_struct_arrays_and_slices_keep_exact_element_stride() {
             var pairs = [Pair { left: 1, right: 2 }; 1];
             pairs[1].left = fail();
             return 0;
+        }
+        "#,
+        shared_profiles(),
+    );
+}
+
+#[test]
+fn shared_enums_agree_through_recursive_mixed_calls_and_propagation() {
+    let source = r#"
+        enum Fault { Missing, Rejected }
+        struct Code { number: i16, valid: bool }
+        fn parse(allow: bool) -> Result<Code, Fault> {
+            if (allow) return .Ok(Code { number: -32768, valid: true });
+            return .Err(.Rejected);
+        }
+        fn recur(a: u64, b: u64, c: u64, d: u64, e: u64,
+                 input: Result<Code, Fault>, depth: u64) -> Result<Code, Fault> {
+            if (depth == 0) {
+                assert(a == 1 && b == 2 && c == 3 && d == 4 && e == 5);
+                return input;
+            }
+            return recur(a, b, c, d, e, input, depth - 1);
+        }
+        fn promote(allow: bool) -> Result<i32, Fault> ensures(allow || !allow) {
+            let code = recur(1, 2, 3, 4, 5, parse(allow), 3)?;
+            assert(code.valid && code.number == -32768);
+            return .Ok(42);
+        }
+        pub fn main() -> i32 {
+            assert(promote(false) == .Err(.Rejected));
+            assert(promote(false) != .Err(.Missing));
+            match (promote(true)) {
+                .Err(_) => { return 1 / 0; }
+                .Ok(n) => {
+                    let code = parse(true);
+                    return match (code) {
+                        .Ok(value) => n + (value.number as i32) + 32768,
+                        _ => 1 / 0,
+                    };
+                }
+            }
+        }
+    "#;
+    let mut profiles = shared_profiles();
+    if cfg!(feature = "llvm") {
+        for name in ["parse", "recur", "promote", "main"] {
+            let mut options = BuildOptions::new(Optimization::Speed);
+            options
+                .function_backend
+                .insert(name.into(), segel_native::Backend::Llvm);
+            profiles.push(options);
+        }
+    }
+    compare_shared(source, profiles);
+    compare_shared(
+        include_str!("../../../examples/frame.sg"),
+        shared_profiles(),
+    );
+    compare_shared(
+        r#"
+        enum Error { Bad }
+        fn reject() -> Result<i16, Error> = .Err(.Bad);
+        fn test() -> Result<i32, Error> ensures(false) = .Ok((reject()? as i32) / 0);
+        pub fn main() -> i32 {
+            let outcome = test();
+            return match (outcome) { .Ok(n) => n, _ => 1 / 0 };
         }
         "#,
         shared_profiles(),

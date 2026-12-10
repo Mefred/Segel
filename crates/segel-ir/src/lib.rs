@@ -1,7 +1,8 @@
 //! Typed control-flow IR shared by the native backends and interpreter.
 
 use segel_core::{
-    Binary, ByteOrder, Parameter, Span, StructField, StructType, Trap, Type, Unary, ViewType,
+    Binary, ByteOrder, EnumType, Parameter, Span, StructField, StructType, Trap, Type, Unary,
+    ViewType,
 };
 use serde::{Deserialize, Serialize};
 
@@ -118,6 +119,25 @@ pub enum Instruction {
         field: usize,
         value: Value,
     },
+    /// An enum is represented by a 64-bit payload word followed by a 64-bit
+    /// discriminant. Absent payloads have zero bits. Nested tag-only enums
+    /// store their discriminant in the payload word.
+    PackVariant {
+        dest: Value,
+        tag: u32,
+        payload: Option<Value>,
+    },
+    EnumTag {
+        dest: Value,
+        input: Value,
+    },
+    /// Project a variant's declared payload, or return its zero representation
+    /// if the discriminant differs. This operation is total on verified enums.
+    VariantPayload {
+        dest: Value,
+        input: Value,
+        tag: u32,
+    },
     Call {
         dest: Value,
         function: Func,
@@ -198,6 +218,9 @@ impl Instruction {
             | PackStruct { dest, .. }
             | ExtractField { dest, .. }
             | ReplaceField { dest, .. }
+            | PackVariant { dest, .. }
+            | EnumTag { dest, .. }
+            | VariantPayload { dest, .. }
             | Call { dest, .. }
             | Address { dest, .. }
             | Borrow { dest, .. }
@@ -265,6 +288,8 @@ pub struct Module {
     pub entry: Option<Func>,
     pub functions: Vec<IrFunction>,
     pub structs: Vec<Option<StructType>>,
+    #[serde(default)]
+    pub enums: Vec<Option<EnumType>>,
 }
 
 impl Module {
@@ -280,6 +305,36 @@ impl Module {
         self.packed_struct(ty)
             .map_or_else(|| segel_core::Layout::scalar(ty).size, |layout| layout.size)
     }
+
+    pub fn inline_enum(&self, ty: Type) -> Option<&EnumType> {
+        if let Type::Enum(id) = ty {
+            self.enums.get(id as usize)?.as_ref()
+        } else {
+            None
+        }
+    }
+}
+
+fn inline_enum(
+    layout: &EnumType,
+    mut packed_struct: impl FnMut(u32) -> bool,
+    mut tag_only_enum: impl FnMut(u32) -> bool,
+) -> bool {
+    !layout.variants.is_empty()
+        && layout.variants.iter().all(|variant| match variant.payload {
+            Some(Type::Struct(id)) => packed_struct(id),
+            Some(Type::Enum(id)) => tag_only_enum(id),
+            Some(ty) => is_scalar(ty),
+            None => true,
+        })
+}
+
+fn tag_only(layout: &EnumType) -> bool {
+    !layout.variants.is_empty()
+        && layout
+            .variants
+            .iter()
+            .all(|variant| variant.payload.is_none())
 }
 
 pub fn field_bits(field: &StructField) -> (u32, u64) {

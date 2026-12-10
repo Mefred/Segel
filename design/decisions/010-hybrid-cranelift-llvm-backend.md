@@ -69,11 +69,17 @@ optimization level, and links objects with one symbol convention. Slices of
 scalars and packed structs use a pointer followed by an element count on
 x86-64 Linux. Packed scalar-field structs cross calls in one integer register
 while array and slice operations use their declared byte stride.
+Inline enums pass the payload word and discriminant word as separate
+64-bit machine arguments and return the same pair. Giving the words
+separate argument positions keeps this convention consistent when a value
+straddles the call's register and stack arguments.
 The verifier checks value definitions, dominating operands, widths, call
 signatures and read/write permissions. The production Cranelift route remains
 available for unpacked structs, owned storage and hosted I/O.
 
-The scalar and fixed-frame pilot measured higher build times with LLVM and
-hybrid selection and found no runtime benefit. Retain explicit function
-selection while developing workloads that can justify an automatic policy.
+The scalar and fixed-frame pilot found no runtime benefit from LLVM.
+The mixed packed-record kernel was 25% faster and took approximately 20 ms
+longer to build than shared Cranelift, for a break-even near 15 executions
+of that workload. Selection remains explicit while measurements span too
+few kernels to justify a policy.
 [Benchmark protocol and samples](../../benchmarks/hybrid/README.md).

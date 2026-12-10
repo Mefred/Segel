@@ -4,7 +4,7 @@ use segel_core::{Binary, ByteOrder, Type, Unary, ViewType};
 
 use crate::{
     Block, Instruction as Inst, IrFunction, MemoryBase, Module, Terminator, Value, ValueType,
-    comparison, is_scalar, parameter_type,
+    comparison, inline_enum, is_scalar, parameter_type, tag_only,
 };
 
 #[derive(Debug)]
@@ -61,6 +61,20 @@ impl Module {
                 block: None,
                 instruction: None,
                 message: "invalid packed struct layout".into(),
+            });
+        }
+        if self.enums.iter().flatten().any(|layout| {
+            !inline_enum(
+                layout,
+                |id| self.packed_struct(Type::Struct(id)).is_some(),
+                |id| self.inline_enum(Type::Enum(id)).is_some_and(tag_only),
+            )
+        }) {
+            return Err(VerifyError {
+                function: None,
+                block: None,
+                instruction: None,
+                message: "invalid inline enum layout".into(),
             });
         }
         for function in &self.functions {
@@ -137,10 +151,7 @@ impl<'a> Verifier<'a> {
             "unsupported local type",
         )?;
         for array in &function.arrays {
-            self.require(
-                self.is_register(array.element) && array.element != Type::Unit,
-                "invalid array element type",
-            )?;
+            self.require(self.is_element(array.element), "invalid array element type")?;
             self.require(
                 array
                     .length
@@ -156,9 +167,7 @@ impl<'a> Verifier<'a> {
             self.require(
                 match ty {
                     ValueType::Scalar(ty) => self.is_register(ty),
-                    ValueType::View(view) => {
-                        self.is_register(view.element) && view.element != Type::Unit
-                    }
+                    ValueType::View(view) => self.is_element(view.element),
                     _ => false,
                 },
                 "unsupported parameter type",
@@ -299,7 +308,22 @@ impl<'a> Verifier<'a> {
     }
 
     fn is_register(&self, ty: Type) -> bool {
-        is_scalar(ty) || self.module.packed_struct(ty).is_some()
+        is_scalar(ty)
+            || self.module.packed_struct(ty).is_some()
+            || self.module.inline_enum(ty).is_some()
+    }
+
+    fn is_element(&self, ty: Type) -> bool {
+        !matches!(ty, Type::Unit | Type::Enum(_)) && self.is_register(ty)
+    }
+
+    fn enum_layout(&self, value: ValueType) -> Result<&segel_core::EnumType> {
+        if let ValueType::Scalar(ty) = value
+            && let Some(layout) = self.module.inline_enum(ty)
+        {
+            return Ok(layout);
+        }
+        Err(self.error("operation requires an inline enum"))
     }
 
     fn packed(&self, value: ValueType) -> Result<&segel_core::StructType> {
@@ -360,7 +384,9 @@ impl<'a> Verifier<'a> {
                     | Binary::SaturatingAdd
                     | Binary::SaturatingSub => false,
                     Binary::And | Binary::Or => ty == Scalar(Type::Bool),
-                    Binary::Eq | Binary::Ne if ty == Scalar(Type::Bool) => true,
+                    Binary::Eq | Binary::Ne if matches!(ty, Scalar(Type::Bool | Type::Enum(_))) => {
+                        true
+                    }
                     _ => matches!(ty, Scalar(t) if t.width().is_some()),
                 };
                 self.require(valid, "invalid binary operation")?;
@@ -446,6 +472,31 @@ impl<'a> Verifier<'a> {
                     .ok_or_else(|| self.error("unknown struct field"))?;
                 self.operand_type(value, Scalar(field.ty))?;
                 self.expect_type(dest, ty)
+            }
+            Inst::PackVariant { dest, tag, payload } => {
+                let layout = self.enum_layout(self.value_type(dest)?)?;
+                let variant = layout
+                    .variants
+                    .get(tag as usize)
+                    .ok_or_else(|| self.error("unknown enum variant"))?;
+                match (variant.payload, payload) {
+                    (Some(ty), Some(value)) => self.operand_type(value, Scalar(ty)),
+                    (None, None) => Ok(()),
+                    _ => Err(self.error("variant payload does not match its declaration")),
+                }
+            }
+            Inst::EnumTag { dest, input } => {
+                self.enum_layout(self.operand(input)?)?;
+                self.expect_type(dest, Scalar(Type::U64))
+            }
+            Inst::VariantPayload { dest, input, tag } => {
+                let layout = self.enum_layout(self.operand(input)?)?;
+                let ty = layout
+                    .variants
+                    .get(tag as usize)
+                    .and_then(|variant| variant.payload)
+                    .ok_or_else(|| self.error("variant has no payload"))?;
+                self.expect_type(dest, Scalar(ty))
             }
             Inst::Call {
                 dest,
@@ -767,6 +818,33 @@ mod tests {
                 .unwrap_err()
                 .message
                 .contains("does not dominate")
+        );
+    }
+
+    #[test]
+    fn verifies_enum_tags_and_payload_types() {
+        let mut module = lowered("enum Reply { Data(i32), Retry } fn get() -> Reply = .Data(42);");
+        let mut bad_tag = module.clone();
+        let Some(Inst::PackVariant { tag, .. }) =
+            bad_tag.functions[0].blocks[0].instructions.last_mut()
+        else {
+            panic!("expected a variant constructor");
+        };
+        *tag = 7;
+        assert_eq!(
+            bad_tag.verify().unwrap_err().message,
+            "unknown enum variant"
+        );
+
+        let Some(Inst::PackVariant { payload, .. }) =
+            module.functions[0].blocks[0].instructions.last_mut()
+        else {
+            panic!("expected a variant constructor");
+        };
+        *payload = None;
+        assert_eq!(
+            module.verify().unwrap_err().message,
+            "variant payload does not match its declaration"
         );
     }
 

@@ -273,10 +273,15 @@ results have status `return_aggregate` and a value with the struct `name` and
 typed `fields`. Mutable slices of packed structs return one field object for
 every element in the snapshot.
 
+Pass enums as objects such as `{"variant":"Ok","payload":42}` or
+`{"variant":"None"}`. A nested tag-only payload is another variant object.
+Packed struct payloads use named fields. Enum results use
+`{"status":"return_variant","value":{"name":"Result","variant":"Ok","payload":{"type":"i32","value":42}}}`.
+
 Use JSON arrays for slice arguments. A byte slice also accepts
 `{"hex":"112a"}`, where each pair of hex digits denotes one byte. Mutable
 arguments return a `mutated` array with argument positions and typed values,
 including writes preceding a trap. A case can check these values with
 `"expect_mutated":[{"argument":0,"values":[{"type":"u8","value":43}]}]`.
-Host capabilities, unpacked structs, and enums use the established backend
-or reference evaluator where supported.
+Host capabilities, unpacked structs, and enums with unpacked payloads use
+the established backend or reference evaluator where supported.

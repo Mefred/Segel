@@ -8,7 +8,8 @@ use std::{
 use segel_core::{Parameter, Type, Value as CoreValue};
 use segel_ir::{Instruction as Inst, IrFunction, MemoryBase, Terminator, ValueType};
 use segel_native::interpreter::{
-    ExecResult, Input as Argument, Interpreter, Invocation, Mutation, RuntimeValue, SliceValue,
+    EnumPayload, EnumValue, ExecResult, Input as Argument, Interpreter, Invocation, Mutation,
+    RuntimeValue, SliceValue,
 };
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -175,6 +176,14 @@ fn write_function(out: &mut String, index: usize, function: &IrFunction) {
                 Inst::ReplaceField {
                     base, field, value, ..
                 } => writeln!(out, "replace %{}.{}, %{}", base.0, field, value.0),
+                Inst::PackVariant { tag, payload, .. } => match payload {
+                    Some(payload) => writeln!(out, "variant {tag}, %{}", payload.0),
+                    None => writeln!(out, "variant {tag}"),
+                },
+                Inst::EnumTag { input, .. } => writeln!(out, "tag %{}", input.0),
+                Inst::VariantPayload { input, tag, .. } => {
+                    writeln!(out, "payload %{}, {tag}", input.0)
+                }
                 Inst::Call {
                     function,
                     ref arguments,
@@ -384,15 +393,11 @@ impl Engines {
                 };
                 let matched = if case.expect.is_some() || case.expect_mutated.is_some() {
                     Some(
-                        case.expect.map_or(
-                            matches!(
-                                result,
-                                ExecResult::Return(_) | ExecResult::ReturnAggregate { .. }
-                            ),
-                            |expected| result == expected,
-                        ) && case
-                            .expect_mutated
-                            .is_none_or(|expected| mutated == expected),
+                        case.expect
+                            .map_or(result.is_return(), |expected| result == expected)
+                            && case
+                                .expect_mutated
+                                .is_none_or(|expected| mutated == expected),
                     )
                 } else {
                     None
@@ -404,12 +409,9 @@ impl Engines {
                 }
             })
             .collect();
-        let passed = results.iter().all(|case| {
-            case.matched.unwrap_or(matches!(
-                case.result,
-                ExecResult::Return(_) | ExecResult::ReturnAggregate { .. }
-            ))
-        });
+        let passed = results
+            .iter()
+            .all(|case| case.matched.unwrap_or_else(|| case.result.is_return()));
         Ok((passed, json!({"passed": passed, "cases": results})))
     }
 }
@@ -419,6 +421,7 @@ fn convert_arg(parameter: Parameter, value: &Value, module: &segel_ir::Module) -
         Parameter::Scalar(ty @ Type::Struct(_)) => {
             aggregate_arg(ty, value, module).map(Argument::Aggregate)
         }
+        Parameter::Scalar(ty @ Type::Enum(_)) => enum_arg(ty, value, module).map(Argument::Variant),
         Parameter::Scalar(ty) => scalar_arg(ty, value).map(Argument::Scalar),
         Parameter::View(view) => {
             let values = if let Some(items) = value.as_array() {
@@ -452,6 +455,29 @@ fn convert_arg(parameter: Parameter, value: &Value, module: &segel_ir::Module) -
         }
         Parameter::Stream(_) => None,
     }
+}
+
+fn enum_arg(ty: Type, value: &Value, module: &segel_ir::Module) -> Option<EnumValue> {
+    let args = value.as_object()?;
+    let variant = args.get("variant")?.as_str()?;
+    let declaration = module
+        .inline_enum(ty)?
+        .variants
+        .iter()
+        .find(|candidate| candidate.name == variant)?;
+    let payload = match (declaration.payload, args.get("payload")) {
+        (None, None) if args.len() == 1 => None,
+        (Some(ty), Some(value)) if args.len() == 2 => Some(match ty {
+            Type::Enum(_) => EnumPayload::Variant(Box::new(enum_arg(ty, value, module)?)),
+            Type::Struct(_) => EnumPayload::Aggregate(aggregate_arg(ty, value, module)?),
+            _ => EnumPayload::Scalar(scalar_arg(ty, value)?),
+        }),
+        _ => return None,
+    };
+    Some(EnumValue {
+        variant: variant.to_owned(),
+        payload,
+    })
 }
 
 fn aggregate_arg(

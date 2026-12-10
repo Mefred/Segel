@@ -55,12 +55,24 @@ pub(crate) fn lower(
     } else {
         Vec::new()
     };
-    let mut params = builder.block_params(entry).iter().copied();
+    builder.switch_to_block(entry);
+    let mut param_slot = 0;
     for (slot, parameter) in function.parameters.iter().enumerate() {
-        values[slot] = params.next();
-        if matches!(parameter, Parameter::View(_)) {
-            lengths[slot] = params.next();
-        }
+        let first = builder.block_params(entry)[param_slot];
+        param_slot += 1;
+        values[slot] = Some(match parameter {
+            Parameter::Scalar(Type::Enum(_)) => {
+                let tag = builder.block_params(entry)[param_slot];
+                param_slot += 1;
+                builder.ins().iconcat(first, tag)
+            }
+            Parameter::View(_) => {
+                lengths[slot] = Some(builder.block_params(entry)[param_slot]);
+                param_slot += 1;
+                first
+            }
+            _ => first,
+        });
     }
     let locals = function
         .locals
@@ -95,14 +107,21 @@ pub(crate) fn lower(
     };
     emitter.builder.seal_block(entry);
     for (index, block) in function.blocks.iter().enumerate() {
-        emitter.builder.switch_to_block(emitter.blocks[index]);
+        if index != 0 {
+            emitter.builder.switch_to_block(emitter.blocks[index]);
+        }
         for instruction in &block.instructions {
             emitter.instruction(instruction);
         }
         match block.terminator {
             Terminator::Return { value } => {
                 let value = emitter.get(value);
-                emitter.builder.ins().return_(&[value]);
+                if matches!(function.result, Type::Enum(_)) {
+                    let (payload, tag) = emitter.builder.ins().isplit(value);
+                    emitter.builder.ins().return_(&[payload, tag]);
+                } else {
+                    emitter.builder.ins().return_(&[value]);
+                }
             }
             Terminator::Jump { target } => {
                 emitter
@@ -266,7 +285,25 @@ impl Emitter<'_, '_> {
             } => {
                 let a = self.get(left);
                 let b = self.get(right);
-                (dest, self.binary(operator, self.ty(left).signed(), a, b))
+                if matches!(self.ty(left), Type::Enum(_)) {
+                    let (a_payload, a_tag) = self.builder.ins().isplit(a);
+                    let (b_payload, b_tag) = self.builder.ins().isplit(b);
+                    let cc = if operator == Binary::Eq {
+                        IntCC::Equal
+                    } else {
+                        IntCC::NotEqual
+                    };
+                    let payload = self.builder.ins().icmp(cc, a_payload, b_payload);
+                    let tag = self.builder.ins().icmp(cc, a_tag, b_tag);
+                    let result = if operator == Binary::Eq {
+                        self.builder.ins().band(payload, tag)
+                    } else {
+                        self.builder.ins().bor(payload, tag)
+                    };
+                    (dest, result)
+                } else {
+                    (dest, self.binary(operator, self.ty(left).signed(), a, b))
+                }
             }
             Instruction::Overflow {
                 dest,
@@ -355,6 +392,40 @@ impl Emitter<'_, '_> {
                 let retained = self.builder.ins().band_imm_u(base, !(mask << shift) as i64);
                 (dest, self.builder.ins().bor(retained, bits))
             }
+            Instruction::PackVariant { dest, tag, payload } => {
+                let payload = if let Some(value) = payload {
+                    let bits = self.get(value);
+                    match ir_type(self.ty(value)) {
+                        types::I128 => self.builder.ins().isplit(bits).1,
+                        types::I64 => bits,
+                        _ => self.builder.ins().uextend(types::I64, bits),
+                    }
+                } else {
+                    self.builder.ins().iconst(types::I64, 0)
+                };
+                let tag = self.builder.ins().iconst(types::I64, i64::from(tag));
+                (dest, self.builder.ins().iconcat(payload, tag))
+            }
+            Instruction::EnumTag { dest, input } => {
+                let input = self.get(input);
+                (dest, self.builder.ins().isplit(input).1)
+            }
+            Instruction::VariantPayload { dest, input, tag } => {
+                let input = self.get(input);
+                let (payload, tag_bits) = self.builder.ins().isplit(input);
+                let matches = self
+                    .builder
+                    .ins()
+                    .icmp_imm_u(IntCC::Equal, tag_bits, i64::from(tag));
+                let zero = self.builder.ins().iconst(types::I64, 0);
+                let bits = self.builder.ins().select(matches, payload, zero);
+                let result = match ir_type(self.ty(dest)) {
+                    types::I128 => self.builder.ins().iconcat(zero, bits),
+                    types::I64 => bits,
+                    width => self.builder.ins().ireduce(width, bits),
+                };
+                (dest, result)
+            }
             Instruction::Call {
                 dest,
                 function,
@@ -362,16 +433,29 @@ impl Emitter<'_, '_> {
             } => {
                 let mut args = Vec::with_capacity(arguments.len());
                 for &arg in arguments {
-                    args.push(self.get(arg));
-                    if matches!(self.function.values[arg.0 as usize], ValueType::View(_)) {
-                        args.push(self.lengths[arg.0 as usize].expect("verified view"));
+                    let value = self.get(arg);
+                    match self.function.values[arg.0 as usize] {
+                        ValueType::View(_) => args
+                            .extend([value, self.lengths[arg.0 as usize].expect("verified view")]),
+                        ValueType::Scalar(Type::Enum(_)) => {
+                            let (payload, tag) = self.builder.ins().isplit(value);
+                            args.extend([payload, tag]);
+                        }
+                        _ => args.push(value),
                     }
                 }
                 let handle = self
                     .module
                     .declare_func_in_func(self.ids[function.0 as usize], self.builder.func);
                 let call = self.builder.ins().call(handle, &args);
-                (dest, self.builder.inst_results(call)[0])
+                let results = self.builder.inst_results(call);
+                let value = if matches!(self.ty(dest), Type::Enum(_)) {
+                    let (payload, tag) = (results[0], results[1]);
+                    self.builder.ins().iconcat(payload, tag)
+                } else {
+                    results[0]
+                };
+                (dest, value)
             }
             Instruction::Guard {
                 condition,

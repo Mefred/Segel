@@ -3,13 +3,14 @@
 use std::{error::Error, fmt};
 
 use segel_core::{
-    Argument, ArrayBase, Binary, Borrow, ByteOrder, CastMode, Expr, ExprKind, Function, Parameter,
-    Program, Span, Stmt, StmtKind, StructPlace, Trap, Type, Unary, Value as CoreValue, ViewType,
+    Argument, ArrayBase, Binary, Borrow, ByteOrder, CastMode, Expr, ExprKind, Function, MatchArm,
+    Parameter, Program, Span, Stmt, StmtKind, StructPlace, Trap, Type, Unary, Value as CoreValue,
+    ViewType,
 };
 
 use crate::{
     Array, BasicBlock, Block, Func, Instruction as Inst, IrFunction, MemoryBase, Module,
-    OverflowOp, Terminator as Term, Value, ValueType, comparison, is_scalar,
+    OverflowOp, Terminator as Term, Value, ValueType, comparison, inline_enum, is_scalar, tag_only,
 };
 
 #[derive(Debug)]
@@ -40,6 +41,18 @@ pub fn lower_module(checked: &segel_frontend::Module) -> Result<Module> {
             .structs
             .iter()
             .map(|structure| structure.packed_size().map(|_| structure.clone()))
+            .collect(),
+        enums: program
+            .enums
+            .iter()
+            .map(|layout| {
+                inline_enum(
+                    layout,
+                    |id| program.structs[id as usize].packed_size().is_some(),
+                    |id| tag_only(&program.enums[id as usize]),
+                )
+                .then(|| layout.clone())
+            })
             .collect(),
         functions: program
             .functions
@@ -114,10 +127,7 @@ impl<'a> Lower<'a> {
                 element: a.element,
             })
             .collect();
-        if arrays
-            .iter()
-            .any(|array| !lower.is_register(array.element) || array.element == Type::Unit)
-        {
+        if arrays.iter().any(|array| !lower.is_element(array.element)) {
             return Err(lower.unsupported("unpacked aggregate arrays"));
         }
         lower.current = Some(lower.block());
@@ -132,9 +142,7 @@ impl<'a> Lower<'a> {
                     });
                     scalar_slot += 1;
                 }
-                Parameter::View(ty)
-                    if lower.is_register(ty.element) && ty.element != Type::Unit =>
-                {
+                Parameter::View(ty) if lower.is_element(ty.element) => {
                     let view = lower.value(ValueType::View(ty));
                     lower.views.push(Some(view));
                 }
@@ -172,8 +180,19 @@ impl<'a> Lower<'a> {
     }
 
     fn is_register(&self, ty: Type) -> bool {
-        is_scalar(ty)
-            || matches!(ty, Type::Struct(id) if self.program.structs[id as usize].packed_size().is_some())
+        match ty {
+            Type::Enum(id) => inline_enum(
+                &self.program.enums[id as usize],
+                |id| self.program.structs[id as usize].packed_size().is_some(),
+                |id| tag_only(&self.program.enums[id as usize]),
+            ),
+            Type::Struct(id) => self.program.structs[id as usize].packed_size().is_some(),
+            _ => is_scalar(ty),
+        }
+    }
+
+    fn is_element(&self, ty: Type) -> bool {
+        !matches!(ty, Type::Unit | Type::Enum(_)) && self.is_register(ty)
     }
 
     fn block(&mut self) -> Block {
@@ -622,10 +641,115 @@ impl<'a> Lower<'a> {
                 let base = self.expr(base)?;
                 self.extract_field(base, *field)
             }
-            ExprKind::Variant { .. } | ExprKind::Match { .. } | ExprKind::Propagate { .. } => {
-                return Err(self.unsupported("enum expressions"));
+            ExprKind::Variant { ty, tag, payload } => {
+                let ty = Type::Enum(*ty);
+                if !self.is_register(ty) {
+                    return Err(self.unsupported("unpacked enum payloads"));
+                }
+                let payload = payload.as_ref().map(|expr| self.expr(expr)).transpose()?;
+                self.pack_variant(ty, *tag, payload)
+            }
+            ExprKind::Match {
+                input,
+                arms,
+                result,
+            } => {
+                let input = self.expr(input)?;
+                let slot = self.locals.len();
+                self.locals.push(*result);
+                self.match_arms(input, arms, |lower, body| {
+                    let value = lower.expr(body)?;
+                    lower.emit(Inst::WriteLocal { slot, value });
+                    Ok(())
+                })?;
+                self.read_local(slot)
+            }
+            ExprKind::Propagate {
+                input, return_enum, ..
+            } => {
+                let input = self.expr(input)?;
+                let discriminant = self.enum_tag(input);
+                let ok = self.is_variant(discriminant, 0);
+                let resume = self.block();
+                let exit = self.block();
+                self.end(Term::Branch {
+                    condition: ok,
+                    yes: resume,
+                    no: exit,
+                });
+                self.current = Some(exit);
+                let error = self.variant_payload(input, 1);
+                let failure = self.pack_variant(Type::Enum(*return_enum), 1, Some(error));
+                self.return_value(failure);
+                self.current = Some(resume);
+                self.variant_payload(input, 0)
             }
         })
+    }
+
+    fn pack_variant(&mut self, ty: Type, tag: u32, payload: Option<Value>) -> Value {
+        let dest = self.scalar(ty);
+        self.emit(Inst::PackVariant { dest, tag, payload });
+        dest
+    }
+
+    fn enum_tag(&mut self, input: Value) -> Value {
+        let dest = self.scalar(Type::U64);
+        self.emit(Inst::EnumTag { dest, input });
+        dest
+    }
+
+    fn is_variant(&mut self, discriminant: Value, tag: u32) -> Value {
+        let tag = self.constant(Type::U64, u64::from(tag));
+        self.raw_binary(Binary::Eq, discriminant, tag)
+    }
+
+    fn variant_payload(&mut self, input: Value, tag: u32) -> Value {
+        let Type::Enum(id) = self.ty(input) else {
+            unreachable!("checked enum projection");
+        };
+        let ty = self.program.enums[id as usize].variants[tag as usize]
+            .payload
+            .expect("checked payload");
+        let dest = self.scalar(ty);
+        self.emit(Inst::VariantPayload { dest, input, tag });
+        dest
+    }
+
+    fn match_arms<T>(
+        &mut self,
+        input: Value,
+        arms: &[MatchArm<T>],
+        mut lower: impl FnMut(&mut Self, &T) -> Result<()>,
+    ) -> Result<()> {
+        let discriminant = (arms.len() > 1).then(|| self.enum_tag(input));
+        let join = self.block();
+        let mut falls_through = false;
+        for (index, arm) in arms.iter().enumerate() {
+            let next = if index + 1 < arms.len() {
+                let condition =
+                    self.is_variant(discriminant.unwrap(), arm.tag.expect("checked arm order"));
+                let yes = self.block();
+                let no = self.block();
+                self.end(Term::Branch { condition, yes, no });
+                self.current = Some(yes);
+                Some(no)
+            } else {
+                None
+            };
+            if let Some(slot) = arm.bind {
+                let value = self.variant_payload(input, arm.tag.expect("checked binder"));
+                self.emit(Inst::WriteLocal { slot, value });
+            }
+            lower(self, &arm.body)?;
+            if self.current.is_some() {
+                self.jump(join);
+                falls_through = true;
+            }
+            self.current = next;
+        }
+        self.current = falls_through.then_some(join);
+        Ok(())
     }
 
     fn extract_field(&mut self, base: Value, field: usize) -> Value {
@@ -853,7 +977,10 @@ impl<'a> Lower<'a> {
                     _ => unreachable!("checked struct place"),
                 }
             }
-            StmtKind::Match { .. } => return Err(self.unsupported("enum matches")),
+            StmtKind::Match { input, arms } => {
+                let input = self.expr(input)?;
+                self.match_arms(input, arms, |lower, body| lower.statements(body))?;
+            }
         }
         Ok(())
     }

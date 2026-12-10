@@ -103,6 +103,11 @@ pub enum ExecResult {
         name: String,
         fields: BTreeMap<String, RuntimeValue>,
     },
+    ReturnVariant {
+        name: String,
+        #[serde(flatten)]
+        value: EnumValue,
+    },
     Trap {
         kind: Trap,
         span: Span,
@@ -114,9 +119,34 @@ pub enum ExecResult {
     InvalidIr(String),
 }
 
+impl ExecResult {
+    pub fn is_return(&self) -> bool {
+        matches!(
+            self,
+            Self::Return(_) | Self::ReturnAggregate { .. } | Self::ReturnVariant { .. }
+        )
+    }
+}
+
 pub enum Input {
     Scalar(RuntimeValue),
     Slice(Vec<SliceValue>),
+    Aggregate(BTreeMap<String, RuntimeValue>),
+    Variant(EnumValue),
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize, Serialize)]
+pub struct EnumValue {
+    pub variant: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub payload: Option<EnumPayload>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(untagged)]
+pub enum EnumPayload {
+    Scalar(RuntimeValue),
+    Variant(Box<EnumValue>),
     Aggregate(BTreeMap<String, RuntimeValue>),
 }
 
@@ -158,7 +188,8 @@ pub struct Interpreter {
 struct FrameLayout {
     arrays: Vec<usize>,
     array_bytes: usize,
-    has_views: bool,
+    has_extra: bool,
+    has_enum_locals: bool,
     total_bytes: usize,
 }
 
@@ -172,15 +203,20 @@ impl FrameLayout {
                 .checked_add(array.length as usize * array.stride(module) as usize)
                 .ok_or("frame layout exceeds address space")?;
         }
-        let has_views = function
-            .values
-            .iter()
-            .any(|value| matches!(value, ValueType::View(_)));
+        let has_extra = function.values.iter().copied().any(has_extra_word);
+        let has_enum_locals = function.locals.iter().any(|ty| matches!(ty, Type::Enum(_)));
         let regs = function
             .values
             .len()
-            .checked_mul(if has_views { 2 } else { 1 })
-            .and_then(|size| size.checked_add(function.locals.len()))
+            .checked_mul(if has_extra { 2 } else { 1 })
+            .and_then(|size| {
+                let local_words =
+                    function
+                        .locals
+                        .len()
+                        .checked_mul(if has_enum_locals { 2 } else { 1 })?;
+                size.checked_add(local_words)
+            })
             .and_then(|words| words.checked_mul(8))
             .ok_or("frame layout exceeds address space")?;
         let total_bytes = array_bytes
@@ -190,10 +226,15 @@ impl FrameLayout {
         Ok(Self {
             arrays,
             array_bytes,
-            has_views,
+            has_extra,
+            has_enum_locals,
             total_bytes,
         })
     }
+}
+
+fn has_extra_word(ty: ValueType) -> bool {
+    matches!(ty, ValueType::View(_) | ValueType::Scalar(Type::Enum(_)))
 }
 
 struct Frame {
@@ -203,7 +244,8 @@ struct Frame {
     return_to: Option<Value>,
     registers: Vec<u64>,
     locals: Vec<u64>,
-    lengths: Vec<u64>,
+    extra: Vec<u64>,
+    local_tags: Vec<u64>,
     memory_base: usize,
 }
 
@@ -224,10 +266,18 @@ impl Frame {
             return_to,
             registers: vec![0; code.values.len()],
             locals: vec![0; code.locals.len()],
-            lengths: vec![
+            extra: vec![
                 0;
-                if layout.has_views {
+                if layout.has_extra {
                     code.values.len()
+                } else {
+                    0
+                }
+            ],
+            local_tags: vec![
+                0;
+                if layout.has_enum_locals {
+                    code.locals.len()
                 } else {
                     0
                 }
@@ -242,6 +292,14 @@ impl Frame {
 
     fn set(&mut self, value: Value, bits: u64) {
         self.registers[value.0 as usize] = bits;
+    }
+
+    fn extra(&self, value: Value) -> u64 {
+        self.extra[value.0 as usize]
+    }
+
+    fn set_extra(&mut self, value: Value, bits: u64) {
+        self.extra[value.0 as usize] = bits;
     }
 }
 
@@ -332,6 +390,14 @@ impl Interpreter {
                     };
                     registers.push((bits, None));
                 }
+                (Parameter::Scalar(ty @ Type::Enum(_)), Input::Variant(value)) => {
+                    let Some((payload, tag)) = encode_variant(&self.module, ty, &value) else {
+                        return Invocation::failed(ExecResult::InvalidInvocation(format!(
+                            "incorrect variant or payload in argument {index}"
+                        )));
+                    };
+                    registers.push((payload, Some(tag)));
+                }
                 (Parameter::View(view), Input::Slice(values)) => {
                     let stride = self.module.storage_size(view.element) as usize;
                     if values.len() > (self.max_memory - initial_bytes - memory.len()) / stride {
@@ -368,10 +434,10 @@ impl Interpreter {
             }
         }
         let mut initial = Frame::new(function, code, &layouts[function], None, &mut memory);
-        for (index, (bits, length)) in registers.into_iter().enumerate() {
+        for (index, (bits, extra)) in registers.into_iter().enumerate() {
             initial.registers[index] = bits;
-            if let Some(length) = length {
-                initial.lengths[index] = length;
+            if let Some(extra) = extra {
+                initial.extra[index] = extra;
             }
         }
 
@@ -441,8 +507,8 @@ impl Interpreter {
                     let caller = stack.last().unwrap();
                     for (index, &value) in arguments.iter().enumerate() {
                         called.registers[index] = caller.get(value);
-                        if matches!(code.values[value.0 as usize], ValueType::View(_)) {
-                            called.lengths[index] = caller.lengths[value.0 as usize];
+                        if has_extra_word(code.values[value.0 as usize]) {
+                            called.extra[index] = caller.extra(value);
                         }
                     }
                     stack.push(called);
@@ -462,17 +528,28 @@ impl Interpreter {
             match block.terminator {
                 Terminator::Return { value } => {
                     let result = frame.get(value);
+                    let tag = matches!(code.result, Type::Enum(_)).then(|| frame.extra(value));
                     let return_to = frame.return_to;
                     used -= layouts[frame.function].total_bytes;
                     memory.truncate(frame.memory_base);
                     stack.pop();
                     if let Some(dest) = return_to {
-                        stack.last_mut().unwrap().set(dest, result);
+                        let caller = stack.last_mut().unwrap();
+                        caller.set(dest, result);
+                        if let Some(tag) = tag {
+                            caller.set_extra(dest, tag);
+                        }
                     } else {
                         if let Some(layout) = self.module.packed_struct(code.result) {
                             return ExecResult::ReturnAggregate {
                                 name: layout.name.clone(),
                                 fields: decode_fields(layout, result),
+                            };
+                        }
+                        if let Some(tag) = tag {
+                            return ExecResult::ReturnVariant {
+                                name: self.module.inline_enum(code.result).unwrap().name.clone(),
+                                value: decode_variant(&self.module, code.result, result, tag),
                             };
                         }
                         return ExecResult::Return(RuntimeValue::from_bits(code.result, result));
@@ -505,9 +582,17 @@ fn execute(
     };
     let (dest, result) = match *inst {
         Instruction::Constant { dest, bits, .. } => (dest, bits),
-        Instruction::ReadLocal { dest, slot } => (dest, frame.locals[slot]),
+        Instruction::ReadLocal { dest, slot } => {
+            if matches!(ty(dest), Type::Enum(_)) {
+                frame.set_extra(dest, frame.local_tags[slot]);
+            }
+            (dest, frame.locals[slot])
+        }
         Instruction::WriteLocal { slot, value } => {
             frame.locals[slot] = frame.get(value);
+            if matches!(ty(value), Type::Enum(_)) {
+                frame.local_tags[slot] = frame.extra(value);
+            }
             return Ok(());
         }
         Instruction::Unary {
@@ -521,10 +606,15 @@ fn execute(
             left,
             right,
         } => {
-            let result =
+            let result = if matches!(ty(left), Type::Enum(_)) {
+                let equal =
+                    frame.get(left) == frame.get(right) && frame.extra(left) == frame.extra(right);
+                u64::from(equal == (operator == segel_core::Binary::Eq))
+            } else {
                 binary(operator, ty(left), frame.get(left), frame.get(right)).ok_or_else(|| {
                     ExecResult::InvalidIr("integer operation reached without its guard".into())
-                })?;
+                })?
+            };
             (dest, result)
         }
         Instruction::Overflow {
@@ -549,10 +639,13 @@ fn execute(
             condition,
             yes,
             no,
-        } => (
-            dest,
-            frame.get(if frame.get(condition) != 0 { yes } else { no }),
-        ),
+        } => {
+            let input = if frame.get(condition) != 0 { yes } else { no };
+            if matches!(ty(dest), Type::Enum(_)) {
+                frame.set_extra(dest, frame.extra(input));
+            }
+            (dest, frame.get(input))
+        }
         Instruction::PackStruct { dest, ref fields } => {
             let info = module
                 .packed_struct(ty(dest))
@@ -585,6 +678,31 @@ fn execute(
                 dest,
                 (frame.get(base) & !(mask << shift)) | (frame.get(value) << shift),
             )
+        }
+        Instruction::PackVariant { dest, tag, payload } => {
+            frame.set_extra(dest, u64::from(tag));
+            let bits = payload.map_or(0, |value| {
+                if matches!(ty(value), Type::Enum(_)) {
+                    frame.extra(value)
+                } else {
+                    frame.get(value)
+                }
+            });
+            (dest, bits)
+        }
+        Instruction::EnumTag { dest, input } => (dest, frame.extra(input)),
+        Instruction::VariantPayload { dest, input, tag } => {
+            let bits = if frame.extra(input) == u64::from(tag) {
+                frame.get(input)
+            } else {
+                0
+            };
+            if matches!(ty(dest), Type::Enum(_)) {
+                frame.set_extra(dest, bits);
+                (dest, 0)
+            } else {
+                (dest, bits)
+            }
         }
         Instruction::Guard {
             condition,
@@ -633,10 +751,10 @@ fn execute(
                 ptr += start * u64::from(stride);
                 length = end - start;
             }
-            frame.lengths[dest.0 as usize] = length;
+            frame.set_extra(dest, length);
             (dest, ptr)
         }
-        Instruction::ViewLength { dest, view } => (dest, frame.lengths[view.0 as usize]),
+        Instruction::ViewLength { dest, view } => (dest, frame.extra(view)),
         Instruction::Load {
             dest,
             address,
@@ -727,10 +845,45 @@ fn frame_memory(
             };
             (
                 frame.get(view),
-                frame.lengths[view.0 as usize],
+                frame.extra(view),
                 module.storage_size(ty.element),
             )
         }
+    }
+}
+
+fn encode_variant(module: &Module, ty: Type, value: &EnumValue) -> Option<(u64, u64)> {
+    let layout = module.inline_enum(ty)?;
+    let (tag, variant) = layout
+        .variants
+        .iter()
+        .enumerate()
+        .find(|(_, variant)| variant.name == value.variant)?;
+    let bits = match (variant.payload, &value.payload) {
+        (None, None) => 0,
+        (Some(ty), Some(EnumPayload::Scalar(value))) if ty == value.ty() => value.bits(),
+        (Some(ty @ Type::Struct(_)), Some(EnumPayload::Aggregate(fields))) => {
+            encode_fields(module, ty, fields)?
+        }
+        (Some(ty @ Type::Enum(_)), Some(EnumPayload::Variant(inner))) => {
+            encode_variant(module, ty, inner)?.1
+        }
+        _ => return None,
+    };
+    Some((bits, tag as u64))
+}
+
+fn decode_variant(module: &Module, ty: Type, bits: u64, tag: u64) -> EnumValue {
+    let variant = &module.inline_enum(ty).unwrap().variants[tag as usize];
+    EnumValue {
+        variant: variant.name.clone(),
+        payload: variant.payload.map(|ty| match ty {
+            Type::Enum(_) => EnumPayload::Variant(Box::new(decode_variant(module, ty, 0, bits))),
+            Type::Struct(_) => {
+                EnumPayload::Aggregate(decode_fields(module.packed_struct(ty).unwrap(), bits))
+            }
+            _ => EnumPayload::Scalar(RuntimeValue::from_bits(ty, bits)),
+        }),
     }
 }
 

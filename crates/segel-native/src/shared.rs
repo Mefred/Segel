@@ -79,6 +79,9 @@ fn cranelift(
         let mut signature = module.make_signature();
         for &param in &function.parameters {
             match param {
+                segel_core::Parameter::Scalar(segel_core::Type::Enum(_)) => {
+                    signature.params.extend([AbiParam::new(types::I64); 2]);
+                }
                 segel_core::Parameter::Scalar(ty) => {
                     signature.params.push(AbiParam::new(ir_type(ty)))
                 }
@@ -88,9 +91,13 @@ fn cranelift(
                 segel_core::Parameter::Stream(_) => unreachable!("verified signature"),
             }
         }
-        signature
-            .returns
-            .push(AbiParam::new(ir_type(function.result)));
+        if matches!(function.result, segel_core::Type::Enum(_)) {
+            signature.returns.extend([AbiParam::new(types::I64); 2]);
+        } else {
+            signature
+                .returns
+                .push(AbiParam::new(ir_type(function.result)));
+        }
         let linkage = if !included[index] {
             Linkage::Import
         } else if Some(index) == entry || count != included.len() {
