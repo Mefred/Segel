@@ -1,0 +1,3262 @@
+{
+  "metadata": {
+    "model": "qwen2.5-coder:3b",
+    "base_url": "http://127.0.0.1:11434",
+    "platform": "Linux-7.2.11-arch1-1-x86_64-with-glibc2.44",
+    "compiler_sha256": "a160e751e8a068597d9a5d68c8130e62137e5d576bc8f6b8b96d6deda709790a",
+    "seed": 1729,
+    "temperature": 0.15,
+    "attempt_limit": 3,
+    "context": "focused",
+    "trial_limit": 2,
+    "timeout_seconds": 120,
+    "toolchains": {
+      "rustc": "rustc 1.99.0 (b940084d7 2026-09-28)",
+      "gcc": "gcc (GCC) 16.2.1 20260810",
+      "g++": "g++ (GCC) 16.2.1 20260810",
+      "ollama": "ollama version is 0.24.0"
+    }
+  },
+  "results": [
+    {
+      "task": "clamped_sum",
+      "spec": "Return the sum of x and y clamped to [-25, 25]. Both inputs are in [-500, 500].",
+      "cases": [
+        [
+          -25,
+          0,
+          -25
+        ],
+        [
+          25,
+          0,
+          25
+        ],
+        [
+          0,
+          0,
+          0
+        ],
+        [
+          169,
+          406,
+          25
+        ],
+        [
+          -454,
+          -80,
+          -25
+        ],
+        [
+          13,
+          -32,
+          -19
+        ],
+        [
+          -327,
+          183,
+          -25
+        ],
+        [
+          -441,
+          -314,
+          -25
+        ],
+        [
+          388,
+          -201,
+          25
+        ],
+        [
+          32,
+          -129,
+          -25
+        ],
+        [
+          394,
+          387,
+          25
+        ],
+        [
+          -207,
+          -288,
+          -25
+        ],
+        [
+          458,
+          348,
+          25
+        ],
+        [
+          424,
+          -341,
+          25
+        ],
+        [
+          370,
+          248,
+          25
+        ],
+        [
+          61,
+          11,
+          25
+        ],
+        [
+          -495,
+          128,
+          -25
+        ],
+        [
+          -33,
+          -121,
+          -25
+        ],
+        [
+          -95,
+          -137,
+          -25
+        ],
+        [
+          257,
+          203,
+          25
+        ],
+        [
+          234,
+          279,
+          25
+        ],
+        [
+          -80,
+          136,
+          25
+        ],
+        [
+          -140,
+          61,
+          -25
+        ],
+        [
+          -272,
+          -89,
+          -25
+        ],
+        [
+          339,
+          -443,
+          -25
+        ],
+        [
+          88,
+          -447,
+          -25
+        ],
+        [
+          354,
+          409,
+          25
+        ],
+        [
+          223,
+          120,
+          25
+        ],
+        [
+          -401,
+          463,
+          25
+        ],
+        [
+          54,
+          353,
+          25
+        ],
+        [
+          444,
+          -114,
+          25
+        ],
+        [
+          416,
+          243,
+          25
+        ],
+        [
+          122,
+          83,
+          25
+        ],
+        [
+          468,
+          310,
+          25
+        ],
+        [
+          488,
+          -195,
+          25
+        ],
+        [
+          -141,
+          316,
+          25
+        ],
+        [
+          473,
+          -495,
+          -22
+        ],
+        [
+          80,
+          -204,
+          -25
+        ],
+        [
+          87,
+          471,
+          25
+        ],
+        [
+          493,
+          343,
+          25
+        ],
+        [
+          -31,
+          374,
+          25
+        ],
+        [
+          479,
+          101,
+          25
+        ],
+        [
+          -9,
+          -77,
+          -25
+        ],
+        [
+          -40,
+          -56,
+          -25
+        ],
+        [
+          -263,
+          -494,
+          -25
+        ],
+        [
+          -218,
+          -98,
+          -25
+        ],
+        [
+          -386,
+          434,
+          25
+        ],
+        [
+          -284,
+          -323,
+          -25
+        ],
+        [
+          -32,
+          -204,
+          -25
+        ],
+        [
+          476,
+          73,
+          25
+        ],
+        [
+          -24,
+          -392,
+          -25
+        ]
+      ],
+      "workflow": "segel-session",
+      "repetition": 0,
+      "wall_ms": 21579.961798,
+      "solved": false,
+      "attempts": [
+        {
+          "attempt": 1,
+          "prompt": "Return a Segel block beginning with { and ending with }. Omit the function header and Markdown.\n\nTask\nReturn the sum of x and y clamped to [-25, 25]. Both inputs are in [-500, 500].\n\nReference\nSegel uses explicit return statements with semicolons, and parentheses around conditions. Use let for immutable locals and var for mutable locals. Operators +, -, *, /, %, < and > use their ordinary signed-integer meaning. Follow this exact shape for the answer (this is an unrelated example):\n{\n    if (x < y) { return x; }\n    return y;\n}\n",
+          "generation": {
+            "ok": true,
+            "wall_ms": 8176.234283,
+            "error": null,
+            "observed": {
+              "model": "qwen2.5-coder:3b",
+              "created_at": "2026-12-10T17:25:47.287734436Z",
+              "done": true,
+              "done_reason": "stop",
+              "total_duration": 8159491154,
+              "load_duration": 153275115,
+              "prompt_eval_count": 164,
+              "prompt_eval_duration": 4509765077,
+              "eval_count": 53,
+              "eval_duration": 3417237874
+            },
+            "text": "{\n    let clampedX = Math.max(-25, Math.min(x, 25));\n    let clampedY = Math.max(-25, Math.min(y, 25));\n    return clampedX + clampedY;\n}",
+            "thinking_chars": 0
+          },
+          "output": "{\n    let clampedX = Math.max(-25, Math.min(x, 25));\n    let clampedY = Math.max(-25, Math.min(y, 25));\n    return clampedX + clampedY;\n}",
+          "edit": {
+            "wall_ms": 0.216351,
+            "input_bytes": 247,
+            "output_bytes": 141,
+            "reply": {
+              "candidate_diagnostic": {
+                "code": "S0002",
+                "message": "expected `;`",
+                "span": {
+                  "end": 62,
+                  "start": 61
+                }
+              },
+              "protocol": 1,
+              "status": "rejected",
+              "version": 1
+            }
+          },
+          "diagnostic": "{'code': 'S0002', 'message': 'expected `;`', 'span': {'end': 62, 'start': 61}}"
+        },
+        {
+          "attempt": 2,
+          "prompt": "Return a Segel block beginning with { and ending with }. Omit the function header and Markdown.\n\nTask\nReturn the sum of x and y clamped to [-25, 25]. Both inputs are in [-500, 500].\n\nReference\nSegel uses explicit return statements with semicolons, and parentheses around conditions. Use let for immutable locals and var for mutable locals. Operators +, -, *, /, %, < and > use their ordinary signed-integer meaning. Follow this exact shape for the answer (this is an unrelated example):\n{\n    if (x < y) { return x; }\n    return y;\n}\n\nPrevious code\n{\n    let clampedX = Math.max(-25, Math.min(x, 25));\n    let clampedY = Math.max(-25, Math.min(y, 25));\n    return clampedX + clampedY;\n}\n\nValidation failure\n{'code': 'S0002', 'message': 'expected `;`', 'span': {'end': 62, 'start': 61}}\nRepair the previous code.\n",
+          "generation": {
+            "ok": true,
+            "wall_ms": 7580.143653,
+            "error": null,
+            "observed": {
+              "model": "qwen2.5-coder:3b",
+              "created_at": "2026-12-10T17:25:54.867797226Z",
+              "done": true,
+              "done_reason": "stop",
+              "total_duration": 7576445400,
+              "load_duration": 148213764,
+              "prompt_eval_count": 263,
+              "prompt_eval_duration": 3619277502,
+              "eval_count": 53,
+              "eval_duration": 3733891529
+            },
+            "text": "{\n    let clampedX = Math.max(-25, Math.min(x, 25));\n    let clampedY = Math.max(-25, Math.min(y, 25));\n    return clampedX + clampedY;\n}",
+            "thinking_chars": 0
+          },
+          "output": "{\n    let clampedX = Math.max(-25, Math.min(x, 25));\n    let clampedY = Math.max(-25, Math.min(y, 25));\n    return clampedX + clampedY;\n}",
+          "edit": {
+            "wall_ms": 0.231884,
+            "input_bytes": 247,
+            "output_bytes": 141,
+            "reply": {
+              "candidate_diagnostic": {
+                "code": "S0002",
+                "message": "expected `;`",
+                "span": {
+                  "end": 62,
+                  "start": 61
+                }
+              },
+              "protocol": 1,
+              "status": "rejected",
+              "version": 1
+            }
+          },
+          "diagnostic": "{'code': 'S0002', 'message': 'expected `;`', 'span': {'end': 62, 'start': 61}}"
+        },
+        {
+          "attempt": 3,
+          "prompt": "Return a Segel block beginning with { and ending with }. Omit the function header and Markdown.\n\nTask\nReturn the sum of x and y clamped to [-25, 25]. Both inputs are in [-500, 500].\n\nReference\nSegel uses explicit return statements with semicolons, and parentheses around conditions. Use let for immutable locals and var for mutable locals. Operators +, -, *, /, %, < and > use their ordinary signed-integer meaning. Follow this exact shape for the answer (this is an unrelated example):\n{\n    if (x < y) { return x; }\n    return y;\n}\n\nPrevious code\n{\n    let clampedX = Math.max(-25, Math.min(x, 25));\n    let clampedY = Math.max(-25, Math.min(y, 25));\n    return clampedX + clampedY;\n}\n\nValidation failure\n{'code': 'S0002', 'message': 'expected `;`', 'span': {'end': 62, 'start': 61}}\nRepair the previous code.\n",
+          "generation": {
+            "ok": true,
+            "wall_ms": 5814.38345,
+            "error": null,
+            "observed": {
+              "model": "qwen2.5-coder:3b",
+              "created_at": "2026-12-10T17:26:00.678332976Z",
+              "done": true,
+              "done_reason": "stop",
+              "total_duration": 5806204936,
+              "load_duration": 146965162,
+              "prompt_eval_count": 263,
+              "prompt_eval_duration": 87899107,
+              "eval_count": 53,
+              "eval_duration": 5468782319
+            },
+            "text": "{\n    let clampedX = Math.max(-25, Math.min(x, 25));\n    let clampedY = Math.max(-25, Math.min(y, 25));\n    return clampedX + clampedY;\n}",
+            "thinking_chars": 0
+          },
+          "output": "{\n    let clampedX = Math.max(-25, Math.min(x, 25));\n    let clampedY = Math.max(-25, Math.min(y, 25));\n    return clampedX + clampedY;\n}",
+          "edit": {
+            "wall_ms": 0.202793,
+            "input_bytes": 247,
+            "output_bytes": 141,
+            "reply": {
+              "candidate_diagnostic": {
+                "code": "S0002",
+                "message": "expected `;`",
+                "span": {
+                  "end": 62,
+                  "start": 61
+                }
+              },
+              "protocol": 1,
+              "status": "rejected",
+              "version": 1
+            }
+          },
+          "diagnostic": "{'code': 'S0002', 'message': 'expected `;`', 'span': {'end': 62, 'start': 61}}"
+        }
+      ],
+      "session_open": {
+        "wall_ms": 1.324788,
+        "input_bytes": 75,
+        "output_bytes": 54,
+        "reply": {
+          "protocol": 1,
+          "status": "ok",
+          "valid": true,
+          "version": 1
+        }
+      }
+    },
+    {
+      "task": "clamped_sum",
+      "spec": "Return the sum of x and y clamped to [-25, 25]. Both inputs are in [-500, 500].",
+      "cases": [
+        [
+          -25,
+          0,
+          -25
+        ],
+        [
+          25,
+          0,
+          25
+        ],
+        [
+          0,
+          0,
+          0
+        ],
+        [
+          169,
+          406,
+          25
+        ],
+        [
+          -454,
+          -80,
+          -25
+        ],
+        [
+          13,
+          -32,
+          -19
+        ],
+        [
+          -327,
+          183,
+          -25
+        ],
+        [
+          -441,
+          -314,
+          -25
+        ],
+        [
+          388,
+          -201,
+          25
+        ],
+        [
+          32,
+          -129,
+          -25
+        ],
+        [
+          394,
+          387,
+          25
+        ],
+        [
+          -207,
+          -288,
+          -25
+        ],
+        [
+          458,
+          348,
+          25
+        ],
+        [
+          424,
+          -341,
+          25
+        ],
+        [
+          370,
+          248,
+          25
+        ],
+        [
+          61,
+          11,
+          25
+        ],
+        [
+          -495,
+          128,
+          -25
+        ],
+        [
+          -33,
+          -121,
+          -25
+        ],
+        [
+          -95,
+          -137,
+          -25
+        ],
+        [
+          257,
+          203,
+          25
+        ],
+        [
+          234,
+          279,
+          25
+        ],
+        [
+          -80,
+          136,
+          25
+        ],
+        [
+          -140,
+          61,
+          -25
+        ],
+        [
+          -272,
+          -89,
+          -25
+        ],
+        [
+          339,
+          -443,
+          -25
+        ],
+        [
+          88,
+          -447,
+          -25
+        ],
+        [
+          354,
+          409,
+          25
+        ],
+        [
+          223,
+          120,
+          25
+        ],
+        [
+          -401,
+          463,
+          25
+        ],
+        [
+          54,
+          353,
+          25
+        ],
+        [
+          444,
+          -114,
+          25
+        ],
+        [
+          416,
+          243,
+          25
+        ],
+        [
+          122,
+          83,
+          25
+        ],
+        [
+          468,
+          310,
+          25
+        ],
+        [
+          488,
+          -195,
+          25
+        ],
+        [
+          -141,
+          316,
+          25
+        ],
+        [
+          473,
+          -495,
+          -22
+        ],
+        [
+          80,
+          -204,
+          -25
+        ],
+        [
+          87,
+          471,
+          25
+        ],
+        [
+          493,
+          343,
+          25
+        ],
+        [
+          -31,
+          374,
+          25
+        ],
+        [
+          479,
+          101,
+          25
+        ],
+        [
+          -9,
+          -77,
+          -25
+        ],
+        [
+          -40,
+          -56,
+          -25
+        ],
+        [
+          -263,
+          -494,
+          -25
+        ],
+        [
+          -218,
+          -98,
+          -25
+        ],
+        [
+          -386,
+          434,
+          25
+        ],
+        [
+          -284,
+          -323,
+          -25
+        ],
+        [
+          -32,
+          -204,
+          -25
+        ],
+        [
+          476,
+          73,
+          25
+        ],
+        [
+          -24,
+          -392,
+          -25
+        ]
+      ],
+      "workflow": "segel-source",
+      "repetition": 0,
+      "wall_ms": 27234.271699,
+      "solved": false,
+      "attempts": [
+        {
+          "attempt": 1,
+          "prompt": "Return only a Segel function beginning with `fn solve(x: i32, y: i32) -> i32 {` and ending with `}`. Use a block body, omit main and Markdown.\n\nTask\nReturn the sum of x and y clamped to [-25, 25]. Both inputs are in [-500, 500].\n\nReference\nSegel uses explicit return statements with semicolons, and parentheses around conditions. Use let for immutable locals and var for mutable locals. Operators +, -, *, /, %, < and > use their ordinary signed-integer meaning. Follow this exact shape for the answer (this is an unrelated example):\nfn smaller(x: i32, y: i32) -> i32 {\n    if (x < y) { return x; }\n    return y;\n}\n",
+          "generation": {
+            "ok": true,
+            "wall_ms": 12329.503014,
+            "error": null,
+            "observed": {
+              "model": "qwen2.5-coder:3b",
+              "created_at": "2026-12-10T17:26:13.018976758Z",
+              "done": true,
+              "done_reason": "stop",
+              "total_duration": 12324529823,
+              "load_duration": 368764020,
+              "prompt_eval_count": 207,
+              "prompt_eval_duration": 6663337824,
+              "eval_count": 69,
+              "eval_duration": 5184446010
+            },
+            "text": "```rust\nfn solve(x: i32, y: i32) -> i32 {\n    let clamped_x = x.clamp(-25, 25);\n    let clamped_y = y.clamp(-25, 25);\n    return clamped_x + clamped_y;\n}\n```",
+            "thinking_chars": 0
+          },
+          "output": "fn solve(x: i32, y: i32) -> i32 {\n    let clamped_x = x.clamp(-25, 25);\n    let clamped_y = y.clamp(-25, 25);\n    return clamped_x + clamped_y;\n}",
+          "development_native": {
+            "build": {
+              "cmd": [
+                "/tmp/segel-audit-model-pilot",
+                "build",
+                "/tmp/segel-matched-7awep6ys/candidate.sg",
+                "-o",
+                "/tmp/segel-matched-7awep6ys/program"
+              ],
+              "rc": 1,
+              "wall_ms": 2.392915,
+              "cpu_ms": 1.66,
+              "wait4_peak_kib": 34012,
+              "stdout": "",
+              "stderr": "/tmp/segel-matched-7awep6ys/candidate.sg:2:28: [S0002] expected `;`\n",
+              "error": null
+            },
+            "run": null,
+            "executable_bytes": null
+          },
+          "diagnostic": "/tmp/segel-matched-7awep6ys/candidate.sg:2:28: [S0002] expected `;`\n"
+        },
+        {
+          "attempt": 2,
+          "prompt": "Return only a Segel function beginning with `fn solve(x: i32, y: i32) -> i32 {` and ending with `}`. Use a block body, omit main and Markdown.\n\nTask\nReturn the sum of x and y clamped to [-25, 25]. Both inputs are in [-500, 500].\n\nReference\nSegel uses explicit return statements with semicolons, and parentheses around conditions. Use let for immutable locals and var for mutable locals. Operators +, -, *, /, %, < and > use their ordinary signed-integer meaning. Follow this exact shape for the answer (this is an unrelated example):\nfn smaller(x: i32, y: i32) -> i32 {\n    if (x < y) { return x; }\n    return y;\n}\n\nPrevious code\nfn solve(x: i32, y: i32) -> i32 {\n    let clamped_x = x.clamp(-25, 25);\n    let clamped_y = y.clamp(-25, 25);\n    return clamped_x + clamped_y;\n}\n\nValidation failure\n/tmp/segel-matched-7awep6ys/candidate.sg:2:28: [S0002] expected `;`\n\nRepair the previous code.\n",
+          "generation": {
+            "ok": true,
+            "wall_ms": 9840.406173,
+            "error": null,
+            "observed": {
+              "model": "qwen2.5-coder:3b",
+              "created_at": "2026-12-10T17:26:22.86176947Z",
+              "done": true,
+              "done_reason": "stop",
+              "total_duration": 9835784861,
+              "load_duration": 143625335,
+              "prompt_eval_count": 314,
+              "prompt_eval_duration": 4318135063,
+              "eval_count": 65,
+              "eval_duration": 5270744229
+            },
+            "text": "fn solve(x: i32, y: i32) -> i32 {\n    let clamped_x = x.clamp(-25, 25);\n    let clamped_y = y.clamp(-25, 25);\n    return clamped_x + clamped_y;\n}",
+            "thinking_chars": 0
+          },
+          "output": "fn solve(x: i32, y: i32) -> i32 {\n    let clamped_x = x.clamp(-25, 25);\n    let clamped_y = y.clamp(-25, 25);\n    return clamped_x + clamped_y;\n}",
+          "development_native": {
+            "build": {
+              "cmd": [
+                "/tmp/segel-audit-model-pilot",
+                "build",
+                "/tmp/segel-matched-7awep6ys/candidate.sg",
+                "-o",
+                "/tmp/segel-matched-7awep6ys/program"
+              ],
+              "rc": 1,
+              "wall_ms": 2.099698,
+              "cpu_ms": 1.6749999999999998,
+              "wait4_peak_kib": 34012,
+              "stdout": "",
+              "stderr": "/tmp/segel-matched-7awep6ys/candidate.sg:2:28: [S0002] expected `;`\n",
+              "error": null
+            },
+            "run": null,
+            "executable_bytes": null
+          },
+          "diagnostic": "/tmp/segel-matched-7awep6ys/candidate.sg:2:28: [S0002] expected `;`\n"
+        },
+        {
+          "attempt": 3,
+          "prompt": "Return only a Segel function beginning with `fn solve(x: i32, y: i32) -> i32 {` and ending with `}`. Use a block body, omit main and Markdown.\n\nTask\nReturn the sum of x and y clamped to [-25, 25]. Both inputs are in [-500, 500].\n\nReference\nSegel uses explicit return statements with semicolons, and parentheses around conditions. Use let for immutable locals and var for mutable locals. Operators +, -, *, /, %, < and > use their ordinary signed-integer meaning. Follow this exact shape for the answer (this is an unrelated example):\nfn smaller(x: i32, y: i32) -> i32 {\n    if (x < y) { return x; }\n    return y;\n}\n\nPrevious code\nfn solve(x: i32, y: i32) -> i32 {\n    let clamped_x = x.clamp(-25, 25);\n    let clamped_y = y.clamp(-25, 25);\n    return clamped_x + clamped_y;\n}\n\nValidation failure\n/tmp/segel-matched-7awep6ys/candidate.sg:2:28: [S0002] expected `;`\n\nRepair the previous code.\n",
+          "generation": {
+            "ok": true,
+            "wall_ms": 5055.387776,
+            "error": null,
+            "observed": {
+              "model": "qwen2.5-coder:3b",
+              "created_at": "2026-12-10T17:26:27.920782933Z",
+              "done": true,
+              "done_reason": "stop",
+              "total_duration": 5051619286,
+              "load_duration": 152536556,
+              "prompt_eval_count": 314,
+              "prompt_eval_duration": 88808550,
+              "eval_count": 65,
+              "eval_duration": 4710690497
+            },
+            "text": "fn solve(x: i32, y: i32) -> i32 {\n    let clamped_x = x.clamp(-25, 25);\n    let clamped_y = y.clamp(-25, 25);\n    return clamped_x + clamped_y;\n}",
+            "thinking_chars": 0
+          },
+          "output": "fn solve(x: i32, y: i32) -> i32 {\n    let clamped_x = x.clamp(-25, 25);\n    let clamped_y = y.clamp(-25, 25);\n    return clamped_x + clamped_y;\n}",
+          "development_native": {
+            "build": {
+              "cmd": [
+                "/tmp/segel-audit-model-pilot",
+                "build",
+                "/tmp/segel-matched-7awep6ys/candidate.sg",
+                "-o",
+                "/tmp/segel-matched-7awep6ys/program"
+              ],
+              "rc": 1,
+              "wall_ms": 2.56734,
+              "cpu_ms": 2.159,
+              "wait4_peak_kib": 34012,
+              "stdout": "",
+              "stderr": "/tmp/segel-matched-7awep6ys/candidate.sg:2:28: [S0002] expected `;`\n",
+              "error": null
+            },
+            "run": null,
+            "executable_bytes": null
+          },
+          "diagnostic": "/tmp/segel-matched-7awep6ys/candidate.sg:2:28: [S0002] expected `;`\n"
+        }
+      ],
+      "session_open": null
+    },
+    {
+      "task": "clamped_sum",
+      "spec": "Return the sum of x and y clamped to [-25, 25]. Both inputs are in [-500, 500].",
+      "cases": [
+        [
+          -25,
+          0,
+          -25
+        ],
+        [
+          25,
+          0,
+          25
+        ],
+        [
+          0,
+          0,
+          0
+        ],
+        [
+          169,
+          406,
+          25
+        ],
+        [
+          -454,
+          -80,
+          -25
+        ],
+        [
+          13,
+          -32,
+          -19
+        ],
+        [
+          -327,
+          183,
+          -25
+        ],
+        [
+          -441,
+          -314,
+          -25
+        ],
+        [
+          388,
+          -201,
+          25
+        ],
+        [
+          32,
+          -129,
+          -25
+        ],
+        [
+          394,
+          387,
+          25
+        ],
+        [
+          -207,
+          -288,
+          -25
+        ],
+        [
+          458,
+          348,
+          25
+        ],
+        [
+          424,
+          -341,
+          25
+        ],
+        [
+          370,
+          248,
+          25
+        ],
+        [
+          61,
+          11,
+          25
+        ],
+        [
+          -495,
+          128,
+          -25
+        ],
+        [
+          -33,
+          -121,
+          -25
+        ],
+        [
+          -95,
+          -137,
+          -25
+        ],
+        [
+          257,
+          203,
+          25
+        ],
+        [
+          234,
+          279,
+          25
+        ],
+        [
+          -80,
+          136,
+          25
+        ],
+        [
+          -140,
+          61,
+          -25
+        ],
+        [
+          -272,
+          -89,
+          -25
+        ],
+        [
+          339,
+          -443,
+          -25
+        ],
+        [
+          88,
+          -447,
+          -25
+        ],
+        [
+          354,
+          409,
+          25
+        ],
+        [
+          223,
+          120,
+          25
+        ],
+        [
+          -401,
+          463,
+          25
+        ],
+        [
+          54,
+          353,
+          25
+        ],
+        [
+          444,
+          -114,
+          25
+        ],
+        [
+          416,
+          243,
+          25
+        ],
+        [
+          122,
+          83,
+          25
+        ],
+        [
+          468,
+          310,
+          25
+        ],
+        [
+          488,
+          -195,
+          25
+        ],
+        [
+          -141,
+          316,
+          25
+        ],
+        [
+          473,
+          -495,
+          -22
+        ],
+        [
+          80,
+          -204,
+          -25
+        ],
+        [
+          87,
+          471,
+          25
+        ],
+        [
+          493,
+          343,
+          25
+        ],
+        [
+          -31,
+          374,
+          25
+        ],
+        [
+          479,
+          101,
+          25
+        ],
+        [
+          -9,
+          -77,
+          -25
+        ],
+        [
+          -40,
+          -56,
+          -25
+        ],
+        [
+          -263,
+          -494,
+          -25
+        ],
+        [
+          -218,
+          -98,
+          -25
+        ],
+        [
+          -386,
+          434,
+          25
+        ],
+        [
+          -284,
+          -323,
+          -25
+        ],
+        [
+          -32,
+          -204,
+          -25
+        ],
+        [
+          476,
+          73,
+          25
+        ],
+        [
+          -24,
+          -392,
+          -25
+        ]
+      ],
+      "workflow": "segel-source",
+      "repetition": 1,
+      "wall_ms": 18740.71501,
+      "solved": false,
+      "attempts": [
+        {
+          "attempt": 1,
+          "prompt": "Return only a Segel function beginning with `fn solve(x: i32, y: i32) -> i32 {` and ending with `}`. Use a block body, omit main and Markdown.\n\nTask\nReturn the sum of x and y clamped to [-25, 25]. Both inputs are in [-500, 500].\n\nReference\nSegel uses explicit return statements with semicolons, and parentheses around conditions. Use let for immutable locals and var for mutable locals. Operators +, -, *, /, %, < and > use their ordinary signed-integer meaning. Follow this exact shape for the answer (this is an unrelated example):\nfn smaller(x: i32, y: i32) -> i32 {\n    if (x < y) { return x; }\n    return y;\n}\n",
+          "generation": {
+            "ok": true,
+            "wall_ms": 5123.42875,
+            "error": null,
+            "observed": {
+              "model": "qwen2.5-coder:3b",
+              "created_at": "2026-12-10T17:26:33.047367107Z",
+              "done": true,
+              "done_reason": "stop",
+              "total_duration": 5119397194,
+              "load_duration": 147479480,
+              "prompt_eval_count": 207,
+              "prompt_eval_duration": 300306894,
+              "eval_count": 69,
+              "eval_duration": 4580713130
+            },
+            "text": "```rust\nfn solve(x: i32, y: i32) -> i32 {\n    let clamped_x = x.clamp(-25, 25);\n    let clamped_y = y.clamp(-25, 25);\n    return clamped_x + clamped_y;\n}\n```",
+            "thinking_chars": 0
+          },
+          "output": "fn solve(x: i32, y: i32) -> i32 {\n    let clamped_x = x.clamp(-25, 25);\n    let clamped_y = y.clamp(-25, 25);\n    return clamped_x + clamped_y;\n}",
+          "development_native": {
+            "build": {
+              "cmd": [
+                "/tmp/segel-audit-model-pilot",
+                "build",
+                "/tmp/segel-matched-od6u85gx/candidate.sg",
+                "-o",
+                "/tmp/segel-matched-od6u85gx/program"
+              ],
+              "rc": 1,
+              "wall_ms": 2.469369,
+              "cpu_ms": 2.1609999999999996,
+              "wait4_peak_kib": 34012,
+              "stdout": "",
+              "stderr": "/tmp/segel-matched-od6u85gx/candidate.sg:2:28: [S0002] expected `;`\n",
+              "error": null
+            },
+            "run": null,
+            "executable_bytes": null
+          },
+          "diagnostic": "/tmp/segel-matched-od6u85gx/candidate.sg:2:28: [S0002] expected `;`\n"
+        },
+        {
+          "attempt": 2,
+          "prompt": "Return only a Segel function beginning with `fn solve(x: i32, y: i32) -> i32 {` and ending with `}`. Use a block body, omit main and Markdown.\n\nTask\nReturn the sum of x and y clamped to [-25, 25]. Both inputs are in [-500, 500].\n\nReference\nSegel uses explicit return statements with semicolons, and parentheses around conditions. Use let for immutable locals and var for mutable locals. Operators +, -, *, /, %, < and > use their ordinary signed-integer meaning. Follow this exact shape for the answer (this is an unrelated example):\nfn smaller(x: i32, y: i32) -> i32 {\n    if (x < y) { return x; }\n    return y;\n}\n\nPrevious code\nfn solve(x: i32, y: i32) -> i32 {\n    let clamped_x = x.clamp(-25, 25);\n    let clamped_y = y.clamp(-25, 25);\n    return clamped_x + clamped_y;\n}\n\nValidation failure\n/tmp/segel-matched-od6u85gx/candidate.sg:2:28: [S0002] expected `;`\n\nRepair the previous code.\n",
+          "generation": {
+            "ok": true,
+            "wall_ms": 8336.696611,
+            "error": null,
+            "observed": {
+              "model": "qwen2.5-coder:3b",
+              "created_at": "2026-12-10T17:26:41.387686012Z",
+              "done": true,
+              "done_reason": "stop",
+              "total_duration": 8333321368,
+              "load_duration": 141185906,
+              "prompt_eval_count": 315,
+              "prompt_eval_duration": 3798601402,
+              "eval_count": 65,
+              "eval_duration": 4300584020
+            },
+            "text": "fn solve(x: i32, y: i32) -> i32 {\n    let clamped_x = x.clamp(-25, 25);\n    let clamped_y = y.clamp(-25, 25);\n    return clamped_x + clamped_y;\n}",
+            "thinking_chars": 0
+          },
+          "output": "fn solve(x: i32, y: i32) -> i32 {\n    let clamped_x = x.clamp(-25, 25);\n    let clamped_y = y.clamp(-25, 25);\n    return clamped_x + clamped_y;\n}",
+          "development_native": {
+            "build": {
+              "cmd": [
+                "/tmp/segel-audit-model-pilot",
+                "build",
+                "/tmp/segel-matched-od6u85gx/candidate.sg",
+                "-o",
+                "/tmp/segel-matched-od6u85gx/program"
+              ],
+              "rc": 1,
+              "wall_ms": 2.238676,
+              "cpu_ms": 1.9789999999999999,
+              "wait4_peak_kib": 34012,
+              "stdout": "",
+              "stderr": "/tmp/segel-matched-od6u85gx/candidate.sg:2:28: [S0002] expected `;`\n",
+              "error": null
+            },
+            "run": null,
+            "executable_bytes": null
+          },
+          "diagnostic": "/tmp/segel-matched-od6u85gx/candidate.sg:2:28: [S0002] expected `;`\n"
+        },
+        {
+          "attempt": 3,
+          "prompt": "Return only a Segel function beginning with `fn solve(x: i32, y: i32) -> i32 {` and ending with `}`. Use a block body, omit main and Markdown.\n\nTask\nReturn the sum of x and y clamped to [-25, 25]. Both inputs are in [-500, 500].\n\nReference\nSegel uses explicit return statements with semicolons, and parentheses around conditions. Use let for immutable locals and var for mutable locals. Operators +, -, *, /, %, < and > use their ordinary signed-integer meaning. Follow this exact shape for the answer (this is an unrelated example):\nfn smaller(x: i32, y: i32) -> i32 {\n    if (x < y) { return x; }\n    return y;\n}\n\nPrevious code\nfn solve(x: i32, y: i32) -> i32 {\n    let clamped_x = x.clamp(-25, 25);\n    let clamped_y = y.clamp(-25, 25);\n    return clamped_x + clamped_y;\n}\n\nValidation failure\n/tmp/segel-matched-od6u85gx/candidate.sg:2:28: [S0002] expected `;`\n\nRepair the previous code.\n",
+          "generation": {
+            "ok": true,
+            "wall_ms": 5272.549222,
+            "error": null,
+            "observed": {
+              "model": "qwen2.5-coder:3b",
+              "created_at": "2026-12-10T17:26:46.661692936Z",
+              "done": true,
+              "done_reason": "stop",
+              "total_duration": 5268062233,
+              "load_duration": 138006804,
+              "prompt_eval_count": 315,
+              "prompt_eval_duration": 74450690,
+              "eval_count": 65,
+              "eval_duration": 4953324546
+            },
+            "text": "fn solve(x: i32, y: i32) -> i32 {\n    let clamped_x = x.clamp(-25, 25);\n    let clamped_y = y.clamp(-25, 25);\n    return clamped_x + clamped_y;\n}",
+            "thinking_chars": 0
+          },
+          "output": "fn solve(x: i32, y: i32) -> i32 {\n    let clamped_x = x.clamp(-25, 25);\n    let clamped_y = y.clamp(-25, 25);\n    return clamped_x + clamped_y;\n}",
+          "development_native": {
+            "build": {
+              "cmd": [
+                "/tmp/segel-audit-model-pilot",
+                "build",
+                "/tmp/segel-matched-od6u85gx/candidate.sg",
+                "-o",
+                "/tmp/segel-matched-od6u85gx/program"
+              ],
+              "rc": 1,
+              "wall_ms": 1.827094,
+              "cpu_ms": 1.3619999999999999,
+              "wait4_peak_kib": 34012,
+              "stdout": "",
+              "stderr": "/tmp/segel-matched-od6u85gx/candidate.sg:2:28: [S0002] expected `;`\n",
+              "error": null
+            },
+            "run": null,
+            "executable_bytes": null
+          },
+          "diagnostic": "/tmp/segel-matched-od6u85gx/candidate.sg:2:28: [S0002] expected `;`\n"
+        }
+      ],
+      "session_open": null
+    },
+    {
+      "task": "clamped_sum",
+      "spec": "Return the sum of x and y clamped to [-25, 25]. Both inputs are in [-500, 500].",
+      "cases": [
+        [
+          -25,
+          0,
+          -25
+        ],
+        [
+          25,
+          0,
+          25
+        ],
+        [
+          0,
+          0,
+          0
+        ],
+        [
+          169,
+          406,
+          25
+        ],
+        [
+          -454,
+          -80,
+          -25
+        ],
+        [
+          13,
+          -32,
+          -19
+        ],
+        [
+          -327,
+          183,
+          -25
+        ],
+        [
+          -441,
+          -314,
+          -25
+        ],
+        [
+          388,
+          -201,
+          25
+        ],
+        [
+          32,
+          -129,
+          -25
+        ],
+        [
+          394,
+          387,
+          25
+        ],
+        [
+          -207,
+          -288,
+          -25
+        ],
+        [
+          458,
+          348,
+          25
+        ],
+        [
+          424,
+          -341,
+          25
+        ],
+        [
+          370,
+          248,
+          25
+        ],
+        [
+          61,
+          11,
+          25
+        ],
+        [
+          -495,
+          128,
+          -25
+        ],
+        [
+          -33,
+          -121,
+          -25
+        ],
+        [
+          -95,
+          -137,
+          -25
+        ],
+        [
+          257,
+          203,
+          25
+        ],
+        [
+          234,
+          279,
+          25
+        ],
+        [
+          -80,
+          136,
+          25
+        ],
+        [
+          -140,
+          61,
+          -25
+        ],
+        [
+          -272,
+          -89,
+          -25
+        ],
+        [
+          339,
+          -443,
+          -25
+        ],
+        [
+          88,
+          -447,
+          -25
+        ],
+        [
+          354,
+          409,
+          25
+        ],
+        [
+          223,
+          120,
+          25
+        ],
+        [
+          -401,
+          463,
+          25
+        ],
+        [
+          54,
+          353,
+          25
+        ],
+        [
+          444,
+          -114,
+          25
+        ],
+        [
+          416,
+          243,
+          25
+        ],
+        [
+          122,
+          83,
+          25
+        ],
+        [
+          468,
+          310,
+          25
+        ],
+        [
+          488,
+          -195,
+          25
+        ],
+        [
+          -141,
+          316,
+          25
+        ],
+        [
+          473,
+          -495,
+          -22
+        ],
+        [
+          80,
+          -204,
+          -25
+        ],
+        [
+          87,
+          471,
+          25
+        ],
+        [
+          493,
+          343,
+          25
+        ],
+        [
+          -31,
+          374,
+          25
+        ],
+        [
+          479,
+          101,
+          25
+        ],
+        [
+          -9,
+          -77,
+          -25
+        ],
+        [
+          -40,
+          -56,
+          -25
+        ],
+        [
+          -263,
+          -494,
+          -25
+        ],
+        [
+          -218,
+          -98,
+          -25
+        ],
+        [
+          -386,
+          434,
+          25
+        ],
+        [
+          -284,
+          -323,
+          -25
+        ],
+        [
+          -32,
+          -204,
+          -25
+        ],
+        [
+          476,
+          73,
+          25
+        ],
+        [
+          -24,
+          -392,
+          -25
+        ]
+      ],
+      "workflow": "segel-session",
+      "repetition": 1,
+      "wall_ms": 19720.38091,
+      "solved": false,
+      "attempts": [
+        {
+          "attempt": 1,
+          "prompt": "Return a Segel block beginning with { and ending with }. Omit the function header and Markdown.\n\nTask\nReturn the sum of x and y clamped to [-25, 25]. Both inputs are in [-500, 500].\n\nReference\nSegel uses explicit return statements with semicolons, and parentheses around conditions. Use let for immutable locals and var for mutable locals. Operators +, -, *, /, %, < and > use their ordinary signed-integer meaning. Follow this exact shape for the answer (this is an unrelated example):\n{\n    if (x < y) { return x; }\n    return y;\n}\n",
+          "generation": {
+            "ok": true,
+            "wall_ms": 8785.970589,
+            "error": null,
+            "observed": {
+              "model": "qwen2.5-coder:3b",
+              "created_at": "2026-12-10T17:26:55.45292855Z",
+              "done": true,
+              "done_reason": "stop",
+              "total_duration": 8782657651,
+              "load_duration": 155393797,
+              "prompt_eval_count": 164,
+              "prompt_eval_duration": 5023764254,
+              "eval_count": 53,
+              "eval_duration": 3523476161
+            },
+            "text": "{\n    let clampedX = Math.max(-25, Math.min(x, 25));\n    let clampedY = Math.max(-25, Math.min(y, 25));\n    return clampedX + clampedY;\n}",
+            "thinking_chars": 0
+          },
+          "output": "{\n    let clampedX = Math.max(-25, Math.min(x, 25));\n    let clampedY = Math.max(-25, Math.min(y, 25));\n    return clampedX + clampedY;\n}",
+          "edit": {
+            "wall_ms": 0.248649,
+            "input_bytes": 247,
+            "output_bytes": 141,
+            "reply": {
+              "candidate_diagnostic": {
+                "code": "S0002",
+                "message": "expected `;`",
+                "span": {
+                  "end": 62,
+                  "start": 61
+                }
+              },
+              "protocol": 1,
+              "status": "rejected",
+              "version": 1
+            }
+          },
+          "diagnostic": "{'code': 'S0002', 'message': 'expected `;`', 'span': {'end': 62, 'start': 61}}"
+        },
+        {
+          "attempt": 2,
+          "prompt": "Return a Segel block beginning with { and ending with }. Omit the function header and Markdown.\n\nTask\nReturn the sum of x and y clamped to [-25, 25]. Both inputs are in [-500, 500].\n\nReference\nSegel uses explicit return statements with semicolons, and parentheses around conditions. Use let for immutable locals and var for mutable locals. Operators +, -, *, /, %, < and > use their ordinary signed-integer meaning. Follow this exact shape for the answer (this is an unrelated example):\n{\n    if (x < y) { return x; }\n    return y;\n}\n\nPrevious code\n{\n    let clampedX = Math.max(-25, Math.min(x, 25));\n    let clampedY = Math.max(-25, Math.min(y, 25));\n    return clampedX + clampedY;\n}\n\nValidation failure\n{'code': 'S0002', 'message': 'expected `;`', 'span': {'end': 62, 'start': 61}}\nRepair the previous code.\n",
+          "generation": {
+            "ok": true,
+            "wall_ms": 7143.161954,
+            "error": null,
+            "observed": {
+              "model": "qwen2.5-coder:3b",
+              "created_at": "2026-12-10T17:27:02.596696622Z",
+              "done": true,
+              "done_reason": "stop",
+              "total_duration": 7139940027,
+              "load_duration": 117381478,
+              "prompt_eval_count": 263,
+              "prompt_eval_duration": 3389513711,
+              "eval_count": 53,
+              "eval_duration": 3557551619
+            },
+            "text": "{\n    let clampedX = Math.max(-25, Math.min(x, 25));\n    let clampedY = Math.max(-25, Math.min(y, 25));\n    return clampedX + clampedY;\n}",
+            "thinking_chars": 0
+          },
+          "output": "{\n    let clampedX = Math.max(-25, Math.min(x, 25));\n    let clampedY = Math.max(-25, Math.min(y, 25));\n    return clampedX + clampedY;\n}",
+          "edit": {
+            "wall_ms": 0.104645,
+            "input_bytes": 247,
+            "output_bytes": 141,
+            "reply": {
+              "candidate_diagnostic": {
+                "code": "S0002",
+                "message": "expected `;`",
+                "span": {
+                  "end": 62,
+                  "start": 61
+                }
+              },
+              "protocol": 1,
+              "status": "rejected",
+              "version": 1
+            }
+          },
+          "diagnostic": "{'code': 'S0002', 'message': 'expected `;`', 'span': {'end': 62, 'start': 61}}"
+        },
+        {
+          "attempt": 3,
+          "prompt": "Return a Segel block beginning with { and ending with }. Omit the function header and Markdown.\n\nTask\nReturn the sum of x and y clamped to [-25, 25]. Both inputs are in [-500, 500].\n\nReference\nSegel uses explicit return statements with semicolons, and parentheses around conditions. Use let for immutable locals and var for mutable locals. Operators +, -, *, /, %, < and > use their ordinary signed-integer meaning. Follow this exact shape for the answer (this is an unrelated example):\n{\n    if (x < y) { return x; }\n    return y;\n}\n\nPrevious code\n{\n    let clampedX = Math.max(-25, Math.min(x, 25));\n    let clampedY = Math.max(-25, Math.min(y, 25));\n    return clampedX + clampedY;\n}\n\nValidation failure\n{'code': 'S0002', 'message': 'expected `;`', 'span': {'end': 62, 'start': 61}}\nRepair the previous code.\n",
+          "generation": {
+            "ok": true,
+            "wall_ms": 3787.672158,
+            "error": null,
+            "observed": {
+              "model": "qwen2.5-coder:3b",
+              "created_at": "2026-12-10T17:27:06.38439484Z",
+              "done": true,
+              "done_reason": "stop",
+              "total_duration": 3784412786,
+              "load_duration": 139747499,
+              "prompt_eval_count": 263,
+              "prompt_eval_duration": 72477694,
+              "eval_count": 53,
+              "eval_duration": 3496575879
+            },
+            "text": "{\n    let clampedX = Math.max(-25, Math.min(x, 25));\n    let clampedY = Math.max(-25, Math.min(y, 25));\n    return clampedX + clampedY;\n}",
+            "thinking_chars": 0
+          },
+          "output": "{\n    let clampedX = Math.max(-25, Math.min(x, 25));\n    let clampedY = Math.max(-25, Math.min(y, 25));\n    return clampedX + clampedY;\n}",
+          "edit": {
+            "wall_ms": 0.097438,
+            "input_bytes": 247,
+            "output_bytes": 141,
+            "reply": {
+              "candidate_diagnostic": {
+                "code": "S0002",
+                "message": "expected `;`",
+                "span": {
+                  "end": 62,
+                  "start": 61
+                }
+              },
+              "protocol": 1,
+              "status": "rejected",
+              "version": 1
+            }
+          },
+          "diagnostic": "{'code': 'S0002', 'message': 'expected `;`', 'span': {'end': 62, 'start': 61}}"
+        }
+      ],
+      "session_open": {
+        "wall_ms": 0.630939,
+        "input_bytes": 75,
+        "output_bytes": 54,
+        "reply": {
+          "protocol": 1,
+          "status": "ok",
+          "valid": true,
+          "version": 1
+        }
+      }
+    },
+    {
+      "task": "normalized_remainder",
+      "spec": "Return the unique remainder r in [0, y) with x - r divisible by y. x is in [-500, 500], y is in [1, 29].",
+      "cases": [
+        [
+          -29,
+          29,
+          0
+        ],
+        [
+          -1,
+          7,
+          6
+        ],
+        [
+          0,
+          1,
+          0
+        ],
+        [
+          219,
+          15,
+          9
+        ],
+        [
+          389,
+          5,
+          4
+        ],
+        [
+          162,
+          12,
+          6
+        ],
+        [
+          -220,
+          28,
+          4
+        ],
+        [
+          349,
+          17,
+          9
+        ],
+        [
+          450,
+          15,
+          0
+        ],
+        [
+          -41,
+          7,
+          1
+        ],
+        [
+          -165,
+          4,
+          3
+        ],
+        [
+          -441,
+          24,
+          15
+        ],
+        [
+          28,
+          21,
+          7
+        ],
+        [
+          458,
+          16,
+          10
+        ],
+        [
+          -451,
+          10,
+          9
+        ],
+        [
+          -122,
+          14,
+          4
+        ],
+        [
+          -322,
+          27,
+          2
+        ],
+        [
+          95,
+          6,
+          5
+        ],
+        [
+          229,
+          18,
+          13
+        ],
+        [
+          -24,
+          15,
+          6
+        ],
+        [
+          475,
+          6,
+          1
+        ],
+        [
+          -45,
+          24,
+          3
+        ],
+        [
+          66,
+          29,
+          8
+        ],
+        [
+          -236,
+          17,
+          2
+        ],
+        [
+          -22,
+          17,
+          12
+        ],
+        [
+          246,
+          18,
+          12
+        ],
+        [
+          116,
+          23,
+          1
+        ],
+        [
+          361,
+          22,
+          9
+        ],
+        [
+          -379,
+          9,
+          8
+        ],
+        [
+          -63,
+          23,
+          6
+        ],
+        [
+          -399,
+          3,
+          0
+        ],
+        [
+          362,
+          16,
+          10
+        ],
+        [
+          245,
+          9,
+          2
+        ],
+        [
+          82,
+          1,
+          0
+        ],
+        [
+          148,
+          9,
+          4
+        ],
+        [
+          -204,
+          24,
+          12
+        ],
+        [
+          -468,
+          6,
+          0
+        ],
+        [
+          124,
+          21,
+          19
+        ],
+        [
+          -19,
+          9,
+          8
+        ],
+        [
+          -267,
+          7,
+          6
+        ],
+        [
+          463,
+          3,
+          1
+        ],
+        [
+          -185,
+          16,
+          7
+        ],
+        [
+          -208,
+          22,
+          12
+        ],
+        [
+          18,
+          9,
+          0
+        ],
+        [
+          478,
+          14,
+          2
+        ],
+        [
+          -197,
+          16,
+          11
+        ],
+        [
+          -104,
+          1,
+          0
+        ],
+        [
+          248,
+          17,
+          10
+        ],
+        [
+          -267,
+          23,
+          9
+        ],
+        [
+          356,
+          4,
+          0
+        ],
+        [
+          -182,
+          24,
+          10
+        ]
+      ],
+      "workflow": "segel-source",
+      "repetition": 0,
+      "wall_ms": 23536.164011,
+      "solved": false,
+      "attempts": [
+        {
+          "attempt": 1,
+          "prompt": "Return only a Segel function beginning with `fn solve(x: i32, y: i32) -> i32 {` and ending with `}`. Use a block body, omit main and Markdown.\n\nTask\nReturn the unique remainder r in [0, y) with x - r divisible by y. x is in [-500, 500], y is in [1, 29].\n\nReference\nSegel uses explicit return statements with semicolons, and parentheses around conditions. Use let for immutable locals and var for mutable locals. Operators +, -, *, /, %, < and > use their ordinary signed-integer meaning. Follow this exact shape for the answer (this is an unrelated example):\nfn smaller(x: i32, y: i32) -> i32 {\n    if (x < y) { return x; }\n    return y;\n}\n",
+          "generation": {
+            "ok": true,
+            "wall_ms": 10618.06556,
+            "error": null,
+            "observed": {
+              "model": "qwen2.5-coder:3b",
+              "created_at": "2026-12-10T17:27:17.003416948Z",
+              "done": true,
+              "done_reason": "stop",
+              "total_duration": 10613770696,
+              "load_duration": 116076767,
+              "prompt_eval_count": 217,
+              "prompt_eval_duration": 6087645193,
+              "eval_count": 62,
+              "eval_duration": 4324695650
+            },
+            "text": "```rust\nfn solve(x: i32, y: i32) -> i32 {\n    let mut r = 0;\n    while r < y && (x - r) % y != 0 {\n        r += 1;\n    }\n    return r;\n}\n```",
+            "thinking_chars": 0
+          },
+          "output": "fn solve(x: i32, y: i32) -> i32 {\n    let mut r = 0;\n    while r < y && (x - r) % y != 0 {\n        r += 1;\n    }\n    return r;\n}",
+          "development_native": {
+            "build": {
+              "cmd": [
+                "/tmp/segel-audit-model-pilot",
+                "build",
+                "/tmp/segel-matched-6qbgi9nr/candidate.sg",
+                "-o",
+                "/tmp/segel-matched-6qbgi9nr/program"
+              ],
+              "rc": 1,
+              "wall_ms": 2.133251,
+              "cpu_ms": 1.689,
+              "wait4_peak_kib": 34012,
+              "stdout": "",
+              "stderr": "/tmp/segel-matched-6qbgi9nr/candidate.sg:2:9: [S0002] expected an identifier\n",
+              "error": null
+            },
+            "run": null,
+            "executable_bytes": null
+          },
+          "diagnostic": "/tmp/segel-matched-6qbgi9nr/candidate.sg:2:9: [S0002] expected an identifier\n"
+        },
+        {
+          "attempt": 2,
+          "prompt": "Return only a Segel function beginning with `fn solve(x: i32, y: i32) -> i32 {` and ending with `}`. Use a block body, omit main and Markdown.\n\nTask\nReturn the unique remainder r in [0, y) with x - r divisible by y. x is in [-500, 500], y is in [1, 29].\n\nReference\nSegel uses explicit return statements with semicolons, and parentheses around conditions. Use let for immutable locals and var for mutable locals. Operators +, -, *, /, %, < and > use their ordinary signed-integer meaning. Follow this exact shape for the answer (this is an unrelated example):\nfn smaller(x: i32, y: i32) -> i32 {\n    if (x < y) { return x; }\n    return y;\n}\n\nPrevious code\nfn solve(x: i32, y: i32) -> i32 {\n    let mut r = 0;\n    while r < y && (x - r) % y != 0 {\n        r += 1;\n    }\n    return r;\n}\n\nValidation failure\n/tmp/segel-matched-6qbgi9nr/candidate.sg:2:9: [S0002] expected an identifier\n\nRepair the previous code.\n",
+          "generation": {
+            "ok": true,
+            "wall_ms": 8168.105086,
+            "error": null,
+            "observed": {
+              "model": "qwen2.5-coder:3b",
+              "created_at": "2026-12-10T17:27:25.175138356Z",
+              "done": true,
+              "done_reason": "stop",
+              "total_duration": 8164344501,
+              "load_duration": 135676095,
+              "prompt_eval_count": 316,
+              "prompt_eval_duration": 3708476324,
+              "eval_count": 58,
+              "eval_duration": 4231230445
+            },
+            "text": "fn solve(x: i32, y: i32) -> i32 {\n    let mut r = 0;\n    while r < y && (x - r) % y != 0 {\n        r += 1;\n    }\n    return r;\n}",
+            "thinking_chars": 0
+          },
+          "output": "fn solve(x: i32, y: i32) -> i32 {\n    let mut r = 0;\n    while r < y && (x - r) % y != 0 {\n        r += 1;\n    }\n    return r;\n}",
+          "development_native": {
+            "build": {
+              "cmd": [
+                "/tmp/segel-audit-model-pilot",
+                "build",
+                "/tmp/segel-matched-6qbgi9nr/candidate.sg",
+                "-o",
+                "/tmp/segel-matched-6qbgi9nr/program"
+              ],
+              "rc": 1,
+              "wall_ms": 1.944174,
+              "cpu_ms": 1.609,
+              "wait4_peak_kib": 34012,
+              "stdout": "",
+              "stderr": "/tmp/segel-matched-6qbgi9nr/candidate.sg:2:9: [S0002] expected an identifier\n",
+              "error": null
+            },
+            "run": null,
+            "executable_bytes": null
+          },
+          "diagnostic": "/tmp/segel-matched-6qbgi9nr/candidate.sg:2:9: [S0002] expected an identifier\n"
+        },
+        {
+          "attempt": 3,
+          "prompt": "Return only a Segel function beginning with `fn solve(x: i32, y: i32) -> i32 {` and ending with `}`. Use a block body, omit main and Markdown.\n\nTask\nReturn the unique remainder r in [0, y) with x - r divisible by y. x is in [-500, 500], y is in [1, 29].\n\nReference\nSegel uses explicit return statements with semicolons, and parentheses around conditions. Use let for immutable locals and var for mutable locals. Operators +, -, *, /, %, < and > use their ordinary signed-integer meaning. Follow this exact shape for the answer (this is an unrelated example):\nfn smaller(x: i32, y: i32) -> i32 {\n    if (x < y) { return x; }\n    return y;\n}\n\nPrevious code\nfn solve(x: i32, y: i32) -> i32 {\n    let mut r = 0;\n    while r < y && (x - r) % y != 0 {\n        r += 1;\n    }\n    return r;\n}\n\nValidation failure\n/tmp/segel-matched-6qbgi9nr/candidate.sg:2:9: [S0002] expected an identifier\n\nRepair the previous code.\n",
+          "generation": {
+            "ok": true,
+            "wall_ms": 4742.421309,
+            "error": null,
+            "observed": {
+              "model": "qwen2.5-coder:3b",
+              "created_at": "2026-12-10T17:27:29.918681141Z",
+              "done": true,
+              "done_reason": "stop",
+              "total_duration": 4737457281,
+              "load_duration": 135902736,
+              "prompt_eval_count": 316,
+              "prompt_eval_duration": 79719482,
+              "eval_count": 58,
+              "eval_duration": 4426941798
+            },
+            "text": "fn solve(x: i32, y: i32) -> i32 {\n    let mut r = 0;\n    while r < y && (x - r) % y != 0 {\n        r += 1;\n    }\n    return r;\n}",
+            "thinking_chars": 0
+          },
+          "output": "fn solve(x: i32, y: i32) -> i32 {\n    let mut r = 0;\n    while r < y && (x - r) % y != 0 {\n        r += 1;\n    }\n    return r;\n}",
+          "development_native": {
+            "build": {
+              "cmd": [
+                "/tmp/segel-audit-model-pilot",
+                "build",
+                "/tmp/segel-matched-6qbgi9nr/candidate.sg",
+                "-o",
+                "/tmp/segel-matched-6qbgi9nr/program"
+              ],
+              "rc": 1,
+              "wall_ms": 1.664558,
+              "cpu_ms": 1.398,
+              "wait4_peak_kib": 34012,
+              "stdout": "",
+              "stderr": "/tmp/segel-matched-6qbgi9nr/candidate.sg:2:9: [S0002] expected an identifier\n",
+              "error": null
+            },
+            "run": null,
+            "executable_bytes": null
+          },
+          "diagnostic": "/tmp/segel-matched-6qbgi9nr/candidate.sg:2:9: [S0002] expected an identifier\n"
+        }
+      ],
+      "session_open": null
+    },
+    {
+      "task": "normalized_remainder",
+      "spec": "Return the unique remainder r in [0, y) with x - r divisible by y. x is in [-500, 500], y is in [1, 29].",
+      "cases": [
+        [
+          -29,
+          29,
+          0
+        ],
+        [
+          -1,
+          7,
+          6
+        ],
+        [
+          0,
+          1,
+          0
+        ],
+        [
+          219,
+          15,
+          9
+        ],
+        [
+          389,
+          5,
+          4
+        ],
+        [
+          162,
+          12,
+          6
+        ],
+        [
+          -220,
+          28,
+          4
+        ],
+        [
+          349,
+          17,
+          9
+        ],
+        [
+          450,
+          15,
+          0
+        ],
+        [
+          -41,
+          7,
+          1
+        ],
+        [
+          -165,
+          4,
+          3
+        ],
+        [
+          -441,
+          24,
+          15
+        ],
+        [
+          28,
+          21,
+          7
+        ],
+        [
+          458,
+          16,
+          10
+        ],
+        [
+          -451,
+          10,
+          9
+        ],
+        [
+          -122,
+          14,
+          4
+        ],
+        [
+          -322,
+          27,
+          2
+        ],
+        [
+          95,
+          6,
+          5
+        ],
+        [
+          229,
+          18,
+          13
+        ],
+        [
+          -24,
+          15,
+          6
+        ],
+        [
+          475,
+          6,
+          1
+        ],
+        [
+          -45,
+          24,
+          3
+        ],
+        [
+          66,
+          29,
+          8
+        ],
+        [
+          -236,
+          17,
+          2
+        ],
+        [
+          -22,
+          17,
+          12
+        ],
+        [
+          246,
+          18,
+          12
+        ],
+        [
+          116,
+          23,
+          1
+        ],
+        [
+          361,
+          22,
+          9
+        ],
+        [
+          -379,
+          9,
+          8
+        ],
+        [
+          -63,
+          23,
+          6
+        ],
+        [
+          -399,
+          3,
+          0
+        ],
+        [
+          362,
+          16,
+          10
+        ],
+        [
+          245,
+          9,
+          2
+        ],
+        [
+          82,
+          1,
+          0
+        ],
+        [
+          148,
+          9,
+          4
+        ],
+        [
+          -204,
+          24,
+          12
+        ],
+        [
+          -468,
+          6,
+          0
+        ],
+        [
+          124,
+          21,
+          19
+        ],
+        [
+          -19,
+          9,
+          8
+        ],
+        [
+          -267,
+          7,
+          6
+        ],
+        [
+          463,
+          3,
+          1
+        ],
+        [
+          -185,
+          16,
+          7
+        ],
+        [
+          -208,
+          22,
+          12
+        ],
+        [
+          18,
+          9,
+          0
+        ],
+        [
+          478,
+          14,
+          2
+        ],
+        [
+          -197,
+          16,
+          11
+        ],
+        [
+          -104,
+          1,
+          0
+        ],
+        [
+          248,
+          17,
+          10
+        ],
+        [
+          -267,
+          23,
+          9
+        ],
+        [
+          356,
+          4,
+          0
+        ],
+        [
+          -182,
+          24,
+          10
+        ]
+      ],
+      "workflow": "segel-session",
+      "repetition": 0,
+      "wall_ms": 20512.913757,
+      "solved": false,
+      "attempts": [
+        {
+          "attempt": 1,
+          "prompt": "Return a Segel block beginning with { and ending with }. Omit the function header and Markdown.\n\nTask\nReturn the unique remainder r in [0, y) with x - r divisible by y. x is in [-500, 500], y is in [1, 29].\n\nReference\nSegel uses explicit return statements with semicolons, and parentheses around conditions. Use let for immutable locals and var for mutable locals. Operators +, -, *, /, %, < and > use their ordinary signed-integer meaning. Follow this exact shape for the answer (this is an unrelated example):\n{\n    if (x < y) { return x; }\n    return y;\n}\n",
+          "generation": {
+            "ok": true,
+            "wall_ms": 8444.637938,
+            "error": null,
+            "observed": {
+              "model": "qwen2.5-coder:3b",
+              "created_at": "2026-12-10T17:27:38.369063984Z",
+              "done": true,
+              "done_reason": "stop",
+              "total_duration": 8441245026,
+              "load_duration": 139494365,
+              "prompt_eval_count": 174,
+              "prompt_eval_duration": 5480048248,
+              "eval_count": 38,
+              "eval_duration": 2759608184
+            },
+            "text": "{\n    let r = 0;\n    while (r < y && (x - r) % y !== 0) {\n        r++;\n    }\n    return r;\n}",
+            "thinking_chars": 0
+          },
+          "output": "{\n    let r = 0;\n    while (r < y && (x - r) % y !== 0) {\n        r++;\n    }\n    return r;\n}",
+          "edit": {
+            "wall_ms": 0.230422,
+            "input_bytes": 204,
+            "output_bytes": 157,
+            "reply": {
+              "candidate_diagnostic": {
+                "code": "S0002",
+                "message": "expected a scalar expression",
+                "span": {
+                  "end": 84,
+                  "start": 83
+                }
+              },
+              "protocol": 1,
+              "status": "rejected",
+              "version": 1
+            }
+          },
+          "diagnostic": "{'code': 'S0002', 'message': 'expected a scalar expression', 'span': {'end': 84, 'start': 83}}"
+        },
+        {
+          "attempt": 2,
+          "prompt": "Return a Segel block beginning with { and ending with }. Omit the function header and Markdown.\n\nTask\nReturn the unique remainder r in [0, y) with x - r divisible by y. x is in [-500, 500], y is in [1, 29].\n\nReference\nSegel uses explicit return statements with semicolons, and parentheses around conditions. Use let for immutable locals and var for mutable locals. Operators +, -, *, /, %, < and > use their ordinary signed-integer meaning. Follow this exact shape for the answer (this is an unrelated example):\n{\n    if (x < y) { return x; }\n    return y;\n}\n\nPrevious code\n{\n    let r = 0;\n    while (r < y && (x - r) % y !== 0) {\n        r++;\n    }\n    return r;\n}\n\nValidation failure\n{'code': 'S0002', 'message': 'expected a scalar expression', 'span': {'end': 84, 'start': 83}}\nRepair the previous code.\n",
+          "generation": {
+            "ok": true,
+            "wall_ms": 6219.116315,
+            "error": null,
+            "observed": {
+              "model": "qwen2.5-coder:3b",
+              "created_at": "2026-12-10T17:27:44.587470567Z",
+              "done": true,
+              "done_reason": "stop",
+              "total_duration": 6214462296,
+              "load_duration": 146789891,
+              "prompt_eval_count": 258,
+              "prompt_eval_duration": 3199563638,
+              "eval_count": 39,
+              "eval_duration": 2804644576
+            },
+            "text": "{\n    let r = x % y;\n    while (r < y && (x - r) % y !== 0) {\n        r++;\n    }\n    return r;\n}",
+            "thinking_chars": 0
+          },
+          "output": "{\n    let r = x % y;\n    while (r < y && (x - r) % y !== 0) {\n        r++;\n    }\n    return r;\n}",
+          "edit": {
+            "wall_ms": 0.269231,
+            "input_bytes": 208,
+            "output_bytes": 157,
+            "reply": {
+              "candidate_diagnostic": {
+                "code": "S0002",
+                "message": "expected a scalar expression",
+                "span": {
+                  "end": 88,
+                  "start": 87
+                }
+              },
+              "protocol": 1,
+              "status": "rejected",
+              "version": 1
+            }
+          },
+          "diagnostic": "{'code': 'S0002', 'message': 'expected a scalar expression', 'span': {'end': 88, 'start': 87}}"
+        },
+        {
+          "attempt": 3,
+          "prompt": "Return a Segel block beginning with { and ending with }. Omit the function header and Markdown.\n\nTask\nReturn the unique remainder r in [0, y) with x - r divisible by y. x is in [-500, 500], y is in [1, 29].\n\nReference\nSegel uses explicit return statements with semicolons, and parentheses around conditions. Use let for immutable locals and var for mutable locals. Operators +, -, *, /, %, < and > use their ordinary signed-integer meaning. Follow this exact shape for the answer (this is an unrelated example):\n{\n    if (x < y) { return x; }\n    return y;\n}\n\nPrevious code\n{\n    let r = x % y;\n    while (r < y && (x - r) % y !== 0) {\n        r++;\n    }\n    return r;\n}\n\nValidation failure\n{'code': 'S0002', 'message': 'expected a scalar expression', 'span': {'end': 88, 'start': 87}}\nRepair the previous code.\n",
+          "generation": {
+            "ok": true,
+            "wall_ms": 5844.879941,
+            "error": null,
+            "observed": {
+              "model": "qwen2.5-coder:3b",
+              "created_at": "2026-12-10T17:27:50.432750697Z",
+              "done": true,
+              "done_reason": "stop",
+              "total_duration": 5840102164,
+              "load_duration": 155357838,
+              "prompt_eval_count": 259,
+              "prompt_eval_duration": 2940582161,
+              "eval_count": 39,
+              "eval_duration": 2683249939
+            },
+            "text": "{\n    let r = x % y;\n    while (r < y && (x - r) % y !== 0) {\n        r++;\n    }\n    return r;\n}",
+            "thinking_chars": 0
+          },
+          "output": "{\n    let r = x % y;\n    while (r < y && (x - r) % y !== 0) {\n        r++;\n    }\n    return r;\n}",
+          "edit": {
+            "wall_ms": 0.212819,
+            "input_bytes": 208,
+            "output_bytes": 157,
+            "reply": {
+              "candidate_diagnostic": {
+                "code": "S0002",
+                "message": "expected a scalar expression",
+                "span": {
+                  "end": 88,
+                  "start": 87
+                }
+              },
+              "protocol": 1,
+              "status": "rejected",
+              "version": 1
+            }
+          },
+          "diagnostic": "{'code': 'S0002', 'message': 'expected a scalar expression', 'span': {'end': 88, 'start': 87}}"
+        }
+      ],
+      "session_open": {
+        "wall_ms": 0.915404,
+        "input_bytes": 75,
+        "output_bytes": 54,
+        "reply": {
+          "protocol": 1,
+          "status": "ok",
+          "valid": true,
+          "version": 1
+        }
+      }
+    },
+    {
+      "task": "normalized_remainder",
+      "spec": "Return the unique remainder r in [0, y) with x - r divisible by y. x is in [-500, 500], y is in [1, 29].",
+      "cases": [
+        [
+          -29,
+          29,
+          0
+        ],
+        [
+          -1,
+          7,
+          6
+        ],
+        [
+          0,
+          1,
+          0
+        ],
+        [
+          219,
+          15,
+          9
+        ],
+        [
+          389,
+          5,
+          4
+        ],
+        [
+          162,
+          12,
+          6
+        ],
+        [
+          -220,
+          28,
+          4
+        ],
+        [
+          349,
+          17,
+          9
+        ],
+        [
+          450,
+          15,
+          0
+        ],
+        [
+          -41,
+          7,
+          1
+        ],
+        [
+          -165,
+          4,
+          3
+        ],
+        [
+          -441,
+          24,
+          15
+        ],
+        [
+          28,
+          21,
+          7
+        ],
+        [
+          458,
+          16,
+          10
+        ],
+        [
+          -451,
+          10,
+          9
+        ],
+        [
+          -122,
+          14,
+          4
+        ],
+        [
+          -322,
+          27,
+          2
+        ],
+        [
+          95,
+          6,
+          5
+        ],
+        [
+          229,
+          18,
+          13
+        ],
+        [
+          -24,
+          15,
+          6
+        ],
+        [
+          475,
+          6,
+          1
+        ],
+        [
+          -45,
+          24,
+          3
+        ],
+        [
+          66,
+          29,
+          8
+        ],
+        [
+          -236,
+          17,
+          2
+        ],
+        [
+          -22,
+          17,
+          12
+        ],
+        [
+          246,
+          18,
+          12
+        ],
+        [
+          116,
+          23,
+          1
+        ],
+        [
+          361,
+          22,
+          9
+        ],
+        [
+          -379,
+          9,
+          8
+        ],
+        [
+          -63,
+          23,
+          6
+        ],
+        [
+          -399,
+          3,
+          0
+        ],
+        [
+          362,
+          16,
+          10
+        ],
+        [
+          245,
+          9,
+          2
+        ],
+        [
+          82,
+          1,
+          0
+        ],
+        [
+          148,
+          9,
+          4
+        ],
+        [
+          -204,
+          24,
+          12
+        ],
+        [
+          -468,
+          6,
+          0
+        ],
+        [
+          124,
+          21,
+          19
+        ],
+        [
+          -19,
+          9,
+          8
+        ],
+        [
+          -267,
+          7,
+          6
+        ],
+        [
+          463,
+          3,
+          1
+        ],
+        [
+          -185,
+          16,
+          7
+        ],
+        [
+          -208,
+          22,
+          12
+        ],
+        [
+          18,
+          9,
+          0
+        ],
+        [
+          478,
+          14,
+          2
+        ],
+        [
+          -197,
+          16,
+          11
+        ],
+        [
+          -104,
+          1,
+          0
+        ],
+        [
+          248,
+          17,
+          10
+        ],
+        [
+          -267,
+          23,
+          9
+        ],
+        [
+          356,
+          4,
+          0
+        ],
+        [
+          -182,
+          24,
+          10
+        ]
+      ],
+      "workflow": "segel-session",
+      "repetition": 1,
+      "wall_ms": 14062.204682,
+      "solved": false,
+      "attempts": [
+        {
+          "attempt": 1,
+          "prompt": "Return a Segel block beginning with { and ending with }. Omit the function header and Markdown.\n\nTask\nReturn the unique remainder r in [0, y) with x - r divisible by y. x is in [-500, 500], y is in [1, 29].\n\nReference\nSegel uses explicit return statements with semicolons, and parentheses around conditions. Use let for immutable locals and var for mutable locals. Operators +, -, *, /, %, < and > use their ordinary signed-integer meaning. Follow this exact shape for the answer (this is an unrelated example):\n{\n    if (x < y) { return x; }\n    return y;\n}\n",
+          "generation": {
+            "ok": true,
+            "wall_ms": 3162.770497,
+            "error": null,
+            "observed": {
+              "model": "qwen2.5-coder:3b",
+              "created_at": "2026-12-10T17:27:53.601589479Z",
+              "done": true,
+              "done_reason": "stop",
+              "total_duration": 3159307188,
+              "load_duration": 111519645,
+              "prompt_eval_count": 174,
+              "prompt_eval_duration": 266199940,
+              "eval_count": 38,
+              "eval_duration": 2717741390
+            },
+            "text": "{\n    let r = 0;\n    while (r < y && (x - r) % y !== 0) {\n        r++;\n    }\n    return r;\n}",
+            "thinking_chars": 0
+          },
+          "output": "{\n    let r = 0;\n    while (r < y && (x - r) % y !== 0) {\n        r++;\n    }\n    return r;\n}",
+          "edit": {
+            "wall_ms": 0.352475,
+            "input_bytes": 204,
+            "output_bytes": 157,
+            "reply": {
+              "candidate_diagnostic": {
+                "code": "S0002",
+                "message": "expected a scalar expression",
+                "span": {
+                  "end": 84,
+                  "start": 83
+                }
+              },
+              "protocol": 1,
+              "status": "rejected",
+              "version": 1
+            }
+          },
+          "diagnostic": "{'code': 'S0002', 'message': 'expected a scalar expression', 'span': {'end': 84, 'start': 83}}"
+        },
+        {
+          "attempt": 2,
+          "prompt": "Return a Segel block beginning with { and ending with }. Omit the function header and Markdown.\n\nTask\nReturn the unique remainder r in [0, y) with x - r divisible by y. x is in [-500, 500], y is in [1, 29].\n\nReference\nSegel uses explicit return statements with semicolons, and parentheses around conditions. Use let for immutable locals and var for mutable locals. Operators +, -, *, /, %, < and > use their ordinary signed-integer meaning. Follow this exact shape for the answer (this is an unrelated example):\n{\n    if (x < y) { return x; }\n    return y;\n}\n\nPrevious code\n{\n    let r = 0;\n    while (r < y && (x - r) % y !== 0) {\n        r++;\n    }\n    return r;\n}\n\nValidation failure\n{'code': 'S0002', 'message': 'expected a scalar expression', 'span': {'end': 84, 'start': 83}}\nRepair the previous code.\n",
+          "generation": {
+            "ok": true,
+            "wall_ms": 7486.28502,
+            "error": null,
+            "observed": {
+              "model": "qwen2.5-coder:3b",
+              "created_at": "2026-12-10T17:28:01.088314223Z",
+              "done": true,
+              "done_reason": "stop",
+              "total_duration": 7483014598,
+              "load_duration": 147835616,
+              "prompt_eval_count": 258,
+              "prompt_eval_duration": 3780214313,
+              "eval_count": 38,
+              "eval_duration": 3486629506
+            },
+            "text": "{\n    let r = 0;\n    while (r < y && (x - r) % y !== 0) {\n        r++;\n    }\n    return r;\n}",
+            "thinking_chars": 0
+          },
+          "output": "{\n    let r = 0;\n    while (r < y && (x - r) % y !== 0) {\n        r++;\n    }\n    return r;\n}",
+          "edit": {
+            "wall_ms": 0.213735,
+            "input_bytes": 204,
+            "output_bytes": 157,
+            "reply": {
+              "candidate_diagnostic": {
+                "code": "S0002",
+                "message": "expected a scalar expression",
+                "span": {
+                  "end": 84,
+                  "start": 83
+                }
+              },
+              "protocol": 1,
+              "status": "rejected",
+              "version": 1
+            }
+          },
+          "diagnostic": "{'code': 'S0002', 'message': 'expected a scalar expression', 'span': {'end': 84, 'start': 83}}"
+        },
+        {
+          "attempt": 3,
+          "prompt": "Return a Segel block beginning with { and ending with }. Omit the function header and Markdown.\n\nTask\nReturn the unique remainder r in [0, y) with x - r divisible by y. x is in [-500, 500], y is in [1, 29].\n\nReference\nSegel uses explicit return statements with semicolons, and parentheses around conditions. Use let for immutable locals and var for mutable locals. Operators +, -, *, /, %, < and > use their ordinary signed-integer meaning. Follow this exact shape for the answer (this is an unrelated example):\n{\n    if (x < y) { return x; }\n    return y;\n}\n\nPrevious code\n{\n    let r = 0;\n    while (r < y && (x - r) % y !== 0) {\n        r++;\n    }\n    return r;\n}\n\nValidation failure\n{'code': 'S0002', 'message': 'expected a scalar expression', 'span': {'end': 84, 'start': 83}}\nRepair the previous code.\n",
+          "generation": {
+            "ok": true,
+            "wall_ms": 3408.262088,
+            "error": null,
+            "observed": {
+              "model": "qwen2.5-coder:3b",
+              "created_at": "2026-12-10T17:28:04.496753262Z",
+              "done": true,
+              "done_reason": "stop",
+              "total_duration": 3404784037,
+              "load_duration": 131180277,
+              "prompt_eval_count": 258,
+              "prompt_eval_duration": 88106289,
+              "eval_count": 38,
+              "eval_duration": 3118397504
+            },
+            "text": "{\n    let r = 0;\n    while (r < y && (x - r) % y !== 0) {\n        r++;\n    }\n    return r;\n}",
+            "thinking_chars": 0
+          },
+          "output": "{\n    let r = 0;\n    while (r < y && (x - r) % y !== 0) {\n        r++;\n    }\n    return r;\n}",
+          "edit": {
+            "wall_ms": 0.184475,
+            "input_bytes": 204,
+            "output_bytes": 157,
+            "reply": {
+              "candidate_diagnostic": {
+                "code": "S0002",
+                "message": "expected a scalar expression",
+                "span": {
+                  "end": 84,
+                  "start": 83
+                }
+              },
+              "protocol": 1,
+              "status": "rejected",
+              "version": 1
+            }
+          },
+          "diagnostic": "{'code': 'S0002', 'message': 'expected a scalar expression', 'span': {'end': 84, 'start': 83}}"
+        }
+      ],
+      "session_open": {
+        "wall_ms": 1.5678,
+        "input_bytes": 75,
+        "output_bytes": 54,
+        "reply": {
+          "protocol": 1,
+          "status": "ok",
+          "valid": true,
+          "version": 1
+        }
+      }
+    },
+    {
+      "task": "normalized_remainder",
+      "spec": "Return the unique remainder r in [0, y) with x - r divisible by y. x is in [-500, 500], y is in [1, 29].",
+      "cases": [
+        [
+          -29,
+          29,
+          0
+        ],
+        [
+          -1,
+          7,
+          6
+        ],
+        [
+          0,
+          1,
+          0
+        ],
+        [
+          219,
+          15,
+          9
+        ],
+        [
+          389,
+          5,
+          4
+        ],
+        [
+          162,
+          12,
+          6
+        ],
+        [
+          -220,
+          28,
+          4
+        ],
+        [
+          349,
+          17,
+          9
+        ],
+        [
+          450,
+          15,
+          0
+        ],
+        [
+          -41,
+          7,
+          1
+        ],
+        [
+          -165,
+          4,
+          3
+        ],
+        [
+          -441,
+          24,
+          15
+        ],
+        [
+          28,
+          21,
+          7
+        ],
+        [
+          458,
+          16,
+          10
+        ],
+        [
+          -451,
+          10,
+          9
+        ],
+        [
+          -122,
+          14,
+          4
+        ],
+        [
+          -322,
+          27,
+          2
+        ],
+        [
+          95,
+          6,
+          5
+        ],
+        [
+          229,
+          18,
+          13
+        ],
+        [
+          -24,
+          15,
+          6
+        ],
+        [
+          475,
+          6,
+          1
+        ],
+        [
+          -45,
+          24,
+          3
+        ],
+        [
+          66,
+          29,
+          8
+        ],
+        [
+          -236,
+          17,
+          2
+        ],
+        [
+          -22,
+          17,
+          12
+        ],
+        [
+          246,
+          18,
+          12
+        ],
+        [
+          116,
+          23,
+          1
+        ],
+        [
+          361,
+          22,
+          9
+        ],
+        [
+          -379,
+          9,
+          8
+        ],
+        [
+          -63,
+          23,
+          6
+        ],
+        [
+          -399,
+          3,
+          0
+        ],
+        [
+          362,
+          16,
+          10
+        ],
+        [
+          245,
+          9,
+          2
+        ],
+        [
+          82,
+          1,
+          0
+        ],
+        [
+          148,
+          9,
+          4
+        ],
+        [
+          -204,
+          24,
+          12
+        ],
+        [
+          -468,
+          6,
+          0
+        ],
+        [
+          124,
+          21,
+          19
+        ],
+        [
+          -19,
+          9,
+          8
+        ],
+        [
+          -267,
+          7,
+          6
+        ],
+        [
+          463,
+          3,
+          1
+        ],
+        [
+          -185,
+          16,
+          7
+        ],
+        [
+          -208,
+          22,
+          12
+        ],
+        [
+          18,
+          9,
+          0
+        ],
+        [
+          478,
+          14,
+          2
+        ],
+        [
+          -197,
+          16,
+          11
+        ],
+        [
+          -104,
+          1,
+          0
+        ],
+        [
+          248,
+          17,
+          10
+        ],
+        [
+          -267,
+          23,
+          9
+        ],
+        [
+          356,
+          4,
+          0
+        ],
+        [
+          -182,
+          24,
+          10
+        ]
+      ],
+      "workflow": "segel-source",
+      "repetition": 1,
+      "wall_ms": 24423.465982,
+      "solved": false,
+      "attempts": [
+        {
+          "attempt": 1,
+          "prompt": "Return only a Segel function beginning with `fn solve(x: i32, y: i32) -> i32 {` and ending with `}`. Use a block body, omit main and Markdown.\n\nTask\nReturn the unique remainder r in [0, y) with x - r divisible by y. x is in [-500, 500], y is in [1, 29].\n\nReference\nSegel uses explicit return statements with semicolons, and parentheses around conditions. Use let for immutable locals and var for mutable locals. Operators +, -, *, /, %, < and > use their ordinary signed-integer meaning. Follow this exact shape for the answer (this is an unrelated example):\nfn smaller(x: i32, y: i32) -> i32 {\n    if (x < y) { return x; }\n    return y;\n}\n",
+          "generation": {
+            "ok": true,
+            "wall_ms": 11588.400466,
+            "error": null,
+            "observed": {
+              "model": "qwen2.5-coder:3b",
+              "created_at": "2026-12-10T17:28:16.088001516Z",
+              "done": true,
+              "done_reason": "stop",
+              "total_duration": 11584835861,
+              "load_duration": 126633924,
+              "prompt_eval_count": 217,
+              "prompt_eval_duration": 7111864475,
+              "eval_count": 54,
+              "eval_duration": 4266589850
+            },
+            "text": "```rust\nfn solve(x: i32, y: i32) -> i32 {\n    let mut r = 0;\n    while x - r >= 0 {\n        r += y;\n    }\n    r - y\n}\n```",
+            "thinking_chars": 0
+          },
+          "output": "fn solve(x: i32, y: i32) -> i32 {\n    let mut r = 0;\n    while x - r >= 0 {\n        r += y;\n    }\n    r - y\n}",
+          "development_native": {
+            "build": {
+              "cmd": [
+                "/tmp/segel-audit-model-pilot",
+                "build",
+                "/tmp/segel-matched-63xxm8b7/candidate.sg",
+                "-o",
+                "/tmp/segel-matched-63xxm8b7/program"
+              ],
+              "rc": 1,
+              "wall_ms": 1.557739,
+              "cpu_ms": 1.297,
+              "wait4_peak_kib": 34012,
+              "stdout": "",
+              "stderr": "/tmp/segel-matched-63xxm8b7/candidate.sg:2:9: [S0002] expected an identifier\n",
+              "error": null
+            },
+            "run": null,
+            "executable_bytes": null
+          },
+          "diagnostic": "/tmp/segel-matched-63xxm8b7/candidate.sg:2:9: [S0002] expected an identifier\n"
+        },
+        {
+          "attempt": 2,
+          "prompt": "Return only a Segel function beginning with `fn solve(x: i32, y: i32) -> i32 {` and ending with `}`. Use a block body, omit main and Markdown.\n\nTask\nReturn the unique remainder r in [0, y) with x - r divisible by y. x is in [-500, 500], y is in [1, 29].\n\nReference\nSegel uses explicit return statements with semicolons, and parentheses around conditions. Use let for immutable locals and var for mutable locals. Operators +, -, *, /, %, < and > use their ordinary signed-integer meaning. Follow this exact shape for the answer (this is an unrelated example):\nfn smaller(x: i32, y: i32) -> i32 {\n    if (x < y) { return x; }\n    return y;\n}\n\nPrevious code\nfn solve(x: i32, y: i32) -> i32 {\n    let mut r = 0;\n    while x - r >= 0 {\n        r += y;\n    }\n    r - y\n}\n\nValidation failure\n/tmp/segel-matched-63xxm8b7/candidate.sg:2:9: [S0002] expected an identifier\n\nRepair the previous code.\n",
+          "generation": {
+            "ok": true,
+            "wall_ms": 8506.133965,
+            "error": null,
+            "observed": {
+              "model": "qwen2.5-coder:3b",
+              "created_at": "2026-12-10T17:28:24.595501983Z",
+              "done": true,
+              "done_reason": "stop",
+              "total_duration": 8502309598,
+              "load_duration": 109844878,
+              "prompt_eval_count": 310,
+              "prompt_eval_duration": 4188851002,
+              "eval_count": 54,
+              "eval_duration": 4114405091
+            },
+            "text": "```rust\nfn solve(x: i32, y: i32) -> i32 {\n    let mut r = 0;\n    while x - r >= 0 {\n        r += y;\n    }\n    r - y\n}\n```",
+            "thinking_chars": 0
+          },
+          "output": "fn solve(x: i32, y: i32) -> i32 {\n    let mut r = 0;\n    while x - r >= 0 {\n        r += y;\n    }\n    r - y\n}",
+          "development_native": {
+            "build": {
+              "cmd": [
+                "/tmp/segel-audit-model-pilot",
+                "build",
+                "/tmp/segel-matched-63xxm8b7/candidate.sg",
+                "-o",
+                "/tmp/segel-matched-63xxm8b7/program"
+              ],
+              "rc": 1,
+              "wall_ms": 1.319985,
+              "cpu_ms": 1.127,
+              "wait4_peak_kib": 34012,
+              "stdout": "",
+              "stderr": "/tmp/segel-matched-63xxm8b7/candidate.sg:2:9: [S0002] expected an identifier\n",
+              "error": null
+            },
+            "run": null,
+            "executable_bytes": null
+          },
+          "diagnostic": "/tmp/segel-matched-63xxm8b7/candidate.sg:2:9: [S0002] expected an identifier\n"
+        },
+        {
+          "attempt": 3,
+          "prompt": "Return only a Segel function beginning with `fn solve(x: i32, y: i32) -> i32 {` and ending with `}`. Use a block body, omit main and Markdown.\n\nTask\nReturn the unique remainder r in [0, y) with x - r divisible by y. x is in [-500, 500], y is in [1, 29].\n\nReference\nSegel uses explicit return statements with semicolons, and parentheses around conditions. Use let for immutable locals and var for mutable locals. Operators +, -, *, /, %, < and > use their ordinary signed-integer meaning. Follow this exact shape for the answer (this is an unrelated example):\nfn smaller(x: i32, y: i32) -> i32 {\n    if (x < y) { return x; }\n    return y;\n}\n\nPrevious code\nfn solve(x: i32, y: i32) -> i32 {\n    let mut r = 0;\n    while x - r >= 0 {\n        r += y;\n    }\n    r - y\n}\n\nValidation failure\n/tmp/segel-matched-63xxm8b7/candidate.sg:2:9: [S0002] expected an identifier\n\nRepair the previous code.\n",
+          "generation": {
+            "ok": true,
+            "wall_ms": 4323.127272,
+            "error": null,
+            "observed": {
+              "model": "qwen2.5-coder:3b",
+              "created_at": "2026-12-10T17:28:28.920547001Z",
+              "done": true,
+              "done_reason": "stop",
+              "total_duration": 4319559234,
+              "load_duration": 145729633,
+              "prompt_eval_count": 310,
+              "prompt_eval_duration": 80548834,
+              "eval_count": 54,
+              "eval_duration": 4008956220
+            },
+            "text": "```rust\nfn solve(x: i32, y: i32) -> i32 {\n    let mut r = 0;\n    while x - r >= 0 {\n        r += y;\n    }\n    r - y\n}\n```",
+            "thinking_chars": 0
+          },
+          "output": "fn solve(x: i32, y: i32) -> i32 {\n    let mut r = 0;\n    while x - r >= 0 {\n        r += y;\n    }\n    r - y\n}",
+          "development_native": {
+            "build": {
+              "cmd": [
+                "/tmp/segel-audit-model-pilot",
+                "build",
+                "/tmp/segel-matched-63xxm8b7/candidate.sg",
+                "-o",
+                "/tmp/segel-matched-63xxm8b7/program"
+              ],
+              "rc": 1,
+              "wall_ms": 1.581463,
+              "cpu_ms": 1.2289999999999999,
+              "wait4_peak_kib": 34012,
+              "stdout": "",
+              "stderr": "/tmp/segel-matched-63xxm8b7/candidate.sg:2:9: [S0002] expected an identifier\n",
+              "error": null
+            },
+            "run": null,
+            "executable_bytes": null
+          },
+          "diagnostic": "/tmp/segel-matched-63xxm8b7/candidate.sg:2:9: [S0002] expected an identifier\n"
+        }
+      ],
+      "session_open": null
+    }
+  ]
+}

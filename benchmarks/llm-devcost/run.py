@@ -15,6 +15,8 @@ import argparse
 import json
 import os
 import platform
+import select
+import signal
 import shutil
 import subprocess
 import sys
@@ -33,31 +35,40 @@ def now_ns() -> int:
 
 
 def run(cmd: list[str], cwd: Path, timeout: int = 120) -> dict:
-    t0 = now_ns()
-    try:
-        p = subprocess.run(
-            cmd,
-            cwd=cwd,
-            stdout=subprocess.PIPE,
-            stderr=subprocess.PIPE,
-            text=True,
-            timeout=timeout,
-        )
-        rc = p.returncode
-        err = None
-    except subprocess.TimeoutExpired as e:
-        p = None
-        rc = 124
-        err = f"timeout_after_{timeout}s"
-    t1 = now_ns()
-    return {
-        "cmd": cmd,
-        "rc": rc,
-        "wall_ms": (t1 - t0) / 1e6,
-        "stdout": (p.stdout if p else (e.stdout or ""))[-4000:],
-        "stderr": (p.stderr if p else (e.stderr or ""))[-4000:],
-        "error": err,
-    }
+    start = now_ns()
+    with tempfile.TemporaryFile() as out, tempfile.TemporaryFile() as err:
+        try:
+            child = subprocess.Popen(cmd, cwd=cwd, stdout=out, stderr=err, start_new_session=True)
+        except OSError as error:
+            return {"cmd": cmd, "rc": 127, "wall_ms": (now_ns() - start) / 1e6,
+                    "stdout": "", "stderr": str(error), "error": "spawn_failed"}
+        pidfd = os.pidfd_open(child.pid)
+        try:
+            finished = bool(select.select([pidfd], [], [], timeout)[0])
+            if not finished:
+                try:
+                    os.killpg(child.pid, signal.SIGKILL)
+                except ProcessLookupError:
+                    pass
+            _, status, usage = os.wait4(child.pid, 0)
+            child.returncode = os.waitstatus_to_exitcode(status)
+        finally:
+            os.close(pidfd)
+
+        def tail(stream):
+            stream.seek(max(0, stream.tell() - 4000))
+            return stream.read().decode(errors="replace")
+
+        return {
+            "cmd": cmd,
+            "rc": child.returncode if finished else 124,
+            "wall_ms": (now_ns() - start) / 1e6,
+            "cpu_ms": 1000 * (usage.ru_utime + usage.ru_stime),
+            "wait4_peak_kib": usage.ru_maxrss,
+            "stdout": tail(out),
+            "stderr": tail(err),
+            "error": None if finished else f"timeout_after_{timeout}s",
+        }
 
 
 def ollama_generate(base_url: str, model: str, prompt: str, options: dict, timeout: int) -> dict:
@@ -119,6 +130,7 @@ def ollama_generate(base_url: str, model: str, prompt: str, options: dict, timeo
         "error": err,
         "observed": observed,
         "text": response.get("response", ""),
+        "thinking_chars": len(response.get("thinking", "")),
     }
 
 
@@ -197,7 +209,8 @@ Constraints:
     if task.get("entry"):
         base += f"- Entry/main requirement:\n{task['entry']}\n"
     if attempt > 1 and previous is not None:
-        check = previous.get("validation", {}).get("checks", [{}])[0]
+        validation = previous.get("validation", {})
+        check = validation.get("run") or validation.get("build") or validation.get("checks", [{}])[0]
         base += f"""
 Previous attempt failed.
 Compiler/check command: {' '.join(check.get('cmd', []))}

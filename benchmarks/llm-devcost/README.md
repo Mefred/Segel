@@ -25,3 +25,50 @@ python3 benchmarks/llm-devcost/run.py \
 
 Outputs JSON with per-task attempts and a summary. Use this for controlled
 before/after comparisons (same model, options, tasks, machine).
+
+## Matched scalar development workflows
+
+`matched.py` pairs the same specification and deterministic test inputs
+across Segel source editing, Segel revisioned body edits with interpreted
+checks, Rust, C, and C++. The model repairs against 16 development cases.
+Successful candidates then build and run a native executable against a
+different held-out set. A held-out failure is recorded without feeding it
+back into the repair loop. Rust enables overflow checks. The C-family lanes
+use UBSan, so their compiler and executable costs include that runtime.
+The initial pilot did not run the C-family lanes.
+
+The initial full-reference run used Qwen2.5-Coder 3B on clamped addition
+and Euclidean remainder, with two repetitions per workflow and a limit of
+three attempts per trial. It measured the compiler binary at
+`9d69991` plus the freestanding bulk-runtime fix. The complete prompt,
+outputs, validation failures, observed Ollama token counters, and timings
+are available in the [raw results](results/qwen25-coder-3b-full.json).
+
+| Workflow | Passed / trials | Attempts | Input tokens | Output tokens | Total wall time (s) |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Segel source | 0 / 4 | 12 | 8,038 | 1,042 | 197.38 |
+| Segel session | 0 / 4 | 12 | 7,888 | 720 | 165.87 |
+| Rust | 4 / 4 | 8 | 1,700 | 1,418 | 166.61 |
+
+Rust cost 41.65 seconds per validated task including failed attempts. No
+successful-task cost can be computed for the two Segel workflows in this
+run. Segel attempts frequently failed at syntax validation before the
+interpreter or native validation. This pilot measures the combination of
+one model, its pretrained familiarity, the prompt, and the available
+tooling on two scalar tasks.
+
+The focused-reference mode keeps the model, cases and attempt budget fixed
+while using a short, unrelated example of the requested function shape.
+The runner supports repeated trials and retains subprocess CPU and wait4
+RSS data. The wait4 values can include the parent's memory floor. A token
+count is recorded only when Ollama reports it. Observable thinking text
+has a separate character count rather than an inferred reasoning-token
+count.
+
+The focused-reference follow-up used the same two tasks and two seeds,
+with the same compiler and model. Each Segel lane again passed 0 of 4 trials.
+Source editing consumed 3,358 input tokens and 738 output tokens in 93.93
+seconds. Session editing consumed 2,761 input tokens and 548 output tokens
+in 75.88 seconds. Shortening the reference reduced prompt work, while
+missing semicolons, reserved identifiers and Rust-style expressions still
+blocked validation. [Focused results](results/qwen25-coder-3b-focused.json).
