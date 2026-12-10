@@ -1189,7 +1189,6 @@ fn llvm_backend_binary_arithmetic_matches_model() {
 }
 
 #[cfg(feature = "llvm")]
-#[ignore = "SSA dominance: return of cross-block local var requires Local load in IR lowering"]
 #[test]
 fn llvm_backend_if_and_while_matches_model() {
     compare_llvm(
@@ -1214,7 +1213,6 @@ fn llvm_backend_assert_trap_matches_model() {
 }
 
 #[cfg(feature = "llvm")]
-#[ignore = "Checked cast trap uses Span::default() but model expects source span; Cast IR instruction lacks span field"]
 #[test]
 fn llvm_backend_cast_matches_model() {
     compare_llvm("pub fn main() -> i32 { return (300u16 as u8) as i32; }");

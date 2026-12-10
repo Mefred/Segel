@@ -404,6 +404,7 @@ impl<'a> IrLlvmBuilder<'a> {
                 target,
                 input,
                 mode,
+                span,
             } => {
                 let (val, input_ty) = self.get_value(*input)?;
                 let lt = llvm_ir_type_for(*target);
@@ -472,7 +473,8 @@ impl<'a> IrLlvmBuilder<'a> {
                                     segel_core::Trap::ConversionOutOfRange.code()
                                 ));
                                 self.emitln(&format!(
-                                    "  call void @__segel_trap(i32 {kind_t}, i32 0, i32 0)"
+                                    "  call void @__segel_trap(i32 {kind_t}, i32 {}, i32 {})",
+                                    span.start, span.end
                                 ));
                                 self.emitln("  unreachable");
                                 // Continue block.

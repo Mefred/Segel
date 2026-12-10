@@ -703,11 +703,18 @@ impl<'p> Lower<'p> {
                 });
                 Ok(dest)
             }
-            ExprKind::Local { slot } => self
-                .local_slots
-                .get(slot)
-                .copied()
-                .ok_or_else(|| LowerError::Unsupported(format!("missing local slot {slot}"))),
+            ExprKind::Local { slot } => {
+                let val = self.local_slots.get(slot).copied()
+                    .ok_or_else(|| LowerError::Unsupported(format!("missing local slot {slot}")))?;
+                let ty = self.value_types.get(&val).copied().unwrap_or(IrType::Unit);
+                let dest = self.new_value(ty);
+                self.emit(Instruction::Local {
+                    dest,
+                    ty,
+                    slot: *slot,
+                });
+                Ok(dest)
+            }
             ExprKind::Unary { operator, input } => {
                 let in_v = self.lower_expr(input)?;
                 let in_ty = self.value_types.get(&in_v).copied().unwrap_or(IrType::Unit);
@@ -755,6 +762,7 @@ impl<'p> Lower<'p> {
                     target: target_ty,
                     input: in_v,
                     mode: *mode,
+                    span: expr.span,
                 });
                 Ok(dest)
             }

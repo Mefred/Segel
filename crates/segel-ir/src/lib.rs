@@ -170,6 +170,7 @@ pub enum Instruction {
         target: IrType,
         input: Value,
         mode: CastMode,
+        span: Span,
     },
     Call {
         dest: Value,
