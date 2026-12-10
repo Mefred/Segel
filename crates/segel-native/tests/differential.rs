@@ -1539,12 +1539,24 @@ fn shared_arrays_check_width_and_address_before_right_operand() {
         "var data: [u64; 3] = [1, 2, 3]; data[2] = 42; return data[2] as i32;",
         "var data: [bool; 3] = [true; 3]; data[2] = false; assert(data[0] && !data[2]); return 42;",
         "var data = b\"1234\"; return core::load_be::<u32>(data, 1) as i32;",
+        "var index = 0usize; if (true) { index = 8; } let values = [42]; return values[index];",
     ] {
         compare_shared(
             &format!("pub fn main() -> i32 {{ {body} }}"),
             shared_profiles(),
         );
     }
+    compare_shared(
+        r#"
+        fn lookup(index: i8) -> i32 {
+            let wide = core::bit_cast::<usize>(index as i64);
+            let values: [i32; 256] = [42; 256];
+            return values[wide];
+        }
+        pub fn main() -> i32 = lookup(-1);
+        "#,
+        shared_profiles(),
+    );
 }
 
 #[test]

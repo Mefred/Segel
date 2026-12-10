@@ -212,7 +212,32 @@ impl<'a> Verifier<'a> {
                 Terminator::Jump { .. } => {}
             }
         }
-        self.verify_initialization()
+        self.verify_initialization()?;
+        self.verify_bounds()
+    }
+
+    fn verify_bounds(&mut self) -> Result<()> {
+        let mut safe = None;
+        for (block, body) in self.function.blocks.iter().enumerate() {
+            for (index, inst) in body.instructions.iter().enumerate() {
+                if let Inst::Address {
+                    dest,
+                    bounds_proven: true,
+                    ..
+                } = inst
+                {
+                    let safe =
+                        safe.get_or_insert_with(|| crate::bounds::fixed_addresses(self.function));
+                    self.block = Some(block);
+                    self.instruction = Some(index);
+                    self.require(
+                        safe[dest.0 as usize],
+                        "fixed-array access has no bounds proof",
+                    )?;
+                }
+            }
+        }
+        Ok(())
     }
 
     fn define(&mut self, value: Value, definition: Definition) -> Result<()> {
@@ -845,6 +870,43 @@ mod tests {
         assert_eq!(
             module.verify().unwrap_err().message,
             "variant payload does not match its declaration"
+        );
+    }
+
+    #[test]
+    fn independently_checks_bounds_facts_for_fixed_arrays() {
+        let mut module = lowered(
+            r#"
+            fn gather(i: usize) -> u16 {
+                let data = b"1234";
+                let safe = core::load_le::<u16>(data, i & 1);
+                return safe ^ core::load_le::<u16>(data, i & 3);
+            }
+            "#,
+        );
+        let report = crate::optimize::optimize_function(&mut module.functions[0]);
+        assert_eq!(report.bounds_checks_removed, 1);
+        module.verify().unwrap();
+        let Inst::Address { bounds_proven, .. } = module.functions[0].blocks[0]
+            .instructions
+            .iter_mut()
+            .find(|inst| {
+                matches!(
+                    inst,
+                    Inst::Address {
+                        bounds_proven: false,
+                        ..
+                    }
+                )
+            })
+            .unwrap()
+        else {
+            unreachable!();
+        };
+        *bounds_proven = true;
+        assert_eq!(
+            module.verify().unwrap_err().message,
+            "fixed-array access has no bounds proof"
         );
     }
 

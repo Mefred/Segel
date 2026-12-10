@@ -8,6 +8,7 @@ use crate::{Instruction as Inst, IrFunction, Module, Value, ValueType, scalar};
 pub struct Report {
     pub constants_folded: usize,
     pub guards_removed: usize,
+    pub bounds_checks_removed: usize,
 }
 
 /// Optimize already verified functions in reverse postorder. No control-flow
@@ -109,6 +110,26 @@ pub fn optimize_function(function: &mut IrFunction) -> Report {
             }
         }
         block.instructions = instructions;
+    }
+    if !function.arrays.is_empty() {
+        let safe = crate::bounds::fixed_addresses(function);
+        for inst in function
+            .blocks
+            .iter_mut()
+            .flat_map(|block| &mut block.instructions)
+        {
+            if let Inst::Address {
+                dest,
+                bounds_proven,
+                ..
+            } = inst
+                && !*bounds_proven
+                && safe[dest.0 as usize]
+            {
+                *bounds_proven = true;
+                report.bounds_checks_removed += 1;
+            }
+        }
     }
     report
 }

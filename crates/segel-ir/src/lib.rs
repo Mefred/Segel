@@ -6,6 +6,7 @@ use segel_core::{
 };
 use serde::{Deserialize, Serialize};
 
+mod bounds;
 pub mod lower;
 pub mod optimize;
 pub mod scalar;
@@ -148,13 +149,16 @@ pub enum Instruction {
         kind: Trap,
         span: Span,
     },
-    /// A checked address in the current frame. A word access uses a byte index.
+    /// An address in the current frame, checked at runtime unless its fixed
+    /// allocation and index prove the complete access fits. Word accesses use byte indices.
     Address {
         dest: Value,
         base: MemoryBase,
         index: Value,
         access: Type,
         span: Span,
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        bounds_proven: bool,
     },
     Borrow {
         dest: Value,

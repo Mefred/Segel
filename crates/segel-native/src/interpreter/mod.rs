@@ -720,15 +720,18 @@ fn execute(
             index,
             access,
             span,
+            bounds_proven,
         } => {
             let (ptr, len, stride) = frame_memory(frame, code, layout, base, module);
             let index = frame.get(index);
-            let elements = u64::from(module.storage_size(access) / stride);
-            if !len.checked_sub(elements).is_some_and(|last| index <= last) {
-                return Err(ExecResult::Trap {
-                    kind: Trap::IndexOutOfBounds,
-                    span,
-                });
+            if !bounds_proven {
+                let elements = u64::from(module.storage_size(access) / stride);
+                if !len.checked_sub(elements).is_some_and(|last| index <= last) {
+                    return Err(ExecResult::Trap {
+                        kind: Trap::IndexOutOfBounds,
+                        span,
+                    });
+                }
             }
             (dest, ptr + index * u64::from(stride))
         }

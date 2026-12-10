@@ -471,6 +471,7 @@ impl<'a> Lower<'a> {
             index,
             access,
             span,
+            bounds_proven: false,
         });
         dest
     }

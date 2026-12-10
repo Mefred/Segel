@@ -471,12 +471,15 @@ impl Emitter<'_, '_> {
                 index,
                 access,
                 span,
+                bounds_proven,
             } => {
                 let (ptr, length, stride) = self.memory(base);
                 let index = self.get(index);
-                let elements = i64::from(self.ir.storage_size(access) / stride);
-                let fits = self.index_fits(index, length, elements);
-                self.guard(fits, Trap::IndexOutOfBounds, span);
+                if !bounds_proven {
+                    let elements = i64::from(self.ir.storage_size(access) / stride);
+                    let fits = self.index_fits(index, length, elements);
+                    self.guard(fits, Trap::IndexOutOfBounds, span);
+                }
                 let offset = self.builder.ins().imul_imm_u(index, i64::from(stride));
                 (dest, self.builder.ins().iadd(ptr, offset))
             }

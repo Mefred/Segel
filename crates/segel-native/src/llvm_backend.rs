@@ -646,18 +646,21 @@ impl Emitter<'_> {
                 index: Value(index),
                 access,
                 span,
+                bounds_proven,
             } => {
                 let (ptr, length, element) = self.memory(base);
-                let count = self.ir.storage_size(access) / self.ir.storage_size(element);
-                if count == 1 {
-                    emit!(self, "  %bounds{dest} = icmp ult i64 %v{index}, {length}");
-                } else {
-                    emit!(self, "  %long{dest} = icmp uge i64 {length}, {count}");
-                    emit!(self, "  %lim{dest} = sub i64 {length}, {count}");
-                    emit!(self, "  %within{dest} = icmp ule i64 %v{index}, %lim{dest}");
-                    emit!(self, "  %bounds{dest} = and i1 %long{dest}, %within{dest}");
+                if !bounds_proven {
+                    let count = self.ir.storage_size(access) / self.ir.storage_size(element);
+                    if count == 1 {
+                        emit!(self, "  %bounds{dest} = icmp ult i64 %v{index}, {length}");
+                    } else {
+                        emit!(self, "  %long{dest} = icmp uge i64 {length}, {count}");
+                        emit!(self, "  %lim{dest} = sub i64 {length}, {count}");
+                        emit!(self, "  %within{dest} = icmp ule i64 %v{index}, %lim{dest}");
+                        emit!(self, "  %bounds{dest} = and i1 %long{dest}, %within{dest}");
+                    }
+                    self.guard(&format!("%bounds{dest}"), Trap::IndexOutOfBounds, span);
                 }
-                self.guard(&format!("%bounds{dest}"), Trap::IndexOutOfBounds, span);
                 emit!(
                     self,
                     "  %v{dest} = getelementptr {}, ptr {ptr}, i64 %v{index}",

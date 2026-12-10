@@ -97,6 +97,13 @@ with shared Cranelift. The measured workload pays back after about 15
 executions at those medians.
 [Packed workload and raw results](benchmarks/hybrid/README.md#packed-records).
 
+The shared optimizer tracks conservative upper bounds on integer bit
+patterns. It removes fixed-array address checks when the entire access
+fits, including multi-byte word accesses and masked dynamic indices.
+The verifier recomputes each proof before an adapter can use it. Bounds
+tests cover branch-local assignments, signed widening, and a word access
+that crosses the end of a byte buffer.
+
 ## Verified snapshot
 
 This research prototype accepts one `.sg` module or a closed local project. It supports fixed-width integers, booleans, unit, checked arithmetic, bit operations, integer conversions, explicit function signatures, contracts, and ordinary control flow. Fixed arrays, byte strings, slice parameters and ranged argument borrows support caller-owned buffers and endian word access. Copyable nested structs support by-value calls, field mutation, arrays and slice parameters. Nominal enums support scalar and payloadless-enum payloads, exhaustive matches, the prelude `Option` and `Result`, and `?` propagation. The reference evaluator and the Cranelift x86-64 backend use the same checked core.

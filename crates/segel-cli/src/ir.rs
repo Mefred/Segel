@@ -61,7 +61,7 @@ pub fn emit(arguments: &[OsString]) -> Result<(), u8> {
         }).collect();
         println!(
             "{}",
-            json!({"version": 2, "entry": ir.entry, "structs": ir.structs, "functions": entries})
+            json!({"version": 2, "entry": ir.entry, "structs": ir.structs, "enums": ir.enums, "functions": entries})
         );
     } else {
         let mut output = String::new();
@@ -80,12 +80,25 @@ pub fn emit(arguments: &[OsString]) -> Result<(), u8> {
                 .join(", ");
             writeln!(output, "struct #{id} {} {{ {fields} }}", structure.name).unwrap();
         }
+        for (id, layout) in ir.enums.iter().enumerate() {
+            let Some(layout) = layout else { continue };
+            let variants = layout
+                .variants
+                .iter()
+                .map(|variant| match variant.payload {
+                    Some(ty) => format!("{}({ty:?})", variant.name),
+                    None => variant.name.clone(),
+                })
+                .collect::<Vec<_>>()
+                .join(", ");
+            writeln!(output, "enum #{id} {} {{ {variants} }}", layout.name).unwrap();
+        }
         for (index, function) in functions {
             if let Some(report) = diagnostics.as_ref().map(|reports| reports[index]) {
                 writeln!(
                     output,
-                    "; {} constants folded, {} guards removed",
-                    report.constants_folded, report.guards_removed
+                    "; {} constants folded, {} guards removed, {} bounds checks removed",
+                    report.constants_folded, report.guards_removed, report.bounds_checks_removed,
                 )
                 .unwrap();
             }
@@ -206,11 +219,20 @@ fn write_function(out: &mut String, index: usize, function: &IrFunction) {
                     condition.0, span.start, span.end
                 ),
                 Inst::Address {
-                    base, index, span, ..
+                    base,
+                    index,
+                    span,
+                    bounds_proven,
+                    ..
                 } => {
+                    let operation = if bounds_proven {
+                        "address.proven"
+                    } else {
+                        "address"
+                    };
                     writeln!(
                         out,
-                        "address {}[%{}] @{}..{}",
+                        "{operation} {}[%{}] @{}..{}",
                         memory_name(base),
                         index.0,
                         span.start,
