@@ -1,5 +1,7 @@
 //! Conflicts involving temporary whole-array/view loans.
 
+use std::collections::BTreeSet;
+
 use segel_core::{
     Argument, ArrayBase, Borrow, Expr, ExprKind, Span, Stmt, StmtKind, Stream, StructPlace,
 };
@@ -7,88 +9,191 @@ use segel_core::{
 use crate::{Diagnostic, Result};
 
 pub(crate) fn check(body: &[Stmt]) -> Result<()> {
-    for item in body {
-        let mut loans = Loans::default();
-        match &item.kind {
-            StmtKind::Set { value, .. }
-            | StmtKind::Return { value }
-            | StmtKind::Evaluate { value }
-            | StmtKind::FillArray { value, .. } => {
-                loans.expression(value)?;
-            }
-            StmtKind::InitArray { elements, .. } => {
-                for element in elements {
-                    loans.expression(element)?;
-                }
-            }
-            StmtKind::SetElement {
-                array,
-                index,
-                value,
-                place_span,
-                ..
-            } => {
-                loans.assignment(*array, index, value, *place_span)?;
-            }
-            StmtKind::StoreWord {
-                array,
-                index,
-                value,
-                ..
-            } => loans.assignment(*array, index, value, item.span)?,
-            StmtKind::SetField { place, value, .. } => match place {
-                StructPlace::Local { .. } => loans.expression(value)?,
-                StructPlace::Element { array, index, span } => {
-                    loans.assignment(*array, index, value, *span)?
-                }
-            },
-            StmtKind::Assert { condition } | StmtKind::Contract { condition, .. } => {
-                loans.expression(condition)?;
-            }
-            StmtKind::If {
-                condition,
-                then_body,
-                else_body,
-            } => {
-                loans.expression(condition)?;
-                check(then_body)?;
-                check(else_body)?;
-            }
-            StmtKind::Match { input, arms } => {
-                loans.expression(input)?;
-                for arm in arms {
-                    check(&arm.body)?;
-                }
-            }
-            StmtKind::While { condition, body } => {
-                loans.expression(condition)?;
-                check(body)?;
-            }
-            StmtKind::SplitView {
-                parent, at, body, ..
-            } => {
-                loans.borrow(parent)?;
-                loans.expression(at)?;
-                check(body)?;
-            }
-            StmtKind::Alloc { size, view: _ } => {
-                loans.expression(size)?;
-            }
-            StmtKind::Free { view: _ } => {}
-            StmtKind::InitBytes { .. } | StmtKind::Break | StmtKind::Continue => {}
-        }
-    }
-    Ok(())
+    sequence(body, Freed::new()).map(|_| ())
 }
 
-#[derive(Clone, Default)]
-struct Loans {
+type Freed = BTreeSet<usize>;
+
+#[derive(Default)]
+struct Flow {
+    next: Option<Freed>,
+    breaks: Option<Freed>,
+    continues: Option<Freed>,
+}
+
+fn merge(target: &mut Option<Freed>, incoming: Option<Freed>) {
+    if let Some(incoming) = incoming {
+        target.get_or_insert_with(Freed::new).extend(incoming);
+    }
+}
+
+impl Flow {
+    fn next(state: Freed) -> Self {
+        Self {
+            next: Some(state),
+            ..Self::default()
+        }
+    }
+
+    fn merge(&mut self, other: Self) {
+        merge(&mut self.next, other.next);
+        merge(&mut self.breaks, other.breaks);
+        merge(&mut self.continues, other.continues);
+    }
+
+    fn close_scope(&mut self, view: usize) {
+        for state in [&mut self.next, &mut self.breaks, &mut self.continues]
+            .into_iter()
+            .flatten()
+        {
+            state.remove(&view);
+        }
+    }
+}
+
+fn sequence(body: &[Stmt], state: Freed) -> Result<Flow> {
+    let mut flow = Flow::next(state);
+    for item in body {
+        let Some(state) = flow.next.take() else {
+            break;
+        };
+        flow.merge(statement(item, state)?);
+    }
+    Ok(flow)
+}
+
+fn statement(item: &Stmt, mut state: Freed) -> Result<Flow> {
+    let mut loans = Loans::new(&state);
+    match &item.kind {
+        StmtKind::Set { value, .. }
+        | StmtKind::Evaluate { value }
+        | StmtKind::FillArray { value, .. } => {
+            loans.expression(value)?;
+        }
+        StmtKind::Return { value } => {
+            loans.expression(value)?;
+            return Ok(Flow::default());
+        }
+        StmtKind::InitArray { elements, .. } => {
+            for element in elements {
+                loans.expression(element)?;
+            }
+        }
+        StmtKind::SetElement {
+            array,
+            index,
+            value,
+            place_span,
+            ..
+        } => {
+            loans.assignment(*array, index, value, *place_span)?;
+        }
+        StmtKind::StoreWord {
+            array,
+            index,
+            value,
+            ..
+        } => loans.assignment(*array, index, value, item.span)?,
+        StmtKind::SetField { place, value, .. } => match place {
+            StructPlace::Local { .. } => loans.expression(value)?,
+            StructPlace::Element { array, index, span } => {
+                loans.assignment(*array, index, value, *span)?
+            }
+        },
+        StmtKind::Assert { condition } | StmtKind::Contract { condition, .. } => {
+            loans.expression(condition)?
+        }
+        StmtKind::If {
+            condition,
+            then_body,
+            else_body,
+        } => {
+            loans.expression(condition)?;
+            let mut flow = sequence(then_body, state.clone())?;
+            flow.merge(sequence(else_body, state)?);
+            return Ok(flow);
+        }
+        StmtKind::Match { input, arms } => {
+            loans.expression(input)?;
+            let mut flow = Flow::default();
+            for arm in arms {
+                flow.merge(sequence(&arm.body, state.clone())?);
+            }
+            return Ok(flow);
+        }
+        StmtKind::While { condition, body } => {
+            return while_flow(condition, body, state);
+        }
+        StmtKind::SplitView {
+            parent, at, body, ..
+        } => {
+            loans.borrow(parent)?;
+            loans.expression(at)?;
+            return sequence(body, state);
+        }
+        StmtKind::AllocScope { size, view, body } => {
+            loans.expression(size)?;
+            let mut flow = sequence(body, state)?;
+            flow.close_scope(*view);
+            return Ok(flow);
+        }
+        StmtKind::Alloc { size, view } => {
+            loans.expression(size)?;
+            state.remove(view);
+        }
+        StmtKind::Free { view } => {
+            loans.check(ArrayBase::View { slot: *view }, true, item.span)?;
+            state.insert(*view);
+        }
+        StmtKind::Break => {
+            return Ok(Flow {
+                breaks: Some(state),
+                ..Flow::default()
+            });
+        }
+        StmtKind::Continue => {
+            return Ok(Flow {
+                continues: Some(state),
+                ..Flow::default()
+            });
+        }
+        StmtKind::InitBytes { .. } => {}
+    }
+    Ok(Flow::next(state))
+}
+
+fn while_flow(condition: &Expr, body: &[Stmt], mut head: Freed) -> Result<Flow> {
+    loop {
+        Loans::new(&head).expression(condition)?;
+        let flow = sequence(body, head.clone())?;
+        let old_size = head.len();
+        head.extend(flow.next.into_iter().flatten());
+        head.extend(flow.continues.into_iter().flatten());
+        if head.len() == old_size {
+            head.extend(flow.breaks.into_iter().flatten());
+            return Ok(Flow::next(head));
+        }
+    }
+}
+
+#[derive(Clone)]
+struct Loans<'a> {
     active: Vec<(ArrayBase, bool)>,
     destination: Option<ArrayBase>,
     streams: [bool; 2],
+    freed: &'a Freed,
 }
 
-impl Loans {
+impl<'a> Loans<'a> {
+    fn new(freed: &'a Freed) -> Self {
+        Self {
+            active: Vec::new(),
+            destination: None,
+            streams: [false; 2],
+            freed,
+        }
+    }
+
     fn assignment(
         &mut self,
         array: ArrayBase,
@@ -105,6 +210,15 @@ impl Loans {
     }
 
     fn check(&self, base: ArrayBase, exclusive: bool, span: Span) -> Result<()> {
+        if let ArrayBase::View { slot } = base
+            && self.freed.contains(&slot)
+        {
+            return Err(Diagnostic::new(
+                "S0116",
+                span,
+                "use of a possibly freed buffer",
+            ));
+        }
         let blocked = (exclusive && self.destination == Some(base))
             || self
                 .active

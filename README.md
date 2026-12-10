@@ -85,6 +85,12 @@ printf '%s\n' '{"protocol":1,"op":"context","version":1,"names":["app::filter"],
   | target/release/segel session examples/stream-project/project.sgproject
 ```
 
+Owned byte buffers use `with core::alloc(size) as buffer { ... }`.
+They start zero-filled and are released when control leaves the scope or
+when `free(buffer)` executes. The default per-buffer limit is 1 MiB.
+The hosted hex dump example reads binary stdin and writes hex and printable
+ASCII rows. [Hosted example](examples/hex-dump/project.sgproject).
+
 ## Shared IR builds and tests
 
 `segel build --shared-ir` uses the shared IR Cranelift route for scalar functions

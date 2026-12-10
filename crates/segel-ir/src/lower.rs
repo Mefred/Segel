@@ -645,7 +645,7 @@ impl<'a> Lower<'a> {
                 });
             }
             StmtKind::SplitView { .. } => return Err(self.unsupported("split views")),
-            StmtKind::Alloc { .. } | StmtKind::Free { .. } => {
+            StmtKind::AllocScope { .. } | StmtKind::Alloc { .. } | StmtKind::Free { .. } => {
                 return Err(self.unsupported("owned buffers"));
             }
             StmtKind::SetField { .. } => return Err(self.unsupported("struct updates")),

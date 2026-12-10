@@ -238,21 +238,25 @@ fn legacy_objects(
     #[derive(Clone, Copy)]
     struct ModImports {
         trap: cranelift_module::FuncId,
-        malloc: cranelift_module::FuncId,
-        free: cranelift_module::FuncId,
+        allocate: cranelift_module::FuncId,
+        release: cranelift_module::FuncId,
         streams: [Option<cranelift_module::FuncId>; 2],
     }
     fn declare_imports(module: &mut ObjectModule, checked: &CheckedModule) -> Result<ModImports> {
         let mut trap_signature = module.make_signature();
         trap_signature.params.extend([AbiParam::new(types::I32); 3]);
         let trap = module.declare_function("__segel_trap", Linkage::Import, &trap_signature)?;
-        let mut malloc_signature = module.make_signature();
-        malloc_signature.params.push(AbiParam::new(types::I64));
-        malloc_signature.returns.push(AbiParam::new(types::I64));
-        let malloc = module.declare_function("malloc", Linkage::Import, &malloc_signature)?;
-        let mut free_signature = module.make_signature();
-        free_signature.params.push(AbiParam::new(types::I64));
-        let free = module.declare_function("free", Linkage::Import, &free_signature)?;
+        let mut allocate_signature = module.make_signature();
+        allocate_signature.params.push(AbiParam::new(types::I64));
+        allocate_signature.returns.push(AbiParam::new(types::I64));
+        let allocate =
+            module.declare_function("__segel_alloc", Linkage::Import, &allocate_signature)?;
+        let mut release_signature = module.make_signature();
+        release_signature
+            .params
+            .extend([AbiParam::new(types::I64); 2]);
+        let release =
+            module.declare_function("__segel_release", Linkage::Import, &release_signature)?;
         let mut streams = [None; 2];
         for (stream, symbol) in [
             (Stream::Stdin, "__segel_read"),
@@ -268,8 +272,8 @@ fn legacy_objects(
         }
         Ok(ModImports {
             trap,
-            malloc,
-            free,
+            allocate,
+            release,
             streams,
         })
     }
@@ -364,8 +368,8 @@ fn legacy_objects(
             target_ids,
             Imports {
                 trap,
-                malloc: target_imports.malloc,
-                free: target_imports.free,
+                allocate: target_imports.allocate,
+                release: target_imports.release,
                 streams: target_imports.streams,
             },
             function,

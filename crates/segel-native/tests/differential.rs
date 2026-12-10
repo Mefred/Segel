@@ -967,7 +967,7 @@ fn alloc_free_checks_and_frees_allocated_memory() {
                 for (i in 0..16) {
                     sum = sum + buf[i] as u32;
                 }
-                assert(sum == 680);
+                assert(sum == 376);
             }
             return 0;
         }
@@ -980,8 +980,8 @@ fn alloc_free_checks_and_frees_allocated_memory() {
     compare(
         r#"
         fn main() -> i32 {
-            with core::alloc(1048576) as buf {
-                buf[0] = 1;
+            with core::alloc(1048577) as buf {
+                buf[0] = 1u8 / 0;
             }
             return 0;
         }
@@ -1667,4 +1667,75 @@ fn shared_large_fixed_arrays_link_in_freestanding_executables() {
     "#
     );
     compare_shared(&source, shared_profiles());
+}
+
+#[test]
+fn scoped_buffers_release_on_every_control_flow_exit() {
+    let source = r#"
+        fn returning(data: &[u8], early: bool) -> i32 ensures(result == 42) {
+            with core::alloc(131072) as buf {
+                assert(data[0] == 41);
+                assert(buf[4096] == 0);
+                buf[4096] = 42;
+                if (early) {
+                    let snapshot = buf[4096] as i32;
+                    free(buf);
+                    return snapshot;
+                }
+                return buf[4096] as i32;
+            }
+        }
+
+        pub fn main() -> i32 {
+            let data = b")";
+            for (i in 0..48) {
+                assert(returning(&data, (i & 1) == 0) == 42);
+                while (true) {
+                    with core::alloc(131072) as buf {
+                        assert(buf[65536] == 0);
+                        buf[65536] = 1;
+                        break;
+                    }
+                }
+                with core::alloc(131072) as buf {
+                    assert(buf[1337] == 0);
+                    buf[1337] = 99;
+                    if ((i & 1) == 1) continue;
+                    free(buf);
+                }
+            }
+            return 42;
+        }
+    "#;
+    let checked = segel_frontend::check(source).unwrap();
+    let expected = evaluate(
+        checked.program(),
+        checked.entry().unwrap(),
+        &[],
+        Limits::default(),
+    );
+    assert_eq!(expected.unwrap(), Value::Int(segel_core::Type::I32, 42));
+    let dir = tempfile::tempdir().unwrap();
+    let exe = dir.path().join("cleanup");
+    for mode in [Optimization::None, Optimization::Speed] {
+        executable(&checked, mode, &exe).unwrap();
+        let output = Command::new("bash")
+            .args(["-c", "ulimit -v 12000 && exec \"$1\"", "cleanup"])
+            .arg(&exe)
+            .output()
+            .unwrap();
+        assert_eq!(output.status.code(), Some(42), "{mode:?} {output:?}");
+        assert!(output.stderr.is_empty());
+    }
+}
+
+#[test]
+fn owned_buffer_errors_have_the_allocation_or_access_site() {
+    for source in [
+        "pub fn main() -> i32 { with core::alloc(18446744073709551615) as b { return b[0] as i32; } }",
+        "pub fn main() -> i32 { with core::alloc(0) as b { return b[0] as i32; } }",
+        "pub fn main() -> i32 { with core::alloc(1 / 0) as b { return b[0] as i32; } }",
+    ] {
+        compare(source);
+    }
 }

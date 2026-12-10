@@ -101,3 +101,21 @@ jobs:
           result = subprocess.run(["/tmp/segel-uppercase"], input=source, capture_output=True)
           assert (result.returncode, result.stdout, result.stderr) == (0, source.upper(), b"")
           PYTEST
+
+      - name: Verify the hosted hex dump example
+        run: |
+          ./target/release/segel build examples/hex-dump/project.sgproject -o /tmp/segel-hex
+          python3 - <<'PYTEST'
+          import subprocess
+
+          data = bytes(range(41))
+          rows = [data[i:i + 16] for i in range(0, len(data), 16)]
+          expected = b"".join(
+              ("".join(f"{byte:02x} " for byte in row).ljust(49)
+               + "|" + "".join(chr(byte) if 32 <= byte <= 126 else "." for byte in row)
+               + "|\n").encode()
+              for row in rows
+          )
+          result = subprocess.run(["/tmp/segel-hex"], input=data, capture_output=True)
+          assert (result.returncode, result.stdout, result.stderr) == (0, expected, b""), result
+          PYTEST

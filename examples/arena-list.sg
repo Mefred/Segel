@@ -1,28 +1,18 @@
-// Arena-based linked list using fallible alloc and non-copyable nodes.
-// Demonstrates dynamic memory management with ownership transfer.
-
-struct noncopy Link {
-    value: u32,
-    next: u32, // index into arena instead of pointer
-}
-
+// A linked list in a scoped byte arena. Offset zero denotes the end.
 fn main() -> i32 {
-    // Arena of 256 link nodes (each is 8 bytes: 2 x u32)
     with core::alloc(256 * 8) as arena {
-        // Write three links into the arena
-        arena[0] = 10;      // link 0 value
-        arena[1] = 8;       // link 0 next offset (link 1 at byte 8)
-        arena[8] = 20;      // link 1 value
-        arena[9] = 16;      // link 1 next offset (link 2 at byte 16)
-        arena[16] = 30;     // link 2 value
-        arena[17] = 0;      // link 2 next offset (0 = end)
+        // Each link is a little-endian u32 value followed by a u32 offset.
+        core::store_le::<u32>(arena, 8, 10);
+        core::store_le::<u32>(arena, 12, 16);
+        core::store_le::<u32>(arena, 16, 20);
+        core::store_le::<u32>(arena, 20, 24);
+        core::store_le::<u32>(arena, 24, 30);
 
-        // Traverse the list
-        var offset: usize = 0;
+        var offset: usize = 8;
         var sum: u32 = 0;
         while (offset != 0) {
-            sum = sum + arena[offset] as u32;
-            offset = arena[offset + 1] as usize;
+            sum += core::load_le::<u32>(arena, offset);
+            offset = core::load_le::<u32>(arena, offset + 4) as usize;
         }
         assert(sum == 60);
     }

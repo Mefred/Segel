@@ -52,3 +52,8 @@ tasks. All three passed in four total attempts. The run took 129.51 seconds
 including repairs, checks, builds, and executions. The tasks have only
 single program-level outcome checks and the experiment has a single model
 and one trial per task. [Raw Ollama results](audit-3545cc2/qwen25-coder-3b.json).
+
+The existing multi-module binary parsing pilot ran 12 measured blocks on CPU
+6 with its own parser oracle across Segel, C, C++, Rust, Zig, and Goose. The
+sandbox restricted the separate RSS helper for this run.
+[Binary parser samples](audit-3545cc2/binary.json).

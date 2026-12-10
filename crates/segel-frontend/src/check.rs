@@ -204,6 +204,7 @@ struct Body<'f, 's> {
     arrays: Vec<ArrayType>,
     view_count: usize,
     scope_loans: Vec<(ArrayBase, bool)>,
+    owned_views: Vec<usize>,
     array_bytes: u32,
     loop_kind: Option<Loop>,
     result: Type,
@@ -231,6 +232,7 @@ impl<'f, 's> Body<'f, 's> {
             arrays: Vec::new(),
             view_count: 0,
             scope_loans: Vec::new(),
+            owned_views: Vec::new(),
             array_bytes: 0,
             loop_kind: None,
             result: function.result,
@@ -770,26 +772,38 @@ impl<'f, 's> Body<'f, 's> {
                     };
                     self.scopes.push(HashMap::new());
                     let slot = self.bind(view.0, LocalType::View(ty), true, view.1)?;
+                    self.owned_views.push(slot);
                     let lowered = self.statements(body);
+                    self.owned_views.pop();
                     self.scopes.pop();
-                    let (_body, falls) = lowered?;
+                    let (body, falls) = lowered?;
                     falls_through &= falls;
-                    StmtKind::Alloc { size, view: slot }
+                    StmtKind::AllocScope {
+                        size,
+                        view: slot,
+                        body,
+                    }
                 }
                 Source::Free { target } => {
                     let parse::ExprKind::Name(name) = &target.kind else {
-                        return Err(error("S0114", target.span, "expected a view name"));
+                        return Err(error(
+                            "S0114",
+                            target.span,
+                            "free requires an owned byte buffer",
+                        ));
                     };
                     let binding = self.lookup(name, target.span)?;
-                    let LocalType::View(view_type) = binding.ty else {
-                        return Err(error("S0114", target.span, "expected a mutable view"));
-                    };
-                    if !binding.mutable || !view_type.mutable {
+                    if !matches!(binding.ty, LocalType::View(_))
+                        || !self.owned_views.contains(&binding.slot)
+                    {
                         return Err(error(
-                            "S0113",
+                            "S0114",
                             target.span,
-                            "cannot free an immutable or shared view",
+                            "free requires an owned byte buffer",
                         ));
+                    }
+                    if !self.array(name, target.span)?.mutable {
+                        return Err(error("S0112", target.span, "cannot free a borrowed buffer"));
                     }
                     StmtKind::Free { view: binding.slot }
                 }

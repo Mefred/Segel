@@ -951,3 +951,43 @@ fn hosted_streams_check_manifest_authority_effects_and_exclusive_loans() {
         );
     }
 }
+
+#[test]
+fn scoped_buffer_liveness_tracks_branches_loops_and_loans() {
+    for (source, code) in [
+        ("fn f(data: &mut [u8]) -> () { free(data); }", "S0114"),
+        (
+            "fn f() -> () { with core::alloc(8) as b { free(b); free(b); } }",
+            "S0116",
+        ),
+        (
+            "fn f(c: bool) -> usize { with core::alloc(8) as b { if (c) { free(b); } return b.len; } }",
+            "S0116",
+        ),
+        (
+            "fn f(c: bool) -> () { with core::alloc(8) as b { while (c) { free(b); continue; } } }",
+            "S0116",
+        ),
+        (
+            "fn f(c: bool) -> () { with core::alloc(8) as b { while (c) { free(b); break; } b[0] = 1; } }",
+            "S0116",
+        ),
+        (
+            "fn f() -> () { with core::alloc(8) as b { with core::split_at_mut(&mut *b, 1) as (l, r) { free(b); } } }",
+            "S0112",
+        ),
+    ] {
+        assert_eq!(
+            segel_frontend::check(source).err().unwrap().code,
+            code,
+            "{source}"
+        );
+    }
+    for source in [
+        "fn f(c: bool) -> usize { with core::alloc(8) as b { if (c) { free(b); return 0; } return b.len; } }",
+        "fn f(c: bool) -> () { with core::alloc(8) as b { if (c) { free(b); } else { free(b); } } }",
+        "fn f(c: bool) -> () { while (c) { with core::alloc(8) as b { free(b); } } }",
+    ] {
+        assert!(segel_frontend::check(source).is_ok(), "{source}");
+    }
+}

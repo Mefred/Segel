@@ -1,6 +1,10 @@
 //! Tree-walking reference evaluator for versioned, checked scalar core fixtures.
 
-use std::{cell::RefCell, collections::HashMap, rc::Rc};
+use std::{
+    cell::RefCell,
+    collections::{HashMap, HashSet},
+    rc::Rc,
+};
 
 use segel_core::{
     Argument, ArrayBase, ArrayType, Binary, Borrow, ByteOrder, Expr, ExprKind, FORMAT_VERSION,
@@ -149,19 +153,6 @@ struct View {
     range: std::ops::Range<usize>,
 }
 
-impl Default for View {
-    fn default() -> Self {
-        Self {
-            memory: Rc::new(RefCell::new(Vec::new())),
-            ty: ViewType {
-                element: Type::Unit,
-                mutable: false,
-            },
-            range: 0..0,
-        }
-    }
-}
-
 enum RuntimeArg {
     Scalar(Value),
     View(View),
@@ -174,7 +165,7 @@ struct Frame<'p> {
     arrays: Vec<Option<Memory>>,
     views: Vec<View>,
     split_views: HashMap<usize, View>,
-    allocated: Vec<Option<(Memory, usize)>>,
+    allocated: HashSet<usize>,
     array_types: &'p [ArrayType],
     streams: [bool; 2],
     io: bool,
@@ -195,6 +186,42 @@ impl Evaluator<'_, '_> {
         Ok(())
     }
 
+    fn allocate(
+        &mut self,
+        frame: &mut Frame<'_>,
+        size: &Expr,
+        view: usize,
+        span: Span,
+    ) -> Evaluation<()> {
+        let size = index_value(self.expr(size, frame)?)?;
+        let failed = || Failure::Trap {
+            kind: Trap::IoError(IoError::Other),
+            span,
+        };
+        if size > self.program.heap_limit() {
+            return Err(failed().into());
+        }
+        if frame.views.get(view).is_some() || frame.split_views.contains_key(&view) {
+            return Err(Failure::InvalidCore("allocation reuses a live view slot").into());
+        }
+        let mut bytes = Vec::new();
+        bytes.try_reserve_exact(size).map_err(|_| failed())?;
+        bytes.resize(size, Value::Int(Type::U8, 0));
+        frame.allocated.insert(view);
+        frame.split_views.insert(
+            view,
+            View {
+                memory: Rc::new(RefCell::new(bytes)),
+                range: 0..size,
+                ty: ViewType {
+                    element: Type::U8,
+                    mutable: true,
+                },
+            },
+        );
+        Ok(())
+    }
+
     fn call(&mut self, id: usize, args: &[RuntimeArg]) -> Result<Value, Failure> {
         self.tick()?;
         let fun = self
@@ -212,7 +239,7 @@ impl Evaluator<'_, '_> {
             array_types: &fun.arrays,
             views: Vec::new(),
             split_views: HashMap::new(),
-            allocated: Vec::new(),
+            allocated: HashSet::new(),
             streams: [false; 2],
             io: fun.io,
         };
@@ -340,35 +367,22 @@ impl Evaluator<'_, '_> {
                     Flow::Next => {}
                     exit => return Ok(exit),
                 },
-                StmtKind::Alloc { size, view } => {
-                    let size = index_value(self.expr(size, frame)?)?;
-                    let max = self.program.heap_limit();
-                    if size > max {
-                        return Err(Failure::Trap {
-                            kind: Trap::IoError(IoError::Other),
-                            span: stmt.span,
-                        }
-                        .into());
+                StmtKind::AllocScope { size, view, body } => {
+                    self.allocate(frame, size, *view, stmt.span)?;
+                    let flow = self.block(body, frame);
+                    frame.allocated.remove(view);
+                    frame.split_views.remove(view);
+                    match flow? {
+                        Flow::Next => {}
+                        exit => return Ok(exit),
                     }
-                    let memory = Rc::new(RefCell::new(vec![Value::Unit; size]));
-                    frame.allocated.resize(*view + 1, None);
-                    frame.allocated[*view] = Some((Rc::clone(&memory), size));
-                    frame.views.resize(*view + 1, View::default());
-                    frame.views[*view] = View {
-                        memory,
-                        range: 0..size,
-                        ty: ViewType {
-                            element: Type::U8,
-                            mutable: true,
-                        },
-                    };
                 }
+                StmtKind::Alloc { size, view } => self.allocate(frame, size, *view, stmt.span)?,
                 StmtKind::Free { view } => {
-                    let _memory = frame
-                        .allocated
-                        .get_mut(*view)
-                        .and_then(Option::take)
-                        .ok_or(Failure::InvalidCore("no allocated memory at view slot"))?;
+                    if !frame.allocated.remove(view) {
+                        return Err(Failure::InvalidCore("no allocated memory at view slot").into());
+                    }
+                    frame.split_views.remove(view);
                 }
                 StmtKind::Set { slot, value } => {
                     let ty = *frame
@@ -1187,14 +1201,6 @@ fn array_memory<'frame>(
         }
         ArrayBase::View { slot } => {
             let view = frame.view(slot)?;
-            if frame
-                .allocated
-                .get(slot)
-                .is_some_and(|entry| entry.is_none())
-            {
-                #[allow(clippy::useless_conversion)]
-                return Err(Failure::InvalidCore("view memory has been freed").into());
-            }
             Ok(MemoryWindow {
                 memory: &view.memory,
                 range: view.range.clone(),

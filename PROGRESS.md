@@ -25,10 +25,13 @@ signed widths, saturation, and postconditions. Five inherited aggregate LLVM
 tests remain pending. The established Cranelift path remains the default until
 aggregate, borrowed-memory, owned-buffer and hosted coverage are ready.
 
-The audit also reproduced an allocation defect in the default path. The
-frontend discarded the checked body of `with core::alloc`, and the linked
-bump allocator lacked a bound check or reclamation. This makes the prior
-allocation test results insufficient evidence of ownership or cleanup.
+The audit reproduced and repaired an allocation defect in the default
+path. Core format 13 preserves the checked body of `with core::alloc`.
+Allocation checks the requested size and starts with zero-filled bytes.
+The frontend rejects invalid releases and possibly freed paths. The
+established native path releases buffers on normal exit, early free,
+return, propagation, break, and continue. A differential regression
+exercises these paths under a 12 MiB process address-space limit.
 [Baseline methodology and results](benchmarks/local/compiler-audit.md).
 
 ## Verified snapshot

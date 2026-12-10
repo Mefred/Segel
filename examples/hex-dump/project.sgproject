@@ -1,0 +1,6 @@
+{
+  "format": 1,
+  "root": "app",
+  "streams": ["stdin", "stdout"],
+  "modules": [{"name": "app", "path": "main.sg"}]
+}

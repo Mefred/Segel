@@ -11,7 +11,7 @@ fn main() -> i32 {
             index = index + 1;
         }
         // Verify the pattern.
-        var index: usize = 0;
+        index = 0;
         while (index < 64) {
             let expected = ((index * 7 + 3) % 256) as u8;
             assert(buffer[index] == expected);

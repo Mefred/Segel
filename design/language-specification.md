@@ -90,7 +90,21 @@ A ranged argument loan evaluates its `usize` endpoints from left to right agains
 
 Core format 10 adds `split_view`. It reserves the parent, evaluates one split point, checks that point against the parent length, and introduces two exclusive child views for its body. The native lowering uses the existing pointer and length ABI. Independent evaluation tracks both windows against the original storage, and ends both child lifetimes on every exit.
 
-Core format 11 adds `alloc` and `free`. `alloc(size)` reserves a mutable `u8` buffer of `size` bytes from a bump-allocated heap, binds it to a view slot, and enters its body. `free(view)` releases the buffer early. Both operations are checked: a size beyond the configured `heap_limit` traps with `IoError::Other`, and freed memory is inaccessible through any view. Independent evaluation tracks allocated memory separately from stack arrays and ends its lifetime on every block exit. Native lowering emits calls to `malloc`/`free` from the linked freestanding runtime.
+Core format 13 represents `with core::alloc(size) as buffer { body }` as
+`alloc_scope`. It evaluates `size` once and enters `body` with exclusive
+access to a zero-initialized `u8` view of that length. A zero-size allocation
+has no accessible elements. A request larger than the configured per-buffer
+limit or a failed allocation traps with `IoError::Other` at the allocation
+site. The view cannot escape the scope.
+
+`free(buffer)` releases the original buffer early. The checker rejects a
+release through a borrowed view and any access or release on a path where
+the buffer may already have been released. Normal completion, return,
+propagation and loop control release every owned buffer whose scope is
+exited. Native traps end the process and the operating system reclaims its
+mappings. x86-64 Linux uses anonymous mappings and releases them at scope
+exit. The reference evaluator reads the legacy unscoped `alloc` node from
+core formats 11 and 12 for fixture compatibility.
 
 Core format 12 adds a `copyable` flag to `StructType`. Structs are copyable by default; `copyable: false` marks a struct as non-copyable. Non-copyable structs can only be moved, never implicitly copied. The frontend statically tracks moved state and rejects use-after-move.
 

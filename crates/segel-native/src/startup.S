@@ -43,37 +43,44 @@ __segel_trap:
     ud2
 .size __segel_trap, .-__segel_trap
 
-/* Simple bump allocator: a 1 MiB heap with no free (reclaimed on exit).
-   malloc returns the current bump pointer and advances it; free is a no-op. */
-.data
-.globl __segel_heap_start
-__segel_heap_start:
-    .zero 1048576
-.globl __segel_bump_ptr
-__segel_bump_ptr:
-    .quad __segel_heap_start
-
-.text
-.globl malloc
-.hidden malloc
-.type malloc,@function
-malloc:
-    movq %rdi, %rax
-    addq $15, %rax
-    andq $-16, %rax
-    movq __segel_bump_ptr(%rip), %rcx
-    movq %rcx, %rdx
-    addq %rax, %rcx
-    movq %rcx, __segel_bump_ptr(%rip)
-    movq %rdx, %rax
+/* Anonymous zero-filled mappings. The caller checks the configured size limit. */
+.globl __segel_alloc
+.hidden __segel_alloc
+.type __segel_alloc,@function
+__segel_alloc:
+    testq %rdi, %rdi
+    jz .Lempty_allocation
+    movq %rdi, %rsi
+    xorl %edi, %edi
+    movl $3, %edx
+    movl $0x22, %r10d
+    movq $-1, %r8
+    xorl %r9d, %r9d
+    movl $9, %eax
+    syscall
+    cmpq $-4095, %rax
+    jae .Lallocation_failed
     ret
-.size malloc, .-malloc
-
-.globl free
-.hidden free
-.type free,@function
-free:
+.Lempty_allocation:
+    movl $1, %eax
     ret
-.size free, .-free
+.Lallocation_failed:
+    xorl %eax, %eax
+    ret
+.size __segel_alloc, .-__segel_alloc
+
+.globl __segel_release
+.hidden __segel_release
+.type __segel_release,@function
+__segel_release:
+    testq %rdi, %rdi
+    jz .Lreleased
+    testq %rsi, %rsi
+    jz .Lreleased
+    movl $11, %eax
+    syscall
+.Lreleased:
+    ret
+.size __segel_release, .-__segel_release
 
 .section .note.GNU-stack,"",@progbits

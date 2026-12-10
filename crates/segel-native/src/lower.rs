@@ -192,8 +192,8 @@ impl IndexBound {
 
 pub(crate) struct Imports {
     pub trap: FuncRef,
-    pub malloc: FuncId,
-    pub free: FuncId,
+    pub allocate: FuncId,
+    pub release: FuncId,
     pub streams: [Option<FuncId>; 2],
 }
 
@@ -202,8 +202,13 @@ struct View {
     address: IrValue,
     length: IrValue,
     element: Type,
-    #[allow(dead_code)]
-    owned: bool,
+}
+
+#[derive(Clone, Copy)]
+struct OwnedBuffer {
+    view: usize,
+    pointer: Variable,
+    length: IrValue,
 }
 
 pub(crate) struct Lower<'a, 'm> {
@@ -212,13 +217,14 @@ pub(crate) struct Lower<'a, 'm> {
     program: &'m Program,
     ids: &'m [FuncId],
     trap: FuncRef,
-    malloc: FuncId,
-    free: FuncId,
+    allocate: FuncId,
+    release: FuncId,
+    owned: Vec<OwnedBuffer>,
     streams: [Option<FuncId>; 2],
     locals: Vec<(Variable, Type, StructPacking)>,
     arrays: Vec<(ir::StackSlot, segel_core::ArrayType)>,
     views: Vec<Option<View>>,
-    loop_head_exit: Option<(Block, Block)>,
+    loop_head_exit: Option<(Block, Block, usize)>,
     postcondition_exit: Option<Block>,
     return_storage: Option<IrValue>,
     optimize_bounds: bool,
@@ -253,8 +259,9 @@ impl<'a, 'm> Lower<'a, 'm> {
             program,
             ids,
             trap: imports.trap,
-            malloc: imports.malloc,
-            free: imports.free,
+            allocate: imports.allocate,
+            release: imports.release,
+            owned: Vec::new(),
             streams: imports.streams,
             locals: Vec::new(),
             arrays: Vec::new(),
@@ -334,7 +341,6 @@ impl<'a, 'm> Lower<'a, 'm> {
                         address: args.next().expect("slice pointer"),
                         length: args.next().expect("slice length"),
                         element: ty.element,
-                        owned: false,
                     }));
                 }
                 Parameter::Stream(_) => {}
@@ -376,34 +382,56 @@ impl<'a, 'm> Lower<'a, 'm> {
                     }
                     self.index_bound = None;
                 }
-                StmtKind::Alloc { size, view } => {
-                    let size = self.expr(size).0;
-                    let handle = self.module.declare_func_in_func(self.malloc, self.ir.func);
-                    let call = self.ir.ins().call(handle, &[size]);
-                    let results = self.ir.inst_results(call);
-                    let ptr = results[0];
-                    let null = self.ir.ins().iconst(types::I64, 0);
-                    let failed = self.ir.ins().icmp(IntCC::Equal, ptr, null);
+                StmtKind::AllocScope { size, view, body } => {
+                    let length = self.expr(size).0;
+                    let oversized = self.ir.ins().icmp_imm_u(
+                        IntCC::UnsignedGreaterThan,
+                        length,
+                        self.program.heap_limit() as i64,
+                    );
+                    self.guard(oversized, Trap::IoError(IoError::Other), stmt.span);
+                    let handle = self
+                        .module
+                        .declare_func_in_func(self.allocate, self.ir.func);
+                    let call = self.ir.ins().call(handle, &[length]);
+                    let address = self.ir.inst_results(call)[0];
+                    let failed = self.ir.ins().icmp_imm_u(IntCC::Equal, address, 0);
                     self.guard(failed, Trap::IoError(IoError::Other), stmt.span);
-                    self.views.resize(*view + 1, None);
+                    self.views.resize(self.views.len().max(*view + 1), None);
                     self.views[*view] = Some(View {
-                        address: ptr,
-                        length: size,
+                        address,
+                        length,
                         element: Type::U8,
-                        owned: true,
+                    });
+                    let pointer = self.ir.declare_var(types::I64);
+                    self.ir.def_var(pointer, address);
+                    self.owned.push(OwnedBuffer {
+                        view: *view,
+                        pointer,
+                        length,
                     });
                     self.index_bound = None;
-                }
-                StmtKind::Free { view } => {
-                    let slot = *view;
-                    let Some(view) = self.views[slot] else {
-                        let condition = self.ir.ins().iconst(types::I8, 1);
-                        self.guard(condition, Trap::IoError(IoError::Other), stmt.span);
+                    let falls = self.statements(body);
+                    let buffer = self.owned.pop().unwrap();
+                    self.views[*view] = None;
+                    if !falls {
                         return false;
-                    };
-                    let handle = self.module.declare_func_in_func(self.free, self.ir.func);
-                    self.ir.ins().call(handle, &[view.address]);
-                    self.views[slot] = None;
+                    }
+                    self.release_buffer(buffer);
+                    self.index_bound = None;
+                }
+                StmtKind::Alloc { .. } => unreachable!("source lowering emits scoped allocations"),
+                StmtKind::Free { view } => {
+                    let buffer = self
+                        .owned
+                        .iter()
+                        .rev()
+                        .find(|buffer| buffer.view == *view)
+                        .copied()
+                        .expect("checked owned buffer");
+                    self.release_buffer(buffer);
+                    let null = self.ir.ins().iconst(types::I64, 0);
+                    self.ir.def_var(buffer.pointer, null);
                     self.index_bound = None;
                 }
                 StmtKind::Set { slot, value } => {
@@ -694,7 +722,7 @@ impl<'a, 'm> Lower<'a, 'm> {
                     if self.optimize_bounds {
                         self.index_bound = IndexBound::from_guard(condition, true);
                     }
-                    let outer = self.loop_head_exit.replace((head, exit));
+                    let outer = self.loop_head_exit.replace((head, exit, self.owned.len()));
                     if self.statements(body) {
                         self.ir.ins().jump(head, &[]);
                     }
@@ -703,7 +731,8 @@ impl<'a, 'm> Lower<'a, 'm> {
                     self.index_bound = None;
                 }
                 StmtKind::Break | StmtKind::Continue => {
-                    let (head, exit) = self.loop_head_exit.expect("checked loop control");
+                    let (head, exit, depth) = self.loop_head_exit.expect("checked loop control");
+                    self.release_since(depth);
                     let target = if matches!(stmt.kind, StmtKind::Break) {
                         exit
                     } else {
@@ -717,7 +746,20 @@ impl<'a, 'm> Lower<'a, 'm> {
         true
     }
 
+    fn release_buffer(&mut self, buffer: OwnedBuffer) {
+        let pointer = self.ir.use_var(buffer.pointer);
+        let handle = self.module.declare_func_in_func(self.release, self.ir.func);
+        self.ir.ins().call(handle, &[pointer, buffer.length]);
+    }
+
+    fn release_since(&mut self, depth: usize) {
+        for index in (depth..self.owned.len()).rev() {
+            self.release_buffer(self.owned[index]);
+        }
+    }
+
     fn return_value(&mut self, value: IrValue, ty: Type) {
+        self.release_since(0);
         if let Some(exit) = self.postcondition_exit {
             self.ir.ins().jump(exit, &[value.into()]);
         } else if matches!(ty, Type::Struct(_)) {
@@ -1508,7 +1550,6 @@ impl<'a, 'm> Lower<'a, 'm> {
                 address,
                 length,
                 element,
-                owned: false,
             };
         };
         let start = self.expr(&range.start).0;
@@ -1526,7 +1567,6 @@ impl<'a, 'm> Lower<'a, 'm> {
             address,
             length,
             element,
-            owned: false,
         }
     }
 

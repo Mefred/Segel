@@ -4,7 +4,7 @@
 
 use serde::{Deserialize, Serialize};
 
-pub const FORMAT_VERSION: u32 = 12;
+pub const FORMAT_VERSION: u32 = 13;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Span {
@@ -276,6 +276,12 @@ pub enum StmtKind {
         right: usize,
         body: Vec<Stmt>,
     },
+    AllocScope {
+        size: Expr,
+        view: usize,
+        body: Vec<Stmt>,
+    },
+    /// Unscoped allocation retained for checked-core versions 11 and 12.
     Alloc {
         size: Expr,
         view: usize,

@@ -1,0 +1,67 @@
+// Hex dump utility: reads from stdin, writes hex + ASCII to stdout.
+// Demonstrates hosted standard streams with binary data.
+
+fn digit(n: u8) -> u8 {
+    if (n < 10) return b'0' + n;
+    return b'a' + (n - 10);
+}
+
+fn write_row(output: &mut host::Writer, bytes: &[u8]) -> Result<(), host::IoError> effects(io) {
+    var row: [u8; 68] = [b' '; 68];
+    row[49] = b'|';
+    for (i in 0..bytes.len) {
+        let byte = bytes[i];
+        row[3 * i] = digit(byte >> 4);
+        row[3 * i + 1] = digit(byte & 15);
+        row[50 + i] = b'.';
+        if (byte >= b' ' && byte <= b'~') {
+            row[50 + i] = byte;
+        }
+    }
+    let length = 52 + bytes.len;
+    row[length - 2] = b'|';
+    row[length - 1] = b'\n';
+    var sent: usize = 0;
+    while (sent < length) {
+        match (host::write(output, &row[sent..length])) {
+            .Ok(count) => { sent += count; },
+            .Err(error) => {
+                if (error == .Interrupted) continue;
+                return .Err(error);
+            },
+        }
+    }
+    return .Ok(());
+}
+
+fn dump(input: &mut host::Reader, output: &mut host::Writer) -> Result<(), host::IoError> effects(io) {
+    var buffer: [u8; 16] = [0; 16];
+    var used: usize = 0;
+    while (true) {
+        match (host::read(input, &mut buffer[used..16])) {
+            .Ok(count) => {
+                if (count == 0) {
+                    if (used == 0) return .Ok(());
+                    return write_row(output, &buffer[0..used]);
+                }
+                used += count;
+                if (used == 16) {
+                    write_row(output, &buffer)?;
+                    used = 0;
+                }
+            },
+            .Err(error) => {
+                if (error == .Interrupted) continue;
+                return .Err(error);
+            },
+        }
+    }
+    return .Ok(());
+}
+
+fn main(input: &mut host::Reader, output: &mut host::Writer) -> i32 effects(io) {
+    return match (dump(input, output)) {
+        .Ok(_) => 0,
+        .Err(_) => 1,
+    };
+}
