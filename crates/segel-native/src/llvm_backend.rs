@@ -88,11 +88,20 @@ pub(crate) fn generate_verified(module: &Module, include: Option<&HashSet<usize>
         "target triple = \"x86_64-unknown-linux-gnu\"\ndeclare void @__segel_trap(i32, i32, i32) noreturn\n",
     );
     let entry = module.entry.map(|entry| entry.0 as usize);
+    let imports = include
+        .map(|selected| crate::shared::direct_imports(module, |index| selected.contains(&index)));
     let mut intrinsics = BTreeSet::new();
     for (index, function) in module.functions.iter().enumerate() {
+        let define = include.is_none_or(|selected| selected.contains(&index));
+        if !define
+            && imports
+                .as_ref()
+                .is_none_or(|imports| !imports.contains(&index))
+        {
+            continue;
+        }
         let name = symbol(index, entry);
         let result = abi_result(function.result);
-        let define = include.is_none_or(|selected| selected.contains(&index));
         let mut params = Vec::new();
         for (index, &parameter) in function.parameters.iter().enumerate() {
             match parameter {

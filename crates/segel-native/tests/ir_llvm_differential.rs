@@ -244,3 +244,27 @@ fn llvm_ir_generates_valid_ir() {
     assert!(llvm_ir.contains("define"));
     assert!(llvm_ir.contains("segel_entry"));
 }
+
+#[test]
+fn selected_llvm_ir_declares_only_direct_external_callees() {
+    use std::collections::HashSet;
+
+    let checked = segel_frontend::check(
+        r#"
+        fn terminal(x: i32) -> i32 = x + 1;
+        fn step(x: i32) -> i32 = terminal(x);
+        fn selected(x: i32) -> i32 = step(x);
+        fn unused() -> i32 = 99;
+        pub fn main() -> i32 = selected(41);
+        "#,
+    )
+    .unwrap();
+    let ir = lower_module(&checked).unwrap();
+    let source =
+        segel_native::llvm_backend::generate_ir_from_ir(&ir, Some(&HashSet::from([2]))).unwrap();
+    assert!(source.contains("define i32 @segel_fn_2("));
+    assert!(source.contains("declare i32 @segel_fn_1(i32)"));
+    for unrelated in ["segel_entry", "segel_fn_0", "segel_fn_3"] {
+        assert!(!source.contains(unrelated), "{source}");
+    }
+}

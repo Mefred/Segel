@@ -7,11 +7,29 @@ use cranelift_codegen::{
 use cranelift_frontend::{FunctionBuilder, FunctionBuilderContext};
 use cranelift_module::{Linkage, Module};
 use cranelift_object::{ObjectBuilder, ObjectModule};
-use segel_ir::Module as IrModule;
+use segel_ir::{Instruction, Module as IrModule};
+use std::collections::HashSet;
 
 use crate::{
     Backend, BuildOptions, Optimization, Result, ir_lower, lower::ir_type, make_isa, symbol,
 };
+
+pub(crate) fn direct_imports(ir: &IrModule, included: impl Fn(usize) -> bool) -> HashSet<usize> {
+    ir.functions
+        .iter()
+        .enumerate()
+        .filter(|(index, _)| included(*index))
+        .flat_map(|(_, function)| &function.blocks)
+        .flat_map(|block| &block.instructions)
+        .filter_map(|instruction| match instruction {
+            Instruction::Call { function, .. } => {
+                let callee = function.0 as usize;
+                (!included(callee)).then_some(callee)
+            }
+            _ => None,
+        })
+        .collect()
+}
 
 pub(crate) fn objects(ir: &IrModule, options: &BuildOptions) -> Result<Vec<Vec<u8>>> {
     let mut objects = Vec::new();
@@ -73,9 +91,17 @@ fn cranelift(
         .extend([AbiParam::new(types::I64); 3]);
     compare_signature.returns.push(AbiParam::new(types::I32));
     let compare = module.declare_function("memcmp", Linkage::Import, &compare_signature)?;
-    let mut ids = Vec::with_capacity(ir.functions.len());
-    let mut signatures = Vec::with_capacity(ir.functions.len());
+    let imports = if count == included.len() {
+        HashSet::new()
+    } else {
+        direct_imports(ir, |index| included[index])
+    };
+    let mut ids = vec![None; ir.functions.len()];
+    let mut signatures = Vec::with_capacity(count);
     for (index, function) in ir.functions.iter().enumerate() {
+        if !included[index] && !imports.contains(&index) {
+            continue;
+        }
         let mut signature = module.make_signature();
         for &param in &function.parameters {
             match param {
@@ -105,22 +131,28 @@ fn cranelift(
         } else {
             Linkage::Local
         };
-        ids.push(module.declare_function(&symbol(index, entry), linkage, &signature)?);
-        signatures.push(signature);
+        ids[index] = Some(module.declare_function(&symbol(index, entry), linkage, &signature)?);
+        if included[index] {
+            signatures.push((index, signature));
+        }
     }
     let mut builder_context = FunctionBuilderContext::new();
     let mut context = Context::new();
-    for (index, (function, signature)) in ir.functions.iter().zip(signatures).enumerate() {
-        if !included[index] {
-            continue;
-        }
+    for (index, signature) in signatures {
         context.func =
             Function::with_name_signature(UserFuncName::user(0, index as u32), signature);
         let builder = FunctionBuilder::new(&mut context.func, &mut builder_context);
         let trap = module.declare_func_in_func(trap, builder.func);
         let compare = module.declare_func_in_func(compare, builder.func);
-        ir_lower::lower(builder, &mut module, &ids, [trap, compare], function, ir);
-        module.define_function(ids[index], &mut context)?;
+        ir_lower::lower(
+            builder,
+            &mut module,
+            &ids,
+            [trap, compare],
+            &ir.functions[index],
+            ir,
+        );
+        module.define_function(ids[index].expect("declared definition"), &mut context)?;
         module.clear_context(&mut context);
     }
     Ok(module.finish().emit()?)

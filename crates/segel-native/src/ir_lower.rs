@@ -19,7 +19,7 @@ use crate::lower::ir_type;
 struct Emitter<'a, 'm> {
     builder: FunctionBuilder<'a>,
     module: &'m mut ObjectModule,
-    ids: &'m [FuncId],
+    ids: &'m [Option<FuncId>],
     trap: FuncRef,
     compare: FuncRef,
     function: &'m IrFunction,
@@ -34,7 +34,7 @@ struct Emitter<'a, 'm> {
 pub(crate) fn lower(
     mut builder: FunctionBuilder<'_>,
     module: &mut ObjectModule,
-    ids: &[FuncId],
+    ids: &[Option<FuncId>],
     [trap, compare]: [FuncRef; 2],
     function: &IrFunction,
     ir: &IrModule,
@@ -487,9 +487,8 @@ impl Emitter<'_, '_> {
                         _ => args.push(value),
                     }
                 }
-                let handle = self
-                    .module
-                    .declare_func_in_func(self.ids[function.0 as usize], self.builder.func);
+                let callee = self.ids[function.0 as usize].expect("declared direct callee");
+                let handle = self.module.declare_func_in_func(callee, self.builder.func);
                 let call = self.builder.ins().call(handle, &args);
                 let results = self.builder.inst_results(call);
                 let value = if matches!(self.ty(dest), Type::Enum(_)) {

@@ -73,6 +73,9 @@ Inline enums pass the payload word and discriminant word as separate
 64-bit machine arguments and return the same pair. Giving the words
 separate argument positions keeps this convention consistent when a value
 straddles the call's register and stack arguments.
+Each object declares the functions it defines and the external functions
+its instructions call directly. Further dependencies compile in their
+own groups and resolve at link time.
 The verifier checks value definitions, dominating operands, widths, call
 signatures and read/write permissions. The production Cranelift route remains
 available for unpacked structs, owned storage and hosted I/O.
