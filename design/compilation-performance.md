@@ -4,6 +4,14 @@ Minimize wall time, CPU work, and peak memory for a fresh executable, a private 
 
 The construction workspace implements a narrow incremental rule. Function interfaces stay immutable and successful transactions recheck only staged bodies against the combined signature environment. A reverse call index reports semantic consumers. Fresh snapshots and final builds check the complete program from persisted inputs. Body-only validity is separate from native invalidation, which may depend on callee bodies, link order or debug provenance. The initial graph storage pays additional JSON decode and initial validation cost. [Construction scale measurements](../benchmarks/construction/README.md).
 
+Source sessions also recheck only changed scalar bodies when declarations
+and signatures are stable. A length change updates the positions of later
+declarations. Each cached body retains its own byte displacement for trap
+reporting, so the same revision can reuse both checked bodies and cached
+interpreter instructions. At 100,000 functions this reduced median
+length-changing edit time from 229.154 ms to 2.269 ms. Updating all shifted
+positions still requires a linear pass. [Project samples](../benchmarks/session/README.md#length-changing-body-edits).
+
 ## Alternatives and initial design
 
 | Approach | Benefit | Cost and resolution |

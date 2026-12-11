@@ -57,6 +57,32 @@ and measured process CPU across the seven edits declined from 1.95 s to
 0.02 s at Linux's 10 ms process accounting resolution. Initial opening and
 first interpreter construction still scale with project size.
 
+## Length-changing body edits
+
+The same call graph alternated one literal between `1` and `12`. Each
+change shifts the source locations of later declarations. The session
+checks one body and updates those locations in both the checked program
+and the cached interpreter.
+
+| Functions | Earlier median (ms) | Length-changing median (ms) | Same-width median (ms) |
+| ---: | ---: | ---: | ---: |
+| 1,000 | 1.337 | 0.015 | 0.011 |
+| 10,000 | 17.439 | 0.140 | 0.017 |
+| 100,000 | 229.154 | 2.269 | 0.017 |
+
+Each row includes the first edit and ten subsequent edits. Timers use
+the same CPU 0 and checked inputs in `cefe407` and `f1869d0`. At
+100,000 functions, process CPU for eleven length-changing edits fell
+from 2.49 s to 0.03 s and peak RSS fell from 532 MiB to 284 MiB. The
+first edit in the new session took 17.27 ms, including lazy index setup.
+The first interpreter test after the final edit fell from 156.4 ms to
+0.164 ms. Initial interpreter construction still took about 100 ms.
+Length-changing edits update shifted position records linearly, which
+accounts for the gap to same-width edits.
+[Earlier compiler](results/dependency-width-before-cefe407.json),
+[length-changing edits](results/dependency-width-f1869d0.json),
+[same-width control](results/dependency-same-f1869d0.json).
+
 ## Direct interpreter batches
 
 `interpreter.py` compares fresh evaluator and interpreter processes, a
