@@ -1,9 +1,11 @@
-//! Atomic function-body checks when the checked project's interface and spans remain valid.
+//! Atomic body checks under unchanged semantic interfaces.
 
 use std::collections::HashMap;
 
+use segel_core::{Function, Span};
+
 use crate::{
-    Module, Result,
+    MAX_PROJECT_BYTES, MAX_SOURCE_BYTES, Module, Result,
     check::{self, Signature},
     lex, parse,
 };
@@ -43,47 +45,92 @@ fn split(qualified: &str) -> (&str, &str) {
     qualified.rsplit_once("::").unwrap_or(("", qualified))
 }
 
+pub struct BodyCandidate<'s> {
+    pub index: usize,
+    pub declaration_start: u32,
+    pub source: &'s str,
+}
+
+pub struct BodyChanges {
+    pub relocated: bool,
+}
+
+struct Update {
+    index: usize,
+    function: Function,
+    name_span: Span,
+    body_span: Span,
+    declaration_start: u32,
+    growth: i32,
+}
+
 impl Module {
-    /// Check and replace fixed-span scalar function bodies. Each candidate is
-    /// the complete declaration at its original offset. An inapplicable edit
-    /// returns false, allowing the caller to run the full project checker.
+    /// Check and replace scalar function bodies in declaration order. Each
+    /// candidate contains the complete declaration at its new source offset.
+    /// Inapplicable edits leave the project available for a full check.
     /// Diagnostics and inapplicable edits leave every checked body untouched.
-    pub fn recheck_bodies(&mut self, candidates: &[(usize, &str)]) -> Result<bool> {
+    pub fn recheck_bodies(
+        &mut self,
+        candidates: &[BodyCandidate<'_>],
+    ) -> Result<Option<BodyChanges>> {
         if candidates.is_empty()
             || !self.streams.is_empty()
             || !self.program.enums.is_empty()
             || !self.program.structs.is_empty()
         {
-            return Ok(false);
+            return Ok(None);
         }
         let mut updates = Vec::with_capacity(candidates.len());
-        for &(id, source) in candidates {
-            let Some(symbol) = self.symbols.get(id) else {
-                return Ok(false);
+        let mut offset_change = 0i32;
+        let mut first = 0;
+        for &BodyCandidate {
+            index,
+            declaration_start,
+            source,
+        } in candidates
+        {
+            let Some(symbol) = self.symbols.get(index) else {
+                return Ok(None);
             };
-            let offset = symbol.declaration_start;
-            if source.len() != (symbol.body_span.end - offset) as usize {
-                return Ok(false);
+            if index < first
+                || source.len() > MAX_SOURCE_BYTES
+                || symbol.declaration_start.checked_add_signed(offset_change)
+                    != Some(declaration_start)
+            {
+                return Ok(None);
             }
+            first = index + 1;
+            let Ok(length) = i32::try_from(source.len()) else {
+                return Ok(None);
+            };
+            let Some(end) = declaration_start.checked_add_signed(length) else {
+                return Ok(None);
+            };
+            if end as usize > MAX_PROJECT_BYTES {
+                return Ok(None);
+            }
+            let growth = length - (symbol.body_span.end - symbol.declaration_start) as i32;
             let Ok(mut tokens) = lex::scan(source) else {
-                return Ok(false);
+                return Ok(None);
             };
             for token in &mut tokens {
-                token.span.start += offset;
-                token.span.end += offset;
+                token.span.start += declaration_start;
+                token.span.end += declaration_start;
             }
             let Ok(syntax) = parse::parse(&tokens) else {
-                return Ok(false);
+                return Ok(None);
             };
             if !syntax.enums.is_empty() || !syntax.structs.is_empty() || syntax.functions.len() != 1
             {
-                return Ok(false);
+                return Ok(None);
             }
             let function = syntax.functions.into_iter().next().unwrap();
             let (namespace, name) = split(&symbol.name);
-            if function.body_span != symbol.body_span
-                || function.span != symbol.name_span
-                || function.declaration_start != offset
+            if function.body_span.start
+                != symbol.body_span.start.saturating_add_signed(offset_change)
+                || function.body_span.end != end
+                || function.span != symbol.name_span.shifted(offset_change)
+                || function.declaration_start != declaration_start
                 || function.name != name
                 || function.public != symbol.public
                 || function.io != symbol.io
@@ -94,7 +141,7 @@ impl Module {
                     .map(|&(_, _, ty)| ty)
                     .eq(symbol.parameters.iter().copied())
             {
-                return Ok(false);
+                return Ok(None);
             }
             let lookup = self.body_lookup.get_or_init(|| BodyLookup::new(self));
             let signature = |name: &str| {
@@ -105,13 +152,51 @@ impl Module {
                     .or_else(|| self.imports.get(namespace)?.get(name))?;
                 lookup.signatures.get(*id)
             };
+            let name_span = function.span;
+            let body_span = function.body_span;
             let mut checked = check::recheck_scalar(function, &signature)?;
             checked.name.clone_from(&symbol.name);
-            updates.push((id, checked));
+            updates.push(Update {
+                index,
+                function: checked,
+                name_span,
+                body_span,
+                declaration_start,
+                growth,
+            });
+            offset_change += growth;
         }
-        for (id, function) in updates {
-            self.program.functions[id] = function;
+        let mut relocated = false;
+        let mut start = 0;
+        let mut offset_change = 0i32;
+        for update in updates {
+            self.relocate(start..update.index, offset_change);
+            let symbol = &mut self.symbols[update.index];
+            symbol.name_span = update.name_span;
+            symbol.declaration_start = update.declaration_start;
+            symbol.body_span = update.body_span;
+            self.program.functions[update.index] = update.function;
+            relocated |= update.growth != 0;
+            start = update.index + 1;
+            offset_change += update.growth;
         }
-        Ok(true)
+        self.relocate(start..self.symbols.len(), offset_change);
+        Ok(Some(BodyChanges { relocated }))
+    }
+
+    fn relocate(&mut self, functions: std::ops::Range<usize>, offset: i32) {
+        if offset == 0 {
+            return;
+        }
+        for (symbol, function) in self.symbols[functions.clone()]
+            .iter_mut()
+            .zip(&mut self.program.functions[functions])
+        {
+            symbol.name_span = symbol.name_span.shifted(offset);
+            symbol.declaration_start = symbol.declaration_start.saturating_add_signed(offset);
+            symbol.body_span = symbol.body_span.shifted(offset);
+            let shift = function.span_offset.unwrap_or_default() + offset;
+            function.span_offset = (shift != 0).then_some(shift);
+        }
     }
 }

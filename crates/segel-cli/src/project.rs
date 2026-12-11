@@ -164,6 +164,15 @@ impl Project {
         Some(&mut self.sources[index].text)
     }
 
+    pub(crate) fn within_source_limit(&self) -> bool {
+        self.sources
+            .iter()
+            .map(|source| source.text.len())
+            .sum::<usize>()
+            + self.sources.len().saturating_sub(1)
+            <= MAX_PROJECT_BYTES
+    }
+
     pub(crate) fn includes(&self, output: &Path) -> bool {
         fs::canonicalize(output)
             .is_ok_and(|output| self.sources.iter().any(|source| source.path == output))

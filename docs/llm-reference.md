@@ -274,9 +274,10 @@ bounded and mark truncated output when they reach their limits.
 
 For a persistent session, add `"protocol":1,"op":"test_ir","version":N` to
 the batch object. The session reuses the interpreter while the checked revision
-stays current. Same-width scalar body edits preserve function identities and
-refresh only changed interpreter functions. Interface edits, shifted source spans,
-or nominal and hosted projects use the full checker. The shared profile supports
+stays current. Scalar body edits, including changes in byte length, preserve
+function identities and refresh only changed interpreter functions. Source
+positions in moved bodies are adjusted for the new revision. Interface edits
+and nominal or hosted projects use the full checker. The shared profile supports
 scalar and struct parameters and results, fixed arrays and slices of those
 types, and endian word access. Supply structs as JSON objects keyed by field
 name, for example `{"value":-42,"flag":false}`. Use another object for a

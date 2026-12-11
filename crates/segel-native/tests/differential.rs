@@ -1499,6 +1499,52 @@ fn compare_shared(source: &str, modes: Vec<BuildOptions>) {
 }
 
 #[test]
+fn native_and_model_traps_follow_relocated_unchanged_functions() {
+    let head = "fn adjustment(n: i32) -> i32 = n + 1;";
+    let edited_head = "fn adjustment(n: i32) -> i32 = n + 12345;";
+    let rest = "\nfn divide(n: i32) -> i32 = 42 / n;\npub fn main() -> i32 = divide(adjustment(0) - adjustment(0));";
+    let mut module = segel_frontend::check(&format!("{head}{rest}")).unwrap();
+    let result = module
+        .recheck_bodies(&[segel_frontend::BodyCandidate {
+            index: 0,
+            declaration_start: 0,
+            source: edited_head,
+        }])
+        .unwrap()
+        .unwrap();
+    assert!(result.relocated);
+    let fresh = segel_frontend::check(&format!("{edited_head}{rest}")).unwrap();
+    let expected = evaluate(
+        fresh.program(),
+        fresh.entry().unwrap(),
+        &[],
+        Limits::default(),
+    );
+    assert!(matches!(
+        expected,
+        Err(Failure::Trap {
+            kind: segel_core::Trap::DivisionByZero,
+            ..
+        })
+    ));
+    let actual = evaluate(
+        module.program(),
+        module.entry().unwrap(),
+        &[],
+        Limits::default(),
+    );
+    assert_eq!(expected, actual);
+    let mut modes = shared_profiles();
+    modes.push(BuildOptions::default());
+    let directory = tempfile::tempdir().unwrap();
+    let executable = directory.path().join("moved");
+    for mode in modes {
+        executable_with_options(&module, mode, &executable).unwrap();
+        run_checked(&executable, &expected);
+    }
+}
+
+#[test]
 fn shared_scalar_checks_preserve_width_signedness_and_first_trap() {
     for body in [
         "let x: i8 = -128; return (-x) as i32;",

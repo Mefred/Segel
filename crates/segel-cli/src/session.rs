@@ -1,11 +1,11 @@
 use std::{
     cell::OnceCell,
-    collections::{BTreeMap, BTreeSet},
+    collections::BTreeMap,
     io::{self, BufRead, Read, Write},
 };
 
 use segel_core::Span;
-use segel_frontend::{Diagnostic, MAX_SOURCE_BYTES, Module};
+use segel_frontend::{BodyCandidate, Diagnostic, MAX_SOURCE_BYTES, Module};
 
 use crate::project::Project;
 use serde::Deserialize;
@@ -117,6 +117,13 @@ impl Sources {
             mapped["module"] = json!(module);
         }
         mapped
+    }
+
+    fn within_source_limit(&self) -> bool {
+        match self {
+            Self::Single(source) => source.len() <= MAX_SOURCE_BYTES,
+            Self::Project(project) => project.within_source_limit(),
+        }
     }
 }
 
@@ -433,7 +440,7 @@ impl Session {
         }
     }
 
-    fn apply(&mut self, sources: Sources, spans: Option<Vec<Span>>) -> Value {
+    fn apply(&mut self, sources: Sources, spans: Option<Vec<(Span, i32)>>) -> Value {
         let Some(version) = self.version.checked_add(1) else {
             return self.error("version_exhausted");
         };
@@ -442,18 +449,23 @@ impl Session {
                 "candidate_diagnostic": sources.diagnostic(diagnostic)})
         };
         if let Some(spans) = spans
+            && sources.within_source_limit()
             && let Some(document) = &mut self.document
             && let Ok(module) = &mut document.checked
             && let Some(candidates) = body_candidates(module, &sources, &spans)
         {
             match module.recheck_bodies(&candidates) {
-                Ok(true) => {
+                Ok(Some(changes)) => {
                     let reply = json!({"protocol": PROTOCOL, "version": version, "status": "ok",
                         "valid": true, "rechecked_functions": candidates.len()});
                     if let Some(engine) = document.interpreter.get_mut() {
                         let refreshed = engine.as_mut().is_ok_and(|engine| {
                             engine
-                                .refresh(module, candidates.iter().map(|(index, _)| *index))
+                                .refresh(
+                                    module,
+                                    candidates.iter().map(|candidate| candidate.index),
+                                    changes.relocated,
+                                )
                                 .is_ok()
                         });
                         if !refreshed {
@@ -464,7 +476,7 @@ impl Session {
                     self.version = version;
                     return reply;
                 }
-                Ok(false) => {}
+                Ok(None) => {}
                 Err(error) => return rejected(&error),
             }
         }
@@ -481,18 +493,20 @@ impl Session {
     }
 }
 
-fn edit_spans(edits: &[Edit], offset: u32) -> Option<Vec<Span>> {
+fn edit_spans(edits: &[Edit], offset: u32) -> Option<Vec<(Span, i32)>> {
     edits
         .iter()
         .filter(|edit| edit.expected != edit.replacement)
         .map(|edit| {
-            if edit.expected.len() != edit.replacement.len() {
-                return None;
-            }
-            Some(Span {
-                start: offset.checked_add(u32::try_from(edit.start).ok()?)?,
-                end: offset.checked_add(u32::try_from(edit.end).ok()?)?,
-            })
+            let old_len = i32::try_from(edit.expected.len()).ok()?;
+            let new_len = i32::try_from(edit.replacement.len()).ok()?;
+            Some((
+                Span {
+                    start: offset.checked_add(u32::try_from(edit.start).ok()?)?,
+                    end: offset.checked_add(u32::try_from(edit.end).ok()?)?,
+                },
+                new_len - old_len,
+            ))
         })
         .collect()
 }
@@ -500,29 +514,40 @@ fn edit_spans(edits: &[Edit], offset: u32) -> Option<Vec<Span>> {
 fn body_candidates<'s>(
     module: &Module,
     sources: &'s Sources,
-    spans: &[Span],
-) -> Option<Vec<(usize, &'s str)>> {
-    let mut changed = BTreeSet::new();
+    spans: &[(Span, i32)],
+) -> Option<Vec<BodyCandidate<'s>>> {
+    let mut changed = BTreeMap::new();
     let symbols = module.symbols();
-    for span in spans {
+    for &(span, growth) in spans {
         let id = symbols
             .partition_point(|symbol| symbol.body_span.start < span.start)
             .checked_sub(1)?;
         if span.end >= symbols[id].body_span.end {
             return None;
         }
-        changed.insert(id);
+        *changed.entry(id).or_insert(0) += growth;
     }
+    let mut offset = 0i32;
     changed
         .into_iter()
-        .map(|id| {
+        .map(|(id, growth)| {
             let symbol = &symbols[id];
+            let start = symbol.declaration_start.checked_add_signed(offset)?;
+            offset = offset.checked_add(growth)?;
             let span = Span {
-                start: symbol.declaration_start,
-                end: symbol.body_span.end,
+                start,
+                end: symbol.body_span.end.checked_add_signed(offset)?,
             };
             let (_, text, local) = sources.location(span);
-            Some((id, text.get(local.start as usize..local.end as usize)?))
+            let source = text.get(local.start as usize..local.end as usize)?;
+            if Some(source.len()) != span.end.checked_sub(span.start).map(|width| width as usize) {
+                return None;
+            }
+            Some(BodyCandidate {
+                index: id,
+                declaration_start: start,
+                source,
+            })
         })
         .collect()
 }

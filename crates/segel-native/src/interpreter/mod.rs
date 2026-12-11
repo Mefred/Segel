@@ -406,6 +406,13 @@ impl Interpreter {
         Ok(())
     }
 
+    pub fn relocate_functions(&mut self, functions: &[segel_core::Function]) {
+        assert_eq!(functions.len(), self.module.functions.len());
+        for (checked, ir) in functions.iter().zip(&mut self.module.functions) {
+            ir.span_offset = checked.span_offset;
+        }
+    }
+
     pub fn with_memory_limit(mut self, bytes: usize) -> Self {
         self.max_memory = bytes;
         self
@@ -663,7 +670,13 @@ impl Interpreter {
                     if OBSERVE {
                         observer.failure(frame, &self.module, pc, memory);
                     }
-                    return error;
+                    return match error {
+                        ExecResult::Trap { kind, span } => ExecResult::Trap {
+                            kind,
+                            span: span.shifted(code.span_offset.unwrap_or_default()),
+                        },
+                        other => other,
+                    };
                 } else if OBSERVE && let Instruction::WriteLocal { slot, .. } = inst {
                     observer.write_local(*slot);
                 }

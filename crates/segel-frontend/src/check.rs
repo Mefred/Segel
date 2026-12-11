@@ -314,6 +314,7 @@ impl<'f, 's> Body<'f, 's> {
         crate::borrowck::check(&body)?;
         Ok(Function {
             name: function.name.to_owned(),
+            span_offset: None,
             parameters: function
                 .parameters
                 .into_iter()

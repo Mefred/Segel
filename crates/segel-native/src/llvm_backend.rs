@@ -474,6 +474,7 @@ impl Emitter<'_> {
     }
 
     fn guard(&mut self, test: &str, kind: Trap, span: Span) {
+        let span = span.shifted(self.function.span_offset.unwrap_or_default());
         let label = self.fresh();
         emit!(
             self,

@@ -176,6 +176,7 @@ pub(crate) struct Lower<'a, 'm> {
     program: &'m Program,
     ids: &'m [FuncId],
     trap: FuncRef,
+    span_offset: i32,
     allocate: FuncId,
     release: FuncId,
     owned: Vec<OwnedBuffer>,
@@ -218,6 +219,7 @@ impl<'a, 'm> Lower<'a, 'm> {
             program,
             ids,
             trap: imports.trap,
+            span_offset: function.span_offset.unwrap_or_default(),
             allocate: imports.allocate,
             release: imports.release,
             owned: Vec::new(),
@@ -1597,6 +1599,7 @@ impl<'a, 'm> Lower<'a, 'm> {
     }
 
     fn guard(&mut self, condition: IrValue, kind: Trap, span: Span) {
+        let span = span.shifted(self.span_offset);
         let fail = self.ir.create_block();
         let pass = self.ir.create_block();
         self.ir.set_cold_block(fail);

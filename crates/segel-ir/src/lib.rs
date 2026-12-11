@@ -307,6 +307,8 @@ pub struct BasicBlock {
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct IrFunction {
     pub name: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub span_offset: Option<i32>,
     /// Parameter values occupy the first registers in declaration order.
     pub parameters: Vec<Parameter>,
     pub result: Type,

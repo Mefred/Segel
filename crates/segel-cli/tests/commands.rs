@@ -251,7 +251,7 @@ fn incremental_project_body_edits_reuse_imported_signatures_and_interpreters() {
     let directory = tempfile::tempdir().unwrap();
     let manifest = directory.path().join("case.sgproject");
     let main = "use lib::called;\nfn main() -> i32 = called(4) + 10;";
-    let library = "pub fn called(x: i32) -> i32 = x + 3;\nfn another(x: i32) -> i32 = x - 2;";
+    let library = "pub fn called(x: i32) -> i32 = x + 3;\nfn another(x: i32) -> i32 = 10 / x;";
     fs::write(directory.path().join("app.sg"), main).unwrap();
     fs::write(directory.path().join("lib.sg"), library).unwrap();
     fs::write(&manifest, r#"{"format":1,"root":"app","modules":[{"name":"app","path":"app.sg"},{"name":"lib","path":"lib.sg"}]}"#).unwrap();
@@ -270,6 +270,17 @@ fn incremental_project_body_edits_reuse_imported_signatures_and_interpreters() {
     };
     let left = main.rfind("10").unwrap();
     let right = library.find("+ 3").unwrap() + 2;
+    let division = main.len() + 1 + library.find('/').unwrap();
+    let trap = |version, optimized, displacement| {
+        let start = division + displacement;
+        json!({
+            "protocol":1,"version":version,"op":"test_ir","function":"lib::another",
+            "optimized":optimized,
+            "cases":[{"args":[0],"expect":{"status":"trap","value":{
+                "kind":"division_by_zero","span":{"start":start,"end":start + 1}
+            }}}]
+        })
+    };
     let mut child = Command::new(env!("CARGO_BIN_EXE_segel"))
         .arg("session")
         .arg(&manifest)
@@ -294,6 +305,15 @@ fn incremental_project_body_edits_reuse_imported_signatures_and_interpreters() {
         probe(2, true, 31),
         apply(2, vec![edit("app", left, "20", "210")]),
         probe(3, true, 221),
+        trap(3, false, 1),
+        trap(3, true, 1),
+        apply(
+            3,
+            vec![edit("app", left, "210", "2"), edit("lib", right, "7", "11")],
+        ),
+        probe(4, true, 17),
+        trap(4, false, 0),
+        trap(4, true, 0),
     ] {
         writeln!(input, "{request}").unwrap();
     }
@@ -305,14 +325,15 @@ fn incremental_project_body_edits_reuse_imported_signatures_and_interpreters() {
         .lines()
         .map(|line| serde_json::from_str(line).unwrap())
         .collect();
-    for index in [0, 1, 3, 5, 6, 8] {
+    for index in [0, 1, 3, 5, 6, 8, 9, 10, 12, 13, 14] {
         assert_eq!(replies[index]["passed"], true, "{replies:?}");
     }
     assert_eq!(replies[2]["version"], 1);
     assert_eq!(replies[2]["status"], "rejected");
     assert_eq!(replies[2]["candidate_diagnostic"]["module"], "lib");
     assert_eq!(replies[4]["rechecked_functions"], 2);
-    assert_eq!(replies[7]["rechecked_functions"], 3);
+    assert_eq!(replies[7]["rechecked_functions"], 1);
+    assert_eq!(replies[11]["rechecked_functions"], 2);
 }
 
 #[test]

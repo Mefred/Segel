@@ -338,6 +338,7 @@ impl Emitter<'_, '_> {
     }
 
     fn guard(&mut self, condition: Value, kind: Trap, span: Span) {
+        let span = span.shifted(self.function.span_offset.unwrap_or_default());
         let pass = self.builder.create_block();
         let fail = self.builder.create_block();
         self.builder.set_cold_block(fail);

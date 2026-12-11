@@ -169,9 +169,14 @@ struct Frame<'p> {
     array_types: &'p [ArrayType],
     streams: [bool; 2],
     io: bool,
+    span_offset: i32,
 }
 
 impl Frame<'_> {
+    fn location(&self, span: Span) -> Span {
+        span.shifted(self.span_offset)
+    }
+
     fn view(&self, slot: usize) -> Result<&View, Failure> {
         self.views
             .get(slot)
@@ -242,6 +247,7 @@ impl Evaluator<'_, '_> {
             allocated: HashSet::new(),
             streams: [false; 2],
             io: fun.io,
+            span_offset: fun.span_offset.unwrap_or_default(),
         };
         let mut scalar_slot = 0;
         for (arg, parameter) in args.iter().zip(&fun.parameters) {
@@ -332,7 +338,7 @@ impl Evaluator<'_, '_> {
             if !boolean(&condition)? {
                 return Err(Failure::Trap {
                     kind: Trap::PostconditionFalse,
-                    span: post.span,
+                    span: frame.location(post.span),
                 });
             }
         }
@@ -356,6 +362,7 @@ impl Evaluator<'_, '_> {
     fn block_inner(&mut self, block: &[Stmt], frame: &mut Frame<'_>) -> Evaluation<Flow> {
         for stmt in block {
             self.tick()?;
+            let span = frame.location(stmt.span);
             match &stmt.kind {
                 StmtKind::SplitView {
                     parent,
@@ -363,12 +370,12 @@ impl Evaluator<'_, '_> {
                     left,
                     right,
                     body,
-                } => match self.split_view(frame, parent, at, [*left, *right], body, stmt.span)? {
+                } => match self.split_view(frame, parent, at, [*left, *right], body, span)? {
                     Flow::Next => {}
                     exit => return Ok(exit),
                 },
                 StmtKind::AllocScope { size, view, body } => {
-                    self.allocate(frame, size, *view, stmt.span)?;
+                    self.allocate(frame, size, *view, span)?;
                     let flow = self.block(body, frame);
                     frame.allocated.remove(view);
                     frame.split_views.remove(view);
@@ -377,7 +384,7 @@ impl Evaluator<'_, '_> {
                         exit => return Ok(exit),
                     }
                 }
-                StmtKind::Alloc { size, view } => self.allocate(frame, size, *view, stmt.span)?,
+                StmtKind::Alloc { size, view } => self.allocate(frame, size, *view, span)?,
                 StmtKind::Free { view } => {
                     if !frame.allocated.remove(view) {
                         return Err(Failure::InvalidCore("no allocated memory at view slot").into());
@@ -435,10 +442,10 @@ impl Evaluator<'_, '_> {
                     place_span,
                 } => {
                     let index = index_value(self.expr(index, frame)?)?;
-                    let old = get_element(frame, *array, index, *place_span)?;
+                    let old = get_element(frame, *array, index, frame.location(*place_span))?;
                     let value = self.expr(value, frame)?;
                     let value = if let Some(op) = update {
-                        integer::binary(*op, &old, &value, stmt.span)?
+                        integer::binary(*op, &old, &value, span)?
                     } else {
                         value
                     };
@@ -463,7 +470,7 @@ impl Evaluator<'_, '_> {
                         array: *array,
                         word: *word,
                         order: *order,
-                        span: stmt.span,
+                        span,
                     },
                 )?,
                 StmtKind::SetField {
@@ -472,14 +479,14 @@ impl Evaluator<'_, '_> {
                     value,
                     update,
                 } => {
-                    self.set_field(frame, place, fields, value, *update, stmt.span)?;
+                    self.set_field(frame, place, fields, value, *update, span)?;
                 }
                 StmtKind::Return { value } => return Err(Stop::Return(self.expr(value, frame)?)),
                 StmtKind::Assert { condition } => {
                     if !boolean(&self.expr(condition, frame)?)? {
                         return Err(Failure::Trap {
                             kind: Trap::AssertionFalse,
-                            span: stmt.span,
+                            span,
                         }
                         .into());
                     }
@@ -491,11 +498,7 @@ impl Evaluator<'_, '_> {
                         } else {
                             Trap::PreconditionFalse
                         };
-                        return Err(Failure::Trap {
-                            kind,
-                            span: stmt.span,
-                        }
-                        .into());
+                        return Err(Failure::Trap { kind, span }.into());
                     }
                 }
                 StmtKind::Evaluate { value } => {
@@ -818,7 +821,7 @@ impl Evaluator<'_, '_> {
             return Err(Failure::InvalidCore("exclusive reborrow of a shared view").into());
         }
         let range = match subrange {
-            Some(range) => window.subrange(range, borrow.span)?,
+            Some(range) => window.subrange(range, frame.location(borrow.span))?,
             None => window.range,
         };
         Ok(View {
@@ -896,7 +899,7 @@ impl Evaluator<'_, '_> {
                 if !window.ty.mutable {
                     return Err(Failure::InvalidCore("write through a shared view").into());
                 }
-                let index = window.element(index, *site)?;
+                let index = window.element(index, frame.location(*site))?;
                 let memory = Rc::clone(window.memory);
                 let (old, ty) = {
                     let mut contents = memory.borrow_mut();
@@ -932,6 +935,7 @@ impl Evaluator<'_, '_> {
 
     fn expr_inner(&mut self, expr: &Expr, frame: &mut Frame<'_>) -> Evaluation<Value> {
         self.tick()?;
+        let span = frame.location(expr.span);
         match &expr.kind {
             ExprKind::Const { value } => {
                 validate(self.program, value, value.ty(), 0)?;
@@ -949,14 +953,14 @@ impl Evaluator<'_, '_> {
             }
             ExprKind::Element { array, index } => {
                 let index = index_value(self.expr(index, frame)?)?;
-                Ok(get_element(frame, *array, index, expr.span)?)
+                Ok(get_element(frame, *array, index, span)?)
             }
             ExprKind::LoadWord {
                 array,
                 index,
                 word,
                 order,
-            } => self.load_word(frame, *array, index, *word, *order, expr.span),
+            } => self.load_word(frame, *array, index, *word, *order, span),
             ExprKind::StreamIo {
                 stream,
                 buffer,
@@ -1039,7 +1043,7 @@ impl Evaluator<'_, '_> {
                 Ok(Value::Int(Type::Usize, view.range.len() as u64))
             }
             ExprKind::Unary { operator, input } => {
-                Ok(unary(*operator, self.expr(input, frame)?, expr.span)?)
+                Ok(unary(*operator, self.expr(input, frame)?, span)?)
             }
             ExprKind::Binary {
                 operator,
@@ -1056,7 +1060,7 @@ impl Evaluator<'_, '_> {
                     _ => {}
                 }
                 let b = self.expr(right, frame)?;
-                Ok(integer::binary(*operator, &a, &b, expr.span)?)
+                Ok(integer::binary(*operator, &a, &b, span)?)
             }
             ExprKind::Cast {
                 target,
@@ -1066,7 +1070,7 @@ impl Evaluator<'_, '_> {
                 self.expr(input, frame)?,
                 *target,
                 *mode,
-                expr.span,
+                span,
             )?),
             ExprKind::Call {
                 function,

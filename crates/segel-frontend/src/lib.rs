@@ -10,6 +10,8 @@ mod recheck;
 use segel_core::{Parameter, Program, Span, Stream, Type};
 use serde::Serialize;
 
+pub use recheck::{BodyCandidate, BodyChanges};
+
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 pub struct Diagnostic {
     pub code: &'static str,

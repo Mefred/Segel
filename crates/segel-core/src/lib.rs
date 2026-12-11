@@ -12,6 +12,19 @@ pub struct Span {
     pub end: u32,
 }
 
+impl Span {
+    #[inline]
+    pub fn shifted(self, offset: i32) -> Self {
+        if offset == 0 {
+            return self;
+        }
+        Self {
+            start: self.start.saturating_add_signed(offset),
+            end: self.end.saturating_add_signed(offset),
+        }
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Type {
@@ -451,6 +464,9 @@ pub struct ArrayType {
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct Function {
     pub name: String,
+    /// Byte displacement from the revision in which this body was checked.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub span_offset: Option<i32>,
     pub parameters: Vec<Parameter>,
     pub result: Type,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]

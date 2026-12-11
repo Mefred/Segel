@@ -382,6 +382,7 @@ impl Engines {
         &mut self,
         module: &segel_frontend::Module,
         indices: impl Iterator<Item = usize>,
+        relocated: bool,
     ) -> Result<(), String> {
         for index in indices {
             let function = segel_ir::lower::lower_function(module, index)
@@ -393,6 +394,12 @@ impl Engines {
                 engine.replace_function(index, optimized)?;
             }
             self.plain.replace_function(index, function)?;
+        }
+        if relocated {
+            self.plain.relocate_functions(&module.program().functions);
+            if let Some(engine) = self.optimized.get_mut() {
+                engine.relocate_functions(&module.program().functions);
+            }
         }
         Ok(())
     }

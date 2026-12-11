@@ -167,6 +167,7 @@ impl<'a> Lower<'a> {
         let blocks = lower.finish_blocks();
         Ok(IrFunction {
             name: function.name.clone(),
+            span_offset: function.span_offset,
             parameters: function.parameters.clone(),
             result: function.result,
             locals: lower.locals,

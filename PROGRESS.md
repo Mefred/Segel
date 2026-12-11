@@ -129,6 +129,13 @@ to the selected field. A compound update reads the old field before
 evaluating its right-hand side, and writing one field leaves the other
 bytes alone. A read of a nested struct still captures a value snapshot.
 
+Scalar body edits in a session can now grow or shrink without rechecking
+untouched functions. The transaction checks changed bodies before publishing
+the revision and updates source positions in shifted declarations. Cached IR
+keeps its instructions and receives the new span offsets. Tests compare
+division trap locations with a fresh check in the model, persistent
+interpreter, and both native backends.
+
 ## Verified snapshot
 
 This research prototype accepts one `.sg` module or a closed local project. It supports fixed-width integers, booleans, unit, checked arithmetic, bit operations, integer conversions, explicit function signatures, contracts, and ordinary control flow. Fixed arrays, byte strings, slice parameters and ranged argument borrows support caller-owned buffers and endian word access. Copyable nested structs support by-value calls, field mutation, arrays and slice parameters. Nominal enums support scalar and payloadless-enum payloads, exhaustive matches, the prelude `Option` and `Result`, and `?` propagation. The reference evaluator and the Cranelift x86-64 backend use the same checked core.

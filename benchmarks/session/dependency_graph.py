@@ -50,7 +50,7 @@ def memory_and_cpu(pid):
     }
 
 
-def measure(compiler, functions, samples):
+def measure(compiler, functions, samples, replacement):
     with tempfile.TemporaryDirectory(prefix="segel-dependency-graph-") as staging:
         manifest, modules, offset = fixture(Path(staging), functions)
         expected = modules
@@ -84,16 +84,16 @@ def measure(compiler, functions, samples):
             before = memory_and_cpu(child.pid)
             edits = []
             for i in range(samples):
-                old, new = ("1", "2") if i % 2 == 0 else ("2", "1")
+                old, new = ("1", replacement) if i % 2 == 0 else (replacement, "1")
                 response, transaction = exchange("edit_project", i + 1, edits=[{
-                    "module": "m000", "start": offset, "end": offset + 1,
+                    "module": "m000", "start": offset, "end": offset + len(old),
                     "expected": old, "replacement": new
                 }])
                 assert response["valid"] and response["version"] == i + 2, response
                 transaction["rechecked_functions"] = response.get("rechecked_functions")
                 edits.append(transaction)
             after = memory_and_cpu(child.pid)
-            final = expected + int(samples % 2 != 0)
+            final = expected + (int(replacement) - 1 if samples % 2 else 0)
             interpreter_after_edit = probe(samples + 1, final)
             hot_probe = probe(samples + 1, final)
             child.stdin.close()
@@ -113,18 +113,21 @@ def main():
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--functions", nargs="+", type=int, default=[1000, 10000, 100000])
     parser.add_argument("--samples", type=int, default=7)
+    parser.add_argument("--variable-width", action="store_true")
     parser.add_argument("--cpu", type=int, default=min(os.sched_getaffinity(0)))
     args = parser.parse_args()
     if min(args.functions) < 100 or args.samples < 1:
         parser.error("require at least 100 functions and one measured edit")
     os.sched_setaffinity(0, {args.cpu})
-    results = [measure(args.segel, size, args.samples) for size in args.functions]
+    replacement = "12" if args.variable_width else "2"
+    results = [measure(args.segel, size, args.samples, replacement) for size in args.functions]
     for row in results:
         edit_ms = statistics.median(edit["wall_ns"] for edit in row["edits"]) / 1e6
         print(f"{row['functions']} functions: {edit_ms:.3f} ms median edit")
     args.output.write_text(json.dumps({
         "platform": platform.platform(), "cpu": args.cpu, "compiler_revision": args.compiler_revision,
         "compiler_sha256": hashlib.sha256(args.segel.read_bytes()).hexdigest(),
+        "replacement": replacement,
         "profiles": results,
     }, indent=2) + "\n")
 
