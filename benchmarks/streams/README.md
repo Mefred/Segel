@@ -64,3 +64,45 @@ and mixed instruction counts were effectively unchanged.
 python3 benchmarks/streams/run.py --segel target/release/segel \
   --baseline /path/to/pre-loop-proof-segel --samples 25 --output /tmp/segel-loop-pairs.json
 ```
+
+## Use a whole-vector store for uppercase conversion
+
+In the original LLVM build, the range comparison used packed-byte SSE2
+instructions. LLVM then extracted each mask lane and branched around
+a scalar byte store. Rust's uppercase loop kept the result in the
+vector and wrote it back with `movdqu`. In Segel, assigning the selected
+byte once per iteration allows LLVM to write full vectors as well.
+
+Twelve shuffled blocks pinned to CPU 8 compared the store and arithmetic
+changes independently. Each lane verified the whole output hash and
+retained the existing partial-write probe.
+
+| Segel kernel form | Shared Cranelift (ms) | LLVM (ms) | Mixed (ms) | LLVM retired instructions |
+| --- | ---: | ---: | ---: | ---: |
+| Conditional store, subtract | 46.99 | 14.86 | 15.09 | 34.05 M |
+| Conditional store, XOR | 46.72 | 14.86 | 14.76 | 34.05 M |
+| Store each result, subtract | 47.22 | 3.85 | 3.86 | 5.54 M |
+| Store each result, XOR | 46.64 | 4.00 | 4.17 | 7.11 M |
+
+The store shape explains the LLVM improvement in this experiment. The
+example now uses one store per byte and retains the checked subtraction.
+Shared Cranelift on this processor remained scalar. Rust ran in 4.58 ms
+in the same blocks. These figures apply to the hosted 8 MiB workload and
+its I/O conditions.
+[First two-form run](whole-byte-store-initial.json) ·
+[Four-form ablation](whole-byte-store-ablation.json)
+
+To reproduce, construct four copies of `examples/stream-project`.
+Use the previous `ascii.sg` from revision `4044594` for conditional
+stores and the current source for unconditional stores. Replace
+`value - 32` with `value ^ 32` in the XOR copies only. Pass the
+conditional subtraction project as the primary source.
+
+```sh
+python3 benchmarks/streams/run.py --segel target/release/segel --shared --perf \
+  --project /tmp/conditional-subtract/project.sgproject \
+  --alternate-project /tmp/conditional-xor/project.sgproject \
+  --alternate-project /tmp/unconditional-subtract/project.sgproject \
+  --alternate-project /tmp/unconditional-xor/project.sgproject \
+  --cpu 8 --samples 12 --output /tmp/store-ablation.json
+```

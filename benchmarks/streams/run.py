@@ -68,6 +68,11 @@ def main():
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--peak-rss", type=lambda name: Path(name).resolve())
     parser.add_argument("--baseline", type=lambda name: Path(name).resolve())
+    parser.add_argument("--project", type=lambda name: Path(name).resolve(strict=True),
+                        help="use a replacement Segel project for the primary lanes")
+    parser.add_argument("--alternate-project", type=lambda name: Path(name).resolve(strict=True),
+                        action="append", default=[],
+                        help="compare equivalent Segel stream projects in the same blocks")
     parser.add_argument("--shared", action="store_true", help="also measure shared Cranelift, LLVM and a mixed build")
     parser.add_argument("--compiler-revision")
     parser.add_argument("--perf", action="store_true")
@@ -76,12 +81,14 @@ def main():
     args = parser.parse_args()
     if args.samples < 1:
         parser.error("at least one measured sample is required")
+    if args.alternate_project and not args.shared:
+        parser.error("--alternate-project requires --shared")
     os.sched_setaffinity(0, {args.cpu})
     rng = random.Random(617)
     data = rng.randbytes(8 * 1024 * 1024 + 23)
     expected = hashlib.sha256(data.upper()).hexdigest()
     release = args.segel
-    manifest = ROOT / "examples/stream-project/project.sgproject"
+    manifest = args.project or ROOT / "examples/stream-project/project.sgproject"
     lanes = {
         "segel": [release, "build", manifest],
         "segel_no_opt": [release, "build", "--no-opt", manifest],
@@ -99,6 +106,10 @@ def main():
         })
         if args.baseline:
             lanes["baseline_shared"] = [args.baseline, "build", "--shared-ir", manifest]
+        for index, project in enumerate(args.alternate_project, 1):
+            prefix = "alternate" if len(args.alternate_project) == 1 else f"alternate{index}"
+            for lane in ("segel", "shared_cranelift", "llvm", "mixed"):
+                lanes[f"{prefix}_{lane}"] = [*lanes[lane][:-1], project]
     report = {
         "platform": platform.platform(),
         "cpu": args.cpu,

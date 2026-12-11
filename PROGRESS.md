@@ -1,5 +1,16 @@
 # Segel implementation log
 
+## Hosted stream vector stores
+
+The uppercase kernel now writes its selected value once per byte.
+The prior LLVM code performed packed comparisons followed by individual
+conditional byte stores. After the change, LLVM stores whole vectors.
+The four-form store and arithmetic ablation reduced median LLVM runtime
+from 14.86 ms to 3.85 ms on the hosted stream fixture, while shared
+Cranelift remained near 47 ms. The benchmark checked the full output
+and the partial-write behavior.
+[Stream ablation](benchmarks/streams/README.md#use-a-whole-vector-store-for-uppercase-conversion).
+
 ## Native object reuse and bounded discovery
 
 The persistent project session can compile and link its accepted revision
