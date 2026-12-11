@@ -1,4 +1,4 @@
-# Local LLM dev-cost harness (scaffold)
+# Local LLM development cost
 
 Automates a small local-model Segel coding loop via Ollama's HTTP API:
 
@@ -84,3 +84,38 @@ seconds. Session editing consumed 2,761 input tokens and 548 output tokens
 in 75.88 seconds. Shortening the reference reduced prompt work, while
 missing semicolons, reserved identifiers and Rust-style expressions still
 blocked validation. [Focused results](results/qwen25-coder-3b-focused.json).
+
+## Five tasks across seven workflows
+
+Qwen2.5-Coder 3B ran two seeded trials per task with two attempts per
+trial. Each lane used the same five scalar tasks and the same 16
+development cases per task. The native held-out sets each contained
+35 or 36 distinct inputs from outside the development set. All seven
+trusted controls passed before generation.
+
+| Workflow | Passed / trials | Attempts | Input tokens | Output tokens | Total wall (s) | Wall per validated task (s) |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Segel source | 0 / 10 | 20 | 5,200 | 1,324 | 156.75 | — |
+| Segel session | 0 / 10 | 20 | 4,448 | 1,139 | 139.56 | — |
+| Rust | 7 / 10 | 13 | 1,858 | 1,731 | 142.77 | 20.40 |
+| C | 5 / 10 | 16 | 2,684 | 2,671 | 222.02 | 44.40 |
+| C++ | 5 / 10 | 16 | 2,684 | 2,671 | 212.41 | 42.48 |
+| Zig | 2 / 10 | 19 | 3,889 | 4,297 | 565.61 | 282.81 |
+| Goose | 0 / 10 | 20 | 3,500 | 1,464 | 153.23 | — |
+
+Wall per validated task divides the total, including failures and repairs,
+by the number of passes. Both Segel lanes failed at source validation in
+all 20 attempts. The outputs included missing semicolons, reserved
+identifiers, and expressions from other languages. The session path
+therefore never reached interpreted repair in this run. Goose reached
+native development validation six times and failed those cases.
+
+The experiment used Segel `6444ce3`, the harness at `7ed8887`, and local
+Ollama 0.24.0 with eight CPU threads, no GPU, and temperature 0.15.
+Native builds used cold sandbox caches, which contributed about 201 s
+to Zig's lane outside generation. Other development and benchmark
+processes shared the host during the run. The model started with
+different familiarity across languages. These trials measure the
+selected prompts and tools on small scalar tasks. They give no
+estimate for LLM-assisted application maintenance.
+[Raw controls, prompts, responses, and validation costs](results/qwen25-coder-3b-five-tasks.json).
