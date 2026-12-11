@@ -11,6 +11,7 @@ use segel_frontend::{
     Diagnostic, MAX_PROJECT_BYTES, MAX_PROJECT_MODULES, MAX_SOURCE_BYTES, Module, ProjectSource,
 };
 use serde::Deserialize;
+use serde_json::{Value, json};
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -48,6 +49,15 @@ pub(crate) fn is_manifest(path: &Path) -> bool {
 }
 
 impl Project {
+    pub(crate) fn snapshot(&self) -> Value {
+        let modules: Vec<_> = self
+            .sources
+            .iter()
+            .map(|source| json!({"name": source.module, "source": &*source.text}))
+            .collect();
+        json!({"root": self.root, "streams": self.streams, "modules": modules})
+    }
+
     pub(crate) fn read(manifest_path: &Path) -> Result<Self, Box<dyn std::error::Error>> {
         let source = read_limited(manifest_path, 65_536)?;
         let mut manifest: Manifest = serde_json::from_str(&source)?;

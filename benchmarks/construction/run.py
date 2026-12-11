@@ -83,11 +83,12 @@ def wired(value):
 
 
 class Session:
-    def __init__(self, argv, *, revision_key="revision"):
+    def __init__(self, argv, *, revision_key="revision", record=True):
         self.process = subprocess.Popen(argv, stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
         self.revision = 0
         self.revision_key = revision_key
         self.log = []
+        self.record = record
 
     def __enter__(self):
         return self
@@ -95,7 +96,11 @@ class Session:
     def __exit__(self, *_):
         self.process.stdin.close()
         self.process.stdout.close()
-        self.process.wait(timeout=5)
+        try:
+            self.process.wait(timeout=5)
+        except subprocess.TimeoutExpired:
+            self.process.kill()
+            self.process.wait()
 
     def send(self, op, **fields):
         request = dict(protocol=1, op=op, **fields)
@@ -109,8 +114,9 @@ class Session:
         if not wire:
             raise RuntimeError("construction protocol exited without replying")
         reply = json.loads(wire)
-        self.log.append(dict(request=request, reply=reply, request_bytes=len(encoded),
-                             reply_bytes=len(wire), wall_ns=time.monotonic_ns() - start))
+        if self.record:
+            self.log.append(dict(request=request, reply=reply, request_bytes=len(encoded),
+                                 reply_bytes=len(wire), wall_ns=time.monotonic_ns() - start))
         self.revision = reply[self.revision_key]
         return reply
 

@@ -124,3 +124,29 @@ For the other lanes run `semantic_pilot.py`, `opencode_agent.py`, or
 `--out`. Prefix conditionals use `--task integer_intersection
 --conditional-values`. Historical Ollama and llama.cpp commands are
 unchanged.
+
+## Binary decoder project maintenance
+
+One GLM task repaired two existing functions in separate modules using
+the project MCP tools. Trusted scaffolding handles the hosted byte
+stream. The model supplied only the two bodies. The first run exposed a
+stale revision and a Rust-style qualified call where Segel expects the
+imported name. The retry request sequence reached its 100-second deadline.
+The second run committed both bodies and passed all six visible IR
+cases, then hit an infrastructure failure. The build child tried to
+raise a file-size limit inherited from OpenCode. The isolated control now
+covers that limit and the build keeps the checked revision on a spawn
+failure.
+
+After the fix, the third run completed in four calls (context, atomic
+edit, test, and build). The executable passed all 51 held-out records
+against the independent Python oracle. OpenCode reported 7,624 input,
+530 output, and 1,054 reasoning tokens over 24.08 s of end-to-end model
+and tool time. External native validation added 11.38 ms. The prompt
+specified the existing import and the revision argument after the first
+run. The trial measures targeted maintenance on trusted scaffolding.
+
+[First run](results/glm-53-flash-mcp-project-import.json) ·
+[Build failure](results/glm-53-flash-mcp-project-sandbox-limit.json) ·
+[Validated run](results/glm-53-flash-mcp-project-validated.json) ·
+[Project setup](../../docs/opencode-project.md)

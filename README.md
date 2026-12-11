@@ -122,6 +122,10 @@ protocol and revision. Set `observe` to request a bounded execution trace,
 block coverage, or initialized locals at a failure.
 [IR commands and input format](docs/llm-reference.md#shared-ir-testing).
 
+OpenCode can use a local Segel MCP server to retrieve function bodies, edit
+multiple modules in one checked revision, run targeted IR tests, and build
+the accepted project. [Project setup and demonstration](docs/opencode-project.md).
+
 ## Language tour
 
 An executable uses `fn main() -> i32` in its root module. Use `pub` when another module needs to import a declaration.

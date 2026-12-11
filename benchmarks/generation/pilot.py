@@ -122,10 +122,15 @@ def sandbox():
 
 
 def limits(cpu_seconds=20):
-    resource.setrlimit(resource.RLIMIT_CORE, (0, 0))
-    resource.setrlimit(resource.RLIMIT_FSIZE, (256 * 1024**2,) * 2)
-    resource.setrlimit(resource.RLIMIT_AS, (6 * 1024**3,) * 2)
-    resource.setrlimit(resource.RLIMIT_CPU, (cpu_seconds, cpu_seconds))
+    for which, requested in (
+        (resource.RLIMIT_CORE, 0),
+        (resource.RLIMIT_FSIZE, 256 * 1024**2),
+        (resource.RLIMIT_AS, 6 * 1024**3),
+        (resource.RLIMIT_CPU, cpu_seconds),
+    ):
+        soft, hard = resource.getrlimit(which)
+        bounded = min(limit for limit in (requested, soft, hard) if limit != resource.RLIM_INFINITY)
+        resource.setrlimit(which, (bounded, bounded))
 
 
 def invoke(command, timeout, cpu_seconds=20):

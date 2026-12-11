@@ -36,6 +36,9 @@ enum Command {
     Symbols {
         version: u64,
     },
+    ProjectSnapshot {
+        version: u64,
+    },
     Edit {
         version: u64,
         edits: Vec<Edit>,
@@ -257,6 +260,7 @@ impl Session {
         let version = match &request.command {
             Command::Check { version }
             | Command::Symbols { version }
+            | Command::ProjectSnapshot { version }
             | Command::Edit { version, .. }
             | Command::EditProject { version, .. }
             | Command::ReplaceBody { version, .. }
@@ -271,6 +275,7 @@ impl Session {
         match request.command {
             Command::Check { .. } => self.report(false),
             Command::Symbols { .. } => self.report(true),
+            Command::ProjectSnapshot { .. } => self.project_snapshot(),
             Command::Context { names, bodies, .. } => self.context(names, bodies),
             Command::TestIr { batch, .. } => self.test_ir(batch),
             Command::ProbeStreams { input, chunk, .. } => self.probe_streams(&input, chunk),
@@ -279,6 +284,20 @@ impl Session {
             Command::ReplaceBody { function, body, .. } => self.replace_body(&function, &body),
             Command::Open { .. } => unreachable!(),
         }
+    }
+
+    fn project_snapshot(&self) -> Value {
+        let Some(document) = &self.document else {
+            return self.error("no_document");
+        };
+        let Sources::Project(project) = &document.sources else {
+            return self.error("project_required");
+        };
+        if document.checked.is_err() {
+            return self.report(false);
+        }
+        json!({"protocol": PROTOCOL, "version": self.version, "status": "ok",
+               "project": project.snapshot()})
     }
 
     fn open(&mut self, source: String) -> Value {

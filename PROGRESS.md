@@ -1,5 +1,17 @@
 # Segel implementation log
 
+## Persistent project MCP
+
+The project server exposes named context, atomic cross-module edits,
+first-failure IR suites, and native compilation of the accepted
+revision. The isolated control verifies rejection, rollback, publication,
+and held-out execution. In the third GLM-5.3-Flash attempt, four tool
+calls repaired two binary-decoder bodies and produced an executable
+that passed 51 independent hidden records. The earlier trials exposed
+an import mistake and a build subprocess limit failure.
+[Project setup](docs/opencode-project.md) ·
+[Raw hosted results](benchmarks/llm-devcost/opencode.md#binary-decoder-project-maintenance).
+
 ## Checked record windows
 
 Verified IR uses a checked record-end comparison to prove subsequent

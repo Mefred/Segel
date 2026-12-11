@@ -139,17 +139,20 @@ class Session:
         self.session_id = None
 
     def attach_obligation(self, command, mounts):
-        """Mount a trusted, fixed-scope MCP command before the first prompt."""
+        self.attach_mcp("obligation", command, mounts, ("context", "fill", "test"),
+                        "Use the obligation tools to fill and test the assigned typed hole.")
+
+    def attach_mcp(self, name, command, mounts, tools, system):
+        """Mount one trusted, fixed-scope MCP command before the first prompt."""
         self.allow_tools = True
-        self.config["mcp"] = {"servers": {"obligation": {
+        self.config["mcp"] = {"servers": {name: {
             "type": "local", "protocol": "legacy", "codemode": False, "command": command,
         }}}
         self.config["permissions"].extend(
-            {"action": f"obligation_{tool}", "resource": "*", "effect": "allow"}
-            for tool in ("context", "fill", "test")
+            {"action": f"{name}_{tool}", "resource": "*", "effect": "allow"}
+            for tool in tools
         )
-        self.config["agents"]["segel"].update(
-            system="Use the obligation tools to fill and test the assigned typed hole.", steps=8)
+        self.config["agents"]["segel"].update(system=system, steps=8)
         self.config_path.write_text(json.dumps(self.config), encoding="utf-8")
         index = self.command.index("--")
         self.command[index:index] = mounts

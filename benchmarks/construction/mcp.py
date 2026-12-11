@@ -1,11 +1,14 @@
-"""A fixed-scope MCP bridge for one checked Segel construction obligation."""
+"""Serve a checked Segel project or construction obligation over MCP stdio."""
 
 import argparse
 import json
+import os
 from pathlib import Path
+import subprocess
 import sys
+import tempfile
 
-from run import Session, wired
+from run import Session, pilot, wired
 
 MAX_FRAME = 64 * 1024
 REVISION = {"type": "integer", "minimum": 0}
@@ -25,8 +28,33 @@ TOOLS = [
     tool("test", "Run the visible cases and report the first mismatch.", revision=REVISION),
 ]
 
+STRING = {"type": "string", "maxLength": 16384}
+
+
+def array(items, maximum):
+    return {"type": "array", "items": items, "maxItems": maximum}
+
+
+BODY = tool("body", "", function=STRING, body=STRING)["inputSchema"]
+PATCH = tool("patch", "", module=STRING, start=REVISION, end=REVISION, expected=STRING,
+             replacement=STRING)["inputSchema"]
+PROJECT_TOOLS = [
+    tool("context", "Get the revision and selected named function headers and bodies. "
+         "An empty list discovers up to 32 function names.", names=array(STRING, 32)),
+    tool("edit", "Atomically replace named bodies or patch module-local UTF-8 byte ranges. "
+         "Every patch must include the exact previous text.",
+         revision=REVISION, changes=array({"oneOf": [BODY, PATCH]}, 16)),
+    tool("test", "Run the visible interpreter suite and report the first mismatch.",
+         revision=REVISION, suite=STRING),
+]
+BUILD = tool("build", "Compile the current revision to the configured native artifact.",
+             revision=REVISION)
+
 
 class Obligation:
+    name = "segel-obligation"
+    tools = TOOLS
+
     def __init__(self, session, snapshot, function, hole, cases, output):
         self.session, self.function, self.hole, self.cases = session, function, hole, cases
         self.output = output
@@ -78,20 +106,125 @@ class Obligation:
         raise ValueError("invalid tool arguments")
 
 
-def handle(obligation, request):
+class Project:
+    name = "segel-project"
+
+    def __init__(self, session, segel, suites, output):
+        self.session, self.segel, self.suites, self.output = session, segel, suites, output
+        self.tools = [*PROJECT_TOOLS, BUILD] if output else PROJECT_TOOLS
+        session.revision = 1
+        opened = session.send("check")
+        if not opened.get("valid"):
+            raise ValueError("the project must open as a checked project")
+
+    def call(self, name, arguments):
+        if name == "context" and arguments.keys() == {"names"}:
+            names = arguments["names"]
+            if not isinstance(names, list) or len(names) > 32 or not all(isinstance(n, str) for n in names):
+                raise ValueError("supply at most 32 function names")
+            if names:
+                return self.send("context", names=names, bodies=True)
+            symbols = self.session.send("symbols")["symbols"]
+            return {"revision": self.session.revision, "suites": sorted(self.suites),
+                    "functions": [symbol["name"] for symbol in symbols[:32]],
+                    "function_count": len(symbols)}
+        revision = arguments.get("revision")
+        if type(revision) is not int or revision != self.session.revision:
+            return {"error": "stale_revision", "revision": self.session.revision}
+        if name == "edit" and arguments.keys() == {"revision", "changes"}:
+            return self.edit(arguments["changes"])
+        if name == "test" and arguments.keys() == {"revision", "suite"}:
+            suite = self.suites[arguments["suite"]]
+            reply = self.send("test_ir", **suite, first_failure=True)
+            if failure := reply.get("failure"):
+                expected = suite["cases"][failure["index"]]
+                failure["input"] = {key: expected[key] for key in ("args", "host") if key in expected}
+                failure["expected"] = {key: value for key, value in expected.items()
+                                       if key.startswith("expect")}
+            return reply
+        if name == "build" and self.output and arguments.keys() == {"revision"}:
+            return self.build()
+        raise ValueError("unknown tool or invalid arguments")
+
+    def send(self, operation, **arguments):
+        reply = self.session.send(operation, **arguments)
+        return {"revision": reply["version"], **{
+            key: value for key, value in reply.items() if key not in ("protocol", "version")
+        }}
+
+    def edit(self, changes):
+        if not isinstance(changes, list) or not 1 <= len(changes) <= 16:
+            raise ValueError("supply one to 16 changes")
+        bodies, patches = [], []
+        for change in changes:
+            if not isinstance(change, dict):
+                raise ValueError("each change must be an object")
+            if change.keys() == {"function", "body"} and all(isinstance(v, str) for v in change.values()):
+                bodies.append(change)
+            elif (change.keys() == {"module", "start", "end", "expected", "replacement"}
+                  and all(isinstance(change[key], str) for key in ("module", "expected", "replacement"))
+                  and all(type(change[key]) is int and change[key] >= 0 for key in ("start", "end"))):
+                patches.append(change)
+            else:
+                raise ValueError("each change must be a named body or a module byte patch")
+        if len(bodies) == 1 and not patches:
+            return self.send("replace_body", **bodies[0])
+        if bodies:
+            context = self.send("context", names=[item["function"] for item in bodies], bodies=True)
+            if context["status"] != "ok":
+                return context
+            for item, found in zip(bodies, context["functions"], strict=True):
+                patches.append(dict(module=found["module"], **found["body_span"],
+                                    expected=found["body"], replacement=item["body"]))
+        return self.send("edit_project", edits=patches)
+
+    def build(self):
+        reply = self.send("project_snapshot")
+        if "project" not in reply:
+            return reply
+        project = reply["project"]
+        with tempfile.TemporaryDirectory(prefix=".segel-build-", dir=self.output.parent) as directory:
+            work = Path(directory)
+            modules = []
+            for index, module in enumerate(project["modules"]):
+                file = f"{index}.sg"
+                (work / file).write_text(module["source"], encoding="utf-8")
+                modules.append({"name": module["name"], "path": file})
+            (work / "build.sgproject").write_text(wired({**project, "format": 1, "modules": modules}))
+            try:
+                build = pilot.invoke(
+                    [self.segel, "build", work / "build.sgproject", "-o", work / "program"], timeout=30)
+            except subprocess.SubprocessError as error:
+                return {"error": "build_spawn_failed", "revision": self.session.revision,
+                        "diagnostic": str(error)}
+            if build["timed_out"]:
+                return {"error": "build_timeout", "revision": self.session.revision}
+            if build["status"]:
+                return {"error": "build_failed", "revision": self.session.revision,
+                        "diagnostic": build["output"]}
+            size = (work / "program").stat().st_size
+            os.replace(work / "program", self.output)
+        return {"revision": self.session.revision, "built": True, "bytes": size,
+                "build_wall_ns": build["wall_ns"]}
+
+
+def handle(server, request):
     method = request["method"]
     if method == "initialize":
         return {"protocolVersion": "2025-06-18", "capabilities": {"tools": {}},
-                "serverInfo": {"name": "segel-obligation", "version": "1"}}
+                "serverInfo": {"name": server.name, "version": "1"}}
     if method == "tools/list":
-        return {"tools": TOOLS}
+        return {"tools": server.tools}
     if method == "ping":
         return {}
     if method == "tools/call":
         params = request["params"]
         try:
-            result = obligation.call(params["name"], params.get("arguments", {}))
-        except (KeyError, ValueError) as error:
+            arguments = params.get("arguments", {})
+            if not isinstance(arguments, dict):
+                raise ValueError("expected a tool arguments object")
+            result = server.call(params["name"], arguments)
+        except (KeyError, ValueError, TypeError, OSError) as error:
             return {"isError": True, "content": [{"type": "text", "text": str(error)}]}
         return {"content": [{"type": "text", "text": wired(result)}]}
     raise KeyError(method)
@@ -99,18 +232,42 @@ def handle(obligation, request):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    for path in ("segel", "snapshot", "cases"):
-        parser.add_argument(f"--{path}", required=True, type=lambda value: Path(value).resolve(strict=True))
-    parser.add_argument("--function", required=True)
-    parser.add_argument("--hole", required=True)
+    existing = lambda value: Path(value).resolve(strict=True)
+    parser.add_argument("--segel", required=True, type=existing)
+    parser.add_argument("--cases", required=True, type=existing)
+    scope = parser.add_mutually_exclusive_group(required=True)
+    scope.add_argument("--snapshot", type=existing)
+    scope.add_argument("--project", type=existing)
+    parser.add_argument("--function")
+    parser.add_argument("--hole")
     parser.add_argument("--output", type=Path)
     args = parser.parse_args()
     cases = json.loads(args.cases.read_text())
-    if not isinstance(cases, list) or not 1 <= len(cases) <= 16 or any("expect" not in case for case in cases):
-        parser.error("supply 1–16 visible cases with expected results")
-    with Session([args.segel, "construct"]) as session:
-        obligation = Obligation(session, json.loads(args.snapshot.read_text()),
-                                args.function, args.hole, cases, args.output)
+    def valid_cases(items):
+        return (isinstance(items, list) and 1 <= len(items) <= 16
+                and all(isinstance(case, dict) and "expect" in case for case in items))
+
+    if args.project:
+        if args.function or args.hole:
+            parser.error("--function and --hole apply only to --snapshot")
+        if not isinstance(cases, dict) or not 1 <= len(cases) <= 32 or any(
+            not isinstance(suite, dict) or suite.keys() != {"function", "cases"}
+            or not isinstance(suite["function"], str) or not valid_cases(suite["cases"])
+            for suite in cases.values()
+        ):
+            parser.error("supply named suites with a function and one to 16 visible cases each")
+        command = [args.segel, "session", args.project]
+    else:
+        if not args.function or not args.hole or not valid_cases(cases):
+            parser.error("supply a function, hole, and one to 16 visible cases")
+        command = [args.segel, "construct"]
+    output = args.output.absolute() if args.output else None
+    if args.project and output and output.suffix in (".sg", ".sgproject"):
+        parser.error("choose a native artifact path outside the project sources")
+    with Session(command, revision_key="version" if args.project else "revision", record=False) as session:
+        server = (Project(session, args.segel, cases, output) if args.project else
+                  Obligation(session, json.loads(args.snapshot.read_text()),
+                             args.function, args.hole, cases, output))
         while wire := sys.stdin.buffer.readline(MAX_FRAME + 1):
             if len(wire) > MAX_FRAME:
                 break
@@ -122,7 +279,7 @@ def main():
                 if "id" not in request:
                     continue
                 request_id = request["id"]
-                reply = {"result": handle(obligation, request)}
+                reply = {"result": handle(server, request)}
             except KeyError:
                 reply = {"error": {"code": -32601, "message": "Unknown method"}}
             except (ValueError, TypeError):

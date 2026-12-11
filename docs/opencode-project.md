@@ -1,0 +1,92 @@
+# OpenCode project development
+
+The Segel MCP server holds a checked project revision and an IR interpreter
+in one local compiler process. OpenCode can inspect named functions, apply
+an atomic edit across modules, run visible cases, and compile the current
+accepted revision. The server runs over stdio and opens an ordinary
+`.sgproject` manifest.
+
+Build the compiler with `cargo build --release --locked -p segel`. Configure
+an OpenCode V2 local MCP server with absolute paths. For example, save this
+configuration in the OpenCode configuration for the development workspace.
+
+```json
+{
+  "mcp": {
+    "servers": {
+      "segel": {
+        "type": "local",
+        "protocol": "legacy",
+        "codemode": false,
+        "command": [
+          "/usr/bin/python3",
+          "/path/to/Segel/benchmarks/construction/mcp.py",
+          "--segel", "/path/to/Segel/target/release/segel",
+          "--project", "/path/to/project.sgproject",
+          "--cases", "/path/to/visible-cases.json",
+          "--output", "/path/to/artifacts/program"
+        ]
+      }
+    }
+  }
+}
+```
+
+The optional `--output` enables the build tool. Choose a dedicated existing
+output directory. Only the launcher can configure the artifact path.
+The build tool uses a source snapshot of the accepted revision, checks it
+again in a temporary build directory, and atomically publishes the
+executable. Edits live in memory for the lifetime of the MCP process.
+Persisting source edits and reusing native objects across builds remain
+open work.
+
+Use a JSON file with up to 32 named suites and 16 visible cases per suite.
+Each suite invokes one IR function by qualified name.
+
+```json
+{
+  "decode": {
+    "function": "app::decode",
+    "cases": [
+      {
+        "args": [1, 2],
+        "expect": { "status": "return", "value": { "type": "i32", "value": 13 } }
+      }
+    ]
+  }
+}
+```
+
+- `context` accepts checked function names, such as `["app::decode"]`. An
+  empty list returns up to 32 names and the available suites. Responses
+  identify the current revision and include the selected headers and bodies.
+- `edit` takes that revision and a list of changes. Use
+  `{"function":"app::decode","body":"{ return low + high; }"}` for a body.
+  For declarations, pass the module, UTF-8 byte `start` and `end` offsets,
+  `expected` text and `replacement`. One transaction can combine either
+  form across modules. Failed checks leave the accepted revision intact.
+- `test` takes a revision and suite name. On failure it returns the failed
+  case, input, expected value, and actual interpreter outcome.
+- `build` takes a revision and reports the published artifact size and
+  local build time. Run an independent executable oracle from the harness.
+
+A project starts at revision 1. After each edit, use the returned revision.
+Imported functions are called by their imported name in source.
+[OpenCode MCP reference](https://opencode.ai/docs/mcp-servers/).
+
+Run the binary decoder control with the same compiler and configured
+OpenCode binary used for experiments. It exercises project discovery,
+rollback, an atomic two-module edit, IR testing, native compilation and
+an independent binary-stream oracle.
+
+```sh
+python3 benchmarks/llm-devcost/mcp_project.py --controls-only \
+  --segel target/release/segel --opencode "$(command -v opencode)" \
+  --out /tmp/segel-project-control.json
+```
+
+The hosted experiment grants only the four decoder tools. The benchmark
+mounts visible source and cases into the OpenCode workspace and keeps
+the native holdout outside it. Run with the authorized free GLM provider
+configured as described in the benchmark documentation.
+[Hosted setup and results](../benchmarks/llm-devcost/opencode.md).
