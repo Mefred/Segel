@@ -119,8 +119,7 @@ pub fn optimize_function(function: &mut IrFunction) -> Report {
         }
         block.instructions = instructions;
     }
-    if !function.arrays.is_empty() {
-        let safe = crate::bounds::fixed_addresses(function);
+    if let Some(safe) = crate::bounds::addresses(function) {
         for inst in function
             .blocks
             .iter_mut()

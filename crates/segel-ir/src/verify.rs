@@ -294,13 +294,12 @@ impl<'a> Verifier<'a> {
                     ..
                 } = inst
                 {
-                    let safe =
-                        safe.get_or_insert_with(|| crate::bounds::fixed_addresses(self.function));
+                    let safe = safe.get_or_insert_with(|| crate::bounds::addresses(self.function));
                     self.block = Some(block);
                     self.instruction = Some(index);
                     self.require(
-                        safe[dest.0 as usize],
-                        "fixed-array access has no bounds proof",
+                        safe.as_ref().is_some_and(|safe| safe[dest.0 as usize]),
+                        "address has no bounds proof",
                     )?;
                 }
             }
@@ -1158,7 +1157,51 @@ mod tests {
         *bounds_proven = true;
         assert_eq!(
             module.verify().unwrap_err().message,
-            "fixed-array access has no bounds proof"
+            "address has no bounds proof"
+        );
+    }
+
+    #[test]
+    fn a_view_bound_requires_the_same_view_and_an_unmodified_index() {
+        let mut module = lowered(
+            r#"
+            fn filter(bytes: &mut [u8]) -> () {
+                var i = 0usize;
+                while (i < bytes.len) {
+                    if (bytes[i] > 1) { bytes[i] -= 1; }
+                    i += 1;
+                }
+            }
+            fn unsafe_index(bytes: &[u8], other: &[u8]) -> u16 {
+                var i = 0usize;
+                if (i < bytes.len) {
+                    let first = other[i];
+                    let word = core::load_be::<u16>(bytes, i);
+                    i += 1;
+                    return (first as u16) ^ word ^ (bytes[i] as u16);
+                }
+                return 0;
+            }
+        "#,
+        );
+        let proved = crate::optimize::optimize_function(&mut module.functions[0]);
+        assert_eq!(proved.bounds_checks_removed, 2);
+        let unmatched = crate::optimize::optimize_function(&mut module.functions[1]);
+        assert_eq!(unmatched.bounds_checks_removed, 0);
+        module.verify().unwrap();
+        let instruction = module.functions[1]
+            .blocks
+            .iter_mut()
+            .flat_map(|block| &mut block.instructions)
+            .find(|instruction| matches!(instruction, Inst::Address { .. }))
+            .unwrap();
+        let Inst::Address { bounds_proven, .. } = instruction else {
+            unreachable!()
+        };
+        *bounds_proven = true;
+        assert_eq!(
+            module.verify().unwrap_err().message,
+            "address has no bounds proof"
         );
     }
 

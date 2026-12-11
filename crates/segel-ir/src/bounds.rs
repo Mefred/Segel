@@ -1,11 +1,28 @@
-//! Conservative upper bounds on unsigned bit patterns in verified IR.
+//! Conservative fixed-array and view bounds in verified IR.
 
 use segel_core::{Binary, Type};
 
-use crate::{Instruction as Inst, IrFunction, MemoryBase, ValueType};
+use crate::{Instruction as Inst, IrFunction, MemoryBase, Terminator, Value, ValueType};
 
-pub(crate) fn fixed_addresses(function: &IrFunction) -> Vec<bool> {
+pub(crate) fn addresses(function: &IrFunction) -> Option<Vec<bool>> {
+    let has_views = function
+        .values
+        .iter()
+        .any(|value| matches!(value, ValueType::View(_)));
+    if function.arrays.is_empty() && !has_views {
+        return None;
+    }
     let mut safe = vec![false; function.values.len()];
+    if !function.arrays.is_empty() {
+        fixed_addresses(function, &mut safe);
+    }
+    if has_views {
+        view_addresses(function, &mut safe);
+    }
+    Some(safe)
+}
+
+fn fixed_addresses(function: &IrFunction, safe: &mut [bool]) {
     let mut upper: Vec<_> = function
         .values
         .iter()
@@ -98,5 +115,113 @@ pub(crate) fn fixed_addresses(function: &IrFunction) -> Vec<bool> {
             *upper = (*upper).min(bound);
         }
     }
-    safe
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+struct ViewBound {
+    slot: usize,
+    view: Value,
+}
+
+/// A single forward pass waits for all forward predecessors and forgets
+/// incoming facts at loop headers. A true unsigned less-than edge (or a
+/// false greater-than-or-equal edge) bounds the local until its next write.
+fn view_addresses(function: &IrFunction, safe: &mut [bool]) {
+    let mut incoming = vec![None::<Option<ViewBound>>; function.blocks.len()];
+    let mut backedge = vec![false; function.blocks.len()];
+    for (index, block) in function.blocks.iter().enumerate() {
+        for target in block.terminator.successors() {
+            let target = target.0 as usize;
+            backedge[target] |= target <= index;
+        }
+    }
+    let mut reads = vec![None; function.values.len()];
+    let mut lengths = vec![None; function.values.len()];
+    let mut comparisons = vec![None; function.values.len()];
+    let mut checked_indices = vec![None; function.values.len()];
+    let mut writes = vec![None; function.locals.len()];
+
+    for (block, body) in function.blocks.iter().enumerate() {
+        let mut bound = if backedge[block] {
+            None
+        } else {
+            incoming[block].flatten()
+        };
+        for (index, instruction) in body.instructions.iter().enumerate() {
+            match *instruction {
+                Inst::ReadLocal { dest, slot } => {
+                    reads[dest.0 as usize] = Some((block, index, slot));
+                    checked_indices[dest.0 as usize] = bound
+                        .filter(|known| known.slot == slot)
+                        .map(|known| known.view);
+                }
+                Inst::WriteLocal { slot, .. } => {
+                    writes[slot] = Some((block, index));
+                    if bound.is_some_and(|known| known.slot == slot) {
+                        bound = None;
+                    }
+                }
+                Inst::ViewLength { dest, view } => lengths[dest.0 as usize] = Some(view),
+                Inst::Binary {
+                    dest,
+                    operator: op @ (Binary::Lt | Binary::Ge),
+                    left,
+                    right,
+                } => {
+                    comparisons[dest.0 as usize] = Some((op, left, right));
+                }
+                Inst::Address {
+                    dest,
+                    base: MemoryBase::View(view),
+                    index,
+                    access,
+                    ..
+                } => {
+                    let ValueType::View(ty) = function.values[view.0 as usize] else {
+                        unreachable!("verified view");
+                    };
+                    safe[dest.0 as usize] =
+                        ty.element == access && checked_indices[index.0 as usize] == Some(view);
+                }
+                _ => {}
+            }
+        }
+        let mut forward = |target: crate::Block, outgoing| {
+            let target = target.0 as usize;
+            if target > block {
+                incoming[target] = Some(match incoming[target] {
+                    Some(previous) if previous != outgoing => None,
+                    _ => outgoing,
+                });
+            }
+        };
+        match body.terminator {
+            Terminator::Jump { target } => forward(target, bound),
+            Terminator::Branch { condition, yes, no } => {
+                let fact = comparisons[condition.0 as usize].and_then(|(op, index, len)| {
+                    let (at, read, slot) = reads[index.0 as usize]?;
+                    if at != block
+                        || writes[slot].is_some_and(|(at, write)| at == block && write > read)
+                    {
+                        return None;
+                    }
+                    let view = lengths[len.0 as usize]?;
+                    Some((op == Binary::Lt, ViewBound { slot, view }))
+                });
+                forward(
+                    yes,
+                    fact.filter(|&(yes, _)| yes)
+                        .map(|(_, proof)| proof)
+                        .or(bound),
+                );
+                forward(
+                    no,
+                    fact.filter(|&(yes, _)| !yes)
+                        .map(|(_, proof)| proof)
+                        .or(bound),
+                );
+            }
+            Terminator::Return { .. } => {}
+        }
+    }
 }

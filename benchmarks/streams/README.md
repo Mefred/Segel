@@ -25,6 +25,30 @@ python3 benchmarks/streams/run.py --segel target/release/segel \
 
 The same 8 MiB fixture compared two Segel builds over 25 shuffled pairs. Using the continuing loop guard to prove each indexed access removed both repeated bounds branches from the ASCII transform. The build median moved from 14.055 to 13.998 ms and the run median from 37.079 to 36.252 ms. The median paired runtime decrease was 0.889 ms. Both linked artifacts occupy 9,096 bytes. The fixture still has a large gap to the vectorized Rust control. [Raw paired samples](loop-bounds.json).
 
+## Shared hosted baseline
+
+Compiler `909e752` ran the same eight-MiB stream through the verified
+shared pipeline. The mixed build selected only the ASCII transform
+for LLVM. Every timed executable produced the expected SHA-256 digest
+and passed the untimed short nonblocking write check.
+
+| Route | Build median (ms) | Run median (ms) | Retired instructions |
+| --- | ---: | ---: | ---: |
+| Established Cranelift | 13.80 | 36.68 | 105.4 M |
+| Shared Cranelift | 14.07 | 36.29 | 123.9 M |
+| LLVM | 42.84 | 11.06 | 34.1 M |
+| Mixed | 38.49 | 11.39 | 37.1 M |
+| C | 31.03 | 14.68 | 69.0 M |
+| C++ | 55.79 | 15.23 | 71.5 M |
+| Rust | 64.46 | 3.28 | 5.9 M |
+
+There were 16 shuffled measured blocks plus the initial block on CPU 0.
+Instruction counts come from one counter observation per executable.
+The mixed build added about 24 ms of compilation and saved about 25 ms
+on one 8 MiB stream compared with shared Cranelift. Rust still processes
+more bytes per cycle on this workload.
+[Full samples, process RSS, and counters](results-909e752.json).
+
 ```sh
 python3 benchmarks/streams/run.py --segel target/release/segel \
   --baseline /path/to/pre-loop-proof-segel --samples 25 --output /tmp/segel-loop-pairs.json

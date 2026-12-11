@@ -235,8 +235,8 @@ Load words with `core::load_le::<u32>(bytes, offset)` or `core::load_be::<u32>(b
 Inspect a checked scalar function with
 `segel emit-ir --function=helper --json --opt file.sg`. The optimized report
 counts folded constants, redundant guards and proven bounds checks removed.
-`address.proven` marks a fixed-array access that the IR verifier can
-independently prove is in range.
+`address.proven` marks an access the IR verifier can independently prove
+is in range, using a fixed allocation or a matching view-length guard.
 
 Run a JSON batch with `segel test-ir file.sg`. Each case has positional
 `args` in declaration order. Use JSON integers, booleans, and `null` for

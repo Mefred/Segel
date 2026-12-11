@@ -183,8 +183,8 @@ pub enum Instruction {
         kind: Trap,
         span: Span,
     },
-    /// An address in the current frame, checked at runtime unless its fixed
-    /// allocation and index prove the complete access fits. Word accesses use byte indices.
+    /// A runtime-checked address unless the verifier can prove the complete
+    /// access fits. Word accesses use byte indices.
     Address {
         dest: Value,
         base: MemoryBase,

@@ -143,6 +143,12 @@ Interpreter tests can supply partial transfers and closed output and
 compare stdout. Differential tests cover interruptions, reborrowed write
 suffixes, bounds traps before I/O, and empty transfers without a host call.
 
+The shared optimizer also carries a checked `index < view.len` fact
+along the branch where it holds. A write to the index invalidates it.
+The proof applies to single-element addresses in the same view. The
+verifier recomputes it and rejects annotations for wider word accesses,
+other views, and indices modified after the check.
+
 ## Verified snapshot
 
 This research prototype accepts one `.sg` module or a closed local project. It supports fixed-width integers, booleans, unit, checked arithmetic, bit operations, integer conversions, explicit function signatures, contracts, and ordinary control flow. Fixed arrays, byte strings, slice parameters and ranged argument borrows support caller-owned buffers and endian word access. Copyable nested structs support by-value calls, field mutation, arrays and slice parameters. Nominal enums support scalar and payloadless-enum payloads, exhaustive matches, the prelude `Option` and `Result`, and `?` propagation. The reference evaluator and the Cranelift x86-64 backend use the same checked core.

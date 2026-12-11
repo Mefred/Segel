@@ -1602,6 +1602,18 @@ fn shared_arrays_check_width_and_address_before_right_operand() {
         "#,
         shared_profiles(),
     );
+    for body in [
+        "if (i < data.len) { return core::load_be::<u16>(data, i) as i32; }",
+        "if (i < data.len) { i += 1; return data[i] as i32; }",
+    ] {
+        compare_shared(
+            &format!(
+                "fn read(data: &[u8]) -> i32 {{ var i = 0usize; {body} return 0; }}
+                 pub fn main() -> i32 {{ let data = b\"A\"; return read(&data); }}"
+            ),
+            shared_profiles(),
+        );
+    }
 }
 
 #[test]
