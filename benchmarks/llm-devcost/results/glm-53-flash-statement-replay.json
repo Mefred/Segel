@@ -1,0 +1,41 @@
+{
+  "offline_replay": true,
+  "source_experiment": "glm-53-flash-body-ablation-initial.json",
+  "task": "clamped_sum",
+  "raw": "var s = x + y;\nif (s < -25) {\n    s = -25;\n}\nif (s > 25) {\n    s = 25;\n}\nreturn s;",
+  "framed": "{\nvar s = x + y;\nif (s < -25) {\n    s = -25;\n}\nif (s > 25) {\n    s = 25;\n}\nreturn s;\n}",
+  "edit": {
+    "protocol": 1,
+    "rechecked_functions": 1,
+    "status": "ok",
+    "valid": true,
+    "version": 2
+  },
+  "native": {
+    "command": [
+      "/toolchain/segel",
+      "build",
+      "candidate.sg",
+      "-o",
+      "program"
+    ],
+    "build": {
+      "status": 0,
+      "timed_out": false,
+      "wall_ns": 20008242,
+      "cpu_seconds": 0.002155,
+      "max_rss_kib": 14388,
+      "output": ""
+    },
+    "executable_bytes": 6952,
+    "validate": {
+      "status": 0,
+      "timed_out": false,
+      "wall_ns": 5391062,
+      "cpu_seconds": 0.0019479999999999999,
+      "max_rss_kib": 14392,
+      "output": ""
+    }
+  },
+  "verified_cases": 51
+}

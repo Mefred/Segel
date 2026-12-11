@@ -210,3 +210,32 @@ CLI's per-step reasoning and cache metrics requires further validation.
 python3 benchmarks/llm-devcost/opencode_startup.py \
   --opencode "$(command -v opencode)" --samples 20 --out /tmp/opencode-acp.json
 ```
+
+## Statement-only transport
+
+The `segel-statements` workflow asks for statements inside the fixed
+function body and inserts the outer braces before applying the usual
+named transaction. The Segel grammar and checked semantics stay
+canonical. The prompt retains the explicit return rule and explains
+the absence of integer methods. Replaying the braceless clamped-sum
+answer from the earlier ablation validated all 51 native cases after
+adding the braces, with no further model request.
+
+The initial interleaved pilot validated all three tasks in both lanes.
+A new holdout seed tested five tasks twice. Both lanes passed all ten
+trials on the first attempt.
+
+| Workflow | Validated | Input tokens | Output tokens | Reported reasoning tokens | Wall time |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Focused named body | 10/10 | 2,850 | 454 | 4,303 | 77.18 s |
+| Statement-only transport | 10/10 | 3,030 | 432 | 3,672 | 66.80 s |
+
+The repeated statement lane used 14.7% fewer reported reasoning tokens
+and finished 13.4% faster on these scalars. It changed the framing and
+reference text in the same experiment. An independent ablation of those
+two changes and more realistic tasks are needed to attribute the
+difference. The paired runs use one hosted model alias and one host.
+
+[Offline replay](results/glm-53-flash-statement-replay.json) ·
+[Initial pilot](results/glm-53-flash-statement-transport.json) ·
+[Repeated trials](results/glm-53-flash-statement-repeat.json)

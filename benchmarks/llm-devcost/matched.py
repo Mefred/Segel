@@ -1,4 +1,4 @@
-"""Compare local model repair workflows against matched hidden scalar tests."""
+"""Compare model development workflows against independent matched tests."""
 
 import argparse
 import hashlib
@@ -16,6 +16,7 @@ from urllib.parse import urlparse
 from run import SEGEL_SYNTAX_REF, extract_code, ollama_generate
 import vm_maintenance
 import opencode_provider
+import packed_records
 
 PILOT = importlib.util.spec_from_file_location(
     "generation_pilot", Path(__file__).resolve().parents[1] / "generation/pilot.py"
@@ -27,7 +28,7 @@ HEADER = "fn solve(x: i32, y: i32) -> i32 "
 WORKFLOWS = ("segel-source", "segel-session", "rust", "c", "cpp", "zig", "goose")
 PILOT_WORKFLOWS = ("segel-examples", "segel-envelope", "segel-schema")
 LLAMA_WORKFLOWS = ("segel-llama", "segel-grammar")
-ABLATION_WORKFLOWS = ("segel-terse", "rust-body")
+ABLATION_WORKFLOWS = ("segel-terse", "rust-body", "segel-statements")
 
 
 def target_lane(workflow):
@@ -71,7 +72,15 @@ def prompt_for(workflow, spec, prior, context="full"):
     if workflow in ABLATION_WORKFLOWS:
         output = (f"Return only the block body for `{HEADER.strip()}`, including its outer braces. "
                   "Omit the header and Markdown.")
-        if workflow == "segel-terse":
+        if workflow == "segel-statements":
+            output = (f"Return only the statements inside `{HEADER.strip()}`. "
+                      "The tool adds the outer braces. Omit the header and Markdown.")
+            reference = ("Segel requires an explicit `return n;`. Use `let` for immutable "
+                         "bindings and `var` for mutable bindings. Use parentheses around `if` "
+                         "conditions and semicolons after bindings and assignments. "
+                         "Use arithmetic and loops for integer calculations. Integers have no methods. "
+                         "Example syntax: `var n = x; if (n < y) { n += 1; } return n;`.")
+        elif workflow == "segel-terse":
             reference = "Segel block syntax: `var n = x; if (n < y) { n += 1; } return n;`."
         else:
             reference = "Rust block syntax: `let mut n = x; if n < y { n += 1; } n`."
@@ -130,6 +139,12 @@ def prompt_for(workflow, spec, prior, context="full"):
     if prior is not None:
         prompt += f"\nPrevious code\n{prior['output']}\n\nValidation failure\n{prior['diagnostic']}\nRepair the previous code.\n"
     return prompt
+
+
+def transport_body(workflow, source):
+    if workflow == "segel-statements" and not source.startswith(("{", "=")):
+        return "{\n" + source + "\n}"
+    return source
 
 
 def generated_body(workflow, response):
@@ -221,7 +236,7 @@ def trial(args, workflow, spec, cases, trial_seed):
     session = None
     initial = None
     isolated = tempfile.TemporaryDirectory(prefix="segel-opencode-") if args.opencode else None
-    if workflow in ("segel-session", "segel-terse", *PILOT_WORKFLOWS, *LLAMA_WORKFLOWS):
+    if workflow in ("segel-session", "segel-terse", "segel-statements", *PILOT_WORKFLOWS, *LLAMA_WORKFLOWS):
         session = subprocess.Popen([args.segel, "session"], stdin=subprocess.PIPE,
                                    stdout=subprocess.PIPE, text=True)
         initial = request(session, {"op": "open", "source": template})
@@ -255,6 +270,7 @@ def trial(args, workflow, spec, cases, trial_seed):
             record["output"] = output
             source = HEADER + output if workflow == "rust-body" else output
             if session is not None:
+                output = transport_body(workflow, output)
                 source = HEADER + output
                 if args.named_body:
                     edit = request(session, {"op": "replace_body", "version": revision,
@@ -343,7 +359,7 @@ def main():
                         default=WORKFLOWS[:5])
     parser.add_argument("--llama-url")
     parser.add_argument("--context", choices=("full", "focused"), default="full")
-    parser.add_argument("--corpus", choices=("scalar", "vm"), default="scalar")
+    parser.add_argument("--corpus", choices=("scalar", "vm", "records"), default="scalar")
     parser.add_argument("--vm-example", action="store_true",
                         help="give a disjoint input/output example of the guest instruction")
     parser.add_argument("--tasks", type=int, default=5)
@@ -409,6 +425,7 @@ def main():
         "compiler_sha256": hashlib.sha256(args.segel.read_bytes()).hexdigest(),
         "compiler_revision": args.compiler_revision,
         "seed": args.seed, "temperature": args.temperature, "attempt_limit": args.attempts,
+        "workflows": args.workflow, "task_limit": args.tasks,
         "context": args.context,
         "trial_limit": args.trials, "timeout_seconds": args.timeout,
         "inference_threads": args.threads, "gpu_layers": 0,
@@ -468,7 +485,8 @@ def main():
         metadata["llama_url"] = args.llama_url
         metadata["grammar"] = args.grammar if "segel-grammar" in args.workflow else None
     order = random.Random(args.seed)
-    tasks = vm_maintenance.corpus(args.seed) if args.corpus == "vm" else corpus(args.seed)
+    task_sets = {"scalar": corpus, "vm": vm_maintenance.corpus, "records": packed_records.corpus}
+    tasks = task_sets[args.corpus](args.seed)
     for name, spec, cases in list(tasks)[:args.tasks]:
         if args.vm_example:
             x, y, value = vm_maintenance.DEMONSTRATION

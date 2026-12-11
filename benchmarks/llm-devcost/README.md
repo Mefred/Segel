@@ -231,3 +231,24 @@ python3 benchmarks/llm-devcost/matched.py --corpus vm \
 Add `--vm-example` to reproduce the second prompt. This is one maintenance
 task with a trusted integration scaffold. It tests the edited code in a
 VM but supplies the rest of the implementation.
+
+## Packed-record evaluation tasks
+
+The `records` corpus adds eight matched tasks covering bounded ranges,
+polynomial updates, variable-length integers, signed sensor deltas,
+modular timestamps, mixed-endian records, opcode dispatch, and
+run-length accounting. It uses the existing two-integer harness so
+the same visible checks, repair budgets, and native holdouts can be run
+through Rust and Segel. Each independently seeded task has 53 distinct
+input pairs, with curated edge cases and 37 held-out pairs. The model
+sees the specification before its first attempt. The harness retains
+the corpora and failure evidence locally. These evaluation tasks are
+excluded from the training corpus.
+
+```sh
+python3 benchmarks/llm-devcost/matched.py --segel target/release/segel \
+  --opencode "$(command -v opencode)" --context focused --named-body \
+  --compact-feedback --workflow rust segel-session segel-statements \
+  --corpus records --tasks 8 --trials 1 --attempts 2 --timeout 80 \
+  --seed 652489 --out /tmp/packed-records.json
+```
