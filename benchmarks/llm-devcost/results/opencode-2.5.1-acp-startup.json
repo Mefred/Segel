@@ -1,0 +1,191 @@
+{
+  "agent": {
+    "name": "OpenCode",
+    "version": "2.5.1"
+  },
+  "platform": "Linux-7.2.11-arch1-1-x86_64-with-glibc2.44",
+  "setup_ns": 290295042,
+  "warmup_ns": 379588674,
+  "samples": [
+    {
+      "order": [
+        "cold",
+        "persistent"
+      ],
+      "cold_setup_ns": 271584028,
+      "cold_session_ns": 386472853,
+      "persistent_session_ns": 6288989
+    },
+    {
+      "order": [
+        "cold",
+        "persistent"
+      ],
+      "cold_setup_ns": 260475199,
+      "cold_session_ns": 381656538,
+      "persistent_session_ns": 17074539
+    },
+    {
+      "order": [
+        "persistent",
+        "cold"
+      ],
+      "persistent_session_ns": 5577065,
+      "cold_setup_ns": 295097956,
+      "cold_session_ns": 512021879
+    },
+    {
+      "order": [
+        "persistent",
+        "cold"
+      ],
+      "persistent_session_ns": 6810998,
+      "cold_setup_ns": 268419883,
+      "cold_session_ns": 383356885
+    },
+    {
+      "order": [
+        "persistent",
+        "cold"
+      ],
+      "persistent_session_ns": 5975018,
+      "cold_setup_ns": 311349775,
+      "cold_session_ns": 455024971
+    },
+    {
+      "order": [
+        "cold",
+        "persistent"
+      ],
+      "cold_setup_ns": 255439397,
+      "cold_session_ns": 370852172,
+      "persistent_session_ns": 5858933
+    },
+    {
+      "order": [
+        "cold",
+        "persistent"
+      ],
+      "cold_setup_ns": 257480733,
+      "cold_session_ns": 383195822,
+      "persistent_session_ns": 5790216
+    },
+    {
+      "order": [
+        "persistent",
+        "cold"
+      ],
+      "persistent_session_ns": 6107085,
+      "cold_setup_ns": 267555048,
+      "cold_session_ns": 402654074
+    },
+    {
+      "order": [
+        "cold",
+        "persistent"
+      ],
+      "cold_setup_ns": 291552141,
+      "cold_session_ns": 416069376,
+      "persistent_session_ns": 7156148
+    },
+    {
+      "order": [
+        "persistent",
+        "cold"
+      ],
+      "persistent_session_ns": 5172063,
+      "cold_setup_ns": 342341964,
+      "cold_session_ns": 486122783
+    },
+    {
+      "order": [
+        "cold",
+        "persistent"
+      ],
+      "cold_setup_ns": 287559509,
+      "cold_session_ns": 387345307,
+      "persistent_session_ns": 5898291
+    },
+    {
+      "order": [
+        "persistent",
+        "cold"
+      ],
+      "persistent_session_ns": 4402156,
+      "cold_setup_ns": 334371932,
+      "cold_session_ns": 642214409
+    },
+    {
+      "order": [
+        "persistent",
+        "cold"
+      ],
+      "persistent_session_ns": 6799821,
+      "cold_setup_ns": 286728206,
+      "cold_session_ns": 491558708
+    },
+    {
+      "order": [
+        "cold",
+        "persistent"
+      ],
+      "cold_setup_ns": 298488594,
+      "cold_session_ns": 427264474,
+      "persistent_session_ns": 9437331
+    },
+    {
+      "order": [
+        "persistent",
+        "cold"
+      ],
+      "persistent_session_ns": 6111118,
+      "cold_setup_ns": 358922424,
+      "cold_session_ns": 416723499
+    },
+    {
+      "order": [
+        "cold",
+        "persistent"
+      ],
+      "cold_setup_ns": 308348696,
+      "cold_session_ns": 447141729,
+      "persistent_session_ns": 6696893
+    },
+    {
+      "order": [
+        "persistent",
+        "cold"
+      ],
+      "persistent_session_ns": 4757875,
+      "cold_setup_ns": 294712485,
+      "cold_session_ns": 427055255
+    },
+    {
+      "order": [
+        "cold",
+        "persistent"
+      ],
+      "cold_setup_ns": 263219945,
+      "cold_session_ns": 374279019,
+      "persistent_session_ns": 4884447
+    },
+    {
+      "order": [
+        "persistent",
+        "cold"
+      ],
+      "persistent_session_ns": 4390152,
+      "cold_setup_ns": 257095572,
+      "cold_session_ns": 396471358
+    },
+    {
+      "order": [
+        "cold",
+        "persistent"
+      ],
+      "cold_setup_ns": 282355349,
+      "cold_session_ns": 384046193,
+      "persistent_session_ns": 7175231
+    }
+  ]
+}

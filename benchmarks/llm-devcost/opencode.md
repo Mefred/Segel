@@ -150,3 +150,63 @@ run. The trial measures targeted maintenance on trusted scaffolding.
 [Build failure](results/glm-53-flash-mcp-project-sandbox-limit.json) ·
 [Validated run](results/glm-53-flash-mcp-project-validated.json) ·
 [Project setup](../../docs/opencode-project.md)
+
+## Focused reference and body-only ablation
+
+The tool-denied lanes compare complete Rust source, fixed-signature Rust
+body generation, the focused Segel named-body workflow, and a shorter
+Segel named-body prompt with one syntax example. Both Segel lanes use
+the same named edit, visible IR checks, and native holdout. The Rust
+lanes both validate natively. The first run exposed omitted outer braces.
+The second prompt explicitly requested braces.
+
+The second run completed 20 of 40 planned trials before a repair
+request timed out. These are two repetitions of clamped sum and
+normalized remainder and one repetition of decimal-digit extraction
+across the four lanes. Totals include failed attempts and the timed-out
+request. OpenCode reported no usage for the timed-out request.
+
+| Workflow | Validated | Input tokens | Output tokens | Reported reasoning tokens | Wall time |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Rust source | 5/5 | 1,156 | 198 | 936 | 21.73 s |
+| Rust body | 5/5 | 1,226 | 111 | 1,473 | 29.81 s |
+| Segel focused named body | 5/5 | 1,421 | 265 | 2,266 | 55.17 s |
+| Segel terse named body | 4/5 | 1,241 | 171 | 3,777 | 161.98 s |
+
+The shorter Segel prompt lowered reported input and output totals, and
+its decimal-digit answer transferred Rust's integer `.pow` and implicit
+tail return to Segel. The longer focused prompt's answer used a loop
+and explicit return and passed. The smaller Rust output also came
+with higher reported reasoning and elapsed time in this sample.
+The comparison changes the reference text and output requirement for
+the Rust control. It leaves protocol choice, task familiarity, and provider
+variability for further controlled trials.
+
+```sh
+python3 benchmarks/llm-devcost/matched.py --segel target/release/segel \
+  --opencode "$(command -v opencode)" --context focused --named-body \
+  --compact-feedback --workflow rust rust-body segel-session segel-terse \
+  --trials 2 --attempts 2 --timeout 105 --out /tmp/segel-body-ablation.json
+```
+
+[Initial run](results/glm-53-flash-body-ablation-initial.json) ·
+[Matched run](results/glm-53-flash-body-ablation.json)
+
+## Persistent OpenCode startup
+
+The documented ACP stdio server creates independent sessions in one
+process. In 20 offline pairs with OpenCode 2.5.1, cold initialization
+took a median 287 ms, and cold session creation a median 409 ms.
+After warm-up, fresh sessions on the persistent process took a median
+6.04 ms. Each session was deleted after creation. The experiment used
+a network-isolated empty workspace and generated zero model prompts.
+It measures framework setup and creates no hosted-inference comparison.
+ACP documents aggregate input and output usage and cost. Matching the
+CLI's per-step reasoning and cache metrics requires further validation.
+[ACP documentation](https://opencode.ai/docs/cli/acp/) ·
+[Offline timing samples](results/opencode-2.5.1-acp-startup.json)
+
+```sh
+python3 benchmarks/llm-devcost/opencode_startup.py \
+  --opencode "$(command -v opencode)" --samples 20 --out /tmp/opencode-acp.json
+```

@@ -27,6 +27,13 @@ HEADER = "fn solve(x: i32, y: i32) -> i32 "
 WORKFLOWS = ("segel-source", "segel-session", "rust", "c", "cpp", "zig", "goose")
 PILOT_WORKFLOWS = ("segel-examples", "segel-envelope", "segel-schema")
 LLAMA_WORKFLOWS = ("segel-llama", "segel-grammar")
+ABLATION_WORKFLOWS = ("segel-terse", "rust-body")
+
+
+def target_lane(workflow):
+    if workflow.startswith("segel"):
+        return "segel"
+    return "rust" if workflow == "rust-body" else workflow
 BODY_SCHEMA = {
     "type": "object",
     "properties": {"body": {"type": "string"}},
@@ -61,7 +68,14 @@ def corpus(seed):
 
 
 def prompt_for(workflow, spec, prior, context="full"):
-    if workflow in PILOT_WORKFLOWS + LLAMA_WORKFLOWS:
+    if workflow in ABLATION_WORKFLOWS:
+        output = (f"Return only the block body for `{HEADER.strip()}`, including its outer braces. "
+                  "Omit the header and Markdown.")
+        if workflow == "segel-terse":
+            reference = "Segel block syntax: `var n = x; if (n < y) { n += 1; } return n;`."
+        else:
+            reference = "Rust block syntax: `let mut n = x; if n < y { n += 1; } n`."
+    elif workflow in PILOT_WORKFLOWS + LLAMA_WORKFLOWS:
         reference = (
             "Only x and y are provided. Use integer arithmetic and comparisons, "
             "local bindings, and the control forms in the example. Use == and !=. "
@@ -190,7 +204,7 @@ def scalar_driver(lane, source, cases):
 
 
 def native(args, workflow, source, cases):
-    lane = "segel" if workflow.startswith("segel") else workflow
+    lane = target_lane(workflow)
     driver = (vm_maintenance.driver(lane, source, cases) if args.corpus == "vm"
               else scalar_driver(lane, source, cases))
     return pilot.build_and_test(args, lane, driver, timeout=30, cpu_seconds=20)
@@ -207,7 +221,7 @@ def trial(args, workflow, spec, cases, trial_seed):
     session = None
     initial = None
     isolated = tempfile.TemporaryDirectory(prefix="segel-opencode-") if args.opencode else None
-    if workflow == "segel-session" or workflow in PILOT_WORKFLOWS + LLAMA_WORKFLOWS:
+    if workflow in ("segel-session", "segel-terse", *PILOT_WORKFLOWS, *LLAMA_WORKFLOWS):
         session = subprocess.Popen([args.segel, "session"], stdin=subprocess.PIPE,
                                    stdout=subprocess.PIPE, text=True)
         initial = request(session, {"op": "open", "source": template})
@@ -239,7 +253,7 @@ def trial(args, workflow, spec, cases, trial_seed):
                 previous = record
                 continue
             record["output"] = output
-            source = output
+            source = HEADER + output if workflow == "rust-body" else output
             if session is not None:
                 source = HEADER + output
                 if args.named_body:
@@ -324,7 +338,8 @@ def main():
     parser.add_argument("--provider-retries", type=int, choices=range(3), default=0)
     parser.add_argument("--base-url", default="http://127.0.0.1:11434")
     parser.add_argument("--out", type=Path, required=True)
-    parser.add_argument("--workflow", nargs="+", choices=WORKFLOWS + PILOT_WORKFLOWS + LLAMA_WORKFLOWS,
+    parser.add_argument("--workflow", nargs="+",
+                        choices=WORKFLOWS + PILOT_WORKFLOWS + LLAMA_WORKFLOWS + ABLATION_WORKFLOWS,
                         default=WORKFLOWS[:5])
     parser.add_argument("--llama-url")
     parser.add_argument("--context", choices=("full", "focused"), default="full")
@@ -363,14 +378,14 @@ def main():
         parser.error("OpenCode options require --opencode")
     else:
         args.model = args.model or "qwen2.5-coder:3b"
-    if args.corpus == "vm" and any(lane != "rust" and not lane.startswith("segel") for lane in args.workflow):
+    if args.corpus == "vm" and any(target_lane(lane) not in ("rust", "segel") for lane in args.workflow):
         parser.error("the VM comparison has Segel and Rust drivers")
     if args.vm_example and args.corpus != "vm":
         parser.error("--vm-example requires the VM corpus")
     args.grammar = Path(__file__).with_name("scalar-body.gbnf").read_text()
     if min(args.tasks, args.trials, args.attempts, args.timeout, args.threads, args.max_output) < 1:
         parser.error("task, trial, attempt, timeout, thread and output limits must be positive")
-    if "rust" in args.workflow:
+    if any(target_lane(lane) == "rust" for lane in args.workflow):
         rustc = Path(subprocess.check_output(["rustup", "which", "rustc"], text=True).strip())
         args.rust = rustc.resolve(strict=True).parent.parent
     else:
@@ -431,7 +446,7 @@ def main():
         if not pilot.passed(report["example_control"]):
             raise SystemExit(f"example control failed: {report['example_control']}")
     for workflow in args.workflow:
-        lane = "segel" if workflow.startswith("segel") else workflow
+        lane = target_lane(workflow)
         source = control_sources[lane]
         control_cases = [(-3, 10, 7), (4, -10, -6)]
         if args.corpus == "vm":
