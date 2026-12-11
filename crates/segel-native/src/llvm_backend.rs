@@ -11,6 +11,7 @@ use segel_core::{Binary, ByteOrder, Layout, Parameter, Span, StructType, Trap, T
 use segel_frontend::Module as CheckedModule;
 use segel_ir::{
     Instruction as Inst, IrFunction, MemoryBase, Module, OverflowOp, Terminator, Value, ValueType,
+    scalar::{ArithmeticCondition, arithmetic_checks},
 };
 
 use crate::{Backend, BuildOptions, Optimization, Result, lower_to_ir, symbol};
@@ -375,6 +376,35 @@ impl Emitter<'_> {
         emit!(self, "pass{label}:");
     }
 
+    fn arithmetic_condition(&mut self, condition: ArithmeticCondition<Value>) -> String {
+        let label = self.fresh();
+        let test = format!("%arith{label}");
+        match condition {
+            ArithmeticCondition::Nonzero(value) => {
+                emit!(
+                    self,
+                    "  {test} = icmp ne {} %v{}, 0",
+                    llvm_type(self.ty(value)),
+                    value.0
+                );
+            }
+            ArithmeticCondition::EitherDifferent((left, min), (right, neg_one)) => {
+                let ty = llvm_type(self.ty(left));
+                emit!(self, "  %left_ok{label} = icmp ne {ty} %v{}, {min}", left.0);
+                emit!(
+                    self,
+                    "  %right_ok{label} = icmp ne {ty} %v{}, {neg_one}",
+                    right.0
+                );
+                emit!(self, "  {test} = or i1 %left_ok{label}, %right_ok{label}");
+            }
+            ArithmeticCondition::Below(value, limit) => {
+                emit!(self, "  {test} = icmp ult i64 %v{}, {limit}", value.0);
+            }
+        }
+        test
+    }
+
     fn instruction(&mut self, instruction: &Inst) {
         match *instruction {
             Inst::Constant {
@@ -425,6 +455,19 @@ impl Emitter<'_> {
                 left,
                 right,
             } => self.binary(dest.0, operator, left, right),
+            Inst::CheckedBinary {
+                dest,
+                operator,
+                left,
+                right,
+                span,
+            } => {
+                for (condition, kind) in arithmetic_checks(operator, self.ty(left), left, right) {
+                    let test = self.arithmetic_condition(condition);
+                    self.guard(&test, kind, span);
+                }
+                self.binary(dest.0, operator, left, right);
+            }
             Inst::Overflow {
                 dest: Value(dest),
                 overflow: Value(overflow),
@@ -843,7 +886,17 @@ impl Emitter<'_> {
         use Binary::*;
         let signed = self.ty(left).signed();
         let ty = llvm_type(self.ty(left));
-        let (a, b) = (left.0, right.0);
+        let a = left.0;
+        let b = if matches!(operator, Shl | Shr) && ty != "i64" {
+            emit!(
+                self,
+                "  %shift_count{dest} = trunc i64 %v{} to {ty}",
+                right.0
+            );
+            format!("%shift_count{dest}")
+        } else {
+            format!("%v{}", right.0)
+        };
         let op = match operator {
             WrappingAdd => "add",
             WrappingSub => "sub",
@@ -879,17 +932,17 @@ impl Emitter<'_> {
                     .insert(format!("declare {ty} {name}({ty}, {ty}, {ty})"));
                 emit!(
                     self,
-                    "  %v{dest} = call {ty} {name}({ty} %v{a}, {ty} %v{a}, {ty} %v{b})"
+                    "  %v{dest} = call {ty} {name}({ty} %v{a}, {ty} %v{a}, {ty} {b})"
                 );
                 return;
             }
             Add | Sub | Mul | SaturatingAdd | SaturatingSub => unreachable!("verified IR"),
         };
         if segel_ir::comparison(operator) {
-            emit!(self, "  %cmp{dest} = {op} {ty} %v{a}, %v{b}");
+            emit!(self, "  %cmp{dest} = {op} {ty} %v{a}, {b}");
             emit!(self, "  %v{dest} = zext i1 %cmp{dest} to i8");
         } else {
-            emit!(self, "  %v{dest} = {op} {ty} %v{a}, %v{b}");
+            emit!(self, "  %v{dest} = {op} {ty} %v{a}, {b}");
         }
     }
 }

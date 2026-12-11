@@ -11,6 +11,7 @@ use segel_core::{Binary, ByteOrder, Parameter, Span, StructType, Trap, Type, Una
 use segel_ir::{
     Instruction, IrFunction, MemoryBase, Module as IrModule, OverflowOp, Terminator,
     Value as Register, ValueType,
+    scalar::{ArithmeticCondition, arithmetic_checks},
 };
 
 use crate::lower::ir_type;
@@ -251,6 +252,30 @@ impl Emitter<'_, '_> {
         self.builder.seal_block(pass);
     }
 
+    fn arithmetic_condition(&mut self, condition: ArithmeticCondition<Register>) -> Value {
+        match condition {
+            ArithmeticCondition::Nonzero(value) => {
+                let value = self.get(value);
+                self.builder.ins().icmp_imm_u(IntCC::NotEqual, value, 0)
+            }
+            ArithmeticCondition::EitherDifferent((left, min), (right, neg_one)) => {
+                let ty = ir_type(self.ty(left));
+                let (left, right) = (self.get(left), self.get(right));
+                let min = self.builder.ins().iconst(ty, min as i64);
+                let neg_one = self.builder.ins().iconst(ty, neg_one as i64);
+                let left_ok = self.builder.ins().icmp(IntCC::NotEqual, left, min);
+                let right_ok = self.builder.ins().icmp(IntCC::NotEqual, right, neg_one);
+                self.builder.ins().bor(left_ok, right_ok)
+            }
+            ArithmeticCondition::Below(value, limit) => {
+                let value = self.get(value);
+                self.builder
+                    .ins()
+                    .icmp_imm_u(IntCC::UnsignedLessThan, value, limit as i64)
+            }
+        }
+    }
+
     fn instruction(&mut self, inst: &Instruction) {
         let (dest, result) = match *inst {
             Instruction::Constant { dest, ty, bits } => {
@@ -304,6 +329,24 @@ impl Emitter<'_, '_> {
                 } else {
                     (dest, self.binary(operator, self.ty(left).signed(), a, b))
                 }
+            }
+            Instruction::CheckedBinary {
+                dest,
+                operator,
+                left,
+                right,
+                span,
+            } => {
+                let ty = self.ty(left);
+                for (condition, kind) in arithmetic_checks(operator, ty, left, right) {
+                    let fits = self.arithmetic_condition(condition);
+                    self.guard(fits, kind, span);
+                }
+                let (a, mut b) = (self.get(left), self.get(right));
+                if matches!(operator, Binary::Shl | Binary::Shr) && ir_type(ty) != types::I64 {
+                    b = self.builder.ins().ireduce(ir_type(ty), b);
+                }
+                (dest, self.binary(operator, ty.signed(), a, b))
             }
             Instruction::Overflow {
                 dest,

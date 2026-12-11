@@ -76,13 +76,21 @@ pub enum Instruction {
         operator: Unary,
         input: Value,
     },
-    /// Total integer operations, except division and shifts whose checks are
-    /// emitted by semantic lowering. Shift counts have the operand's width.
+    /// Total operations. Rotate counts have the operand's width.
     Binary {
         dest: Value,
         operator: Binary,
         left: Value,
         right: Value,
+    },
+    /// Division, remainder and shifts trap before executing invalid machine
+    /// operations. Shift counts keep their original usize width for the check.
+    CheckedBinary {
+        dest: Value,
+        operator: Binary,
+        left: Value,
+        right: Value,
+        span: Span,
     },
     /// A wrapping result and a boolean indicating whether the exact result overflowed.
     Overflow {
@@ -216,6 +224,7 @@ impl Instruction {
             | ReadLocal { dest, .. }
             | Unary { dest, .. }
             | Binary { dest, .. }
+            | CheckedBinary { dest, .. }
             | Overflow { dest, .. }
             | Convert { dest, .. }
             | Select { dest, .. }

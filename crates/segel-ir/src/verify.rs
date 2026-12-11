@@ -407,7 +407,11 @@ impl<'a> Verifier<'a> {
                     | Binary::Sub
                     | Binary::Mul
                     | Binary::SaturatingAdd
-                    | Binary::SaturatingSub => false,
+                    | Binary::SaturatingSub
+                    | Binary::Div
+                    | Binary::Rem
+                    | Binary::Shl
+                    | Binary::Shr => false,
                     Binary::And | Binary::Or => ty == Scalar(Type::Bool),
                     Binary::Eq | Binary::Ne if matches!(ty, Scalar(Type::Bool | Type::Enum(_))) => {
                         true
@@ -423,6 +427,26 @@ impl<'a> Verifier<'a> {
                         ty
                     },
                 )
+            }
+            Inst::CheckedBinary {
+                dest,
+                operator,
+                left,
+                right,
+                ..
+            } => {
+                let ty = self.operand(left)?;
+                self.require(
+                    matches!(ty, Scalar(t) if t.width().is_some()),
+                    "checked operation requires integers",
+                )?;
+                let right_type = match operator {
+                    Binary::Div | Binary::Rem => ty,
+                    Binary::Shl | Binary::Shr => Scalar(Type::Usize),
+                    _ => return Err(self.error("invalid checked operation")),
+                };
+                self.operand_type(right, right_type)?;
+                self.expect_type(dest, ty)
             }
             Inst::Overflow {
                 dest,
@@ -908,6 +932,46 @@ mod tests {
             module.verify().unwrap_err().message,
             "fixed-array access has no bounds proof"
         );
+    }
+
+    #[test]
+    fn rejects_raw_division_and_narrow_checked_shift_counts() {
+        let mut module = lowered("fn divide(n: i8, d: i8) -> i8 = n / d;");
+        let instruction = module.functions[0].blocks[0]
+            .instructions
+            .last_mut()
+            .unwrap();
+        let Inst::CheckedBinary {
+            dest,
+            operator,
+            left,
+            right,
+            ..
+        } = *instruction
+        else {
+            panic!("expected checked division");
+        };
+        *instruction = Inst::Binary {
+            dest,
+            operator,
+            left,
+            right,
+        };
+        assert_eq!(
+            module.verify().unwrap_err().message,
+            "invalid binary operation"
+        );
+
+        let mut module = lowered("fn shift(n: i8, d: usize) -> i8 = n << d;");
+        let instruction = module.functions[0].blocks[0]
+            .instructions
+            .last_mut()
+            .unwrap();
+        let Inst::CheckedBinary { left, right, .. } = instruction else {
+            panic!("expected checked shift");
+        };
+        *right = *left;
+        assert!(module.verify().is_err());
     }
 
     #[test]

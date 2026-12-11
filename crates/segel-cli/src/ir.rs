@@ -163,6 +163,17 @@ fn write_function(out: &mut String, index: usize, function: &IrFunction) {
                     right,
                     ..
                 } => writeln!(out, "{operator:?} %{}, %{}", left.0, right.0),
+                Inst::CheckedBinary {
+                    operator,
+                    left,
+                    right,
+                    span,
+                    ..
+                } => writeln!(
+                    out,
+                    "{operator:?}.checked %{}, %{} @{}..{}",
+                    left.0, right.0, span.start, span.end
+                ),
                 Inst::Overflow {
                     operator,
                     left,

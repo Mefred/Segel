@@ -1,5 +1,5 @@
 use crate::OverflowOp;
-use segel_core::{Binary, Type, Unary};
+use segel_core::{Binary, Trap, Type, Unary};
 
 pub fn mask(ty: Type) -> u64 {
     u64::MAX >> (64 - ty.width().unwrap())
@@ -14,13 +14,55 @@ pub fn number(ty: Type, bits: u64) -> i128 {
     }
 }
 
-fn limits(ty: Type) -> (i128, i128) {
-    if ty.signed() {
-        let high = i128::from(mask(ty) >> 1);
-        (-high - 1, high)
-    } else {
-        (0, i128::from(mask(ty)))
+#[derive(Clone, Copy)]
+pub enum ArithmeticCondition<T> {
+    Nonzero(T),
+    EitherDifferent((T, u64), (T, u64)),
+    Below(T, u64),
+}
+
+impl<T: Copy> ArithmeticCondition<T> {
+    pub fn passes(self, get: impl Fn(T) -> u64) -> bool {
+        match self {
+            Self::Nonzero(value) => get(value) != 0,
+            Self::EitherDifferent((left, min), (right, neg_one)) => {
+                get(left) != min || get(right) != neg_one
+            }
+            Self::Below(value, limit) => get(value) < limit,
+        }
     }
+}
+
+/// Checks are in source trap order and precede the native operation.
+pub fn arithmetic_checks<T: Copy>(
+    operator: Binary,
+    ty: Type,
+    left: T,
+    right: T,
+) -> impl Iterator<Item = (ArithmeticCondition<T>, Trap)> {
+    use ArithmeticCondition::*;
+    match operator {
+        Binary::Div | Binary::Rem => [
+            Some((Nonzero(right), Trap::DivisionByZero)),
+            ty.signed().then(|| {
+                let min = 1 << (ty.width().unwrap() - 1);
+                (
+                    EitherDifferent((left, min), (right, mask(ty))),
+                    Trap::ArithmeticOverflow,
+                )
+            }),
+        ],
+        Binary::Shl | Binary::Shr => [
+            Some((
+                Below(right, u64::from(ty.width().unwrap())),
+                Trap::ShiftOutOfRange,
+            )),
+            None,
+        ],
+        _ => unreachable!("verified checked operation"),
+    }
+    .into_iter()
+    .flatten()
 }
 
 pub fn overflowing(operator: OverflowOp, ty: Type, a: u64, b: u64) -> (u64, bool) {
@@ -38,44 +80,35 @@ pub fn overflowing(operator: OverflowOp, ty: Type, a: u64, b: u64) -> (u64, bool
     (result, exact != Some(number(ty, result)))
 }
 
-pub fn binary(operator: Binary, ty: Type, a: u64, b: u64) -> Option<u64> {
+pub fn binary(operator: Binary, ty: Type, a: u64, b: u64) -> Result<u64, Trap> {
     use Binary::*;
+    if matches!(operator, Div | Rem | Shl | Shr) {
+        for (condition, trap) in arithmetic_checks(operator, ty, a, b) {
+            if !condition.passes(std::convert::identity) {
+                return Err(trap);
+            }
+        }
+    }
     let (x, y) = (number(ty, a), number(ty, b));
     let value = match operator {
-        Eq => return Some(u64::from(a == b)),
-        Ne => return Some(u64::from(a != b)),
-        Lt => return Some(u64::from(x < y)),
-        Le => return Some(u64::from(x <= y)),
-        Gt => return Some(u64::from(x > y)),
-        Ge => return Some(u64::from(x >= y)),
-        And => return Some(a & b),
-        Or => return Some(a | b),
+        Eq => return Ok(u64::from(a == b)),
+        Ne => return Ok(u64::from(a != b)),
+        Lt => return Ok(u64::from(x < y)),
+        Le => return Ok(u64::from(x <= y)),
+        Gt => return Ok(u64::from(x > y)),
+        Ge => return Ok(u64::from(x >= y)),
+        And => return Ok(a & b),
+        Or => return Ok(a | b),
         BitAnd => a & b,
         BitOr => a | b,
         BitXor => a ^ b,
         WrappingAdd => a.wrapping_add(b),
         WrappingSub => a.wrapping_sub(b),
         WrappingMul => a.wrapping_mul(b),
-        Div | Rem => {
-            if y == 0 || (ty.signed() && x == limits(ty).0 && y == -1) {
-                return None;
-            }
-            if operator == Div {
-                (x / y) as u64
-            } else {
-                (x % y) as u64
-            }
-        }
-        Shl | Shr => {
-            if b >= u64::from(ty.width().unwrap()) {
-                return None;
-            }
-            if operator == Shl {
-                a << b
-            } else {
-                (x >> b) as u64
-            }
-        }
+        Div => (x / y) as u64,
+        Rem => (x % y) as u64,
+        Shl => a << b,
+        Shr => (x >> b) as u64,
         RotateLeft | RotateRight => {
             let width = u64::from(ty.width().unwrap());
             let count = b % width;
@@ -89,7 +122,7 @@ pub fn binary(operator: Binary, ty: Type, a: u64, b: u64) -> Option<u64> {
         }
         Add | Sub | Mul | SaturatingAdd | SaturatingSub => unreachable!("verified IR"),
     };
-    Some(value & mask(ty))
+    Ok(value & mask(ty))
 }
 
 pub fn unary(operator: Unary, ty: Type, bits: u64) -> u64 {

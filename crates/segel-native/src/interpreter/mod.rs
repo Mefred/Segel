@@ -674,12 +674,22 @@ fn execute(
                     frame.get(left) == frame.get(right) && frame.extra(left) == frame.extra(right);
                 u64::from(equal == (operator == segel_core::Binary::Eq))
             } else {
-                binary(operator, ty(left), frame.get(left), frame.get(right)).ok_or_else(|| {
-                    ExecResult::InvalidIr("integer operation reached without its guard".into())
-                })?
+                binary(operator, ty(left), frame.get(left), frame.get(right))
+                    .expect("verified total operation")
             };
             (dest, result)
         }
+        Instruction::CheckedBinary {
+            dest,
+            operator,
+            left,
+            right,
+            span,
+        } => (
+            dest,
+            binary(operator, ty(left), frame.get(left), frame.get(right))
+                .map_err(|kind| ExecResult::Trap { kind, span })?,
+        ),
         Instruction::Overflow {
             dest,
             overflow,

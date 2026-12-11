@@ -1572,11 +1572,6 @@ fn shared_returns_run_postconditions_and_while_edges() {
 
 #[test]
 fn shared_integer_kernel_matches_reference_for_10000_seeded_inputs() {
-    use segel_core::Type;
-    use segel_native::interpreter::{ExecResult, Interpreter, RuntimeValue};
-
-    const COUNT: u64 = 10_000;
-    const SEED: u64 = 0x6ace43f5ddcf343b;
     let source = r#"
         fn mix(value: u64) -> u64 {
             let x: i16 = core::bit_cast::<i16>(core::trunc_cast::<u16>(value));
@@ -1590,21 +1585,73 @@ fn shared_integer_kernel_matches_reference_for_10000_seeded_inputs() {
             return (word >> shift) ^ high ^ (low << 32) ^ signed;
         }
     "#;
+    compare_seeded_kernel(source, 10_000, 0x6ace43f5ddcf343b, &["mix", "main"]);
+}
+
+#[test]
+fn shared_aggregate_kernel_matches_reference_for_2048_seeded_inputs() {
+    let source = r#"
+        struct Record { amount: i16, marked: bool }
+        fn update(records: &mut [Record], input: u64) -> Option<Record> {
+            let slot = (input & 1) as usize;
+            let saved = records[slot];
+            if ((input & 4) == 0) return .None;
+            let delta = core::bit_cast::<i16>(core::trunc_cast::<u16>(input >> 32));
+            records[slot].amount = core::saturating_add(saved.amount, delta);
+            let other = slot ^ 1;
+            records[other].marked = !records[other].marked;
+            return .Some(saved);
+        }
+        fn bits(record: Record) -> u64 {
+            var total = core::bit_cast::<u16>(record.amount) as u64;
+            if (record.marked) { total = total | 65536; }
+            return total;
+        }
+        fn mix(input: u64) -> u64 {
+            var records = [
+                Record { amount: 314, marked: true },
+                Record { amount: -32760, marked: true },
+                Record { amount: 32760, marked: false },
+                Record { amount: -117, marked: false }
+            ];
+            let saved = update(&mut records[1..3], input);
+            let prefix = match (saved) {
+                .Some(record) => bits(record),
+                .None => 131071u64,
+            };
+            assert(records[0].amount == 314 && records[0].marked);
+            assert(records[3].amount == -117 && !records[3].marked);
+            return (prefix << 36) | (bits(records[2]) << 18) | bits(records[1]);
+        }
+    "#;
+    compare_seeded_kernel(source, 2_048, 0x7d6352a14bf15983, &["update", "mix"]);
+}
+
+fn compare_seeded_kernel(source: &str, count: u64, seed: u64, llvm_functions: &[&str]) {
+    use segel_core::Type;
+    use segel_native::interpreter::{ExecResult, Interpreter, RuntimeValue};
+
     let checked = segel_frontend::check(source).unwrap();
+    let function = checked
+        .program()
+        .functions
+        .iter()
+        .position(|function| function.name == "mix")
+        .unwrap();
     let ir = segel_native::lower_to_ir(&checked).unwrap();
     let plain = Interpreter::new(ir.clone(), 10_000, 32);
     let mut ir = ir;
     segel_ir::optimize::functions(&mut ir, |_| true);
     let optimized = Interpreter::new(ir, 10_000, 32);
     let mut checksum = 0u64;
-    let mut state = SEED;
-    for _ in 0..COUNT {
+    let mut state = seed;
+    for _ in 0..count {
         state ^= state << 13;
         state ^= state >> 7;
         state ^= state << 17;
         let expected = evaluate(
             checked.program(),
-            0,
+            function,
             &[Value::Int(Type::U64, state)],
             Limits::default(),
         )
@@ -1614,12 +1661,12 @@ fn shared_integer_kernel_matches_reference_for_10000_seeded_inputs() {
         };
         let expected = ExecResult::Return(RuntimeValue::U64(bits));
         assert_eq!(
-            plain.call(0, vec![RuntimeValue::U64(state)]),
+            plain.call(function, vec![RuntimeValue::U64(state)]),
             expected,
             "input {state:#018x}"
         );
         assert_eq!(
-            optimized.call(0, vec![RuntimeValue::U64(state)]),
+            optimized.call(function, vec![RuntimeValue::U64(state)]),
             expected,
             "input {state:#018x}"
         );
@@ -1628,9 +1675,9 @@ fn shared_integer_kernel_matches_reference_for_10000_seeded_inputs() {
     let source = format!(
         "{source}
         pub fn main() -> i32 {{
-            var state: u64 = {SEED};
+            var state: u64 = {seed};
             var checksum: u64 = 0;
-            for (i in 0..{COUNT}) {{
+            for (i in 0..{count}) {{
                 state = state ^ (state << 13);
                 state = state ^ (state >> 7);
                 state = state ^ (state << 17);
@@ -1647,7 +1694,7 @@ fn shared_integer_kernel_matches_reference_for_10000_seeded_inputs() {
     let exe = temp.path().join("program");
     let mut profiles = shared_profiles();
     if cfg!(feature = "llvm") {
-        for name in ["mix", "main"] {
+        for &name in llvm_functions {
             let mut options = BuildOptions::new(Optimization::Speed);
             options
                 .function_backend

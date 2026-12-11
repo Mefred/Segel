@@ -355,29 +355,18 @@ impl<'a> Lower<'a> {
                 self.guard(fits, Trap::ArithmeticOverflow, span);
                 return dest;
             }
-            Div | Rem => {
-                let zero = self.constant(ty, 0);
-                let nonzero = self.raw_binary(Ne, right, zero);
-                self.guard(nonzero, Trap::DivisionByZero, span);
-                if ty.signed() {
-                    let width = ty.width().unwrap();
-                    let min = self.constant(ty, 1 << (width - 1));
-                    let negone = self.constant(ty, u64::MAX >> (64 - width));
-                    let left_ok = self.raw_binary(Ne, left, min);
-                    let right_ok = self.raw_binary(Ne, right, negone);
-                    let fits = self.raw_binary(Or, left_ok, right_ok);
-                    self.guard(fits, Trap::ArithmeticOverflow, span);
-                }
+            Div | Rem | Shl | Shr => {
+                let dest = self.scalar(ty);
+                self.emit(Inst::CheckedBinary {
+                    dest,
+                    operator,
+                    left,
+                    right,
+                    span,
+                });
+                return dest;
             }
-            Shl | Shr | RotateLeft | RotateRight => {
-                let width = ty.width().unwrap();
-                if matches!(operator, Shl | Shr) {
-                    let limit = self.constant(Type::Usize, u64::from(width));
-                    let fits = self.raw_binary(Lt, right, limit);
-                    self.guard(fits, Trap::ShiftOutOfRange, span);
-                }
-                right = self.convert(ty, right);
-            }
+            RotateLeft | RotateRight => right = self.convert(ty, right),
             _ => {}
         }
         self.raw_binary(operator, left, right)

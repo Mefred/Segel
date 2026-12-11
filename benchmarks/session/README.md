@@ -56,3 +56,36 @@ name and signature index accounts for the higher first-edit time. At
 and measured process CPU across the seven edits declined from 1.95 s to
 0.02 s at Linux's 10 ms process accounting resolution. Initial opening and
 first interpreter construction still scale with project size.
+
+## Direct interpreter batches
+
+`interpreter.py` compares fresh evaluator and interpreter processes, a
+warm session, a cold shared Cranelift build with execution, and rerunning
+an existing executable. All completed lanes check the same independently
+computed rolling checksums. The evaluator and native routes use an
+assertion driver, while the interpreter submits named function calls.
+
+| Workload | Reference CLI (ms) | Interpreter CLI (ms) | Warm optimized session (ms) | Session with trace and coverage (ms) | Build and run (ms) | Native run (ms) |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| One call, 8 iterations | 2.148 | 2.267 | 0.061 | 0.101 | 16.966 | 1.376 |
+| 32 calls, 16–47 iterations each | 2.526 | 2.810 | 0.397 | 1.265 | 18.882 | 1.359 |
+| 32 calls, 128–159 iterations each | 3.881 | 3.600 | 1.131 | 2.203 | 19.207 | 1.381 |
+| 32 calls, 1,024–1,055 iterations each | Fuel exhausted | 8.516 | 5.503 | 7.446 | 15.514 | 1.400 |
+
+These are medians of 24 shuffled blocks pinned to CPU 0 at compiler
+`7280ef5`. The session timer includes JSON and pipe overhead. Open and
+first-call times are recorded separately. The model applies one fuel
+budget to the entire driver, while the session applies a fresh budget to
+each case. The heavy batch runs about four times faster through an
+existing binary than through the warm interpreter. At these medians,
+building first pays off by the fourth repetition of that same heavy
+batch. This comparison models repeated checks on an unchanged revision.
+Each fresh native process includes startup, and the traced session
+includes serializing up to 16 events per case.
+[Raw timings, CPU measurements, memory and inputs](results/interpreter-7280ef5.json).
+
+```sh
+cargo build --release --locked -p segel
+python3 benchmarks/session/interpreter.py --segel target/release/segel \
+  --compiler-revision 7280ef5 --samples 24 --cpu 0 --output /tmp/segel-interpreter.json
+```

@@ -54,9 +54,16 @@ pub fn optimize_function(function: &mut IrFunction) -> Report {
                     operator,
                     left,
                     right,
+                }
+                | Inst::CheckedBinary {
+                    dest,
+                    operator,
+                    left,
+                    right,
+                    ..
                 } => get(left)
                     .zip(get(right))
-                    .and_then(|(a, b)| scalar::binary(operator, ty(left), a, b))
+                    .and_then(|(a, b)| scalar::binary(operator, ty(left), a, b).ok())
                     .map(|bits| (dest, bits)),
                 Inst::Convert {
                     dest,
