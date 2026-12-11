@@ -1,8 +1,10 @@
 //! Conservative fixed-array and view bounds in verified IR.
 
-use segel_core::{Binary, Type};
+use segel_core::{Binary, Type, Unary};
 
-use crate::{Instruction as Inst, IrFunction, MemoryBase, Terminator, Value, ValueType};
+use crate::{
+    Instruction as Inst, IrFunction, MemoryBase, OverflowOp, Terminator, Value, ValueType,
+};
 
 pub(crate) fn addresses(function: &IrFunction) -> Option<Vec<bool>> {
     let has_views = function
@@ -98,14 +100,9 @@ fn fixed_addresses(function: &IrFunction, safe: &mut [bool]) {
                     ..
                 } => {
                     let array = function.arrays[slot];
-                    let elements = if access == array.element {
-                        1
-                    } else {
-                        access.width().expect("verified word access") / 8
-                    };
                     safe[dest.0 as usize] = array
                         .length
-                        .checked_sub(elements)
+                        .checked_sub(access_elements(array.element, access))
                         .is_some_and(|last| bits(index) <= u64::from(last));
                     continue;
                 }
@@ -117,15 +114,34 @@ fn fixed_addresses(function: &IrFunction, safe: &mut [bool]) {
     }
 }
 
+fn access_elements(element: Type, access: Type) -> u32 {
+    if access == element {
+        1
+    } else {
+        access.width().expect("verified word access") / 8
+    }
+}
+
 #[derive(Clone, Copy, PartialEq, Eq)]
 struct ViewBound {
     slot: usize,
     view: Value,
+    elements: u64,
+}
+
+#[derive(Clone, Copy)]
+struct LocalIndex {
+    block: usize,
+    read_at: usize,
+    slot: usize,
+    offset: u64,
+    bound: Option<ViewBound>,
 }
 
 /// A single forward pass waits for all forward predecessors and forgets
-/// incoming facts at loop headers. A true unsigned less-than edge (or a
-/// false greater-than-or-equal edge) bounds the local until its next write.
+/// incoming facts at loop headers. Unsigned comparisons against view lengths
+/// bound a local until its next write. Offset arithmetic contributes to the
+/// proof only after the exact addition's overflow flag has been guarded.
 fn view_addresses(function: &IrFunction, safe: &mut [bool]) {
     let mut incoming = vec![None::<Option<ViewBound>>; function.blocks.len()];
     let mut backedge = vec![false; function.blocks.len()];
@@ -138,7 +154,9 @@ fn view_addresses(function: &IrFunction, safe: &mut [bool]) {
     let mut reads = vec![None; function.values.len()];
     let mut lengths = vec![None; function.values.len()];
     let mut comparisons = vec![None; function.values.len()];
-    let mut checked_indices = vec![None; function.values.len()];
+    let mut constants = vec![None; function.values.len()];
+    let mut checked_additions = vec![None; function.values.len()];
+    let mut negated = vec![None; function.values.len()];
     let mut writes = vec![None; function.locals.len()];
 
     for (block, body) in function.blocks.iter().enumerate() {
@@ -150,10 +168,13 @@ fn view_addresses(function: &IrFunction, safe: &mut [bool]) {
         for (index, instruction) in body.instructions.iter().enumerate() {
             match *instruction {
                 Inst::ReadLocal { dest, slot } => {
-                    reads[dest.0 as usize] = Some((block, index, slot));
-                    checked_indices[dest.0 as usize] = bound
-                        .filter(|known| known.slot == slot)
-                        .map(|known| known.view);
+                    reads[dest.0 as usize] = Some(LocalIndex {
+                        block,
+                        read_at: index,
+                        slot,
+                        offset: 0,
+                        bound: bound.filter(|known| known.slot == slot),
+                    });
                 }
                 Inst::WriteLocal { slot, .. } => {
                     writes[slot] = Some((block, index));
@@ -161,10 +182,47 @@ fn view_addresses(function: &IrFunction, safe: &mut [bool]) {
                         bound = None;
                     }
                 }
+                Inst::Constant {
+                    dest,
+                    ty: Type::Usize,
+                    bits,
+                } => {
+                    constants[dest.0 as usize] = Some(bits);
+                }
+                Inst::Overflow {
+                    dest,
+                    overflow,
+                    operator: OverflowOp::Add,
+                    left,
+                    right,
+                } if function.values[dest.0 as usize] == ValueType::Scalar(Type::Usize) => {
+                    if let (Some(mut local), Some(delta)) =
+                        (reads[left.0 as usize], constants[right.0 as usize])
+                        && let Some(offset) = local.offset.checked_add(delta)
+                    {
+                        local.offset = offset;
+                        checked_additions[overflow.0 as usize] = Some((block, dest, local));
+                    }
+                }
+                Inst::Unary {
+                    dest,
+                    operator: Unary::Not,
+                    input,
+                } => {
+                    negated[dest.0 as usize] = Some(input);
+                }
+                Inst::Guard { condition, .. } => {
+                    if let Some((at, dest, local)) = negated[condition.0 as usize]
+                        .and_then(|flag: Value| checked_additions[flag.0 as usize])
+                        && at == block
+                    {
+                        reads[dest.0 as usize] = Some(local);
+                    }
+                }
                 Inst::ViewLength { dest, view } => lengths[dest.0 as usize] = Some(view),
                 Inst::Binary {
                     dest,
-                    operator: op @ (Binary::Lt | Binary::Ge),
+                    operator: op @ (Binary::Lt | Binary::Le | Binary::Ge | Binary::Gt),
                     left,
                     right,
                 } => {
@@ -180,8 +238,17 @@ fn view_addresses(function: &IrFunction, safe: &mut [bool]) {
                     let ValueType::View(ty) = function.values[view.0 as usize] else {
                         unreachable!("verified view");
                     };
-                    safe[dest.0 as usize] =
-                        ty.element == access && checked_indices[index.0 as usize] == Some(view);
+                    safe[dest.0 as usize] = reads[index.0 as usize].is_some_and(|local| {
+                        local.bound.is_some_and(|known| {
+                            known.view == view
+                                && known
+                                    .elements
+                                    .checked_sub(local.offset)
+                                    .is_some_and(|left| {
+                                        left >= u64::from(access_elements(ty.element, access))
+                                    })
+                        })
+                    });
                 }
                 _ => {}
             }
@@ -199,14 +266,24 @@ fn view_addresses(function: &IrFunction, safe: &mut [bool]) {
             Terminator::Jump { target } => forward(target, bound),
             Terminator::Branch { condition, yes, no } => {
                 let fact = comparisons[condition.0 as usize].and_then(|(op, index, len)| {
-                    let (at, read, slot) = reads[index.0 as usize]?;
-                    if at != block
-                        || writes[slot].is_some_and(|(at, write)| at == block && write > read)
+                    let local = reads[index.0 as usize]?;
+                    if local.block != block
+                        || writes[local.slot]
+                            .is_some_and(|(at, write)| at == block && write > local.read_at)
                     {
                         return None;
                     }
                     let view = lengths[len.0 as usize]?;
-                    Some((op == Binary::Lt, ViewBound { slot, view }))
+                    let strict = matches!(op, Binary::Lt | Binary::Ge);
+                    let elements = local.offset.checked_add(u64::from(strict))?;
+                    Some((
+                        matches!(op, Binary::Lt | Binary::Le),
+                        ViewBound {
+                            slot: local.slot,
+                            view,
+                            elements,
+                        },
+                    ))
                 });
                 forward(
                     yes,

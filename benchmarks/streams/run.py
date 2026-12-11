@@ -76,8 +76,6 @@ def main():
     args = parser.parse_args()
     if args.samples < 1:
         parser.error("at least one measured sample is required")
-    if args.baseline and args.shared:
-        parser.error("use a paired baseline or the shared backend comparison")
     os.sched_setaffinity(0, {args.cpu})
     rng = random.Random(617)
     data = rng.randbytes(8 * 1024 * 1024 + 23)
@@ -91,7 +89,7 @@ def main():
         "cpp": ["g++", "-x", "c++", "-std=c++20", "-O2", HERE / "main.c"],
         "rust": ["rustc", "--edition=2024", "-C", "opt-level=2", "-C", "overflow-checks=yes", HERE / "main.rs"],
     }
-    if args.baseline:
+    if args.baseline and not args.shared:
         lanes = {"before": [args.baseline, "build", manifest], "after": lanes["segel"]}
     if args.shared:
         lanes.update({
@@ -99,6 +97,8 @@ def main():
             "llvm": [release, "build", "--backend=llvm", manifest],
             "mixed": [release, "build", "--backend-fn=ascii::uppercase:llvm", manifest],
         })
+        if args.baseline:
+            lanes["baseline_shared"] = [args.baseline, "build", "--shared-ir", manifest]
     report = {
         "platform": platform.platform(),
         "cpu": args.cpu,
@@ -115,6 +115,7 @@ def main():
         "commands": {lane: [str(item) for item in cmd] for lane, cmd in lanes.items()},
         "order": [],
         "exe_bytes": {},
+        "executable_sha256": {},
         "partial_write": {},
         "peak_rss_kib": {},
         "compiler_peak_kib": {},
@@ -135,6 +136,8 @@ def main():
                 build = scalar.invoke([*lanes[lane], "-o", binary], os.environ, log)
                 run = timed_filter(binary, payload, result, log)
                 assert run["sha256"] == expected, lane
+                digest = hashlib.sha256(binary.read_bytes()).hexdigest()
+                assert report["executable_sha256"].setdefault(lane, digest) == digest, lane
                 if block:
                     report["samples"][lane].append({"build": build, "run": run})
                 else:

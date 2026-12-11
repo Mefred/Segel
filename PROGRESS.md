@@ -1,5 +1,15 @@
 # Segel implementation log
 
+## Checked record windows
+
+Verified IR uses a checked record-end comparison to prove subsequent
+constant-offset byte and word accesses within the same view. The ordered
+arithmetic guards remain in IR. In eighteen paired binary-parser runs,
+shared Cranelift improved from 9.93 to 4.84 ms, with established
+Cranelift at 8.60 ms. Both versions emitted identical shared Cranelift
+executables for the hosted stream control.
+[Measurements and reproduction](benchmarks/binary/README.md#shared-ir-guarded-record-windows).
+
 ## Integrated LLVM islands
 
 The native compiler selects a bounded LLVM island directly from verified IR.

@@ -45,7 +45,7 @@ def oracle(rounds, size=SIZE):
 
 
 def commands(args, binary, single):
-    return {
+    commands = {
         "segel": [args.segel, "build", HERE / "project.sgproject", "-o", binary],
         "segel_single": [args.segel, "build", single, "-o", binary],
         "segel_no_opt": [args.segel, "build", "--no-opt", HERE / "project.sgproject", "-o", binary],
@@ -59,6 +59,13 @@ def commands(args, binary, single):
                          HERE / "main.zig", f"-femit-bin={binary}"],
         "goose": [args.goose, "build", HERE / "main.goose", "--offline", "-o", binary],
     }
+    if args.shared:
+        for name, flags in [("segel_shared", ["--shared-ir"]), ("segel_llvm", ["--backend=llvm"])]:
+            commands[name] = [args.segel, "build", *flags, HERE / "project.sgproject", "-o", binary]
+    if args.baseline_segel:
+        commands["baseline_shared"] = [args.baseline_segel, "build", "--shared-ir",
+                                       HERE / "project.sgproject", "-o", binary]
+    return commands
 
 
 def make_single():
@@ -76,6 +83,9 @@ def main():
     parser.add_argument("--samples", type=int, default=12)
     parser.add_argument("--cpu", type=int, default=min(os.sched_getaffinity(0)))
     parser.add_argument("--lanes", nargs="+")
+    parser.add_argument("--shared", action="store_true", help="include shared Cranelift and LLVM")
+    parser.add_argument("--baseline-segel", type=lambda path: Path(path).resolve(strict=True))
+    parser.add_argument("--perf", action="store_true", help="capture counters in the warm-up block")
     args = parser.parse_args()
     if args.samples < 1:
         parser.error("--samples must be positive")
@@ -114,9 +124,16 @@ def main():
         "order": order,
         "samples": {},
         "exe_bytes": {},
+        "executable_sha256": {},
         "compiler_peak_kib": {},
         "executable_peak_kib": {},
     }
+    if args.baseline_segel:
+        report["baseline_sha256"] = hashlib.sha256(args.baseline_segel.read_bytes()).hexdigest()
+    if args.perf:
+        report["perf"] = {}
+    if args.shared:
+        report["versions"]["clang"] = subprocess.check_output(["clang", "--version"], text=True).splitlines()[0]
 
     rng = random.Random(92731)
     with tempfile.TemporaryDirectory(prefix="segel-binary-") as directory, \
@@ -146,8 +163,16 @@ def main():
                 binary.unlink(missing_ok=True)
                 build = scalar.invoke(commands(args, binary, single)[lane], env, log)
                 run = scalar.invoke([str(binary)], env, log)
+                digest = hashlib.sha256(binary.read_bytes()).hexdigest()
+                assert report["executable_sha256"].setdefault(lane, digest) == digest, lane
                 if block == 0:
                     report["exe_bytes"][lane] = binary.stat().st_size
+                    if args.perf:
+                        counters = subprocess.run(
+                            ["perf", "stat", "-x,", "-e", "instructions:u,cycles:u", "--", binary],
+                            capture_output=True, text=True,
+                        )
+                        report["perf"][lane] = {"status": counters.returncode, "output": counters.stderr}
                     if args.peak_rss is not None:
                         compiler = scalar.peak(
                             args.peak_rss, commands(args, binary, single)[lane], env

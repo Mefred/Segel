@@ -41,3 +41,35 @@ python3 benchmarks/binary/run.py --segel target/release/segel \
   --goose /path/to/goose --zig /path/to/zig --peak-rss /tmp/segel-peak-rss \
   --output /tmp/segel-binary-results.json
 ```
+
+## Shared IR guarded record windows
+
+For a guard such as `offset + 16 <= data.len`, the verifier can now prove
+that a subsequent byte or endian word access at a checked constant offset
+fits inside the record window of that same view. The pass retains the
+addition overflow guards and drops only proven address checks. The
+differential tests compare the result, trap kind, and source span across
+the reference evaluator, both interpreter modes, and native backends.
+
+| Route | Build median (ms) | Runtime median (ms) | Retired instructions |
+| --- | ---: | ---: | ---: |
+| Established Cranelift | 15.36 | 8.60 | 143.4 M |
+| Shared Cranelift before | 15.84 | 9.93 | 130.8 M |
+| Shared Cranelift with window proofs | 15.10 | 4.84 | 76.3 M |
+| Whole-program LLVM | 60.02 | 2.05 | 29.9 M |
+
+The 18 shuffled blocks pinned to CPU 8 verified all result fields and
+stable executable hashes. The paired runtime reduction had a median of
+5.09 ms and ranged from 4.47 to 5.36 ms. Counter values are single warm-up
+captures. The hosted uppercase control produced identical shared Cranelift
+executables before and after.
+[Binary parser samples](shared-window-proof.json) ·
+[Hosted stream samples](../streams/shared-window-proof.json)
+
+```sh
+python3 benchmarks/binary/run.py --segel /path/to/after-segel \
+  --baseline-segel /path/to/before-segel --zig "$(command -v zig)" \
+  --goose "$(command -v goose)" --shared --perf \
+  --lanes segel baseline_shared segel_shared segel_llvm \
+  --samples 18 --cpu 8 --output /tmp/binary-window.json
+```

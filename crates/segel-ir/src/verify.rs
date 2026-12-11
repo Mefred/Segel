@@ -1341,6 +1341,37 @@ mod tests {
     }
 
     #[test]
+    fn a_checked_view_window_proves_only_accesses_inside_that_window() {
+        let mut module = lowered(
+            r#"
+            fn packet(bytes: &[u8], other: &[u8], offset: usize) -> u32 {
+                if (offset + 8 <= bytes.len) {
+                    let a = core::load_le::<u32>(bytes, offset + 4);
+                    let b = core::load_le::<u32>(bytes, offset + 5);
+                    return a ^ b ^ core::load_le::<u32>(other, offset + 4);
+                }
+                return 0;
+            }
+            "#,
+        );
+        let report = crate::optimize::optimize_function(&mut module.functions[0]);
+        assert_eq!(report.bounds_checks_removed, 1);
+        module.verify().unwrap();
+        let branch = module.functions[0]
+            .blocks
+            .iter_mut()
+            .find(|block| matches!(block.terminator, Terminator::Branch { .. }))
+            .unwrap();
+        branch
+            .instructions
+            .retain(|inst| !matches!(inst, Inst::Guard { .. }));
+        assert_eq!(
+            module.verify().unwrap_err().message,
+            "address has no bounds proof"
+        );
+    }
+
+    #[test]
     fn rejects_raw_division_and_narrow_checked_shift_counts() {
         let mut module = lowered("fn divide(n: i8, d: i8) -> i8 = n / d;");
         let instruction = module.functions[0].blocks[0]

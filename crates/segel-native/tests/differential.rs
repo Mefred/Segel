@@ -704,6 +704,26 @@ fn semantic_struct_fragments_build_the_same_native_behaviour() {
 }
 
 #[test]
+fn checked_view_window_preserves_access_and_arithmetic_traps() {
+    for (offset, read) in [("0", 4), ("0", 5), ("18446744073709551615", 4)] {
+        compare(&format!(
+            r#"
+            fn decode(bytes: &[u8], offset: usize) -> i32 {{
+                if (offset + 8 <= bytes.len) {{
+                    return (core::load_le::<u32>(bytes, offset + {read}) & 255) as i32;
+                }}
+                return 0;
+            }}
+            pub fn main() -> i32 {{
+                let bytes = b"12345678";
+                return decode(&bytes, {offset});
+            }}
+            "#
+        ));
+    }
+}
+
+#[test]
 fn reused_index_guard_preserves_traps_after_writes_and_across_views() {
     for source in [
         r#"
