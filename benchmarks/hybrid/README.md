@@ -62,3 +62,25 @@ python3 benchmarks/hybrid/run.py --segel target/release/segel \
   --compiler-revision 4408f0f --workload packed_records --samples 12 \
   --cpu 0 --perf --peak-rss /tmp/segel-peak-rss --output /tmp/packed-records.json
 ```
+
+## Shared fixed-array bounds proofs
+
+Compiler `40bfe79` proves fixed-array access bounds using conservative
+integer upper bounds. The tests compare against the interpreter and model
+and check that the verifier rejects an annotation that exceeds the
+available byte range. The native measurements use the same two oracles
+and 24 randomized blocks per compiler revision on CPU 0.
+
+| Shared Cranelift workload | Retired instructions before / after | Executable bytes before / after |
+| --- | ---: | ---: |
+| Packed records | 64.0 M / 52.0 M | 5,536 / 5,408 |
+| Fixed frame | 38.0 M / 30.0 M | 5,496 / 5,408 |
+
+Cycle counts were approximately flat in the counter captures. The legacy
+control also moved between runs in wall time, and the initial current
+frequencies were 3.10 GHz and 2.80 GHz. These runs establish less
+instruction work and smaller code. They leave the wall-time effect
+uncertain. LLVM and the mixed builds retired essentially the same number
+of instructions on both revisions.
+[Before samples](bounds-before-4408f0f.json),
+[after samples](bounds-after-40bfe79.json).

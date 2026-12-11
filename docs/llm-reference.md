@@ -263,6 +263,15 @@ with the actual byte offsets of the failing operator. Out-of-fuel,
 call-depth, memory-limit, and invalid-invocation results have distinct status
 codes. Each call gets a fresh execution budget.
 
+Add `"observe":{"trace_limit":16,"coverage":true,"locals_on_failure":true}`
+to the batch to request observations per case. The trace retains the last
+16 block-entry, call, return and failure events, with function, block and
+instruction positions from `emit-ir`. Coverage counts block visits, and
+the failure frame lists initialized local slots by IR slot number. A
+failure can also include the source byte span in the ordinary result. The
+trace limit accepts up to 256 events. Coverage and failure snapshots are
+bounded and mark truncated output when they reach their limits.
+
 For a persistent session, add `"protocol":1,"op":"test_ir","version":N` to
 the batch object. The session reuses the interpreter while the checked revision
 stays current. Same-width scalar body edits preserve function identities and

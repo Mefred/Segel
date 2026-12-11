@@ -59,6 +59,23 @@ All eight trusted fragment controls passed. Plain text yielded entire functions 
 
 The envelope improved format compliance and reduced output cost in this pilot. The graph's additional typed context increased prompt tokens and did not improve validated success. Full-function and scaffolded results remain separate. The scaffold contains task-specific code. JSON validation of the response made no guarantee about expression type or behavior. [Plain-text results](results/fragment-plain.json), [JSON results](results/fragment-json.json).
 
+An additional JSON trial used Qwen2.5-Coder 3B and compiler `40bfe79`
+with the same two trusted scaffolds and a two-attempt limit per task.
+All four deterministic controls passed. Graph completion passed the
+frame oracle on its first try. The source lane reversed the byte order
+twice. Both lanes failed the capped-sum completion.
+
+| Lane | Passed / tasks | Attempts | Prompt tokens | Generated tokens | Total elapsed (s) |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Source fragment | 0 / 2 | 4 | 1,166 | 44 | 20.26 |
+| Graph fragment | 1 / 2 | 3 | 824 | 31 | 12.71 |
+
+The graph prompt includes bindings and the expected type, and took fewer
+total tokens here because it needed one fewer attempt. This is one run per
+lane per task with a trusted partial solution. It gives no estimate of
+full-function development success or cost across tasks and model families.
+[Raw Qwen2.5-Coder 3B responses and controls](results/qwen25-3b-fragment-json.json).
+
 ## Native parity on a sustained kernel
 
 A deterministic agent constructed a 12-million-iteration ordered fold with a typed update hole. A Python oracle checked the reference digest before timing. Both optimized executables were 4,872 bytes and byte-identical. Unoptimized artifacts were both 5,016 bytes and had distinct hashes due in part to trap-site provenance. All timed invocations validated the reference digest.

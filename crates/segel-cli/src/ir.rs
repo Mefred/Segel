@@ -9,7 +9,7 @@ use segel_core::{Parameter, Type, Value as CoreValue};
 use segel_ir::{Instruction as Inst, IrFunction, MemoryBase, Terminator, ValueType};
 use segel_native::interpreter::{
     EnumPayload, EnumValue, ExecResult, Input as Argument, Interpreter, Invocation, Mutation,
-    RuntimeValue, SliceValue,
+    ObservationOptions, Observations, RuntimeValue, SliceValue,
 };
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -309,6 +309,7 @@ pub(crate) struct Batch {
     cases: Vec<Case>,
     #[serde(default)]
     optimized: bool,
+    observe: Option<ObservationOptions>,
 }
 
 #[derive(Deserialize)]
@@ -326,6 +327,8 @@ struct CaseResult {
     mutated: Vec<Mutation>,
     #[serde(skip_serializing_if = "Option::is_none")]
     matched: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    observations: Option<Observations>,
 }
 
 pub(crate) struct Engines {
@@ -365,6 +368,9 @@ impl Engines {
     pub(crate) fn run(&self, batch: Batch) -> Result<(bool, Value), String> {
         if !(1..=256).contains(&batch.cases.len()) {
             return Err("a batch requires 1 to 256 cases".into());
+        }
+        if let Some(options) = batch.observe {
+            options.validate()?;
         }
         let (index, function) = self
             .plain
@@ -406,12 +412,20 @@ impl Engines {
                         })
                         .collect::<Result<Vec<_>, _>>()
                 };
-                let Invocation { result, mutated } = match args {
-                    Ok(args) => engine.invoke(index, args),
-                    Err(error) => Invocation {
-                        result: ExecResult::InvalidInvocation(error),
-                        mutated: Vec::new(),
-                    },
+                let (Invocation { result, mutated }, observations) = match (args, batch.observe) {
+                    (Ok(args), Some(options)) => {
+                        let (invocation, observations) =
+                            engine.invoke_observed(index, args, options);
+                        (invocation, Some(observations))
+                    }
+                    (Ok(args), None) => (engine.invoke(index, args), None),
+                    (Err(error), _) => (
+                        Invocation {
+                            result: ExecResult::InvalidInvocation(error),
+                            mutated: Vec::new(),
+                        },
+                        None,
+                    ),
                 };
                 let matched = if case.expect.is_some() || case.expect_mutated.is_some() {
                     Some(
@@ -428,6 +442,7 @@ impl Engines {
                     matched,
                     result,
                     mutated,
+                    observations,
                 }
             })
             .collect();

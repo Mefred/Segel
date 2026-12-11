@@ -472,3 +472,91 @@ fn ir_batch_accepts_and_returns_named_enum_variants() {
     assert_eq!(report["cases"][0]["matched"], true);
     assert_eq!(report["cases"][1]["matched"], true);
 }
+
+#[test]
+fn observed_ir_calls_report_the_same_failures_in_cli_and_session() {
+    use serde_json::{Value, json};
+    use std::{fs, io::Write, process::Stdio};
+
+    let source = r#"
+        fn divide(n: i32) -> i32 {
+            let numerator = 42;
+            if (n == 0) {
+                let saved = 21;
+                return numerator / n;
+            }
+            return numerator;
+        }
+        fn outer(n: i32) -> i32 = divide(n) + 1;
+    "#;
+    let batch = json!({
+        "function": "outer",
+        "optimized": true,
+        "observe": {"trace_limit": 3, "coverage": true, "locals_on_failure": true},
+        "cases": [{"args": [2]}, {"args": [0]}]
+    });
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join("observe.sg");
+    fs::write(&path, source).unwrap();
+    let mut cli = Command::new(env!("CARGO_BIN_EXE_segel"))
+        .arg("test-ir")
+        .arg(path)
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .spawn()
+        .unwrap();
+    writeln!(cli.stdin.take().unwrap(), "{batch}").unwrap();
+    let output = cli.wait_with_output().unwrap();
+    assert_eq!(output.status.code(), Some(1));
+    let report: Value = serde_json::from_slice(&output.stdout).unwrap();
+
+    let mut session = Command::new(env!("CARGO_BIN_EXE_segel"))
+        .arg("session")
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .spawn()
+        .unwrap();
+    let mut stdin = session.stdin.take().unwrap();
+    writeln!(
+        stdin,
+        "{}",
+        json!({"protocol": 1, "op": "open", "source": source})
+    )
+    .unwrap();
+    let mut request = batch.clone();
+    request["protocol"] = json!(1);
+    request["op"] = json!("test_ir");
+    request["version"] = json!(1);
+    writeln!(stdin, "{request}").unwrap();
+    drop(stdin);
+    let output = session.wait_with_output().unwrap();
+    assert!(output.status.success(), "{output:?}");
+    let session_report: Value = serde_json::from_str(
+        String::from_utf8(output.stdout)
+            .unwrap()
+            .lines()
+            .last()
+            .unwrap(),
+    )
+    .unwrap();
+    assert_eq!(session_report["cases"], report["cases"], "{session_report}");
+
+    let success = &report["cases"][0];
+    assert_eq!(success["result"]["value"]["value"], 43);
+    assert!(success["observations"]["failure"].is_null());
+    let trap = &report["cases"][1];
+    assert_eq!(trap["result"]["value"]["kind"], "division_by_zero");
+    let observations = &trap["observations"];
+    assert_eq!(observations["trace_truncated"], true);
+    assert_eq!(observations["trace"][2]["event"], "failure");
+    assert_eq!(observations["failure"]["function"], "divide");
+    assert_eq!(observations["failure"]["locals"][1]["value"]["value"], 42);
+    assert_eq!(observations["failure"]["locals"][2]["value"]["value"], 21);
+    assert!(
+        observations["coverage"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|block| { block["function"] == "outer" && block["visits"] == 1 })
+    );
+}

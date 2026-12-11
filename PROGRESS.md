@@ -104,6 +104,11 @@ The verifier recomputes each proof before an adapter can use it. Bounds
 tests cover branch-local assignments, signed widening, and a word access
 that crosses the end of a byte buffer.
 
+Interpreter batches now optionally report a bounded trace, per-case
+block coverage, and initialized IR locals in the failing frame. The CLI
+and persistent sessions return the same observations for the same checked
+revision and optimization mode.
+
 ## Verified snapshot
 
 This research prototype accepts one `.sg` module or a closed local project. It supports fixed-width integers, booleans, unit, checked arithmetic, bit operations, integer conversions, explicit function signatures, contracts, and ordinary control flow. Fixed arrays, byte strings, slice parameters and ranged argument borrows support caller-owned buffers and endian word access. Copyable nested structs support by-value calls, field mutation, arrays and slice parameters. Nominal enums support scalar and payloadless-enum payloads, exhaustive matches, the prelude `Option` and `Result`, and `?` propagation. The reference evaluator and the Cranelift x86-64 backend use the same checked core.

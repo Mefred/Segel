@@ -109,7 +109,9 @@ uses the same instructions and supports batches of scalar, packed struct,
 enum, and slice calls with independent resource limits and mutable argument
 snapshots. Use `segel test-ir example.sg` with a JSON
 request on stdin or send `test_ir` to `segel session` with the current
-protocol and revision. [IR commands and input format](docs/llm-reference.md#shared-ir-testing).
+protocol and revision. Set `observe` to request a bounded execution trace,
+block coverage, or initialized locals at a failure.
+[IR commands and input format](docs/llm-reference.md#shared-ir-testing).
 
 ## Language tour
 

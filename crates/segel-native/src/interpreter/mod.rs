@@ -7,6 +7,10 @@ use segel_ir::{
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
+mod observe;
+use observe::{Event, Observer};
+pub use observe::{ObservationOptions, Observations};
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(tag = "type", content = "value", rename_all = "snake_case")]
 pub enum RuntimeValue {
@@ -351,6 +355,32 @@ impl Interpreter {
     }
 
     pub fn invoke(&self, function: usize, arguments: Vec<Input>) -> Invocation {
+        self.invoke_inner::<false>(function, arguments, &mut Observer::default())
+    }
+
+    pub fn invoke_observed(
+        &self,
+        function: usize,
+        arguments: Vec<Input>,
+        options: ObservationOptions,
+    ) -> (Invocation, Observations) {
+        if let Err(error) = options.validate() {
+            return (
+                Invocation::failed(ExecResult::InvalidInvocation(error)),
+                Observations::default(),
+            );
+        }
+        let mut observer = Observer::new(options);
+        let invocation = self.invoke_inner::<true>(function, arguments, &mut observer);
+        (invocation, observer.finish(&self.module))
+    }
+
+    fn invoke_inner<const OBSERVE: bool>(
+        &self,
+        function: usize,
+        arguments: Vec<Input>,
+        observer: &mut Observer,
+    ) -> Invocation {
         let layouts = match &self.layouts {
             Ok(layouts) => layouts,
             Err(error) => return Invocation::failed(ExecResult::InvalidIr(error.clone())),
@@ -441,7 +471,8 @@ impl Interpreter {
             }
         }
 
-        let result = self.execute(initial, layouts, &mut memory, initial_bytes);
+        let result =
+            self.execute::<OBSERVE>(initial, layouts, &mut memory, initial_bytes, observer);
         let mutated = mutable
             .into_iter()
             .map(|(argument, range, ty, stride)| {
@@ -462,25 +493,37 @@ impl Interpreter {
         Invocation { result, mutated }
     }
 
-    fn execute(
+    fn execute<const OBSERVE: bool>(
         &self,
         initial: Frame,
         layouts: &[FrameLayout],
         memory: &mut Vec<u8>,
         frame_bytes: usize,
+        observer: &mut Observer,
     ) -> ExecResult {
         let mut used = frame_bytes + initial.memory_base;
+        if OBSERVE {
+            observer.push(initial.locals.len());
+        }
         let mut stack = vec![initial];
         let mut fuel = self.fuel;
         loop {
+            let depth = stack.len() as u64;
+            let frame = stack.last_mut().unwrap();
+            let pc = frame.pc;
             let Some(remaining) = fuel.checked_sub(1) else {
+                if OBSERVE {
+                    observer.failure(frame, &self.module, pc);
+                }
                 return ExecResult::OutOfFuel;
             };
             fuel = remaining;
-            let frame = stack.last_mut().unwrap();
             let code = &self.module.functions[frame.function];
             let block = &code.blocks[frame.block];
-            if let Some(inst) = block.instructions.get(frame.pc) {
+            if OBSERVE && pc == 0 {
+                observer.enter(frame);
+            }
+            if let Some(inst) = block.instructions.get(pc) {
                 frame.pc += 1;
                 if let Instruction::Call {
                     dest,
@@ -488,13 +531,22 @@ impl Interpreter {
                     arguments,
                 } = inst
                 {
-                    if stack.len() as u64 >= self.max_depth {
+                    if depth >= self.max_depth {
+                        if OBSERVE {
+                            observer.failure(frame, &self.module, pc);
+                        }
                         return ExecResult::MaxDepthExceeded;
                     }
                     let callee = function.0 as usize;
                     let layout = &layouts[callee];
                     if layout.total_bytes > self.max_memory - used {
+                        if OBSERVE {
+                            observer.failure(frame, &self.module, pc);
+                        }
                         return ExecResult::MemoryLimitExceeded;
+                    }
+                    if OBSERVE {
+                        observer.trace(frame, pc, Event::Call(callee));
                     }
                     used += layout.total_bytes;
                     let mut called = Frame::new(
@@ -504,12 +556,14 @@ impl Interpreter {
                         Some(*dest),
                         memory,
                     );
-                    let caller = stack.last().unwrap();
                     for (index, &value) in arguments.iter().enumerate() {
-                        called.registers[index] = caller.get(value);
+                        called.registers[index] = frame.get(value);
                         if has_extra_word(code.values[value.0 as usize]) {
-                            called.extra[index] = caller.extra(value);
+                            called.extra[index] = frame.extra(value);
                         }
+                    }
+                    if OBSERVE {
+                        observer.push(called.locals.len());
                     }
                     stack.push(called);
                 } else if let Err(error) = execute(
@@ -520,13 +574,22 @@ impl Interpreter {
                     memory,
                     &self.module,
                 ) {
+                    if OBSERVE {
+                        observer.failure(frame, &self.module, pc);
+                    }
                     return error;
+                } else if OBSERVE && let Instruction::WriteLocal { slot, .. } = inst {
+                    observer.write_local(*slot);
                 }
                 continue;
             }
             frame.pc = 0;
             match block.terminator {
                 Terminator::Return { value } => {
+                    if OBSERVE {
+                        observer.trace(frame, pc, Event::Return);
+                        observer.pop();
+                    }
                     let result = frame.get(value);
                     let tag = matches!(code.result, Type::Enum(_)).then(|| frame.extra(value));
                     let return_to = frame.return_to;
