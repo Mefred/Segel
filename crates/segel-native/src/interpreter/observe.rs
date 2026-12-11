@@ -5,7 +5,7 @@ use std::collections::{BTreeMap, VecDeque};
 use segel_core::Type;
 use serde::{Deserialize, Serialize};
 
-use super::{EnumValue, Frame, Module, RuntimeValue, decode_fields, decode_variant};
+use super::{EnumValue, Fields, Frame, Module, RuntimeValue, decode_fields, decode_variant};
 
 const MAX_TRACE_EVENTS: usize = 256;
 const MAX_COVERAGE_BLOCKS: usize = 4096;
@@ -108,7 +108,7 @@ pub enum LocalValue {
     Scalar(RuntimeValue),
     Struct {
         name: String,
-        fields: BTreeMap<String, RuntimeValue>,
+        fields: Fields,
     },
     Enum {
         name: String,
@@ -186,7 +186,7 @@ impl Observer {
         }
     }
 
-    pub fn failure(&mut self, frame: &Frame, module: &Module, instruction: usize) {
+    pub fn failure(&mut self, frame: &Frame, module: &Module, instruction: usize, memory: &[u8]) {
         self.trace(frame, instruction, Event::Failure);
         if self.options.locals_on_failure {
             let code = &module.functions[frame.function];
@@ -204,10 +204,16 @@ impl Observer {
                             variant: decode_variant(module, ty, bits, frame.local_tags[slot]),
                         },
                         Type::Struct(_) => {
-                            let layout = module.packed_struct(ty).unwrap();
+                            let layout = module.struct_type(ty).unwrap();
+                            let word = bits.to_le_bytes();
+                            let bytes = if module.indirect_struct(ty).is_some() {
+                                &memory[bits as usize..bits as usize + layout.size as usize]
+                            } else {
+                                &word[..layout.size as usize]
+                            };
                             LocalValue::Struct {
                                 name: layout.name.clone(),
-                                fields: decode_fields(layout, bits),
+                                fields: decode_fields(module, ty, bytes),
                             }
                         }
                         _ => LocalValue::Scalar(RuntimeValue::from_bits(ty, bits)),

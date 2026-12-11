@@ -66,7 +66,7 @@ Selective hybrid backend (planned):
 
 The shared route lowers checked functions once, groups them by backend and
 optimization level, and links objects with one symbol convention. Slices of
-scalars and packed structs use a pointer followed by an element count on
+scalars and structs use a pointer followed by an element count on
 x86-64 Linux. Packed scalar-field structs cross calls in one integer register
 while array and slice operations use their declared byte stride.
 Inline enums pass the payload word and discriminant word as separate
@@ -76,9 +76,14 @@ straddles the call's register and stack arguments.
 Each object declares the functions it defines and the external functions
 its instructions call directly. Further dependencies compile in their
 own groups and resolve at link time.
+Unpacked structs use the checked byte layout in stack storage. A call
+passes a read-only pointer to the argument's immutable snapshot. An
+unpacked result uses a caller-owned writable slot at the first argument
+position. The callee writes it before returning, so no pointer to a
+callee frame escapes. Packed structs retain the one-word convention.
 The verifier checks value definitions, dominating operands, widths, call
-signatures and read/write permissions. The production Cranelift route remains
-available for unpacked structs, owned storage and hosted I/O.
+signatures and read/write permissions. The production Cranelift route
+covers owned storage and hosted I/O.
 
 The scalar and fixed-frame pilot found no runtime benefit from LLVM.
 The mixed packed-record kernel was 25% faster and took approximately 20 ms

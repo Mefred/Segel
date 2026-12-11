@@ -1,8 +1,8 @@
 //! Typed control-flow IR shared by the native backends and interpreter.
 
 use segel_core::{
-    Binary, ByteOrder, EnumType, Parameter, Span, StructField, StructType, Trap, Type, Unary,
-    ViewType,
+    Binary, ByteOrder, EnumType, Layout, Parameter, Span, StructField, StructType, Trap, Type,
+    Unary, ViewType,
 };
 use serde::{Deserialize, Serialize};
 
@@ -306,7 +306,7 @@ pub struct Module {
 }
 
 impl Module {
-    pub fn packed_struct(&self, ty: Type) -> Option<&StructType> {
+    pub fn struct_type(&self, ty: Type) -> Option<&StructType> {
         if let Type::Struct(id) = ty {
             self.structs.get(id as usize)?.as_ref()
         } else {
@@ -314,9 +314,66 @@ impl Module {
         }
     }
 
+    pub fn packed_struct(&self, ty: Type) -> Option<&StructType> {
+        self.struct_type(ty)
+            .filter(|layout| layout.packed_size().is_some())
+    }
+
+    pub fn indirect_struct(&self, ty: Type) -> Option<&StructType> {
+        self.struct_type(ty)
+            .filter(|layout| layout.packed_size().is_none())
+    }
+
+    pub fn storage_layout(&self, ty: Type) -> Layout {
+        self.struct_type(ty).map_or_else(
+            || Layout::scalar(ty),
+            |structure| Layout {
+                size: structure.size,
+                align: structure.align,
+            },
+        )
+    }
+
     pub fn storage_size(&self, ty: Type) -> u32 {
-        self.packed_struct(ty)
-            .map_or_else(|| segel_core::Layout::scalar(ty).size, |layout| layout.size)
+        self.storage_layout(ty).size
+    }
+
+    /// Aggregate instructions that create an immutable storage snapshot in
+    /// their frame. Parameters and projections refer to an existing snapshot.
+    pub fn struct_temporaries<'a>(
+        &'a self,
+        function: &'a IrFunction,
+    ) -> impl Iterator<Item = (Value, Layout)> + 'a {
+        function
+            .blocks
+            .iter()
+            .take(if self.structs.is_empty() {
+                0
+            } else {
+                function.blocks.len()
+            })
+            .flat_map(|block| &block.instructions)
+            .filter_map(|instruction| {
+                let (Instruction::ReadLocal { dest, .. }
+                | Instruction::PackStruct { dest, .. }
+                | Instruction::ReplaceField { dest, .. }
+                | Instruction::Call { dest, .. }
+                | Instruction::Load { dest, .. }) = *instruction
+                else {
+                    return None;
+                };
+                let ValueType::Scalar(ty) = function.values[dest.0 as usize] else {
+                    return None;
+                };
+                let structure = self.indirect_struct(ty)?;
+                Some((
+                    dest,
+                    Layout {
+                        size: structure.size,
+                        align: structure.align,
+                    },
+                ))
+            })
     }
 
     pub fn inline_enum(&self, ty: Type) -> Option<&EnumType> {

@@ -103,6 +103,10 @@ fn cranelift(
             continue;
         }
         let mut signature = module.make_signature();
+        let indirect_result = ir.indirect_struct(function.result).is_some();
+        if indirect_result {
+            signature.params.push(AbiParam::new(types::I64));
+        }
         for &param in &function.parameters {
             match param {
                 segel_core::Parameter::Scalar(segel_core::Type::Enum(_)) => {
@@ -119,7 +123,7 @@ fn cranelift(
         }
         if matches!(function.result, segel_core::Type::Enum(_)) {
             signature.returns.extend([AbiParam::new(types::I64); 2]);
-        } else {
+        } else if !indirect_result {
             signature
                 .returns
                 .push(AbiParam::new(ir_type(function.result)));

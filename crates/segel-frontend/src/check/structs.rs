@@ -69,8 +69,7 @@ fn layout_struct(
         )));
     }
     active[id] = true;
-    let mut size = 0_u32;
-    let mut align = 1_u32;
+    let mut layout = Layout { size: 0, align: 1 };
     let mut height = 1;
     for index in 0..structs[id].fields.len() {
         let field = structs[id].fields[index].ty;
@@ -87,20 +86,23 @@ fn layout_struct(
             }
             _ => Layout::scalar(field),
         };
-        size = size.next_multiple_of(member.align);
-        structs[id].fields[index].offset = size;
-        size += member.size;
-        align = align.max(member.align);
-        if size > 512 {
+        let (offset, next) = layout
+            .append_field(member)
+            .ok_or_else(|| error("struct layout overflow"))?;
+        structs[id].fields[index].offset = offset;
+        layout = next;
+        if layout.size > 512 {
             return Err(error("inline struct storage exceeds 512 bytes"));
         }
     }
-    let size = size.max(1).next_multiple_of(align);
-    structs[id].size = size;
-    structs[id].align = align;
+    let layout = layout
+        .finish_struct()
+        .ok_or_else(|| error("struct layout overflow"))?;
+    structs[id].size = layout.size;
+    structs[id].align = layout.align;
     heights[id] = height;
     active[id] = false;
-    Ok(Layout { size, align })
+    Ok(layout)
 }
 
 fn error(message: impl Into<String>) -> Diagnostic {

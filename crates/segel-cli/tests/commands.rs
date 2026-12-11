@@ -422,6 +422,60 @@ fn ir_batch_accepts_packed_struct_arguments_by_named_field() {
 }
 
 #[test]
+fn ir_batch_returns_nested_structs_and_wide_slice_mutations() {
+    use serde_json::{Value, json};
+    use std::{fs, io::Write, process::Stdio};
+
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("wide.sg");
+    fs::write(
+        &path,
+        r#"
+        struct Member { kind: u8, amount: u64 }
+        struct Record { active: bool, member: Member }
+        fn replace_first(values: &mut [Record], replacement: Record) -> Record {
+            let saved = values[0];
+            values[0] = replacement;
+            return saved;
+        }
+        "#,
+    )
+    .unwrap();
+    let mut process = Command::new(env!("CARGO_BIN_EXE_segel"))
+        .arg("test-ir")
+        .arg(&path)
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .spawn()
+        .unwrap();
+    let fields = |active, kind, amount: u64| {
+        json!({
+            "active": {"type": "bool", "value": active},
+            "member": {"kind": {"type": "u8", "value": kind}, "amount": {"type": "u64", "value": amount}}
+        })
+    };
+    writeln!(
+        process.stdin.take().unwrap(),
+        "{}",
+        json!({
+            "function": "replace_first", "optimized": true,
+            "cases": [{
+                "args": [[
+                    {"active": true, "member": {"kind": 255, "amount": u64::MAX}},
+                    {"active": false, "member": {"kind": 9, "amount": 890}}
+                ], {"active": false, "member": {"kind": 4, "amount": 42}}],
+                "expect": {"status": "return_aggregate", "value": {"name": "Record", "fields": fields(true, 255, u64::MAX)}},
+                "expect_mutated": [{"argument": 0, "values": [fields(false, 4, 42), fields(false, 9, 890)]}]
+            }]
+        })
+    ).unwrap();
+    let output = process.wait_with_output().unwrap();
+    assert!(output.status.success(), "{output:?}");
+    let report: Value = serde_json::from_slice(&output.stdout).unwrap();
+    assert_eq!(report["cases"][0]["matched"], true);
+}
+
+#[test]
 fn ir_batch_accepts_and_returns_named_enum_variants() {
     use serde_json::{Value, json};
     use std::{fs, io::Write, process::Stdio};

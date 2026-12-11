@@ -8,8 +8,8 @@ use std::{
 use segel_core::{Parameter, Type, Value as CoreValue};
 use segel_ir::{Instruction as Inst, IrFunction, MemoryBase, Terminator, ValueType};
 use segel_native::interpreter::{
-    EnumPayload, EnumValue, ExecResult, Input as Argument, Interpreter, Invocation, Mutation,
-    ObservationOptions, Observations, RuntimeValue, SliceValue,
+    EnumPayload, EnumValue, ExecResult, FieldValue, Fields, Input as Argument, Interpreter,
+    Invocation, Mutation, ObservationOptions, Observations, RuntimeValue, SliceValue,
 };
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -528,13 +528,9 @@ fn enum_arg(ty: Type, value: &Value, module: &segel_ir::Module) -> Option<EnumVa
     })
 }
 
-fn aggregate_arg(
-    ty: Type,
-    value: &Value,
-    module: &segel_ir::Module,
-) -> Option<std::collections::BTreeMap<String, RuntimeValue>> {
+fn aggregate_arg(ty: Type, value: &Value, module: &segel_ir::Module) -> Option<Fields> {
     let fields = value.as_object()?;
-    let layout = module.packed_struct(ty)?;
+    let layout = module.struct_type(ty)?;
     if fields.len() != layout.fields.len() {
         return None;
     }
@@ -542,7 +538,13 @@ fn aggregate_arg(
         .fields
         .iter()
         .map(|field| {
-            scalar_arg(field.ty, fields.get(&field.name)?).map(|value| (field.name.clone(), value))
+            let raw = fields.get(&field.name)?;
+            let value = if matches!(field.ty, Type::Struct(_)) {
+                FieldValue::Struct(aggregate_arg(field.ty, raw, module)?)
+            } else {
+                FieldValue::Scalar(scalar_arg(field.ty, raw)?)
+            };
+            Some((field.name.clone(), value))
         })
         .collect()
 }

@@ -1,6 +1,7 @@
 //! Optional LLVM object generation from verified Segel IR.
 
 use std::{
+    borrow::Cow,
     collections::{BTreeSet, HashSet},
     fmt::Write,
     path::Path,
@@ -101,8 +102,15 @@ pub(crate) fn generate_verified(module: &Module, include: Option<&HashSet<usize>
             continue;
         }
         let name = symbol(index, entry);
-        let result = abi_result(function.result);
+        let result = abi_result(module, function.result);
         let mut params = Vec::new();
+        if result == "void" {
+            params.push(if define {
+                "ptr %result".into()
+            } else {
+                "ptr".into()
+            });
+        }
         for (index, &parameter) in function.parameters.iter().enumerate() {
             match parameter {
                 Parameter::Scalar(Type::Enum(_)) => {
@@ -113,7 +121,7 @@ pub(crate) fn generate_verified(module: &Module, include: Option<&HashSet<usize>
                     }
                 }
                 Parameter::Scalar(ty) => {
-                    let ty = llvm_type(ty);
+                    let ty = value_type(module, ty);
                     params.push(if define {
                         format!("{ty} %v{index}")
                     } else {
@@ -158,9 +166,19 @@ pub(crate) fn generate_verified(module: &Module, include: Option<&HashSet<usize>
     out
 }
 
-fn abi_result(ty: Type) -> &'static str {
+fn abi_result(module: &Module, ty: Type) -> &'static str {
     if matches!(ty, Type::Enum(_)) {
         "{ i64, i64 }"
+    } else if module.indirect_struct(ty).is_some() {
+        "void"
+    } else {
+        llvm_type(ty)
+    }
+}
+
+fn value_type(module: &Module, ty: Type) -> &'static str {
+    if module.indirect_struct(ty).is_some() {
+        "ptr"
     } else {
         llvm_type(ty)
     }
@@ -209,12 +227,65 @@ impl Emitter<'_> {
 
     fn fields(&self, value: Value) -> &StructType {
         self.ir
-            .packed_struct(self.ty(value))
+            .struct_type(self.ty(value))
             .expect("verified layout")
     }
 
     fn storage_type(&self, ty: Type) -> &'static str {
         llvm_int(self.ir.storage_size(ty))
+    }
+
+    fn element_type(&self, ty: Type) -> Cow<'static, str> {
+        self.ir.indirect_struct(ty).map_or_else(
+            || Cow::Borrowed(self.storage_type(ty)),
+            |layout| Cow::Owned(format!("[{} x i8]", layout.size)),
+        )
+    }
+
+    fn copy_struct(&mut self, ty: Type, destination: &str, source: &str) {
+        let layout = self.ir.storage_layout(ty);
+        self.intrinsics
+            .insert("declare void @llvm.memcpy.p0.p0.i64(ptr, ptr, i64, i1 immarg)".into());
+        emit!(
+            self,
+            "  call void @llvm.memcpy.p0.p0.i64(ptr align {} {destination}, ptr align {} {source}, i64 {}, i1 false)",
+            layout.align,
+            layout.align,
+            layout.size
+        );
+    }
+
+    fn load_bits(&mut self, dest: Value, ty: Type, address: &str, order: ByteOrder) {
+        let dest = dest.0;
+        let storage = self.storage_type(ty);
+        let register = llvm_type(ty);
+        let swap = order == ByteOrder::Big && storage != "i8";
+        let loaded = if swap || register != storage {
+            format!("%loaded{dest}")
+        } else {
+            format!("%v{dest}")
+        };
+        emit!(self, "  {loaded} = load {storage}, ptr {address}, align 1");
+        if swap {
+            self.swap(storage, &format!("%v{dest}"), &loaded);
+        } else if register != storage {
+            emit!(self, "  %v{dest} = zext {storage} {loaded} to {register}");
+        }
+    }
+
+    fn store_at(&mut self, ty: Type, value: Value, address: &str, order: ByteOrder) {
+        if self.ir.indirect_struct(ty).is_some() {
+            self.copy_struct(ty, address, &format!("%v{}", value.0));
+        } else {
+            let storage = self.storage_type(ty);
+            let mut bits = self.storage_operand(value, storage);
+            if order == ByteOrder::Big && storage != "i8" {
+                let swapped = format!("%swap{}", self.fresh());
+                self.swap(storage, &swapped, &bits);
+                bits = swapped;
+            }
+            emit!(self, "  store {storage} {bits}, ptr {address}, align 1");
+        }
     }
 
     fn storage_operand(&mut self, value: Value, storage: &'static str) -> String {
@@ -305,25 +376,34 @@ impl Emitter<'_> {
                     }
                 }
                 for (slot, ty) in self.function.locals.iter().copied().enumerate() {
-                    let align = if matches!(ty, Type::Struct(_)) {
+                    let (storage, align) = if let Some(layout) = self.ir.indirect_struct(ty) {
+                        (self.element_type(ty), layout.align)
+                    } else {
+                        (Cow::Borrowed(llvm_type(ty)), Layout::scalar(ty).align)
+                    };
+                    let align = if self.ir.packed_struct(ty).is_some() {
                         8
                     } else {
-                        Layout::scalar(ty).align
-                    };
-                    emit!(
-                        self,
-                        "  %local{slot} = alloca {}, align {}",
-                        llvm_type(ty),
                         align
-                    );
+                    };
+                    emit!(self, "  %local{slot} = alloca {storage}, align {align}");
                 }
                 for (slot, array) in self.function.arrays.iter().enumerate() {
                     emit!(
                         self,
                         "  %array{slot} = alloca [{} x {}], align {}",
                         array.length,
-                        self.storage_type(array.element),
-                        array.stride(self.ir)
+                        self.element_type(array.element),
+                        self.ir.storage_layout(array.element).align
+                    );
+                }
+                for (dest, layout) in self.ir.struct_temporaries(self.function) {
+                    emit!(
+                        self,
+                        "  %v{} = alloca [{} x i8], align {}",
+                        dest.0,
+                        layout.size,
+                        layout.align
                     );
                 }
             }
@@ -332,8 +412,15 @@ impl Emitter<'_> {
             }
             match block.terminator {
                 Terminator::Return { value } => {
-                    let ty = abi_result(self.function.result);
-                    if matches!(self.function.result, Type::Enum(_)) {
+                    let ty = abi_result(self.ir, self.function.result);
+                    if ty == "void" {
+                        self.copy_struct(
+                            self.function.result,
+                            "%result",
+                            &format!("%v{}", value.0),
+                        );
+                        emit!(self, "  ret void");
+                    } else if matches!(self.function.result, Type::Enum(_)) {
                         let label = self.fresh();
                         self.split_enum(label, value);
                         emit!(
@@ -425,18 +512,30 @@ impl Emitter<'_> {
                 dest: Value(dest),
                 slot,
             } => {
-                emit!(
-                    self,
-                    "  %v{dest} = load {}, ptr %local{slot}",
-                    llvm_type(self.function.locals[slot])
-                );
+                let ty = self.function.locals[slot];
+                if self.ir.indirect_struct(ty).is_some() {
+                    self.copy_struct(ty, &format!("%v{dest}"), &format!("%local{slot}"));
+                } else {
+                    emit!(
+                        self,
+                        "  %v{dest} = load {}, ptr %local{slot}",
+                        llvm_type(ty)
+                    );
+                }
             }
-            Inst::WriteLocal { slot, value } => emit!(
-                self,
-                "  store {} %v{}, ptr %local{slot}",
-                llvm_type(self.ty(value)),
-                value.0
-            ),
+            Inst::WriteLocal { slot, value } => {
+                let ty = self.ty(value);
+                if self.ir.indirect_struct(ty).is_some() {
+                    self.copy_struct(ty, &format!("%local{slot}"), &format!("%v{}", value.0));
+                } else {
+                    emit!(
+                        self,
+                        "  store {} %v{}, ptr %local{slot}",
+                        llvm_type(ty),
+                        value.0
+                    );
+                }
+            }
             Inst::Unary {
                 dest: Value(dest),
                 operator,
@@ -535,7 +634,7 @@ impl Emitter<'_> {
                 no,
             } => {
                 let (dest, condition) = (dest.0, condition.0);
-                let ty = llvm_type(self.ty(yes));
+                let ty = value_type(self.ir, self.ty(yes));
                 emit!(self, "  %select{dest} = icmp ne i8 %v{condition}, 0");
                 emit!(
                     self,
@@ -545,6 +644,28 @@ impl Emitter<'_> {
                 );
             }
             Inst::PackStruct { dest, ref fields } => {
+                if let Some(layout) = self.ir.indirect_struct(self.ty(dest)) {
+                    emit!(
+                        self,
+                        "  store [{} x i8] zeroinitializer, ptr %v{}, align {}",
+                        layout.size,
+                        dest.0,
+                        layout.align
+                    );
+                    for (index, &value) in fields.iter().enumerate() {
+                        let field = &self.fields(dest).fields[index];
+                        let ty = field.ty;
+                        let offset = field.offset;
+                        let address = format!("%field{}_{}", dest.0, index);
+                        emit!(
+                            self,
+                            "  {address} = getelementptr i8, ptr %v{}, i64 {offset}",
+                            dest.0
+                        );
+                        self.store_at(ty, value, &address, ByteOrder::Little);
+                    }
+                    return;
+                }
                 let mut packed = String::from("0");
                 for (index, &value) in fields.iter().enumerate() {
                     let label = format!("{}_{}", dest.0, index);
@@ -563,6 +684,25 @@ impl Emitter<'_> {
                 field,
             } => {
                 let field = &self.fields(base).fields[field];
+                if self.ir.indirect_struct(self.ty(base)).is_some() {
+                    let ty = field.ty;
+                    let offset = field.offset;
+                    let indirect = self.ir.indirect_struct(ty).is_some();
+                    let address = if indirect {
+                        format!("%v{dest}")
+                    } else {
+                        format!("%field{dest}")
+                    };
+                    emit!(
+                        self,
+                        "  {address} = getelementptr i8, ptr %v{}, i64 {offset}",
+                        base.0
+                    );
+                    if !indirect {
+                        self.load_bits(Value(dest), ty, &address, ByteOrder::Little);
+                    }
+                    return;
+                }
                 let ty = llvm_type(field.ty);
                 let (shift, _) = segel_ir::field_bits(field);
                 if ty == "i64" {
@@ -580,6 +720,19 @@ impl Emitter<'_> {
             } => {
                 let field = &self.fields(base).fields[field];
                 let ty = field.ty;
+                let base_ty = self.ty(base);
+                if self.ir.indirect_struct(base_ty).is_some() {
+                    let offset = field.offset;
+                    let destination = format!("%v{}", dest.0);
+                    let address = format!("%replace{}", dest.0);
+                    self.copy_struct(base_ty, &destination, &format!("%v{}", base.0));
+                    emit!(
+                        self,
+                        "  {address} = getelementptr i8, ptr {destination}, i64 {offset}"
+                    );
+                    self.store_at(ty, value, &address, ByteOrder::Little);
+                    return;
+                }
                 let (shift, mask) = segel_ir::field_bits(field);
                 let bits = self.packed_field(&dest.0.to_string(), value, shift, ty);
                 emit!(
@@ -649,6 +802,11 @@ impl Emitter<'_> {
                 ref arguments,
             } => {
                 let mut args = Vec::with_capacity(arguments.len());
+                let ty = self.ty(dest);
+                let result = abi_result(self.ir, ty);
+                if result == "void" {
+                    args.push(format!("ptr %v{}", dest.0));
+                }
                 for &arg in arguments {
                     match self.function.values[arg.0 as usize] {
                         ValueType::View(_) => {
@@ -659,14 +817,16 @@ impl Emitter<'_> {
                             self.split_enum(label, arg);
                             args.push(format!("i64 %payload{label}, i64 %tag{label}"));
                         }
-                        _ => args.push(format!("{} %v{}", llvm_type(self.ty(arg)), arg.0)),
+                        _ => {
+                            args.push(format!("{} %v{}", value_type(self.ir, self.ty(arg)), arg.0))
+                        }
                     }
                 }
                 let name = symbol(function.0 as usize, self.entry);
                 let args = args.join(", ");
-                let ty = self.ty(dest);
-                let result = abi_result(ty);
-                if matches!(ty, Type::Enum(_)) {
+                if result == "void" {
+                    emit!(self, "  call void @{name}({args})");
+                } else if matches!(ty, Type::Enum(_)) {
                     let id = dest.0;
                     emit!(self, "  %pair{id} = call {result} @{name}({args})");
                     emit!(
@@ -716,7 +876,7 @@ impl Emitter<'_> {
                 emit!(
                     self,
                     "  %v{dest} = getelementptr {}, ptr {ptr}, i64 %v{index}",
-                    self.storage_type(element)
+                    self.element_type(element)
                 );
             }
             Inst::Borrow {
@@ -738,7 +898,7 @@ impl Emitter<'_> {
                     emit!(
                         self,
                         "  %v{dest} = getelementptr {}, ptr {ptr}, i64 %v{start}",
-                        self.storage_type(element)
+                        self.element_type(element)
                     );
                     emit!(self, "  %l{dest} = sub i64 %v{end}, %v{start}");
                 } else {
@@ -753,28 +913,16 @@ impl Emitter<'_> {
                 emit!(self, "  %v{dest} = or i64 %l{view}, 0");
             }
             Inst::Load {
-                dest: Value(dest),
+                dest,
                 address,
                 order,
             } => {
                 let ty = self.ty(address);
-                let storage = self.storage_type(ty);
-                let register = llvm_type(ty);
-                let swap = order == ByteOrder::Big && storage != "i8";
-                let loaded = if swap || register != storage {
-                    format!("%loaded{dest}")
+                let address = format!("%v{}", address.0);
+                if self.ir.indirect_struct(ty).is_some() {
+                    self.copy_struct(ty, &format!("%v{}", dest.0), &address);
                 } else {
-                    format!("%v{dest}")
-                };
-                emit!(
-                    self,
-                    "  {loaded} = load {storage}, ptr %v{}, align 1",
-                    address.0
-                );
-                if swap {
-                    self.swap(storage, &format!("%v{dest}"), &loaded);
-                } else if register != storage {
-                    emit!(self, "  %v{dest} = zext {storage} {loaded} to {register}");
+                    self.load_bits(dest, ty, &address, order);
                 }
             }
             Inst::Store {
@@ -782,14 +930,7 @@ impl Emitter<'_> {
                 value,
                 order,
             } => {
-                let ty = self.storage_type(self.ty(address));
-                let mut bits = self.storage_operand(value, ty);
-                if order == ByteOrder::Big && ty != "i8" {
-                    let swapped = format!("%swap{}", self.fresh());
-                    self.swap(ty, &swapped, &bits);
-                    bits = swapped;
-                }
-                emit!(self, "  store {ty} {bits}, ptr %v{}, align 1", address.0);
+                self.store_at(self.ty(address), value, &format!("%v{}", address.0), order);
             }
             Inst::ArrayEqual {
                 dest: Value(dest),
@@ -813,19 +954,15 @@ impl Emitter<'_> {
                 ref elements,
             } => {
                 let info = self.function.arrays[array];
-                let ty = self.storage_type(info.element);
+                let ty = self.element_type(info.element);
                 let batch = self.fresh();
                 for (index, &element) in elements.iter().enumerate() {
-                    let bits = self.storage_operand(element, ty);
+                    let address = format!("%init{batch}_{index}");
                     emit!(
                         self,
-                        "  %init{batch}_{index} = getelementptr {ty}, ptr %array{array}, i64 {index}"
+                        "  {address} = getelementptr {ty}, ptr %array{array}, i64 {index}"
                     );
-                    emit!(
-                        self,
-                        "  store {ty} {bits}, ptr %init{batch}_{index}, align {}",
-                        info.stride(self.ir)
-                    );
+                    self.store_at(info.element, element, &address, ByteOrder::Little);
                 }
             }
             Inst::InitBytes { array, ref bytes } => {
@@ -859,8 +996,7 @@ impl Emitter<'_> {
             return;
         }
         let n = self.fresh();
-        let ty = self.storage_type(info.element);
-        let bits = self.storage_operand(value, ty);
+        let ty = self.element_type(info.element);
         emit!(self, "  br label %fill_start{n}");
         emit!(self, "fill_start{n}:");
         emit!(self, "  br label %fill{n}");
@@ -873,10 +1009,11 @@ impl Emitter<'_> {
             self,
             "  %fill_ptr{n} = getelementptr {ty}, ptr %array{array}, i64 %fill_i{n}"
         );
-        emit!(
-            self,
-            "  store {ty} {bits}, ptr %fill_ptr{n}, align {}",
-            info.stride(self.ir)
+        self.store_at(
+            info.element,
+            value,
+            &format!("%fill_ptr{n}"),
+            ByteOrder::Little,
         );
         emit!(self, "  %fill_next{n} = add i64 %fill_i{n}, 1");
         emit!(

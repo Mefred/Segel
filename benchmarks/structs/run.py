@@ -36,6 +36,10 @@ def commands(args):
     return {
         "segel": [args.segel, "build", HERE / "main.sg", "-o", "segel"],
         "segel_no_opt": [args.segel, "build", "--no-opt", HERE / "main.sg", "-o", "segel_no_opt"],
+        "segel_shared": [args.segel, "build", "--shared-ir", HERE / "main.sg", "-o", "segel_shared"],
+        "segel_llvm": [args.segel, "build", "--backend=llvm", HERE / "main.sg", "-o", "segel_llvm"],
+        "segel_hybrid": [args.segel, "build", "--backend-fn=run:llvm", "--backend-fn=decode:llvm",
+                         HERE / "main.sg", "-o", "segel_hybrid"],
         "c": ["gcc", "-std=c23", "-O2", "-fsanitize=undefined", "-fno-sanitize-recover=all",
               HERE / "main.c", "-o", "c"],
         "cpp": ["g++", "-std=c++23", "-x", "c++", "-O2", "-fsanitize=undefined",
@@ -72,6 +76,8 @@ def main():
     for name in ("segel", "zig", "goose", "output"):
         parser.add_argument(f"--{name}", type=lambda p: Path(p).resolve(), required=True)
     parser.add_argument("--peak-rss", type=lambda p: Path(p).resolve())
+    parser.add_argument("--perf", action="store_true")
+    parser.add_argument("--compiler-revision")
     parser.add_argument("--samples", type=int, default=12)
     parser.add_argument("--cpu", type=int, default=min(os.sched_getaffinity(0)))
     parser.add_argument("--lanes", nargs="+")
@@ -86,7 +92,10 @@ def main():
             assert ", ".join(map(str, values)) in source.read_text(), source
         assert str(expected["accepted"]) in source.read_text(), source
     all_commands = commands(args)
-    lanes = args.lanes or list(all_commands)
+    extra = {"segel_shared", "segel_llvm", "segel_hybrid"}
+    lanes = args.lanes or [lane for lane in all_commands if lane not in extra]
+    if unknown := set(lanes).difference(all_commands):
+        parser.error(f"unknown lanes: {', '.join(sorted(unknown))}")
     series = {lane: [] for lane in lanes}
     order = []
     artifacts = {}
@@ -114,16 +123,30 @@ def main():
                     "compiler": peak(args.peak_rss, all_commands[lane], env),
                     "executable": peak(args.peak_rss, [f"./{lane}"], env),
                 }
+        perf = {}
+        if args.perf:
+            for lane in lanes:
+                counters = subprocess.run(
+                    ["perf", "stat", "-x,", "-e", "instructions,cycles", "--", f"./{lane}"],
+                    env=env, capture_output=True, text=True,
+                )
+                perf[lane] = {"status": counters.returncode, "counters": counters.stderr}
         os.chdir(HERE)
+    toolchains = {
+        "gcc": ["gcc", "--version"], "g++": ["g++", "--version"], "rust": ["rustc", "--version"],
+        "zig": [args.zig, "version"], "goose": [args.goose, "--version"],
+    }
+    if set(lanes).intersection(("segel_llvm", "segel_hybrid")):
+        toolchains["clang"] = ["clang", "--version"]
     metadata = {"platform": platform.platform(), "cpu": args.cpu, "cpu_before": cpu_before,
                 "cpu_after": scalar.cpu_state(args.cpu),
+                "compiler_revision": args.compiler_revision,
                 "compiler_sha256": hashlib.sha256(args.segel.read_bytes()).hexdigest(),
                 "versions": {name: subprocess.check_output(argv, text=True).splitlines()[0]
-                             for name, argv in {"gcc": ["gcc", "--version"], "rust": ["rustc", "--version"],
-                                                "zig": [args.zig, "version"], "goose": [args.goose, "--version"]}.items()},
-                "commands": {lane: list(map(str, argv)) for lane, argv in all_commands.items()}}
+                             for name, argv in toolchains.items()},
+                "commands": {lane: list(map(str, all_commands[lane])) for lane in lanes}}
     result = {"metadata": metadata, "expected": expected, "order": order, "artifacts_bytes": artifacts,
-              "samples": series, "proc_peak": peak_rss}
+              "samples": series, "proc_peak": peak_rss, "perf": perf}
     args.output.write_text(json.dumps(result, indent=2) + "\n")
 
 

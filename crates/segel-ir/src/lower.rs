@@ -37,11 +37,7 @@ pub fn lower_module(checked: &segel_frontend::Module) -> Result<Module> {
     let program = checked.program();
     Ok(Module {
         entry: checked.entry().map(|index| Func(index as u32)),
-        structs: program
-            .structs
-            .iter()
-            .map(|structure| structure.packed_size().map(|_| structure.clone()))
-            .collect(),
+        structs: program.structs.iter().cloned().map(Some).collect(),
         enums: program
             .enums
             .iter()
@@ -186,7 +182,7 @@ impl<'a> Lower<'a> {
                 |id| self.program.structs[id as usize].packed_size().is_some(),
                 |id| tag_only(&self.program.enums[id as usize]),
             ),
-            Type::Struct(id) => self.program.structs[id as usize].packed_size().is_some(),
+            Type::Struct(_) => true,
             _ => is_scalar(ty),
         }
     }
@@ -925,9 +921,7 @@ impl<'a> Lower<'a> {
                 value,
                 update,
             } => {
-                let [field] = fields.as_slice() else {
-                    return Err(self.unsupported("nested struct updates"));
-                };
+                let (&field, parent_fields) = fields.split_last().expect("checked field path");
                 let (base, address) = match place {
                     StructPlace::Local { slot } => (self.read_local(*slot), None),
                     StructPlace::Element { array, index, span } => {
@@ -938,18 +932,21 @@ impl<'a> Lower<'a> {
                         (self.load(address, ty, ByteOrder::Little), Some(address))
                     }
                 };
-                let old = update.map(|_| self.extract_field(base, *field));
+                let mut parents = Vec::with_capacity(parent_fields.len());
+                let mut owner = base;
+                for &field in parent_fields {
+                    parents.push((owner, field));
+                    owner = self.extract_field(owner, field);
+                }
+                let old = update.map(|_| self.extract_field(owner, field));
                 let mut value = self.expr(value)?;
                 if let (Some(op), Some(old)) = (update, old) {
                     value = self.binary(*op, old, value, span);
                 }
-                let dest = self.scalar(self.ty(base));
-                self.emit(Inst::ReplaceField {
-                    dest,
-                    base,
-                    field: *field,
-                    value,
-                });
+                let mut dest = self.replace_field(owner, field, value);
+                for (owner, field) in parents.into_iter().rev() {
+                    dest = self.replace_field(owner, field, dest);
+                }
                 match (place, address) {
                     (StructPlace::Local { slot }, None) => {
                         self.emit(Inst::WriteLocal {
@@ -973,6 +970,17 @@ impl<'a> Lower<'a> {
             }
         }
         Ok(())
+    }
+
+    fn replace_field(&mut self, base: Value, field: usize, value: Value) -> Value {
+        let dest = self.scalar(self.ty(base));
+        self.emit(Inst::ReplaceField {
+            dest,
+            base,
+            field,
+            value,
+        });
+        dest
     }
 
     fn finish_blocks(&mut self) -> Vec<BasicBlock> {

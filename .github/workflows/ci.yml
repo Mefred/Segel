@@ -42,6 +42,13 @@ jobs:
               result = subprocess.run([f"/tmp/segel-{lane}"], capture_output=True)
               assert (result.returncode, result.stdout, result.stderr) == (115, b"", b""), result
           PYTEST
+          manifest=examples/packet-project/project.sgproject
+          cargo run --locked -p segel --features llvm -- build --shared-ir "$manifest" -o /tmp/segel-packet-shared
+          cargo run --locked -p segel --features llvm -- build --backend=llvm "$manifest" -o /tmp/segel-packet-llvm
+          cargo run --locked -p segel --features llvm -- build --backend-fn=decoder::decode:llvm "$manifest" -o /tmp/segel-packet-mixed
+          /tmp/segel-packet-shared
+          /tmp/segel-packet-llvm
+          /tmp/segel-packet-mixed
 
       - name: Formatting check
         run: cargo fmt --all --check

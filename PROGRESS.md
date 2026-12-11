@@ -88,8 +88,7 @@ Native calls pass separate payload and tag words. The recursive mixed
 test puts those words on opposite sides of the integer register limit and
 verifies propagation into a different result type. The interpreter batch
 API accepts named variants and typed structured replies. The two inherited
-LLVM enum tests now run and assert observable results. One LLVM test for
-unpacked struct arguments remains ignored.
+LLVM enum tests now run and assert observable results.
 
 The packed-record benchmark measured a 25% reduction in runtime with a
 mixed build and an approximately 20 ms increase in build time compared
@@ -117,6 +116,14 @@ Alongside the 10,000 scalar cases, 2,048 deterministic aggregate cases now
 compare the reference, both interpreter modes, Cranelift, LLVM, and mixed
 builds. They combine packed records, enum payloads, signed saturation,
 mutable reborrows, and unchanged records adjacent to the borrowed range.
+
+The shared path now passes and returns nested, padded structs by value,
+including elements of fixed arrays and slices. Cranelift and LLVM use a
+caller-owned result slot and read-only argument snapshots for layouts
+that need more than the packed representation. The verifier checks field
+offsets, alignment, size, and recursive layout dependencies. The final
+inherited ignored LLVM test now runs, and mixed tests cover recursive
+wide returns, nested mutation, and neighboring slice elements.
 
 ## Verified snapshot
 

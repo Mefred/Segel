@@ -277,12 +277,12 @@ the batch object. The session reuses the interpreter while the checked revision
 stays current. Same-width scalar body edits preserve function identities and
 refresh only changed interpreter functions. Interface edits, shifted source spans,
 or nominal and hosted projects use the full checker. The shared profile supports
-scalar and packed struct parameters and results, fixed arrays and slices of
-those types, and endian word access. Supply packed structs as JSON objects
-keyed by field name, for example `{"value":-42,"flag":false}`. Packed struct
-results have status `return_aggregate` and a value with the struct `name` and
-typed `fields`. Mutable slices of packed structs return one field object for
-every element in the snapshot.
+scalar and struct parameters and results, fixed arrays and slices of those
+types, and endian word access. Supply structs as JSON objects keyed by field
+name, for example `{"value":-42,"flag":false}`. Use another object for a
+nested struct field. Struct results have status `return_aggregate` and a
+value with the struct `name` and typed `fields`. Mutable slices of structs
+return one field object for every element in the snapshot.
 
 Pass enums as objects such as `{"variant":"Ok","payload":42}` or
 `{"variant":"None"}`. A nested tag-only payload is another variant object.
@@ -294,5 +294,5 @@ Use JSON arrays for slice arguments. A byte slice also accepts
 arguments return a `mutated` array with argument positions and typed values,
 including writes preceding a trap. A case can check these values with
 `"expect_mutated":[{"argument":0,"values":[{"type":"u8","value":43}]}]`.
-Host capabilities, unpacked structs, and enums with unpacked payloads use
-the established backend or reference evaluator where supported.
+Host capabilities and enums with unpacked payloads use the established
+backend or reference evaluator where supported.

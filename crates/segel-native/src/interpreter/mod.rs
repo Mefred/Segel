@@ -105,7 +105,7 @@ pub enum ExecResult {
     Return(RuntimeValue),
     ReturnAggregate {
         name: String,
-        fields: BTreeMap<String, RuntimeValue>,
+        fields: Fields,
     },
     ReturnVariant {
         name: String,
@@ -135,7 +135,7 @@ impl ExecResult {
 pub enum Input {
     Scalar(RuntimeValue),
     Slice(Vec<SliceValue>),
-    Aggregate(BTreeMap<String, RuntimeValue>),
+    Aggregate(Fields),
     Variant(EnumValue),
 }
 
@@ -151,14 +151,23 @@ pub struct EnumValue {
 pub enum EnumPayload {
     Scalar(RuntimeValue),
     Variant(Box<EnumValue>),
-    Aggregate(BTreeMap<String, RuntimeValue>),
+    Aggregate(Fields),
+}
+
+pub type Fields = BTreeMap<String, FieldValue>;
+
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(untagged)]
+pub enum FieldValue {
+    Scalar(RuntimeValue),
+    Struct(Fields),
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(untagged)]
 pub enum SliceValue {
     Scalar(RuntimeValue),
-    Aggregate(BTreeMap<String, RuntimeValue>),
+    Aggregate(Fields),
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize, Serialize)]
@@ -191,7 +200,9 @@ pub struct Interpreter {
 
 struct FrameLayout {
     arrays: Vec<usize>,
-    array_bytes: usize,
+    indirect_values: Vec<Option<usize>>,
+    indirect_locals: Vec<Option<usize>>,
+    storage_bytes: usize,
     has_extra: bool,
     has_enum_locals: bool,
     total_bytes: usize,
@@ -199,13 +210,38 @@ struct FrameLayout {
 
 impl FrameLayout {
     fn new(function: &IrFunction, module: &Module) -> Result<Self, String> {
-        let mut array_bytes = 0usize;
+        let mut storage_bytes = 0usize;
         let mut arrays = Vec::with_capacity(function.arrays.len());
         for array in &function.arrays {
-            arrays.push(array_bytes);
-            array_bytes = array_bytes
+            arrays.push(storage_bytes);
+            storage_bytes = storage_bytes
                 .checked_add(array.length as usize * array.stride(module) as usize)
                 .ok_or("frame layout exceeds address space")?;
+        }
+        let mut allocate = |size: u32| -> Result<usize, String> {
+            let offset = storage_bytes;
+            storage_bytes = storage_bytes
+                .checked_add(size as usize)
+                .ok_or("frame layout exceeds address space")?;
+            Ok(offset)
+        };
+        let mut indirect_values = Vec::new();
+        let mut indirect_locals = Vec::new();
+        if !module.structs.is_empty() {
+            for (value, layout) in module.struct_temporaries(function) {
+                if indirect_values.is_empty() {
+                    indirect_values.resize(function.values.len(), None);
+                }
+                indirect_values[value.0 as usize] = Some(allocate(layout.size)?);
+            }
+            for (index, &ty) in function.locals.iter().enumerate() {
+                if let Some(layout) = module.indirect_struct(ty) {
+                    if indirect_locals.is_empty() {
+                        indirect_locals.resize(function.locals.len(), None);
+                    }
+                    indirect_locals[index] = Some(allocate(layout.size)?);
+                }
+            }
         }
         let has_extra = function.values.iter().copied().any(has_extra_word);
         let has_enum_locals = function.locals.iter().any(|ty| matches!(ty, Type::Enum(_)));
@@ -223,13 +259,15 @@ impl FrameLayout {
             })
             .and_then(|words| words.checked_mul(8))
             .ok_or("frame layout exceeds address space")?;
-        let total_bytes = array_bytes
+        let total_bytes = storage_bytes
             .checked_add(std::mem::size_of::<Frame>())
             .and_then(|size| size.checked_add(regs))
             .ok_or("frame layout exceeds address space")?;
         Ok(Self {
             arrays,
-            array_bytes,
+            indirect_values,
+            indirect_locals,
+            storage_bytes,
             has_extra,
             has_enum_locals,
             total_bytes,
@@ -262,14 +300,20 @@ impl Frame {
         memory: &mut Vec<u8>,
     ) -> Self {
         let memory_base = memory.len();
-        memory.resize(memory_base + layout.array_bytes, 0);
+        memory.resize(memory_base + layout.storage_bytes, 0);
+        let mut locals = vec![0; code.locals.len()];
+        for (local, offset) in locals.iter_mut().zip(&layout.indirect_locals) {
+            if let Some(offset) = offset {
+                *local = (memory_base + offset) as u64;
+            }
+        }
         Self {
             function,
             block: 0,
             pc: 0,
             return_to,
             registers: vec![0; code.values.len()],
-            locals: vec![0; code.locals.len()],
+            locals,
             extra: vec![
                 0;
                 if layout.has_extra {
@@ -304,6 +348,24 @@ impl Frame {
 
     fn set_extra(&mut self, value: Value, bits: u64) {
         self.extra[value.0 as usize] = bits;
+    }
+
+    fn snapshot(
+        &self,
+        layout: &FrameLayout,
+        dest: Value,
+        source: usize,
+        size: usize,
+        memory: &mut [u8],
+    ) -> u64 {
+        let destination = self.aggregate_offset(layout, dest);
+        memory.copy_within(source..source + size, destination);
+        destination as u64
+    }
+
+    fn aggregate_offset(&self, layout: &FrameLayout, dest: Value) -> usize {
+        self.memory_base
+            + layout.indirect_values[dest.0 as usize].expect("verified aggregate value")
     }
 }
 
@@ -413,10 +475,28 @@ impl Interpreter {
                     registers.push((value.bits(), None));
                 }
                 (Parameter::Scalar(ty @ Type::Struct(_)), Input::Aggregate(fields)) => {
-                    let Some(bits) = encode_fields(&self.module, ty, &fields) else {
+                    let mut word = [0; 8];
+                    let indirect = self.module.indirect_struct(ty).is_some();
+                    let size = self.module.storage_size(ty) as usize;
+                    let offset = memory.len();
+                    let target = if indirect {
+                        if size > self.max_memory - initial_bytes - offset {
+                            return Invocation::failed(ExecResult::MemoryLimitExceeded);
+                        }
+                        memory.resize(offset + size, 0);
+                        &mut memory[offset..]
+                    } else {
+                        &mut word[..size]
+                    };
+                    if encode_fields(&self.module, ty, &fields, target).is_none() {
                         return Invocation::failed(ExecResult::InvalidInvocation(format!(
                             "incorrect fields in argument {index}"
                         )));
+                    }
+                    let bits = if indirect {
+                        offset as u64
+                    } else {
+                        u64::from_le_bytes(word)
                     };
                     registers.push((bits, None));
                 }
@@ -435,22 +515,27 @@ impl Interpreter {
                     }
                     let start = memory.len();
                     registers.push((start as u64, Some(values.len() as u64)));
-                    for (element, value) in values.into_iter().enumerate() {
-                        let bits = match value {
+                    memory.resize(start + values.len() * stride, 0);
+                    for (element, (value, target)) in values
+                        .into_iter()
+                        .zip(memory[start..].chunks_exact_mut(stride))
+                        .enumerate()
+                    {
+                        let result = match value {
                             SliceValue::Scalar(value) if value.ty() == view.element => {
-                                Some(value.bits())
+                                target.copy_from_slice(&value.bits().to_le_bytes()[..stride]);
+                                Some(())
                             }
                             SliceValue::Aggregate(fields) => {
-                                encode_fields(&self.module, view.element, &fields)
+                                encode_fields(&self.module, view.element, &fields, target)
                             }
                             _ => None,
                         };
-                        let Some(bits) = bits else {
+                        if result.is_none() {
                             return Invocation::failed(ExecResult::InvalidInvocation(format!(
                                 "incorrect type at element {element} of argument {index}"
                             )));
-                        };
-                        memory.extend_from_slice(&bits.to_le_bytes()[..stride]);
+                        }
                     }
                     if view.mutable {
                         mutable.push((index, start..memory.len(), view.element, stride));
@@ -479,10 +564,10 @@ impl Interpreter {
                 let values = memory[range]
                     .chunks_exact(stride)
                     .map(|bytes| {
-                        let bits = read_word(bytes, ByteOrder::Little);
-                        if let Some(layout) = self.module.packed_struct(ty) {
-                            SliceValue::Aggregate(decode_fields(layout, bits))
+                        if self.module.struct_type(ty).is_some() {
+                            SliceValue::Aggregate(decode_fields(&self.module, ty, bytes))
                         } else {
+                            let bits = read_word(bytes, ByteOrder::Little);
                             SliceValue::Scalar(RuntimeValue::from_bits(ty, bits))
                         }
                     })
@@ -513,7 +598,7 @@ impl Interpreter {
             let pc = frame.pc;
             let Some(remaining) = fuel.checked_sub(1) else {
                 if OBSERVE {
-                    observer.failure(frame, &self.module, pc);
+                    observer.failure(frame, &self.module, pc, memory);
                 }
                 return ExecResult::OutOfFuel;
             };
@@ -533,7 +618,7 @@ impl Interpreter {
                 {
                     if depth >= self.max_depth {
                         if OBSERVE {
-                            observer.failure(frame, &self.module, pc);
+                            observer.failure(frame, &self.module, pc, memory);
                         }
                         return ExecResult::MaxDepthExceeded;
                     }
@@ -541,7 +626,7 @@ impl Interpreter {
                     let layout = &layouts[callee];
                     if layout.total_bytes > self.max_memory - used {
                         if OBSERVE {
-                            observer.failure(frame, &self.module, pc);
+                            observer.failure(frame, &self.module, pc, memory);
                         }
                         return ExecResult::MemoryLimitExceeded;
                     }
@@ -575,7 +660,7 @@ impl Interpreter {
                     &self.module,
                 ) {
                     if OBSERVE {
-                        observer.failure(frame, &self.module, pc);
+                        observer.failure(frame, &self.module, pc, memory);
                     }
                     return error;
                 } else if OBSERVE && let Instruction::WriteLocal { slot, .. } = inst {
@@ -592,21 +677,40 @@ impl Interpreter {
                     }
                     let result = frame.get(value);
                     let tag = matches!(code.result, Type::Enum(_)).then(|| frame.extra(value));
+                    let indirect = self.module.indirect_struct(code.result);
                     let return_to = frame.return_to;
                     used -= layouts[frame.function].total_bytes;
-                    memory.truncate(frame.memory_base);
+                    let memory_base = frame.memory_base;
                     stack.pop();
                     if let Some(dest) = return_to {
                         let caller = stack.last_mut().unwrap();
+                        let result = if let Some(record) = indirect {
+                            caller.snapshot(
+                                &layouts[caller.function],
+                                dest,
+                                result as usize,
+                                record.size as usize,
+                                memory,
+                            )
+                        } else {
+                            result
+                        };
+                        memory.truncate(memory_base);
                         caller.set(dest, result);
                         if let Some(tag) = tag {
                             caller.set_extra(dest, tag);
                         }
                     } else {
-                        if let Some(layout) = self.module.packed_struct(code.result) {
+                        if let Some(layout) = self.module.struct_type(code.result) {
+                            let word = result.to_le_bytes();
+                            let bytes = if indirect.is_some() {
+                                &memory[result as usize..result as usize + layout.size as usize]
+                            } else {
+                                &word[..layout.size as usize]
+                            };
                             return ExecResult::ReturnAggregate {
                                 name: layout.name.clone(),
-                                fields: decode_fields(layout, result),
+                                fields: decode_fields(&self.module, code.result, bytes),
                             };
                         }
                         if let Some(tag) = tag {
@@ -646,15 +750,26 @@ fn execute(
     let (dest, result) = match *inst {
         Instruction::Constant { dest, bits, .. } => (dest, bits),
         Instruction::ReadLocal { dest, slot } => {
+            let mut bits = frame.locals[slot];
             if matches!(ty(dest), Type::Enum(_)) {
                 frame.set_extra(dest, frame.local_tags[slot]);
+            } else if let Some(record) = module.indirect_struct(ty(dest)) {
+                bits = frame.snapshot(layout, dest, bits as usize, record.size as usize, memory);
             }
-            (dest, frame.locals[slot])
+            (dest, bits)
         }
         Instruction::WriteLocal { slot, value } => {
-            frame.locals[slot] = frame.get(value);
-            if matches!(ty(value), Type::Enum(_)) {
-                frame.local_tags[slot] = frame.extra(value);
+            if let Some(record) = module.indirect_struct(ty(value)) {
+                let source = frame.get(value) as usize;
+                memory.copy_within(
+                    source..source + record.size as usize,
+                    frame.locals[slot] as usize,
+                );
+            } else {
+                frame.locals[slot] = frame.get(value);
+                if matches!(ty(value), Type::Enum(_)) {
+                    frame.local_tags[slot] = frame.extra(value);
+                }
             }
             return Ok(());
         }
@@ -720,22 +835,52 @@ fn execute(
             (dest, frame.get(input))
         }
         Instruction::PackStruct { dest, ref fields } => {
-            let info = module
-                .packed_struct(ty(dest))
-                .expect("verified struct layout");
-            let mut packed = 0;
-            for (&value, field) in fields.iter().zip(&info.fields) {
-                let (shift, _) = segel_ir::field_bits(field);
-                packed |= frame.get(value) << shift;
+            let ty = ty(dest);
+            let info = module.struct_type(ty).expect("verified struct layout");
+            if module.indirect_struct(ty).is_some() {
+                let offset = frame.aggregate_offset(layout, dest);
+                memory[offset..offset + info.size as usize].fill(0);
+                for (&value, field) in fields.iter().zip(&info.fields) {
+                    store_value(
+                        module,
+                        field.ty,
+                        frame.get(value),
+                        offset + field.offset as usize,
+                        ByteOrder::Little,
+                        memory,
+                    );
+                }
+                (dest, offset as u64)
+            } else {
+                let mut packed = 0;
+                for (&value, field) in fields.iter().zip(&info.fields) {
+                    let (shift, _) = segel_ir::field_bits(field);
+                    packed |= frame.get(value) << shift;
+                }
+                (dest, packed)
             }
-            (dest, packed)
         }
         Instruction::ExtractField { dest, base, field } => {
             let info = module
-                .packed_struct(ty(base))
+                .struct_type(ty(base))
                 .expect("verified struct layout");
-            let (shift, mask) = segel_ir::field_bits(&info.fields[field]);
-            (dest, (frame.get(base) >> shift) & mask)
+            let field = &info.fields[field];
+            let bits = frame.get(base);
+            if module.indirect_struct(ty(base)).is_some() {
+                let offset = bits as usize + field.offset as usize;
+                if module.indirect_struct(field.ty).is_some() {
+                    (dest, offset as u64)
+                } else {
+                    let size = module.storage_size(field.ty) as usize;
+                    (
+                        dest,
+                        read_word(&memory[offset..offset + size], ByteOrder::Little),
+                    )
+                }
+            } else {
+                let (shift, mask) = segel_ir::field_bits(field);
+                (dest, (bits >> shift) & mask)
+            }
         }
         Instruction::ReplaceField {
             dest,
@@ -744,13 +889,33 @@ fn execute(
             value,
         } => {
             let info = module
-                .packed_struct(ty(base))
+                .struct_type(ty(base))
                 .expect("verified struct layout");
-            let (shift, mask) = segel_ir::field_bits(&info.fields[field]);
-            (
-                dest,
-                (frame.get(base) & !(mask << shift)) | (frame.get(value) << shift),
-            )
+            let field = &info.fields[field];
+            if module.indirect_struct(ty(base)).is_some() {
+                let offset = frame.snapshot(
+                    layout,
+                    dest,
+                    frame.get(base) as usize,
+                    info.size as usize,
+                    memory,
+                );
+                store_value(
+                    module,
+                    field.ty,
+                    frame.get(value),
+                    offset as usize + field.offset as usize,
+                    ByteOrder::Little,
+                    memory,
+                );
+                (dest, offset)
+            } else {
+                let (shift, mask) = segel_ir::field_bits(field);
+                (
+                    dest,
+                    (frame.get(base) & !(mask << shift)) | (frame.get(value) << shift),
+                )
+            }
         }
         Instruction::PackVariant { dest, tag, payload } => {
             frame.set_extra(dest, u64::from(tag));
@@ -836,22 +1001,29 @@ fn execute(
             address,
             order,
         } => {
-            let size = module.storage_size(ty(address)) as usize;
+            let ty = ty(address);
+            let size = module.storage_size(ty) as usize;
             let offset = frame.get(address) as usize;
-            (dest, read_word(&memory[offset..offset + size], order))
+            let bits = if module.indirect_struct(ty).is_some() {
+                frame.snapshot(layout, dest, offset, size, memory)
+            } else {
+                read_word(&memory[offset..offset + size], order)
+            };
+            (dest, bits)
         }
         Instruction::Store {
             address,
             value,
             order,
         } => {
-            let size = module.storage_size(ty(address)) as usize;
-            let offset = frame.get(address) as usize;
-            let mut bytes = frame.get(value).to_le_bytes();
-            if order == ByteOrder::Big {
-                bytes[..size].reverse();
-            }
-            memory[offset..offset + size].copy_from_slice(&bytes[..size]);
+            store_value(
+                module,
+                ty(address),
+                frame.get(value),
+                frame.get(address) as usize,
+                order,
+                memory,
+            );
             return Ok(());
         }
         Instruction::ArrayEqual { dest, left, right } => {
@@ -869,9 +1041,17 @@ fn execute(
             let stride = info.stride(module) as usize;
             let start = frame.memory_base + layout.arrays[array];
             let end = start + info.length as usize * stride;
-            let bytes = frame.get(value).to_le_bytes();
-            for target in memory[start..end].chunks_exact_mut(stride) {
-                target.copy_from_slice(&bytes[..stride]);
+            let bits = frame.get(value);
+            if module.indirect_struct(info.element).is_some() {
+                let source = bits as usize;
+                for offset in (start..end).step_by(stride) {
+                    memory.copy_within(source..source + stride, offset);
+                }
+            } else {
+                let bytes = bits.to_le_bytes();
+                for target in memory[start..end].chunks_exact_mut(stride) {
+                    target.copy_from_slice(&bytes[..stride]);
+                }
             }
             return Ok(());
         }
@@ -883,8 +1063,14 @@ fn execute(
             let start = frame.memory_base + layout.arrays[array];
             for (index, &element) in elements.iter().enumerate() {
                 let offset = start + index * stride;
-                memory[offset..offset + stride]
-                    .copy_from_slice(&frame.get(element).to_le_bytes()[..stride]);
+                store_value(
+                    module,
+                    ty(element),
+                    frame.get(element),
+                    offset,
+                    ByteOrder::Little,
+                    memory,
+                );
             }
             return Ok(());
         }
@@ -897,6 +1083,27 @@ fn execute(
     };
     frame.set(dest, result);
     Ok(())
+}
+
+fn store_value(
+    module: &Module,
+    ty: Type,
+    bits: u64,
+    destination: usize,
+    order: ByteOrder,
+    memory: &mut [u8],
+) {
+    let size = module.storage_size(ty) as usize;
+    if module.indirect_struct(ty).is_some() {
+        let source = bits as usize;
+        memory.copy_within(source..source + size, destination);
+    } else {
+        let mut bytes = bits.to_le_bytes();
+        if order == ByteOrder::Big {
+            bytes[..size].reverse();
+        }
+        memory[destination..destination + size].copy_from_slice(&bytes[..size]);
+    }
 }
 
 fn frame_memory(
@@ -939,7 +1146,14 @@ fn encode_variant(module: &Module, ty: Type, value: &EnumValue) -> Option<(u64, 
         (None, None) => 0,
         (Some(ty), Some(EnumPayload::Scalar(value))) if ty == value.ty() => value.bits(),
         (Some(ty @ Type::Struct(_)), Some(EnumPayload::Aggregate(fields))) => {
-            encode_fields(module, ty, fields)?
+            let mut word = [0; 8];
+            encode_fields(
+                module,
+                ty,
+                fields,
+                &mut word[..module.packed_struct(ty)?.size as usize],
+            )?;
+            u64::from_le_bytes(word)
         }
         (Some(ty @ Type::Enum(_)), Some(EnumPayload::Variant(inner))) => {
             encode_variant(module, ty, inner)?.1
@@ -956,43 +1170,52 @@ fn decode_variant(module: &Module, ty: Type, bits: u64, tag: u64) -> EnumValue {
         payload: variant.payload.map(|ty| match ty {
             Type::Enum(_) => EnumPayload::Variant(Box::new(decode_variant(module, ty, 0, bits))),
             Type::Struct(_) => {
-                EnumPayload::Aggregate(decode_fields(module.packed_struct(ty).unwrap(), bits))
+                EnumPayload::Aggregate(decode_fields(module, ty, &bits.to_le_bytes()))
             }
             _ => EnumPayload::Scalar(RuntimeValue::from_bits(ty, bits)),
         }),
     }
 }
 
-fn encode_fields(
-    module: &Module,
-    ty: Type,
-    fields: &BTreeMap<String, RuntimeValue>,
-) -> Option<u64> {
-    let layout = module.packed_struct(ty)?;
+fn encode_fields(module: &Module, ty: Type, fields: &Fields, target: &mut [u8]) -> Option<()> {
+    let layout = module.struct_type(ty)?;
     if layout.fields.len() != fields.len() {
         return None;
     }
-    let mut bits = 0;
     for field in &layout.fields {
-        let value = fields
-            .get(&field.name)
-            .filter(|value| value.ty() == field.ty)?;
-        let (shift, _) = segel_ir::field_bits(field);
-        bits |= value.bits() << shift;
+        let size = module.storage_size(field.ty) as usize;
+        let offset = field.offset as usize;
+        let bytes = &mut target[offset..offset + size];
+        match fields.get(&field.name)? {
+            FieldValue::Scalar(value) if value.ty() == field.ty => {
+                bytes.copy_from_slice(&value.bits().to_le_bytes()[..size]);
+            }
+            FieldValue::Struct(fields) => encode_fields(module, field.ty, fields, bytes)?,
+            FieldValue::Scalar(_) => return None,
+        }
     }
-    Some(bits)
+    Some(())
 }
 
-fn decode_fields(layout: &segel_core::StructType, bits: u64) -> BTreeMap<String, RuntimeValue> {
-    layout
+fn decode_fields(module: &Module, ty: Type, bytes: &[u8]) -> Fields {
+    module
+        .struct_type(ty)
+        .expect("verified struct")
         .fields
         .iter()
         .map(|field| {
-            let (shift, mask) = segel_ir::field_bits(field);
-            (
-                field.name.clone(),
-                RuntimeValue::from_bits(field.ty, (bits >> shift) & mask),
-            )
+            let offset = field.offset as usize;
+            let size = module.storage_size(field.ty) as usize;
+            let member = &bytes[offset..offset + size];
+            let value = if matches!(field.ty, Type::Struct(_)) {
+                FieldValue::Struct(decode_fields(module, field.ty, member))
+            } else {
+                FieldValue::Scalar(RuntimeValue::from_bits(
+                    field.ty,
+                    read_word(member, ByteOrder::Little),
+                ))
+            };
+            (field.name.clone(), value)
         })
         .collect()
 }

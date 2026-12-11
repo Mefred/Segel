@@ -527,6 +527,24 @@ pub struct Layout {
 }
 
 impl Layout {
+    pub fn append_field(self, member: Self) -> Option<(u32, Self)> {
+        let offset = self.size.checked_next_multiple_of(member.align)?;
+        Some((
+            offset,
+            Self {
+                size: offset.checked_add(member.size)?,
+                align: self.align.max(member.align),
+            },
+        ))
+    }
+
+    pub fn finish_struct(self) -> Option<Self> {
+        Some(Self {
+            size: self.size.max(1).checked_next_multiple_of(self.align)?,
+            ..self
+        })
+    }
+
     pub fn scalar(ty: Type) -> Self {
         let size = if matches!(ty, Type::Enum(_)) {
             16

@@ -7,7 +7,7 @@ use cranelift_codegen::ir::{
 use cranelift_frontend::{FunctionBuilder, Variable};
 use cranelift_module::{FuncId, Module};
 use cranelift_object::ObjectModule;
-use segel_core::{Binary, ByteOrder, Parameter, Span, StructType, Trap, Type, Unary};
+use segel_core::{Binary, ByteOrder, Layout, Parameter, Span, StructType, Trap, Type, Unary};
 use segel_ir::{
     Instruction, IrFunction, MemoryBase, Module as IrModule, OverflowOp, Terminator,
     Value as Register, ValueType,
@@ -27,8 +27,22 @@ struct Emitter<'a, 'm> {
     blocks: Vec<Block>,
     values: Vec<Option<Value>>,
     lengths: Vec<Option<Value>>,
-    locals: Vec<Variable>,
+    locals: Vec<Local>,
     arrays: Vec<StackSlot>,
+}
+
+#[derive(Clone, Copy)]
+enum Local {
+    Register(Variable),
+    Memory(StackSlot),
+}
+
+fn stack_slot(builder: &mut FunctionBuilder<'_>, layout: Layout) -> StackSlot {
+    builder.create_sized_stack_slot(StackSlotData::new(
+        StackSlotKind::ExplicitSlot,
+        layout.size.max(1),
+        layout.align.trailing_zeros() as u8,
+    ))
 }
 
 pub(crate) fn lower(
@@ -57,7 +71,10 @@ pub(crate) fn lower(
         Vec::new()
     };
     builder.switch_to_block(entry);
-    let mut param_slot = 0;
+    let return_ptr = ir
+        .indirect_struct(function.result)
+        .map(|_| builder.block_params(entry)[0]);
+    let mut param_slot = usize::from(return_ptr.is_some());
     for (slot, parameter) in function.parameters.iter().enumerate() {
         let first = builder.block_params(entry)[param_slot];
         param_slot += 1;
@@ -78,18 +95,21 @@ pub(crate) fn lower(
     let locals = function
         .locals
         .iter()
-        .map(|&ty| builder.declare_var(ir_type(ty)))
+        .map(|&ty| {
+            if ir.indirect_struct(ty).is_some() {
+                Local::Memory(stack_slot(&mut builder, ir.storage_layout(ty)))
+            } else {
+                Local::Register(builder.declare_var(ir_type(ty)))
+            }
+        })
         .collect();
     let arrays = function
         .arrays
         .iter()
         .map(|array| {
-            let size = array.length * array.stride(ir);
-            builder.create_sized_stack_slot(StackSlotData::new(
-                StackSlotKind::ExplicitSlot,
-                size.max(1),
-                array.stride(ir).trailing_zeros() as u8,
-            ))
+            let mut layout = ir.storage_layout(array.element);
+            layout.size *= array.length;
+            stack_slot(&mut builder, layout)
         })
         .collect();
     let mut emitter = Emitter {
@@ -117,7 +137,10 @@ pub(crate) fn lower(
         match block.terminator {
             Terminator::Return { value } => {
                 let value = emitter.get(value);
-                if matches!(function.result, Type::Enum(_)) {
+                if let Some(destination) = return_ptr {
+                    emitter.copy_struct(function.result, destination, value);
+                    emitter.builder.ins().return_(&[]);
+                } else if matches!(function.result, Type::Enum(_)) {
                     let (payload, tag) = emitter.builder.ins().isplit(value);
                     emitter.builder.ins().return_(&[payload, tag]);
                 } else {
@@ -164,8 +187,69 @@ impl Emitter<'_, '_> {
 
     fn fields(&self, register: Register) -> &StructType {
         self.ir
-            .packed_struct(self.ty(register))
+            .struct_type(self.ty(register))
             .expect("verified layout")
+    }
+
+    fn allocate_struct(&mut self, ty: Type) -> Value {
+        let slot = stack_slot(&mut self.builder, self.ir.storage_layout(ty));
+        self.builder.ins().stack_addr(types::I64, slot, 0)
+    }
+
+    fn copy_struct(&mut self, ty: Type, destination: Value, source: Value) {
+        let layout = self.ir.storage_layout(ty);
+        let align = layout.align as u8;
+        self.builder.emit_small_memory_copy(
+            self.module.target_config(),
+            destination,
+            source,
+            u64::from(layout.size),
+            align,
+            align,
+            true,
+            MemFlagsData::new(),
+        );
+    }
+
+    fn snapshot(&mut self, ty: Type, source: Value) -> Value {
+        let destination = self.allocate_struct(ty);
+        self.copy_struct(ty, destination, source);
+        destination
+    }
+
+    fn load_bits(&mut self, ty: Type, address: Value, order: ByteOrder) -> Value {
+        let storage = self.storage_type(ty);
+        let bits = self
+            .builder
+            .ins()
+            .load(storage, MemFlagsData::new(), address, 0);
+        let bits = self.byte_order(storage, order, bits);
+        let register = ir_type(ty);
+        if storage == register {
+            bits
+        } else {
+            self.builder.ins().uextend(register, bits)
+        }
+    }
+
+    fn store_at(&mut self, ty: Type, value: Value, address: Value, order: ByteOrder) {
+        if self.ir.indirect_struct(ty).is_some() {
+            self.copy_struct(ty, address, value);
+        } else {
+            let bits = self.storage_value(value, ty);
+            let bits = self.byte_order(self.storage_type(ty), order, bits);
+            self.builder
+                .ins()
+                .store(MemFlagsData::new(), bits, address, 0);
+        }
+    }
+
+    fn field_address(&mut self, base: Value, offset: u32) -> Value {
+        if offset == 0 {
+            base
+        } else {
+            self.builder.ins().iadd_imm_u(base, i64::from(offset))
+        }
     }
 
     fn storage_type(&self, ty: Type) -> ClType {
@@ -282,10 +366,23 @@ impl Emitter<'_, '_> {
                 (dest, self.builder.ins().iconst(ir_type(ty), bits as i64))
             }
             Instruction::ReadLocal { dest, slot } => {
-                (dest, self.builder.use_var(self.locals[slot]))
+                let value = match self.locals[slot] {
+                    Local::Register(variable) => self.builder.use_var(variable),
+                    Local::Memory(slot) => {
+                        let source = self.builder.ins().stack_addr(types::I64, slot, 0);
+                        self.snapshot(self.ty(dest), source)
+                    }
+                };
+                (dest, value)
             }
             Instruction::WriteLocal { slot, value } => {
-                self.builder.def_var(self.locals[slot], self.get(value));
+                match self.locals[slot] {
+                    Local::Register(variable) => self.builder.def_var(variable, self.get(value)),
+                    Local::Memory(slot) => {
+                        let destination = self.builder.ins().stack_addr(types::I64, slot, 0);
+                        self.copy_struct(self.ty(value), destination, self.get(value));
+                    }
+                }
                 return;
             }
             Instruction::Unary {
@@ -397,29 +494,58 @@ impl Emitter<'_, '_> {
                 (dest, self.builder.ins().select(condition, yes, no))
             }
             Instruction::PackStruct { dest, ref fields } => {
-                let mut packed = self.builder.ins().iconst(types::I64, 0);
-                for (index, &value) in fields.iter().enumerate() {
-                    let field = &self.fields(dest).fields[index];
-                    let (shift, _) = segel_ir::field_bits(field);
-                    let bits = self.packed_field(value, shift, field.ty);
-                    packed = self.builder.ins().bor(packed, bits);
+                let ty = self.ty(dest);
+                if self.ir.indirect_struct(ty).is_some() {
+                    let destination = self.allocate_struct(ty);
+                    let layout = self.ir.storage_layout(ty);
+                    self.builder.emit_small_memset(
+                        self.module.target_config(),
+                        destination,
+                        0,
+                        layout.size.into(),
+                        layout.align as u8,
+                        MemFlagsData::new(),
+                    );
+                    for (index, &value) in fields.iter().enumerate() {
+                        let field = &self.fields(dest).fields[index];
+                        let ty = field.ty;
+                        let address = self.field_address(destination, field.offset);
+                        self.store_at(ty, self.get(value), address, ByteOrder::Little);
+                    }
+                    (dest, destination)
+                } else {
+                    let mut packed = self.builder.ins().iconst(types::I64, 0);
+                    for (index, &value) in fields.iter().enumerate() {
+                        let field = &self.fields(dest).fields[index];
+                        let (shift, _) = segel_ir::field_bits(field);
+                        let bits = self.packed_field(value, shift, field.ty);
+                        packed = self.builder.ins().bor(packed, bits);
+                    }
+                    (dest, packed)
                 }
-                (dest, packed)
             }
             Instruction::ExtractField { dest, base, field } => {
                 let field = &self.fields(base).fields[field];
-                let width = ir_type(field.ty);
-                let (shift, _) = segel_ir::field_bits(field);
-                let packed = self.get(base);
-                let bits = self.builder.ins().ushr_imm_u(packed, i64::from(shift));
-                (
-                    dest,
+                let ty = field.ty;
+                let bits = self.get(base);
+                let result = if self.ir.indirect_struct(self.ty(base)).is_some() {
+                    let address = self.field_address(bits, field.offset);
+                    if self.ir.indirect_struct(ty).is_some() {
+                        address
+                    } else {
+                        self.load_bits(ty, address, ByteOrder::Little)
+                    }
+                } else {
+                    let (shift, _) = segel_ir::field_bits(field);
+                    let bits = self.builder.ins().ushr_imm_u(bits, i64::from(shift));
+                    let width = ir_type(ty);
                     if width == types::I64 {
                         bits
                     } else {
                         self.builder.ins().ireduce(width, bits)
-                    },
-                )
+                    }
+                };
+                (dest, result)
             }
             Instruction::ReplaceField {
                 dest,
@@ -428,12 +554,21 @@ impl Emitter<'_, '_> {
                 value,
             } => {
                 let field = &self.fields(base).fields[field];
-                let (shift, mask) = segel_ir::field_bits(field);
                 let ty = field.ty;
-                let base = self.get(base);
-                let bits = self.packed_field(value, shift, ty);
-                let retained = self.builder.ins().band_imm_u(base, !(mask << shift) as i64);
-                (dest, self.builder.ins().bor(retained, bits))
+                let base_ty = self.ty(base);
+                let bits = self.get(base);
+                if self.ir.indirect_struct(base_ty).is_some() {
+                    let offset = field.offset;
+                    let destination = self.snapshot(base_ty, bits);
+                    let address = self.field_address(destination, offset);
+                    self.store_at(ty, self.get(value), address, ByteOrder::Little);
+                    (dest, destination)
+                } else {
+                    let (shift, mask) = segel_ir::field_bits(field);
+                    let value = self.packed_field(value, shift, ty);
+                    let retained = self.builder.ins().band_imm_u(bits, !(mask << shift) as i64);
+                    (dest, self.builder.ins().bor(retained, value))
+                }
             }
             Instruction::PackVariant { dest, tag, payload } => {
                 let payload = if let Some(value) = payload {
@@ -474,7 +609,15 @@ impl Emitter<'_, '_> {
                 function,
                 ref arguments,
             } => {
-                let mut args = Vec::with_capacity(arguments.len());
+                let ty = self.ty(dest);
+                let return_ptr = self
+                    .ir
+                    .indirect_struct(ty)
+                    .is_some()
+                    .then(|| self.allocate_struct(ty));
+                let mut args =
+                    Vec::with_capacity(arguments.len() + usize::from(return_ptr.is_some()));
+                args.extend(return_ptr);
                 for &arg in arguments {
                     let value = self.get(arg);
                     match self.function.values[arg.0 as usize] {
@@ -491,7 +634,9 @@ impl Emitter<'_, '_> {
                 let handle = self.module.declare_func_in_func(callee, self.builder.func);
                 let call = self.builder.ins().call(handle, &args);
                 let results = self.builder.inst_results(call);
-                let value = if matches!(self.ty(dest), Type::Enum(_)) {
+                let value = if let Some(return_ptr) = return_ptr {
+                    return_ptr
+                } else if matches!(ty, Type::Enum(_)) {
                     let (payload, tag) = (results[0], results[1]);
                     self.builder.ins().iconcat(payload, tag)
                 } else {
@@ -562,15 +707,11 @@ impl Emitter<'_, '_> {
                 order,
             } => {
                 let storage = self.ty(address);
-                let ty = self.storage_type(storage);
                 let address = self.get(address);
-                let value = self.builder.ins().load(ty, MemFlagsData::new(), address, 0);
-                let value = self.byte_order(ty, order, value);
-                let register = ir_type(storage);
-                let value = if ty == register {
-                    value
+                let value = if self.ir.indirect_struct(storage).is_some() {
+                    self.snapshot(storage, address)
                 } else {
-                    self.builder.ins().uextend(register, value)
+                    self.load_bits(storage, address, order)
                 };
                 (dest, value)
             }
@@ -579,13 +720,7 @@ impl Emitter<'_, '_> {
                 value,
                 order,
             } => {
-                let storage = self.ty(address);
-                let value = self.storage_value(self.get(value), storage);
-                let value = self.byte_order(self.storage_type(storage), order, value);
-                let address = self.get(address);
-                self.builder
-                    .ins()
-                    .store(MemFlagsData::new(), value, address, 0);
+                self.store_at(self.ty(address), self.get(value), self.get(address), order);
                 return;
             }
             Instruction::ArrayEqual { dest, left, right } => {
@@ -616,12 +751,19 @@ impl Emitter<'_, '_> {
             } => {
                 let slot = self.arrays[array];
                 let stride = self.function.arrays[array].stride(self.ir) as i32;
+                let ty = self.function.arrays[array].element;
                 for (index, &element) in elements.iter().enumerate() {
-                    let value =
-                        self.storage_value(self.get(element), self.function.arrays[array].element);
-                    self.builder
-                        .ins()
-                        .stack_store(types::I64, value, slot, index as i32 * stride);
+                    let offset = index as i32 * stride;
+                    let value = self.get(element);
+                    if self.ir.indirect_struct(ty).is_some() {
+                        let address = self.builder.ins().stack_addr(types::I64, slot, offset);
+                        self.copy_struct(ty, address, value);
+                    } else {
+                        let bits = self.storage_value(value, ty);
+                        self.builder
+                            .ins()
+                            .stack_store(types::I64, bits, slot, offset);
+                    }
                 }
                 return;
             }
@@ -666,7 +808,6 @@ impl Emitter<'_, '_> {
         if info.length == 0 {
             return;
         }
-        let value = self.storage_value(value, info.element);
         let loop_block = self.builder.create_block();
         let exit = self.builder.create_block();
         let cursor = self.builder.append_block_param(loop_block, types::I64);
@@ -680,9 +821,7 @@ impl Emitter<'_, '_> {
         );
         self.builder.ins().jump(loop_block, &[base.into()]);
         self.builder.switch_to_block(loop_block);
-        self.builder
-            .ins()
-            .store(MemFlagsData::new(), value, cursor, 0);
+        self.store_at(info.element, value, cursor, ByteOrder::Little);
         let next = self
             .builder
             .ins()

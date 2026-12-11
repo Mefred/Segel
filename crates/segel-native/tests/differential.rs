@@ -1301,7 +1301,6 @@ fn llvm_backend_struct_set_field_matches_model() {
 }
 
 #[cfg(feature = "llvm")]
-#[ignore = "Struct/Field instructions not yet supported in IR->LLVM lowering"]
 #[test]
 fn llvm_backend_nonpacked_struct_matches_model() {
     compare_llvm(
@@ -2053,6 +2052,79 @@ fn shared_packed_struct_arrays_and_slices_keep_exact_element_stride() {
         pub fn main() -> i32 {
             var pairs = [Pair { left: 1, right: 2 }; 1];
             pairs[1].left = fail();
+            return 0;
+        }
+        "#,
+        shared_profiles(),
+    );
+}
+
+#[test]
+fn shared_nested_struct_snapshots_survive_moves_and_mixed_abi() {
+    let source = r#"
+        struct Amount { kind: u8, value: u64 }
+        struct Flags { open: bool, code: u8 }
+        struct Packet { marker: u8, amount: Amount, flags: Flags, tail: u64 }
+        fn new_packet(value: u64, code: u8) -> Packet {
+            return Packet { tail: 65535, flags: Flags { open: true, code: code },
+                            amount: Amount { kind: 99, value: value }, marker: 17 };
+        }
+        fn advance(a: u64, b: u64, c: u64, d: u64, e: u64, packet: Packet, count: u64) -> Packet {
+            if (count == 0) {
+                assert(a == 1 && b == 2 && c == 3 && d == 4 && e == 5);
+                return packet;
+            }
+            var output = packet;
+            output.amount.value += 1;
+            output.flags.open = !output.flags.open;
+            return advance(a, b, c, d, e, output, count - 1);
+        }
+        fn adjust(packets: &mut [Packet], input: Packet) -> Packet {
+            let saved = packets[0];
+            packets[1].amount.value += input.amount.value;
+            packets[0] = input;
+            return saved;
+        }
+        pub fn main() -> i32 {
+            var records = [new_packet(10, 32); 4];
+            let explicit = [new_packet(1, 2), new_packet(3, 4)];
+            records[1] = explicit[0];
+            let input = advance(1, 2, 3, 4, 5, explicit[1], 3);
+            let previous = adjust(&mut records[1..3], input);
+            assert(previous.amount.value == 1 && previous.amount.kind == 99);
+            assert(previous.flags.open && previous.flags.code == 2);
+            assert(records[0].amount.value == 10 && records[0].tail == 65535);
+            assert(records[1].amount.value == 6 && !records[1].flags.open);
+            assert(records[2].amount.value == 16 && records[2].marker == 17);
+            assert(records[3].amount.value == 10 && records[3].flags.code == 32);
+            var last = previous;
+            for (i in 4..10u64) {
+                let item = new_packet(i, 22);
+                assert(last.amount.value + 1 == item.amount.value || i == 4);
+                last = item;
+            }
+            assert(last.amount.value == 9);
+            return 42;
+        }
+    "#;
+    let mut profiles = shared_profiles();
+    if cfg!(feature = "llvm") {
+        for name in ["new_packet", "advance", "adjust", "main"] {
+            let mut mode = BuildOptions::new(Optimization::Speed);
+            mode.function_backend
+                .insert(name.into(), segel_native::Backend::Llvm);
+            profiles.push(mode);
+        }
+    }
+    compare_shared(source, profiles);
+    compare_shared(
+        r#"
+        struct Member { a: u8, wide: u64 }
+        struct Parent { member: Member, tail: bool }
+        fn fail() -> u64 = 1 / 0;
+        pub fn main() -> i32 {
+            var parents = [Parent { member: Member { a: 3, wide: 7 }, tail: true }; 1];
+            parents[1].member.wide = fail();
             return 0;
         }
         "#,

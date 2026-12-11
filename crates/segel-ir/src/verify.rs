@@ -1,6 +1,10 @@
-use std::{collections::BTreeMap, error::Error, fmt};
+use std::{
+    collections::{BTreeMap, HashSet},
+    error::Error,
+    fmt,
+};
 
-use segel_core::{Binary, ByteOrder, Type, Unary, ViewType};
+use segel_core::{Binary, ByteOrder, Layout, Type, Unary, ViewType};
 
 use crate::{
     Block, Instruction as Inst, IrFunction, MemoryBase, Module, Terminator, Value, ValueType,
@@ -35,6 +39,57 @@ impl Error for VerifyError {}
 
 type Result<T> = std::result::Result<T, VerifyError>;
 
+fn valid_struct_layouts(module: &Module) -> bool {
+    fn verify(
+        module: &Module,
+        id: usize,
+        depth: u8,
+        heights: &mut [u8],
+        active: &mut [bool],
+    ) -> Option<u8> {
+        let structure = module.structs.get(id)?.as_ref()?;
+        if depth >= 32 || active[id] || structure.fields.len() > 64 {
+            return None;
+        }
+        if heights[id] != 0 {
+            return (depth + heights[id] <= 32).then_some(heights[id]);
+        }
+        active[id] = true;
+        let mut height = 1;
+        let mut layout = Layout { size: 0, align: 1 };
+        let mut names = HashSet::new();
+        for field in &structure.fields {
+            if !names.insert(&field.name) {
+                return None;
+            }
+            if let Type::Struct(member) = field.ty {
+                height =
+                    height.max(1 + verify(module, member as usize, depth + 1, heights, active)?);
+            } else if !is_scalar(field.ty) {
+                return None;
+            }
+            let (offset, next) = layout.append_field(module.storage_layout(field.ty))?;
+            if offset != field.offset || next.size > 512 {
+                return None;
+            }
+            layout = next;
+        }
+        let final_layout = layout.finish_struct()?;
+        if final_layout.size != structure.size || final_layout.align != structure.align {
+            return None;
+        }
+        active[id] = false;
+        heights[id] = height;
+        Some(height)
+    }
+
+    let mut heights = vec![0; module.structs.len()];
+    let mut active = vec![false; module.structs.len()];
+    module.structs.iter().enumerate().all(|(id, structure)| {
+        structure.is_none() || verify(module, id, 0, &mut heights, &mut active).is_some()
+    })
+}
+
 impl Module {
     pub fn verify(&self) -> Result<()> {
         if let Some(entry) = self.entry
@@ -50,17 +105,12 @@ impl Module {
                 message: "entry must name a function with signature () -> i32".into(),
             });
         }
-        if self
-            .structs
-            .iter()
-            .flatten()
-            .any(|layout| layout.packed_size().is_none())
-        {
+        if !valid_struct_layouts(self) {
             return Err(VerifyError {
                 function: None,
                 block: None,
                 instruction: None,
-                message: "invalid packed struct layout".into(),
+                message: "invalid inline struct layout".into(),
             });
         }
         if self.enums.iter().flatten().any(|layout| {
@@ -334,7 +384,7 @@ impl<'a> Verifier<'a> {
 
     fn is_register(&self, ty: Type) -> bool {
         is_scalar(ty)
-            || self.module.packed_struct(ty).is_some()
+            || self.module.struct_type(ty).is_some()
             || self.module.inline_enum(ty).is_some()
     }
 
@@ -351,13 +401,13 @@ impl<'a> Verifier<'a> {
         Err(self.error("operation requires an inline enum"))
     }
 
-    fn packed(&self, value: ValueType) -> Result<&segel_core::StructType> {
+    fn structure(&self, value: ValueType) -> Result<&segel_core::StructType> {
         if let ValueType::Scalar(ty) = value
-            && let Some(layout) = self.module.packed_struct(ty)
+            && let Some(layout) = self.module.struct_type(ty)
         {
             return Ok(layout);
         }
-        Err(self.error("operation requires a packed struct"))
+        Err(self.error("operation requires a struct"))
     }
 
     fn verify_instruction(&self, instruction: &Inst) -> Result<()> {
@@ -489,7 +539,7 @@ impl<'a> Verifier<'a> {
                 self.expect_type(dest, ty)
             }
             Inst::PackStruct { dest, ref fields } => {
-                let layout = self.packed(self.value_type(dest)?)?;
+                let layout = self.structure(self.value_type(dest)?)?;
                 self.require(
                     fields.len() == layout.fields.len(),
                     "incorrect number of struct fields",
@@ -500,7 +550,7 @@ impl<'a> Verifier<'a> {
                 Ok(())
             }
             Inst::ExtractField { dest, base, field } => {
-                let layout = self.packed(self.operand(base)?)?;
+                let layout = self.structure(self.operand(base)?)?;
                 let field = layout
                     .fields
                     .get(field)
@@ -514,7 +564,7 @@ impl<'a> Verifier<'a> {
                 value,
             } => {
                 let ty = self.operand(base)?;
-                let layout = self.packed(ty)?;
+                let layout = self.structure(ty)?;
                 let field = layout
                     .fields
                     .get(field)
@@ -644,8 +694,8 @@ impl<'a> Verifier<'a> {
             }
             Inst::ArrayEqual { dest, left, right } => {
                 self.require(
-                    self.array(left)? == self.array(right)?,
-                    "array comparison requires identical layouts",
+                    self.array(left)? == self.array(right)? && is_scalar(self.array(left)?.element),
+                    "array comparison requires identical scalar layouts",
                 )?;
                 self.expect_type(dest, Scalar(Type::Bool))
             }
@@ -894,6 +944,24 @@ mod tests {
         assert_eq!(
             module.verify().unwrap_err().message,
             "variant payload does not match its declaration"
+        );
+    }
+
+    #[test]
+    fn rejects_overlapping_and_recursive_struct_layouts() {
+        let mut module = lowered(
+            "struct A { marker: u8, bits: u64 } struct B { data: A, tail: u8 } fn f(x: B) -> u64 = x.data.bits;",
+        );
+        let mut overlapping = module.clone();
+        overlapping.structs[0].as_mut().unwrap().fields[1].offset = 1;
+        assert_eq!(
+            overlapping.verify().unwrap_err().message,
+            "invalid inline struct layout"
+        );
+        module.structs[0].as_mut().unwrap().fields[0].ty = Type::Struct(1);
+        assert_eq!(
+            module.verify().unwrap_err().message,
+            "invalid inline struct layout"
         );
     }
 
