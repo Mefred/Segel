@@ -1,0 +1,615 @@
+{
+  "platform": "Linux-7.2.11-arch1-1-x86_64-with-glibc2.44",
+  "cpu": 8,
+  "cpu_ticks_per_second": 100,
+  "compiler_sha256": "24e2721cfe122e714785ed804556376a8b3286d46c68715e7519898694b3436c",
+  "clang": "clang version 23.1.3",
+  "unrelated_functions": 4096,
+  "module_sha256": {
+    "app": "4a2373b560f14160fc4e4e4b829057c4af469d7adc3d96c82acb941ac7791aeb",
+    "hot": "5f6407afe583e8af4b473b92822417b1a491b4abd3f327bc49d2d440f1af0c9e",
+    "tail": "c1323f02ded1423af296e05da1480bbf36b5c766ae5af383c620870b2f65950f"
+  },
+  "samples": [
+    {
+      "order": [
+        "change profile",
+        "inside island",
+        "outside island",
+        "no-op"
+      ],
+      "stages": {
+        "initial": {
+          "build_ns": 145720392,
+          "process_tree_cpu_ticks": 13,
+          "hits": 0,
+          "result": 10,
+          "elf_bytes": 229288,
+          "sha256": "c1dcc60ee7f5111647a05b07e0fef21c26e3b2f1c3d1dca4a57f2b4a0c6091b3"
+        },
+        "change profile": {
+          "build_ns": 110925152,
+          "process_tree_cpu_ticks": 9,
+          "hits": 0,
+          "result": 10,
+          "elf_bytes": 233496,
+          "sha256": "7bdfb10e923374296b6168b9fe362424a75714e3a6769e93a9afe4f94692dc9f"
+        },
+        "inside island": {
+          "build_ns": 138240412,
+          "process_tree_cpu_ticks": 14,
+          "hits": 0,
+          "result": 12,
+          "elf_bytes": 229288,
+          "sha256": "9cd0d73ddb9dbf215ed515122e325bca8517c17bcc80a308aa7cfb0642302092"
+        },
+        "outside island": {
+          "build_ns": 107213810,
+          "process_tree_cpu_ticks": 12,
+          "hits": 1,
+          "result": 16,
+          "elf_bytes": 229288,
+          "sha256": "88aad29052ab32b6ec942fd06226abbd72f5c415cb0ac8a8d5e5b527a734ad81"
+        },
+        "no-op": {
+          "build_ns": 108984288,
+          "process_tree_cpu_ticks": 9,
+          "hits": 1,
+          "result": 10,
+          "elf_bytes": 229288,
+          "sha256": "c1dcc60ee7f5111647a05b07e0fef21c26e3b2f1c3d1dca4a57f2b4a0c6091b3"
+        }
+      }
+    },
+    {
+      "order": [
+        "no-op",
+        "change profile",
+        "outside island",
+        "inside island"
+      ],
+      "stages": {
+        "initial": {
+          "build_ns": 147978647,
+          "process_tree_cpu_ticks": 12,
+          "hits": 0,
+          "result": 10,
+          "elf_bytes": 229288,
+          "sha256": "c1dcc60ee7f5111647a05b07e0fef21c26e3b2f1c3d1dca4a57f2b4a0c6091b3"
+        },
+        "no-op": {
+          "build_ns": 105871773,
+          "process_tree_cpu_ticks": 11,
+          "hits": 1,
+          "result": 10,
+          "elf_bytes": 229288,
+          "sha256": "c1dcc60ee7f5111647a05b07e0fef21c26e3b2f1c3d1dca4a57f2b4a0c6091b3"
+        },
+        "change profile": {
+          "build_ns": 113194576,
+          "process_tree_cpu_ticks": 11,
+          "hits": 0,
+          "result": 10,
+          "elf_bytes": 233496,
+          "sha256": "7bdfb10e923374296b6168b9fe362424a75714e3a6769e93a9afe4f94692dc9f"
+        },
+        "outside island": {
+          "build_ns": 106665101,
+          "process_tree_cpu_ticks": 12,
+          "hits": 1,
+          "result": 16,
+          "elf_bytes": 229288,
+          "sha256": "88aad29052ab32b6ec942fd06226abbd72f5c415cb0ac8a8d5e5b527a734ad81"
+        },
+        "inside island": {
+          "build_ns": 137668806,
+          "process_tree_cpu_ticks": 13,
+          "hits": 0,
+          "result": 12,
+          "elf_bytes": 229288,
+          "sha256": "9cd0d73ddb9dbf215ed515122e325bca8517c17bcc80a308aa7cfb0642302092"
+        }
+      }
+    },
+    {
+      "order": [
+        "change profile",
+        "outside island",
+        "inside island",
+        "no-op"
+      ],
+      "stages": {
+        "initial": {
+          "build_ns": 152480201,
+          "process_tree_cpu_ticks": 13,
+          "hits": 0,
+          "result": 10,
+          "elf_bytes": 229288,
+          "sha256": "c1dcc60ee7f5111647a05b07e0fef21c26e3b2f1c3d1dca4a57f2b4a0c6091b3"
+        },
+        "change profile": {
+          "build_ns": 115120853,
+          "process_tree_cpu_ticks": 11,
+          "hits": 0,
+          "result": 10,
+          "elf_bytes": 233496,
+          "sha256": "7bdfb10e923374296b6168b9fe362424a75714e3a6769e93a9afe4f94692dc9f"
+        },
+        "outside island": {
+          "build_ns": 106255147,
+          "process_tree_cpu_ticks": 10,
+          "hits": 1,
+          "result": 16,
+          "elf_bytes": 229288,
+          "sha256": "88aad29052ab32b6ec942fd06226abbd72f5c415cb0ac8a8d5e5b527a734ad81"
+        },
+        "inside island": {
+          "build_ns": 135327260,
+          "process_tree_cpu_ticks": 13,
+          "hits": 0,
+          "result": 12,
+          "elf_bytes": 229288,
+          "sha256": "9cd0d73ddb9dbf215ed515122e325bca8517c17bcc80a308aa7cfb0642302092"
+        },
+        "no-op": {
+          "build_ns": 105942789,
+          "process_tree_cpu_ticks": 12,
+          "hits": 1,
+          "result": 10,
+          "elf_bytes": 229288,
+          "sha256": "c1dcc60ee7f5111647a05b07e0fef21c26e3b2f1c3d1dca4a57f2b4a0c6091b3"
+        }
+      }
+    },
+    {
+      "order": [
+        "no-op",
+        "outside island",
+        "inside island",
+        "change profile"
+      ],
+      "stages": {
+        "initial": {
+          "build_ns": 147516689,
+          "process_tree_cpu_ticks": 12,
+          "hits": 0,
+          "result": 10,
+          "elf_bytes": 229288,
+          "sha256": "c1dcc60ee7f5111647a05b07e0fef21c26e3b2f1c3d1dca4a57f2b4a0c6091b3"
+        },
+        "no-op": {
+          "build_ns": 107373134,
+          "process_tree_cpu_ticks": 11,
+          "hits": 1,
+          "result": 10,
+          "elf_bytes": 229288,
+          "sha256": "c1dcc60ee7f5111647a05b07e0fef21c26e3b2f1c3d1dca4a57f2b4a0c6091b3"
+        },
+        "outside island": {
+          "build_ns": 106187489,
+          "process_tree_cpu_ticks": 11,
+          "hits": 1,
+          "result": 16,
+          "elf_bytes": 229288,
+          "sha256": "88aad29052ab32b6ec942fd06226abbd72f5c415cb0ac8a8d5e5b527a734ad81"
+        },
+        "inside island": {
+          "build_ns": 136179984,
+          "process_tree_cpu_ticks": 13,
+          "hits": 0,
+          "result": 12,
+          "elf_bytes": 229288,
+          "sha256": "9cd0d73ddb9dbf215ed515122e325bca8517c17bcc80a308aa7cfb0642302092"
+        },
+        "change profile": {
+          "build_ns": 113031465,
+          "process_tree_cpu_ticks": 11,
+          "hits": 0,
+          "result": 10,
+          "elf_bytes": 233496,
+          "sha256": "7bdfb10e923374296b6168b9fe362424a75714e3a6769e93a9afe4f94692dc9f"
+        }
+      }
+    },
+    {
+      "order": [
+        "change profile",
+        "outside island",
+        "no-op",
+        "inside island"
+      ],
+      "stages": {
+        "initial": {
+          "build_ns": 140077017,
+          "process_tree_cpu_ticks": 12,
+          "hits": 0,
+          "result": 10,
+          "elf_bytes": 229288,
+          "sha256": "c1dcc60ee7f5111647a05b07e0fef21c26e3b2f1c3d1dca4a57f2b4a0c6091b3"
+        },
+        "change profile": {
+          "build_ns": 108066727,
+          "process_tree_cpu_ticks": 10,
+          "hits": 0,
+          "result": 10,
+          "elf_bytes": 233496,
+          "sha256": "7bdfb10e923374296b6168b9fe362424a75714e3a6769e93a9afe4f94692dc9f"
+        },
+        "outside island": {
+          "build_ns": 107085831,
+          "process_tree_cpu_ticks": 11,
+          "hits": 1,
+          "result": 16,
+          "elf_bytes": 229288,
+          "sha256": "88aad29052ab32b6ec942fd06226abbd72f5c415cb0ac8a8d5e5b527a734ad81"
+        },
+        "no-op": {
+          "build_ns": 109795782,
+          "process_tree_cpu_ticks": 10,
+          "hits": 1,
+          "result": 10,
+          "elf_bytes": 229288,
+          "sha256": "c1dcc60ee7f5111647a05b07e0fef21c26e3b2f1c3d1dca4a57f2b4a0c6091b3"
+        },
+        "inside island": {
+          "build_ns": 133912260,
+          "process_tree_cpu_ticks": 15,
+          "hits": 0,
+          "result": 12,
+          "elf_bytes": 229288,
+          "sha256": "9cd0d73ddb9dbf215ed515122e325bca8517c17bcc80a308aa7cfb0642302092"
+        }
+      }
+    },
+    {
+      "order": [
+        "outside island",
+        "no-op",
+        "change profile",
+        "inside island"
+      ],
+      "stages": {
+        "initial": {
+          "build_ns": 147085368,
+          "process_tree_cpu_ticks": 13,
+          "hits": 0,
+          "result": 10,
+          "elf_bytes": 229288,
+          "sha256": "c1dcc60ee7f5111647a05b07e0fef21c26e3b2f1c3d1dca4a57f2b4a0c6091b3"
+        },
+        "outside island": {
+          "build_ns": 108656728,
+          "process_tree_cpu_ticks": 11,
+          "hits": 1,
+          "result": 16,
+          "elf_bytes": 229288,
+          "sha256": "88aad29052ab32b6ec942fd06226abbd72f5c415cb0ac8a8d5e5b527a734ad81"
+        },
+        "no-op": {
+          "build_ns": 117903370,
+          "process_tree_cpu_ticks": 12,
+          "hits": 1,
+          "result": 10,
+          "elf_bytes": 229288,
+          "sha256": "c1dcc60ee7f5111647a05b07e0fef21c26e3b2f1c3d1dca4a57f2b4a0c6091b3"
+        },
+        "change profile": {
+          "build_ns": 128922499,
+          "process_tree_cpu_ticks": 13,
+          "hits": 0,
+          "result": 10,
+          "elf_bytes": 233496,
+          "sha256": "7bdfb10e923374296b6168b9fe362424a75714e3a6769e93a9afe4f94692dc9f"
+        },
+        "inside island": {
+          "build_ns": 129331861,
+          "process_tree_cpu_ticks": 12,
+          "hits": 0,
+          "result": 12,
+          "elf_bytes": 229288,
+          "sha256": "9cd0d73ddb9dbf215ed515122e325bca8517c17bcc80a308aa7cfb0642302092"
+        }
+      }
+    },
+    {
+      "order": [
+        "inside island",
+        "outside island",
+        "no-op",
+        "change profile"
+      ],
+      "stages": {
+        "initial": {
+          "build_ns": 145461686,
+          "process_tree_cpu_ticks": 13,
+          "hits": 0,
+          "result": 10,
+          "elf_bytes": 229288,
+          "sha256": "c1dcc60ee7f5111647a05b07e0fef21c26e3b2f1c3d1dca4a57f2b4a0c6091b3"
+        },
+        "inside island": {
+          "build_ns": 135960476,
+          "process_tree_cpu_ticks": 13,
+          "hits": 0,
+          "result": 12,
+          "elf_bytes": 229288,
+          "sha256": "9cd0d73ddb9dbf215ed515122e325bca8517c17bcc80a308aa7cfb0642302092"
+        },
+        "outside island": {
+          "build_ns": 105935215,
+          "process_tree_cpu_ticks": 10,
+          "hits": 1,
+          "result": 16,
+          "elf_bytes": 229288,
+          "sha256": "88aad29052ab32b6ec942fd06226abbd72f5c415cb0ac8a8d5e5b527a734ad81"
+        },
+        "no-op": {
+          "build_ns": 105170062,
+          "process_tree_cpu_ticks": 11,
+          "hits": 1,
+          "result": 10,
+          "elf_bytes": 229288,
+          "sha256": "c1dcc60ee7f5111647a05b07e0fef21c26e3b2f1c3d1dca4a57f2b4a0c6091b3"
+        },
+        "change profile": {
+          "build_ns": 109860596,
+          "process_tree_cpu_ticks": 12,
+          "hits": 0,
+          "result": 10,
+          "elf_bytes": 233496,
+          "sha256": "7bdfb10e923374296b6168b9fe362424a75714e3a6769e93a9afe4f94692dc9f"
+        }
+      }
+    },
+    {
+      "order": [
+        "outside island",
+        "inside island",
+        "change profile",
+        "no-op"
+      ],
+      "stages": {
+        "initial": {
+          "build_ns": 145831194,
+          "process_tree_cpu_ticks": 13,
+          "hits": 0,
+          "result": 10,
+          "elf_bytes": 229288,
+          "sha256": "c1dcc60ee7f5111647a05b07e0fef21c26e3b2f1c3d1dca4a57f2b4a0c6091b3"
+        },
+        "outside island": {
+          "build_ns": 106183307,
+          "process_tree_cpu_ticks": 10,
+          "hits": 1,
+          "result": 16,
+          "elf_bytes": 229288,
+          "sha256": "88aad29052ab32b6ec942fd06226abbd72f5c415cb0ac8a8d5e5b527a734ad81"
+        },
+        "inside island": {
+          "build_ns": 129394121,
+          "process_tree_cpu_ticks": 13,
+          "hits": 0,
+          "result": 12,
+          "elf_bytes": 229288,
+          "sha256": "9cd0d73ddb9dbf215ed515122e325bca8517c17bcc80a308aa7cfb0642302092"
+        },
+        "change profile": {
+          "build_ns": 106223485,
+          "process_tree_cpu_ticks": 11,
+          "hits": 0,
+          "result": 10,
+          "elf_bytes": 233496,
+          "sha256": "7bdfb10e923374296b6168b9fe362424a75714e3a6769e93a9afe4f94692dc9f"
+        },
+        "no-op": {
+          "build_ns": 104748407,
+          "process_tree_cpu_ticks": 10,
+          "hits": 1,
+          "result": 10,
+          "elf_bytes": 229288,
+          "sha256": "c1dcc60ee7f5111647a05b07e0fef21c26e3b2f1c3d1dca4a57f2b4a0c6091b3"
+        }
+      }
+    },
+    {
+      "order": [
+        "no-op",
+        "inside island",
+        "change profile",
+        "outside island"
+      ],
+      "stages": {
+        "initial": {
+          "build_ns": 140387932,
+          "process_tree_cpu_ticks": 12,
+          "hits": 0,
+          "result": 10,
+          "elf_bytes": 229288,
+          "sha256": "c1dcc60ee7f5111647a05b07e0fef21c26e3b2f1c3d1dca4a57f2b4a0c6091b3"
+        },
+        "no-op": {
+          "build_ns": 107069624,
+          "process_tree_cpu_ticks": 11,
+          "hits": 1,
+          "result": 10,
+          "elf_bytes": 229288,
+          "sha256": "c1dcc60ee7f5111647a05b07e0fef21c26e3b2f1c3d1dca4a57f2b4a0c6091b3"
+        },
+        "inside island": {
+          "build_ns": 130380496,
+          "process_tree_cpu_ticks": 12,
+          "hits": 0,
+          "result": 12,
+          "elf_bytes": 229288,
+          "sha256": "9cd0d73ddb9dbf215ed515122e325bca8517c17bcc80a308aa7cfb0642302092"
+        },
+        "change profile": {
+          "build_ns": 108748836,
+          "process_tree_cpu_ticks": 10,
+          "hits": 0,
+          "result": 10,
+          "elf_bytes": 233496,
+          "sha256": "7bdfb10e923374296b6168b9fe362424a75714e3a6769e93a9afe4f94692dc9f"
+        },
+        "outside island": {
+          "build_ns": 111513894,
+          "process_tree_cpu_ticks": 10,
+          "hits": 1,
+          "result": 16,
+          "elf_bytes": 229288,
+          "sha256": "88aad29052ab32b6ec942fd06226abbd72f5c415cb0ac8a8d5e5b527a734ad81"
+        }
+      }
+    },
+    {
+      "order": [
+        "inside island",
+        "change profile",
+        "no-op",
+        "outside island"
+      ],
+      "stages": {
+        "initial": {
+          "build_ns": 150006112,
+          "process_tree_cpu_ticks": 13,
+          "hits": 0,
+          "result": 10,
+          "elf_bytes": 229288,
+          "sha256": "c1dcc60ee7f5111647a05b07e0fef21c26e3b2f1c3d1dca4a57f2b4a0c6091b3"
+        },
+        "inside island": {
+          "build_ns": 136955614,
+          "process_tree_cpu_ticks": 13,
+          "hits": 0,
+          "result": 12,
+          "elf_bytes": 229288,
+          "sha256": "9cd0d73ddb9dbf215ed515122e325bca8517c17bcc80a308aa7cfb0642302092"
+        },
+        "change profile": {
+          "build_ns": 117612254,
+          "process_tree_cpu_ticks": 11,
+          "hits": 0,
+          "result": 10,
+          "elf_bytes": 233496,
+          "sha256": "7bdfb10e923374296b6168b9fe362424a75714e3a6769e93a9afe4f94692dc9f"
+        },
+        "no-op": {
+          "build_ns": 123232553,
+          "process_tree_cpu_ticks": 11,
+          "hits": 1,
+          "result": 10,
+          "elf_bytes": 229288,
+          "sha256": "c1dcc60ee7f5111647a05b07e0fef21c26e3b2f1c3d1dca4a57f2b4a0c6091b3"
+        },
+        "outside island": {
+          "build_ns": 110262646,
+          "process_tree_cpu_ticks": 11,
+          "hits": 1,
+          "result": 16,
+          "elf_bytes": 229288,
+          "sha256": "88aad29052ab32b6ec942fd06226abbd72f5c415cb0ac8a8d5e5b527a734ad81"
+        }
+      }
+    },
+    {
+      "order": [
+        "inside island",
+        "change profile",
+        "no-op",
+        "outside island"
+      ],
+      "stages": {
+        "initial": {
+          "build_ns": 140862663,
+          "process_tree_cpu_ticks": 12,
+          "hits": 0,
+          "result": 10,
+          "elf_bytes": 229288,
+          "sha256": "c1dcc60ee7f5111647a05b07e0fef21c26e3b2f1c3d1dca4a57f2b4a0c6091b3"
+        },
+        "inside island": {
+          "build_ns": 132292562,
+          "process_tree_cpu_ticks": 14,
+          "hits": 0,
+          "result": 12,
+          "elf_bytes": 229288,
+          "sha256": "9cd0d73ddb9dbf215ed515122e325bca8517c17bcc80a308aa7cfb0642302092"
+        },
+        "change profile": {
+          "build_ns": 123385690,
+          "process_tree_cpu_ticks": 12,
+          "hits": 0,
+          "result": 10,
+          "elf_bytes": 233496,
+          "sha256": "7bdfb10e923374296b6168b9fe362424a75714e3a6769e93a9afe4f94692dc9f"
+        },
+        "no-op": {
+          "build_ns": 112399364,
+          "process_tree_cpu_ticks": 10,
+          "hits": 1,
+          "result": 10,
+          "elf_bytes": 229288,
+          "sha256": "c1dcc60ee7f5111647a05b07e0fef21c26e3b2f1c3d1dca4a57f2b4a0c6091b3"
+        },
+        "outside island": {
+          "build_ns": 105649265,
+          "process_tree_cpu_ticks": 11,
+          "hits": 1,
+          "result": 16,
+          "elf_bytes": 229288,
+          "sha256": "88aad29052ab32b6ec942fd06226abbd72f5c415cb0ac8a8d5e5b527a734ad81"
+        }
+      }
+    },
+    {
+      "order": [
+        "change profile",
+        "inside island",
+        "outside island",
+        "no-op"
+      ],
+      "stages": {
+        "initial": {
+          "build_ns": 140223669,
+          "process_tree_cpu_ticks": 12,
+          "hits": 0,
+          "result": 10,
+          "elf_bytes": 229288,
+          "sha256": "c1dcc60ee7f5111647a05b07e0fef21c26e3b2f1c3d1dca4a57f2b4a0c6091b3"
+        },
+        "change profile": {
+          "build_ns": 108852350,
+          "process_tree_cpu_ticks": 11,
+          "hits": 0,
+          "result": 10,
+          "elf_bytes": 233496,
+          "sha256": "7bdfb10e923374296b6168b9fe362424a75714e3a6769e93a9afe4f94692dc9f"
+        },
+        "inside island": {
+          "build_ns": 137316699,
+          "process_tree_cpu_ticks": 13,
+          "hits": 0,
+          "result": 12,
+          "elf_bytes": 229288,
+          "sha256": "9cd0d73ddb9dbf215ed515122e325bca8517c17bcc80a308aa7cfb0642302092"
+        },
+        "outside island": {
+          "build_ns": 106063547,
+          "process_tree_cpu_ticks": 10,
+          "hits": 1,
+          "result": 16,
+          "elf_bytes": 229288,
+          "sha256": "88aad29052ab32b6ec942fd06226abbd72f5c415cb0ac8a8d5e5b527a734ad81"
+        },
+        "no-op": {
+          "build_ns": 105432965,
+          "process_tree_cpu_ticks": 11,
+          "hits": 1,
+          "result": 10,
+          "elf_bytes": 229288,
+          "sha256": "c1dcc60ee7f5111647a05b07e0fef21c26e3b2f1c3d1dca4a57f2b4a0c6091b3"
+        }
+      }
+    }
+  ]
+}

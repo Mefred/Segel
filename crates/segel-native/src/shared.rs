@@ -188,7 +188,11 @@ fn plan(ir: &IrModule, options: &BuildOptions) -> (Vec<u8>, [Partition; PROFILES
     (groups, partitions)
 }
 
-pub(crate) fn objects(ir: &IrModule, options: &BuildOptions) -> Result<Vec<Vec<u8>>> {
+pub(crate) fn objects(
+    ir: &IrModule,
+    options: &BuildOptions,
+    #[allow(unused_mut, unused_variables)] mut cache: Option<&mut crate::NativeCache>,
+) -> Result<Vec<Vec<u8>>> {
     let (groups, partitions) = plan(ir, options);
     let mut objects = Vec::new();
     for (group, (&(backend, optimization), partition)) in
@@ -203,7 +207,13 @@ pub(crate) fn objects(ir: &IrModule, options: &BuildOptions) -> Result<Vec<Vec<u
             Backend::Llvm => {
                 #[cfg(feature = "llvm")]
                 {
-                    crate::llvm_backend::emit_partition(ir, included, partition, optimization)?
+                    crate::llvm_backend::emit_partition(
+                        ir,
+                        included,
+                        partition,
+                        optimization,
+                        cache.as_mut().map(|cache| &mut cache.llvm),
+                    )?
                 }
                 #[cfg(not(feature = "llvm"))]
                 return Err("LLVM backend requires the `llvm` feature".into());

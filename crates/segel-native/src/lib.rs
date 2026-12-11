@@ -130,7 +130,40 @@ pub fn object_with_options(checked: &CheckedModule, options: BuildOptions) -> Re
 
 pub fn objects_with_options(
     checked: &CheckedModule,
+    options: BuildOptions,
+) -> Result<Vec<Vec<u8>>> {
+    build_objects(checked, options, None)
+}
+
+/// Process-local reuse of LLVM partition objects. Linking runs for each build.
+#[derive(Default)]
+pub struct NativeCache {
+    #[cfg(feature = "llvm")]
+    llvm: llvm_backend::ObjectCache,
+}
+
+impl NativeCache {
+    /// Compile and link with the current cache. Returns the LLVM partition hits.
+    pub fn executable(
+        &mut self,
+        checked: &CheckedModule,
+        options: BuildOptions,
+        output: &Path,
+    ) -> Result<usize> {
+        #[cfg(feature = "llvm")]
+        let previous = self.llvm.hits();
+        link_executable(checked, options, output, Some(self))?;
+        #[cfg(feature = "llvm")]
+        return Ok(self.llvm.hits().wrapping_sub(previous));
+        #[cfg(not(feature = "llvm"))]
+        Ok(0)
+    }
+}
+
+fn build_objects(
+    checked: &CheckedModule,
     mut options: BuildOptions,
+    cache: Option<&mut NativeCache>,
 ) -> Result<Vec<Vec<u8>>> {
     let entry = checked
         .entry()
@@ -173,7 +206,7 @@ pub fn objects_with_options(
         segel_ir::optimize::functions(&mut ir, |name| {
             options.optimization_for(name) == Optimization::Speed
         });
-        return shared::objects(&ir, &options);
+        return shared::objects(&ir, &options, cache);
     }
     legacy_objects(checked, options, entry)
 }
@@ -365,6 +398,15 @@ pub fn executable_with_options(
     options: BuildOptions,
     output: &Path,
 ) -> Result<()> {
+    link_executable(checked, options, output, None)
+}
+
+fn link_executable(
+    checked: &CheckedModule,
+    options: BuildOptions,
+    output: &Path,
+    cache: Option<&mut NativeCache>,
+) -> Result<()> {
     if !cfg!(all(target_os = "linux", target_arch = "x86_64")) {
         return Err("native executable linking requires an x86-64 Linux host".into());
     }
@@ -377,7 +419,7 @@ pub fn executable_with_options(
         .tempdir_in(parent)?;
     let startup = staging.path().join("startup.S");
     let executable = staging.path().join("program");
-    let objects = objects_with_options(checked, options)?;
+    let objects = build_objects(checked, options, cache)?;
     let mut object_paths = Vec::new();
     for (i, bytes) in objects.iter().enumerate() {
         let object_path = staging.path().join(format!("program{i}.o"));

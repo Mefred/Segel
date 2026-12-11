@@ -3,14 +3,19 @@ mod ir;
 mod project;
 mod session;
 
-use std::{collections::BTreeMap, env, fs, path::Path, process::ExitCode};
+use std::{
+    collections::BTreeMap,
+    env, fs,
+    path::{Path, PathBuf},
+    process::ExitCode,
+};
 
 use segel_core::{Span, Value};
 use segel_frontend::{Diagnostic, Module};
 use segel_model::{Failure, Limits};
 use segel_native::Optimization;
 
-const USAGE: &str = "Usage: segel check [--json] <file.sg|project.sgproject>\n       segel eval <file.sg|project.sgproject>\n       segel build [--no-opt] [--backend=cranelift|llvm] [--shared-ir] [--llvm-island=name] [--backend-fn=name:llvm|cranelift] [--opt-fn=name:speed|none] <file.sg|project.sgproject> -o <executable>\n       segel emit-ir [--json] [--opt] [--function=name] <file.sg|project.sgproject>\n       segel test-ir <file.sg|project.sgproject>  (reads JSON from stdin)\n       segel session [project.sgproject]\n       segel construct\n       segel build-graph [--no-opt] [--backend=cranelift|llvm] [--shared-ir] [--llvm-island=name] [--backend-fn=name:llvm|cranelift] [--opt-fn=name:speed|none] <snapshot.json> -o <executable>";
+const USAGE: &str = "Usage: segel check [--json] <file.sg|project.sgproject>\n       segel eval <file.sg|project.sgproject>\n       segel build [--no-opt] [--backend=cranelift|llvm] [--shared-ir] [--llvm-island=name] [--backend-fn=name:llvm|cranelift] [--opt-fn=name:speed|none] <file.sg|project.sgproject> -o <executable>\n       segel emit-ir [--json] [--opt] [--function=name] <file.sg|project.sgproject>\n       segel test-ir <file.sg|project.sgproject>  (reads JSON from stdin)\n       segel session [project.sgproject [--native-output executable]]\n       segel construct\n       segel build-graph [--no-opt] [--backend=cranelift|llvm] [--shared-ir] [--llvm-island=name] [--backend-fn=name:llvm|cranelift] [--opt-fn=name:speed|none] <snapshot.json> -o <executable>";
 
 fn main() -> ExitCode {
     match run(env::args_os().skip(1).collect()) {
@@ -20,7 +25,7 @@ fn main() -> ExitCode {
 }
 
 fn run(args: Vec<std::ffi::OsString>) -> Result<(), u8> {
-    if let [command, path] = args.as_slice()
+    if let [command, path, tail @ ..] = args.as_slice()
         && command == "session"
     {
         let path = Path::new(path);
@@ -28,8 +33,28 @@ fn run(args: Vec<std::ffi::OsString>) -> Result<(), u8> {
             eprintln!("{}: {error}", path.display());
             2
         })?;
-        return session::serve_project(project, std::io::stdin().lock(), std::io::stdout().lock())
-            .map_err(session_failure);
+        let native_output = match tail {
+            [] => None,
+            [flag, output] if flag == "--native-output" => {
+                let output = PathBuf::from(output);
+                if construction::conflicts_with_input(path, &output) || project.includes(&output) {
+                    eprintln!("native output must differ from project sources");
+                    return Err(2);
+                }
+                Some(output)
+            }
+            _ => {
+                eprintln!("Usage: segel session project.sgproject [--native-output executable]");
+                return Err(2);
+            }
+        };
+        return session::serve_project(
+            project,
+            native_output,
+            std::io::stdin().lock(),
+            std::io::stdout().lock(),
+        )
+        .map_err(session_failure);
     }
     if let [command] = args.as_slice()
         && (command == "session" || command == "construct")

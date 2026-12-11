@@ -2,6 +2,7 @@ use std::{
     cell::OnceCell,
     collections::BTreeMap,
     io::{self, BufRead, Read, Write},
+    path::PathBuf,
 };
 
 use segel_core::Span;
@@ -39,6 +40,13 @@ enum Command {
     ProjectSnapshot {
         version: u64,
     },
+    BuildNative {
+        version: u64,
+        #[serde(default)]
+        llvm_island: Option<String>,
+        #[serde(default)]
+        no_opt: bool,
+    },
     Edit {
         version: u64,
         edits: Vec<Edit>,
@@ -57,6 +65,11 @@ enum Command {
         names: Vec<String>,
         #[serde(default)]
         bodies: bool,
+    },
+    Find {
+        version: u64,
+        #[serde(default)]
+        prefix: String,
     },
     TestIr {
         version: u64,
@@ -90,6 +103,12 @@ struct ProjectEdit {
 struct Session {
     version: u64,
     document: Option<Document>,
+    native: Option<NativeBuild>,
+}
+
+struct NativeBuild {
+    output: PathBuf,
+    cache: segel_native::NativeCache,
 }
 
 enum Sources {
@@ -152,13 +171,18 @@ impl Document {
         }
     }
 
-    fn function_index(&self, module: &Module, name: &str) -> Option<usize> {
+    fn name_index(&self, module: &Module) -> &[usize] {
         let symbols = module.symbols();
-        let index = self.symbol_index.get_or_init(|| {
+        self.symbol_index.get_or_init(|| {
             let mut index: Vec<_> = (0..symbols.len()).collect();
             index.sort_unstable_by(|&a, &b| symbols[a].name.cmp(&symbols[b].name));
             index
-        });
+        })
+    }
+
+    fn function_index(&self, module: &Module, name: &str) -> Option<usize> {
+        let symbols = module.symbols();
+        let index = self.name_index(module);
         let found = index
             .binary_search_by(|&slot| symbols[slot].name.as_str().cmp(name))
             .ok()?;
@@ -172,6 +196,7 @@ pub(crate) fn serve(input: impl BufRead, output: impl Write) -> io::Result<()> {
 
 pub(crate) fn serve_project(
     project: Project,
+    native_output: Option<PathBuf>,
     input: impl BufRead,
     output: impl Write,
 ) -> io::Result<()> {
@@ -181,6 +206,10 @@ pub(crate) fn serve_project(
         Session {
             version: 1,
             document: Some(document),
+            native: native_output.map(|output| NativeBuild {
+                output,
+                cache: segel_native::NativeCache::default(),
+            }),
         },
         input,
         output,
@@ -261,10 +290,12 @@ impl Session {
             Command::Check { version }
             | Command::Symbols { version }
             | Command::ProjectSnapshot { version }
+            | Command::BuildNative { version, .. }
             | Command::Edit { version, .. }
             | Command::EditProject { version, .. }
             | Command::ReplaceBody { version, .. }
             | Command::Context { version, .. }
+            | Command::Find { version, .. }
             | Command::ProbeStreams { version, .. }
             | Command::TestIr { version, .. } => *version,
             Command::Open { .. } => unreachable!(),
@@ -276,7 +307,13 @@ impl Session {
             Command::Check { .. } => self.report(false),
             Command::Symbols { .. } => self.report(true),
             Command::ProjectSnapshot { .. } => self.project_snapshot(),
+            Command::BuildNative {
+                llvm_island,
+                no_opt,
+                ..
+            } => self.build_native(llvm_island, no_opt),
             Command::Context { names, bodies, .. } => self.context(names, bodies),
+            Command::Find { prefix, .. } => self.find(&prefix),
             Command::TestIr { batch, .. } => self.test_ir(batch),
             Command::ProbeStreams { input, chunk, .. } => self.probe_streams(&input, chunk),
             Command::Edit { edits, .. } => self.edit(edits),
@@ -284,6 +321,26 @@ impl Session {
             Command::ReplaceBody { function, body, .. } => self.replace_body(&function, &body),
             Command::Open { .. } => unreachable!(),
         }
+    }
+
+    fn find(&self, prefix: &str) -> Value {
+        let Some(document) = &self.document else {
+            return self.error("no_document");
+        };
+        let Ok(module) = &document.checked else {
+            return self.report(false);
+        };
+        let symbols = module.symbols();
+        let index = document.name_index(module);
+        let start = index.partition_point(|&slot| symbols[slot].name.as_str() < prefix);
+        let matches = &index[start..];
+        let count = matches.partition_point(|&slot| symbols[slot].name.starts_with(prefix));
+        let names: Vec<_> = matches[..count.min(32)]
+            .iter()
+            .map(|&slot| &symbols[slot].name)
+            .collect();
+        json!({"protocol": PROTOCOL, "version": self.version, "status": "ok",
+               "functions": names, "function_count": count})
     }
 
     fn project_snapshot(&self) -> Value {
@@ -298,6 +355,43 @@ impl Session {
         }
         json!({"protocol": PROTOCOL, "version": self.version, "status": "ok",
                "project": project.snapshot()})
+    }
+
+    fn build_native(&mut self, llvm_island: Option<String>, no_opt: bool) -> Value {
+        use segel_native::{Backend, BuildOptions, Optimization};
+
+        let Some(native) = &mut self.native else {
+            return self.error("native_output_not_configured");
+        };
+        let Some(document) = &self.document else {
+            return self.error("no_document");
+        };
+        let Ok(checked) = &document.checked else {
+            return self.report(false);
+        };
+        let options = BuildOptions {
+            backend: if llvm_island.is_some() {
+                Backend::Cranelift
+            } else {
+                Backend::Llvm
+            },
+            optimization: if no_opt {
+                Optimization::None
+            } else {
+                Optimization::Speed
+            },
+            llvm_island,
+            ..BuildOptions::default()
+        };
+        match native.cache.executable(checked, options, &native.output) {
+            Ok(hits) => json!({"protocol": PROTOCOL, "version": self.version, "status": "ok",
+                                "llvm_object_hits": hits}),
+            Err(error) => {
+                let mut reply = self.error("native_build_failed");
+                reply["message"] = json!(error.to_string());
+                reply
+            }
+        }
     }
 
     fn open(&mut self, source: String) -> Value {

@@ -207,3 +207,34 @@ python3 benchmarks/structs/island.py --segel target/release/segel \
 
 [515 functions](packet-integrated-island-515.json) ·
 [4,099 functions](packet-integrated-island-4099.json)
+
+### Process-local LLVM object reuse
+
+A project session configured with `--native-output` can cache one LLVM
+object for each optimization level. The exact emitted LLVM source,
+including imported signatures, internal symbols, target, layout and
+trap attribution, is compared together with Clang's path and file
+metadata. Repeated requests still check and lower the current revision,
+generate LLVM text, compile the Cranelift partition and link the
+executable. Changes to the toolchain's shared libraries require a new
+session. The cache applies to the explicit session build interface.
+
+| Functions | First build (ms) | No-op (ms) | Outside edit (ms) | Island helper edit (ms) | Profile switch (ms) |
+| ---: | ---: | ---: | ---: | ---: | ---: |
+| 516 | 48.73 | 22.66 | 22.86 | 47.36 | 42.03 |
+| 4,100 | 145.78 | 107.22 | 106.46 | 135.64 | 111.98 |
+
+The first build includes checked session startup and cache population.
+The 12 sessions per size verify cache hits, executable hashes, and
+native results. The no-op and outside-island edit reused the object,
+the internal helper invalidated it, and a fresh optimization profile
+compiled its own object. At 4,100 functions the outside edit saved
+29.18 ms relative to the inside edit. Cranelift and linking still
+account for most of the remaining work. CPU samples include reaped
+compiler and linker children, with 10 ms clock granularity.
+[516 functions](llvm-cache-516.json) · [4,100 functions](llvm-cache-4100.json)
+
+```sh
+python3 benchmarks/structs/cache.py --segel target/release/segel \
+  --samples 12 --unrelated 4096 --cpu 8 --out /tmp/island-cache.json
+```

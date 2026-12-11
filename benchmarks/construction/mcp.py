@@ -47,6 +47,9 @@ PROJECT_TOOLS = [
     tool("test", "Run the visible interpreter suite and report the first mismatch.",
          revision=REVISION, suite=STRING),
 ]
+PROJECT_TOOLS[0]["inputSchema"]["properties"]["prefix"] = {
+    "type": "string", "description": "Qualified name prefix when names is empty."
+}
 BUILD = tool("build", "Compile the current revision to the configured native artifact.",
              revision=REVISION)
 
@@ -118,16 +121,18 @@ class Project:
             raise ValueError("the project must open as a checked project")
 
     def call(self, name, arguments):
-        if name == "context" and arguments.keys() == {"names"}:
+        if name == "context" and arguments.keys() in ({"names"}, {"names", "prefix"}):
             names = arguments["names"]
             if not isinstance(names, list) or len(names) > 32 or not all(isinstance(n, str) for n in names):
                 raise ValueError("supply at most 32 function names")
             if names:
+                if "prefix" in arguments:
+                    raise ValueError("use prefix with an empty names list")
                 return self.send("context", names=names, bodies=True)
-            symbols = self.session.send("symbols")["symbols"]
-            return {"revision": self.session.revision, "suites": sorted(self.suites),
-                    "functions": [symbol["name"] for symbol in symbols[:32]],
-                    "function_count": len(symbols)}
+            prefix = arguments.get("prefix", "")
+            if not isinstance(prefix, str):
+                raise ValueError("prefix must be a string")
+            return {**self.send("find", prefix=prefix), "suites": sorted(self.suites)}
         revision = arguments.get("revision")
         if type(revision) is not int or revision != self.session.revision:
             return {"error": "stale_revision", "revision": self.session.revision}

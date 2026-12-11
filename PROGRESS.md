@@ -1,5 +1,16 @@
 # Segel implementation log
 
+## Native object reuse and bounded discovery
+
+The persistent project session can compile and link its accepted revision
+at a launcher-configured path, reusing an exact LLVM object when the
+emitted partition and compiler identity match. At 4,100 generated
+functions, an outside-island edit rebuilt in 106.46 ms and an inside edit
+in 135.64 ms. A prefix lookup in the 100,000-function session took
+25.6 µs after the initial index and 17 checked body edits.
+[Native cache measurements](benchmarks/structs/README.md#process-local-llvm-object-reuse) ·
+[Function discovery](benchmarks/session/README.md#bounded-function-discovery).
+
 ## Persistent project MCP
 
 The project server exposes named context, atomic cross-module edits,

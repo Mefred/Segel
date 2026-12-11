@@ -198,3 +198,27 @@ fourth execution of the unchanged heavy batch. The shorter batches
 favor the persistent interpreter even compared with running a fresh
 process for an already-built native executable. This estimates a
 strategy for local tests on this fixture, including native process startup.
+
+## Bounded function discovery
+
+The session's `find` request searches qualified names by prefix and
+returns at most 32 matches plus the total match count. The same name
+index supports named edits and focused context and survives body-only
+transactions.
+
+| Functions | Check at startup | First search | Search after 17 edits | Response bytes after edits |
+| ---: | ---: | ---: | ---: | ---: |
+| 1,000 | 4.53 ms | 0.14 ms | 17.2 µs | 584 |
+| 10,000 | 31.86 ms | 1.29 ms | 18.4 µs | 584 |
+| 100,000 | 272.76 ms | 19.82 ms | 25.6 µs | 614 |
+
+The first search includes indexing. Each profile supplies a single
+cold and post-edit search measurement. The index remains live after
+same-width edits, and the final interpreter probe validates the updated
+project. [Raw samples](results/persistent-discovery.json).
+
+```sh
+python3 benchmarks/session/dependency_graph.py --segel target/release/segel \
+  --compiler-revision "$(git rev-parse --short HEAD)" --named-body \
+  --functions 1000 10000 100000 --samples 17 --cpu 8 --output /tmp/discovery.json
+```

@@ -157,6 +157,85 @@ fn checks_and_evaluates_the_packet_project() {
     }
 }
 
+#[cfg(all(target_os = "linux", target_arch = "x86_64", feature = "llvm"))]
+#[test]
+fn project_native_build_reuses_only_unchanged_llvm_partitions() {
+    use serde_json::{Value, json};
+    use std::{
+        fs,
+        io::{BufRead, BufReader, Write},
+        process::Stdio,
+    };
+
+    let project = tempfile::tempdir().unwrap();
+    let manifest = project.path().join("native.sgproject");
+    let executable = project.path().join("program");
+    fs::write(
+        &manifest,
+        r#"{"format":1,"root":"app","modules":[
+            {"name":"app","path":"app.sg"},{"name":"hot","path":"hot.sg"},
+            {"name":"tail","path":"tail.sg"}]}"#,
+    )
+    .unwrap();
+    for (name, source) in [
+        (
+            "app.sg",
+            "use hot::run; use tail::cold; fn main() -> i32 = run(5) + cold();",
+        ),
+        (
+            "hot.sg",
+            "fn helper(x: i32) -> i32 = x + 2; pub fn run(x: i32) -> i32 = helper(x);",
+        ),
+        ("tail.sg", "pub fn cold() -> i32 = 3;"),
+    ] {
+        fs::write(project.path().join(name), source).unwrap();
+    }
+    let mut session = Command::new(env!("CARGO_BIN_EXE_segel"))
+        .args([
+            "session",
+            manifest.to_str().unwrap(),
+            "--native-output",
+            executable.to_str().unwrap(),
+        ])
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .spawn()
+        .unwrap();
+    let mut input = session.stdin.take().unwrap();
+    let mut output = BufReader::new(session.stdout.take().unwrap());
+    let mut request = |request: Value| {
+        writeln!(input, "{request}").unwrap();
+        input.flush().unwrap();
+        let mut line = String::new();
+        output.read_line(&mut line).unwrap();
+        serde_json::from_str::<Value>(&line).unwrap()
+    };
+    let build = |version, no_opt| json!({"protocol":1,"version":version,"op":"build_native","llvm_island":"hot::run","no_opt":no_opt});
+    let edit = |version, function, body| json!({"protocol":1,"version":version,"op":"replace_body","function":function,"body":body});
+    let run = || Command::new(&executable).status().unwrap().code().unwrap();
+    assert_eq!(request(build(1, false))["llvm_object_hits"], 0);
+    assert_eq!(run(), 10);
+    let original = fs::read(&executable).unwrap();
+    assert_eq!(request(build(1, false))["llvm_object_hits"], 1);
+    assert_eq!(fs::read(&executable).unwrap(), original);
+    assert_eq!(request(edit(1, "tail::cold", "= 9;"))["version"], 2);
+    let found = request(json!({"protocol":1,"version":2,"op":"find","prefix":"hot::"}));
+    assert_eq!(found["functions"], json!(["hot::helper", "hot::run"]));
+    assert_eq!(found["function_count"], 2);
+    assert_eq!(request(build(1, false))["code"], "stale_version");
+    assert_eq!(request(build(2, false))["llvm_object_hits"], 1);
+    assert_eq!(run(), 16);
+    assert_eq!(request(edit(2, "hot::helper", "= x + 4;"))["version"], 3);
+    assert_eq!(request(build(3, false))["llvm_object_hits"], 0);
+    assert_eq!(run(), 18);
+    assert_eq!(request(build(3, true))["llvm_object_hits"], 0);
+    assert_eq!(request(build(3, true))["llvm_object_hits"], 1);
+    assert_eq!(request(build(3, false))["llvm_object_hits"], 1);
+    assert_eq!(run(), 18);
+    drop(input);
+    assert!(session.wait().unwrap().success());
+}
+
 #[test]
 fn project_sessions_retrieve_focused_context_and_commit_cross_module_edits_atomically() {
     use serde_json::{Value, json};

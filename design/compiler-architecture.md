@@ -63,6 +63,14 @@ caller and an export to the callee's object. The program entry is also
 exported for the runtime. Private definitions remain available for
 optimization within their own object.
 
+An explicit LLVM island can add small direct callees and a unique
+caller to the root within a fixed instruction and function budget.
+A persistent project session can reuse its most recent exact LLVM
+object at each optimization level. The cache compares the emitted
+LLVM source and the pinned compiler identity. Compilation still
+regenerates shared IR and Cranelift objects and links every build.
+[Island and object reuse measurements](../benchmarks/structs/README.md#process-local-llvm-object-reuse).
+
 Wide struct calls use caller-owned return storage. An assignment can
 use its frame local as the return slot, with a completed value becoming
 available only on normal return. By-value arguments retain snapshots.

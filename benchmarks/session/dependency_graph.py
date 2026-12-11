@@ -84,6 +84,8 @@ def measure(compiler, functions, samples, replacement, nominal, named_body=False
             first, _ = exchange("check", 1)
             assert first["valid"], first
             open_ns = time.perf_counter_ns() - start
+            discovered, cold_find = exchange("find", 1, prefix="m000::local")
+            assert "m000::local0" in discovered["functions"], discovered
             interpreter_cold = probe(1, expected)
             before = memory_and_cpu(child.pid)
             edits = []
@@ -105,10 +107,14 @@ def measure(compiler, functions, samples, replacement, nominal, named_body=False
             final = expected + (int(replacement) - 1 if samples % 2 else 0)
             interpreter_after_edit = probe(samples + 1, final)
             hot_probe = probe(samples + 1, final)
+            current, hot_find = exchange("find", samples + 1, prefix="m000::local")
+            assert current["functions"] == discovered["functions"], current
             child.stdin.close()
             assert child.wait(timeout=5) == 0
         return {
             "functions": functions, "modules": modules + 1, "open_ns": open_ns,
+            "discovery": {"first": cold_find, "after_edits": hot_find,
+                          "matched": discovered["function_count"]},
             "edit_cpu_ns": after["cpu_ns"] - before["cpu_ns"], "session_memory": after,
             "edits": edits, "initial_interpreter": interpreter_cold,
             "interpreter_after_edits": interpreter_after_edit, "hot_interpreter": hot_probe,

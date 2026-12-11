@@ -115,6 +115,8 @@ def mcp_control(command, *, limits=None):
 
         development = call("context", names=[])
         assert {"app::decode", "wire::word"} <= set(development["functions"]), development
+        scoped = call("context", names=[], prefix="wire::")
+        assert scoped["functions"] == ["wire::word"] and scoped["function_count"] == 1, scoped
         views = call("context", names=["app::decode", "wire::word"])
         assert views["functions"][1]["body"] == "= high + low;"
         first = call("test", revision=1, suite="decode")

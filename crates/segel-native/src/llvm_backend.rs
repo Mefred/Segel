@@ -4,8 +4,10 @@ use std::{
     borrow::Cow,
     collections::{BTreeSet, HashSet},
     fmt::Write,
-    path::Path,
+    io::Read,
+    path::{Path, PathBuf},
     process::Command,
+    time::SystemTime,
 };
 
 use segel_core::{Binary, ByteOrder, Layout, Parameter, Span, StructType, Trap, Type, Unary};
@@ -38,7 +40,11 @@ pub fn emit_executable(checked: &CheckedModule, output: &Path) -> Result<()> {
 }
 
 pub fn emit_object_from_ir(module: &Module, include: Option<&HashSet<usize>>) -> Result<Vec<u8>> {
-    compile(&generate_ir_from_ir(module, include)?, Optimization::Speed)
+    compile(
+        &generate_ir_from_ir(module, include)?,
+        Optimization::Speed,
+        Command::new("clang"),
+    )
 }
 
 pub(crate) fn emit_partition(
@@ -46,19 +52,110 @@ pub(crate) fn emit_partition(
     included: impl Fn(usize) -> bool,
     partition: &Partition,
     optimization: Optimization,
+    cache: Option<&mut ObjectCache>,
 ) -> Result<Vec<u8>> {
     let source = generate(module, included, &partition.imports, |index| {
         partition.exports.contains(&index)
     });
-    compile(&source, optimization)
+    match cache {
+        Some(cache) => cache.compile(source, optimization),
+        None => compile(&source, optimization, Command::new("clang")),
+    }
 }
 
-fn compile(source: &str, optimization: Optimization) -> Result<Vec<u8>> {
+#[derive(PartialEq, Eq)]
+struct Clang {
+    path: PathBuf,
+    modified: SystemTime,
+    bytes: u64,
+    native_binary: bool,
+}
+
+impl Clang {
+    fn resolve() -> Result<Self> {
+        let path = std::env::var_os("PATH").ok_or("PATH is required to locate clang")?;
+        for directory in std::env::split_paths(&path) {
+            let Ok(path) = directory.join("clang").canonicalize() else {
+                continue;
+            };
+            let metadata = std::fs::metadata(&path)?;
+            if !metadata.is_file() {
+                continue;
+            }
+            #[cfg(unix)]
+            {
+                use std::os::unix::fs::PermissionsExt;
+                if metadata.permissions().mode() & 0o111 == 0 {
+                    continue;
+                }
+            }
+            let mut magic = [0; 4];
+            let native_binary =
+                std::fs::File::open(&path)?.read_exact(&mut magic).is_ok() && &magic == b"\x7fELF";
+            return Ok(Self {
+                path,
+                modified: metadata.modified()?,
+                bytes: metadata.len(),
+                native_binary,
+            });
+        }
+        Err("cannot find clang on PATH".into())
+    }
+}
+
+#[derive(Default)]
+pub(crate) struct ObjectCache {
+    unoptimized: Option<CachedObject>,
+    optimized: Option<CachedObject>,
+    hits: usize,
+}
+
+struct CachedObject {
+    clang: Clang,
+    source: String,
+    object: Vec<u8>,
+}
+
+impl ObjectCache {
+    pub(crate) fn hits(&self) -> usize {
+        self.hits
+    }
+
+    fn compile(&mut self, source: String, optimization: Optimization) -> Result<Vec<u8>> {
+        const MAX_ENTRY_BYTES: usize = 8 * 1024 * 1024;
+        let slot = match optimization {
+            Optimization::None => &mut self.unoptimized,
+            Optimization::Speed => &mut self.optimized,
+        };
+        let clang = Clang::resolve()?;
+        if let Some(entry) = slot
+            && entry.clang == clang
+            && entry.source == source
+        {
+            self.hits = self.hits.wrapping_add(1);
+            return Ok(entry.object.clone());
+        }
+        let mut command = Command::new(&clang.path);
+        command.env_clear().arg("--no-default-config");
+        let object = compile(&source, optimization, command)?;
+        *slot =
+            (clang.native_binary && source.len() + object.len() <= MAX_ENTRY_BYTES).then(|| {
+                CachedObject {
+                    clang,
+                    source,
+                    object: object.clone(),
+                }
+            });
+        Ok(object)
+    }
+}
+
+fn compile(source: &str, optimization: Optimization, mut command: Command) -> Result<Vec<u8>> {
     let temp = tempfile::tempdir()?;
     let input = temp.path().join("program.ll");
     let output = temp.path().join("program.o");
     std::fs::write(&input, source)?;
-    let clang = Command::new("clang")
+    let clang = command
         .args([
             "--target=x86_64-unknown-linux-gnu",
             match optimization {

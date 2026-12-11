@@ -37,8 +37,13 @@ output directory. Only the launcher can configure the artifact path.
 The build tool uses a source snapshot of the accepted revision, checks it
 again in a temporary build directory, and atomically publishes the
 executable. Edits live in memory for the lifetime of the MCP process.
-Persisting source edits and reusing native objects across builds remain
-open work.
+Persisting source edits remains open work. The lower-level project
+session also supports experimental LLVM object reuse. Start
+`segel session project.sgproject --native-output path/to/program` with
+an LLVM-enabled compiler and send
+`{"protocol":1,"op":"build_native","version":1,"llvm_island":"app::decode"}`.
+Omit `llvm_island` to compile all functions with LLVM. The reply reports
+`llvm_object_hits`. The MCP build uses ordinary Cranelift compilation.
 
 Use a JSON file with up to 32 named suites and 16 visible cases per suite.
 Each suite invokes one IR function by qualified name.
@@ -58,7 +63,8 @@ Each suite invokes one IR function by qualified name.
 ```
 
 - `context` accepts checked function names, such as `["app::decode"]`. An
-  empty list returns up to 32 names and the available suites. Responses
+  empty list returns up to 32 names and the available suites. Add an
+  optional qualified `prefix` to narrow discovery. Responses
   identify the current revision and include the selected headers and bodies.
 - `edit` takes that revision and a list of changes. Use
   `{"function":"app::decode","body":"{ return low + high; }"}` for a body.
