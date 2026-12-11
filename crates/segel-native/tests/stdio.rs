@@ -9,7 +9,10 @@ use std::{
 use segel_core::{IoError, Stream, Type, Value};
 use segel_frontend::{Module, ProjectSource, check_project_with_streams};
 use segel_model::{Host, Limits, evaluate_hosted};
-use segel_native::{Optimization, executable};
+use segel_native::{
+    Backend, BuildOptions, Optimization, executable_with_options,
+    interpreter::{ExecResult, Input, Interpreter, RuntimeValue},
+};
 
 const STREAMS: [Stream; 2] = [Stream::Stdin, Stream::Stdout];
 
@@ -25,6 +28,31 @@ fn example() -> Module {
         },
     ];
     check_project_with_streams(&units, "app", &STREAMS).unwrap()
+}
+
+fn profiles(island: Option<&str>) -> Vec<BuildOptions> {
+    let mut modes = Vec::new();
+    for optimization in [Optimization::None, Optimization::Speed] {
+        modes.push(BuildOptions::new(optimization));
+        modes.push(BuildOptions {
+            use_ir_lowering: true,
+            ..BuildOptions::new(optimization)
+        });
+        if cfg!(feature = "llvm") {
+            modes.push(BuildOptions {
+                backend: Backend::Llvm,
+                ..BuildOptions::new(optimization)
+            });
+        }
+    }
+    if cfg!(feature = "llvm")
+        && let Some(name) = island
+    {
+        let mut options = BuildOptions::default();
+        options.function_backend.insert(name.into(), Backend::Llvm);
+        modes.push(options);
+    }
+    modes
 }
 
 enum Event {
@@ -55,14 +83,17 @@ impl Host for Script {
 #[test]
 fn model_retries_interruptions_and_reborrows_the_unwritten_suffix() {
     let module = example();
-    let mut host = Script(VecDeque::from([
-        Event::Read(16384, Err(IoError::Interrupted)),
-        Event::Read(16384, Ok(b"xY\xff".to_vec())),
-        Event::Write(b"XY\xff", Err(IoError::Interrupted)),
-        Event::Write(b"XY\xff", Ok(1)),
-        Event::Write(b"Y\xff", Ok(2)),
-        Event::Read(16384, Ok(Vec::new())),
-    ]));
+    let script = || {
+        Script(VecDeque::from([
+            Event::Read(16384, Err(IoError::Interrupted)),
+            Event::Read(16384, Ok(b"xY\xff".to_vec())),
+            Event::Write(b"XY\xff", Err(IoError::Interrupted)),
+            Event::Write(b"XY\xff", Ok(1)),
+            Event::Write(b"Y\xff", Ok(2)),
+            Event::Read(16384, Ok(Vec::new())),
+        ]))
+    };
+    let mut host = script();
     let result = evaluate_hosted(
         module.program(),
         module.entry().unwrap(),
@@ -72,6 +103,23 @@ fn model_retries_interruptions_and_reborrows_the_unwritten_suffix() {
     );
     assert_eq!(result, Ok(Value::Int(Type::I32, 0)));
     assert!(host.0.is_empty());
+    let ir = segel_native::lower_to_ir(&module).unwrap();
+    for optimized in [false, true] {
+        let mut ir = ir.clone();
+        if optimized {
+            segel_ir::optimize::functions(&mut ir, |_| true);
+        }
+        let engine = Interpreter::new(ir, 2_000_000, 256);
+        let mut host = script();
+        let (result, _) = engine.invoke_hosted(
+            module.entry().unwrap(),
+            STREAMS.into_iter().map(Input::Capability).collect(),
+            &mut host,
+            None,
+        );
+        assert_eq!(result.result, ExecResult::Return(RuntimeValue::I32(0)));
+        assert!(host.0.is_empty());
+    }
 
     let mut denied = Script(VecDeque::new());
     assert!(
@@ -109,8 +157,9 @@ fn native_stream_project_and_closed_pipe_match_the_model() {
     let program = directory.path().join("filter");
     let input: Vec<u8> = (0..50_000).map(|index| (index % 251) as u8).collect();
     let expected: Vec<_> = input.iter().map(u8::to_ascii_uppercase).collect();
-    for mode in [Optimization::None, Optimization::Speed] {
-        executable(&module, mode, &program).unwrap();
+    for mode in profiles(Some("ascii::uppercase")) {
+        executable_with_options(&module, mode.clone(), &program)
+            .unwrap_or_else(|error| panic!("{mode:?}: {error}"));
         let mut child = Command::new(&program)
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
@@ -175,14 +224,25 @@ fn a_bad_window_traps_and_an_empty_window_has_no_host_transfer() {
     };
     assert_eq!(kind, segel_core::Trap::IndexOutOfBounds);
     assert_eq!(span.start as usize, source.find("&bytes[0..2]").unwrap());
+    let ir = segel_native::lower_to_ir(&module).unwrap();
+    let engine = Interpreter::new(ir, 2_000_000, 256);
+    let (result, _) = engine.invoke_hosted(
+        module.entry().unwrap(),
+        vec![Input::Capability(Stream::Stdout)],
+        &mut host,
+        None,
+    );
+    assert_eq!(result.result, ExecResult::Trap { kind, span });
     let directory = tempfile::tempdir().unwrap();
     let program = directory.path().join("window");
-    for mode in [Optimization::None, Optimization::Speed] {
-        executable(&module, mode, &program).unwrap();
+    for mode in profiles(None) {
+        executable_with_options(&module, mode.clone(), &program)
+            .unwrap_or_else(|error| panic!("{mode:?}: {error}"));
         let output = Command::new(&program).output().unwrap();
         assert_eq!(output.status.code(), Some(125));
         assert!(output.stdout.is_empty());
         assert_eq!(&output.stderr[4..8], &(kind.code() as u32).to_le_bytes());
         assert_eq!(&output.stderr[8..12], &span.start.to_le_bytes());
+        assert_eq!(&output.stderr[12..16], &span.end.to_le_bytes());
     }
 }

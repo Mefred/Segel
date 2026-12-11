@@ -237,19 +237,7 @@ fn legacy_objects(
             .extend([AbiParam::new(types::I64); 2]);
         let release =
             module.declare_function("__segel_release", Linkage::Import, &release_signature)?;
-        let mut streams = [None; 2];
-        for (stream, symbol) in [
-            (Stream::Stdin, "__segel_read"),
-            (Stream::Stdout, "__segel_write"),
-        ] {
-            if checked.streams().contains(&stream) {
-                let mut signature = module.make_signature();
-                signature.params.extend([AbiParam::new(types::I64); 2]);
-                signature.returns.extend([AbiParam::new(types::I64); 2]);
-                streams[stream as usize] =
-                    Some(module.declare_function(symbol, Linkage::Import, &signature)?);
-            }
-        }
+        let streams = shared::declare_streams(module, checked.streams())?;
         Ok(ModImports {
             trap,
             allocate,

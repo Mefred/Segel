@@ -82,8 +82,11 @@ unpacked result uses a caller-owned writable slot at the first argument
 position. The callee writes it before returning, so no pointer to a
 callee frame escapes. Packed structs retain the one-word convention.
 The verifier checks value definitions, dominating operands, widths, call
-signatures and read/write permissions. The production Cranelift route
-covers owned storage and hosted I/O.
+signatures and read/write permissions. Stream operations carry a typed
+capability and byte view. Capability parameters disappear from the
+machine signature after verification. Both backends call the same
+runtime stream functions. The established Cranelift route covers owned
+storage.
 
 The scalar and fixed-frame pilot found no runtime benefit from LLVM.
 The mixed packed-record kernel was 25% faster and took approximately 20 ms

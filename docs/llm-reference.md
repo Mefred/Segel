@@ -295,5 +295,12 @@ Use JSON arrays for slice arguments. A byte slice also accepts
 arguments return a `mutated` array with argument positions and typed values,
 including writes preceding a trap. A case can check these values with
 `"expect_mutated":[{"argument":0,"values":[{"type":"u8","value":43}]}]`.
-Host capabilities and enums with unpacked payloads use the established
-backend or reference evaluator where supported.
+For a hosted test batch, pass `"stdin"` and `"stdout"` in the declared
+argument positions. A case with
+`"host":{"input":[97,122,255],"chunk":2}` supplies three bytes and limits
+each transfer to two. Set `"stdout_closed":true` inside `host` to simulate
+a closed output. Compare captured bytes using `"expect_stdout":[65,90,255]`.
+The reply reports the output, consumed input, and transfer calls. Each case
+gets a fresh simulation with input and output limits of 4,096 bytes.
+Owned buffers and enums with unpacked payloads use the established backend
+or reference evaluator where supported.

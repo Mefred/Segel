@@ -7,12 +7,35 @@ use cranelift_codegen::{
 use cranelift_frontend::{FunctionBuilder, FunctionBuilderContext};
 use cranelift_module::{Linkage, Module};
 use cranelift_object::{ObjectBuilder, ObjectModule};
+use segel_core::Stream;
 use segel_ir::{Instruction, Module as IrModule};
 use std::collections::HashSet;
 
 use crate::{
     Backend, BuildOptions, Optimization, Result, ir_lower, lower::ir_type, make_isa, symbol,
 };
+
+pub(crate) fn stream_symbol(stream: Stream) -> &'static str {
+    match stream {
+        Stream::Stdin => "__segel_read",
+        Stream::Stdout => "__segel_write",
+    }
+}
+
+pub(crate) fn declare_streams(
+    module: &mut ObjectModule,
+    grants: &[Stream],
+) -> Result<[Option<cranelift_module::FuncId>; 2]> {
+    let mut streams = [None; 2];
+    for &stream in grants {
+        let mut signature = module.make_signature();
+        signature.params.extend([AbiParam::new(types::I64); 2]);
+        signature.returns.extend([AbiParam::new(types::I64); 2]);
+        streams[stream as usize] =
+            Some(module.declare_function(stream_symbol(stream), Linkage::Import, &signature)?);
+    }
+    Ok(streams)
+}
 
 pub(crate) fn direct_imports(ir: &IrModule, included: impl Fn(usize) -> bool) -> HashSet<usize> {
     ir.functions
@@ -91,6 +114,7 @@ fn cranelift(
         .extend([AbiParam::new(types::I64); 3]);
     compare_signature.returns.push(AbiParam::new(types::I32));
     let compare = module.declare_function("memcmp", Linkage::Import, &compare_signature)?;
+    let streams = declare_streams(&mut module, &ir.streams)?;
     let imports = if count == included.len() {
         HashSet::new()
     } else {
@@ -118,7 +142,7 @@ fn cranelift(
                 segel_core::Parameter::View(_) => {
                     signature.params.extend([AbiParam::new(types::I64); 2])
                 }
-                segel_core::Parameter::Stream(_) => unreachable!("verified signature"),
+                segel_core::Parameter::Stream(_) => {}
             }
         }
         if matches!(function.result, segel_core::Type::Enum(_)) {
@@ -153,6 +177,7 @@ fn cranelift(
             &mut module,
             &ids,
             [trap, compare],
+            streams,
             &ir.functions[index],
             ir,
         );

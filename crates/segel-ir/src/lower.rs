@@ -38,6 +38,7 @@ pub fn lower_module(checked: &segel_frontend::Module) -> Result<Module> {
     let program = checked.program();
     Ok(Module {
         entry: checked.entry().map(|index| Func(index as u32)),
+        streams: checked.streams().to_vec(),
         structs: program.structs.iter().cloned().map(Some).collect(),
         enums: program
             .enums
@@ -80,6 +81,7 @@ struct Lower<'a> {
     function: &'a Function,
     locals: Vec<Type>,
     views: Vec<Option<Value>>,
+    streams: [Option<Value>; 2],
     values: Vec<ValueType>,
     blocks: Vec<PendingBlock>,
     current: Option<Block>,
@@ -101,6 +103,7 @@ impl<'a> Lower<'a> {
             function,
             locals: function.locals.clone(),
             views: Vec::new(),
+            streams: [None; 2],
             values: Vec::new(),
             blocks: Vec::new(),
             current: None,
@@ -142,6 +145,10 @@ impl<'a> Lower<'a> {
                 Parameter::View(ty) if lower.is_element(ty.element) => {
                     let view = lower.value(ValueType::View(ty));
                     lower.views.push(Some(view));
+                }
+                Parameter::Stream(stream) => {
+                    let value = lower.value(ValueType::Capability(stream));
+                    lower.streams[stream as usize] = Some(value);
                 }
                 _ => return Err(lower.unsupported("aggregate or stream parameters")),
             }
@@ -572,7 +579,9 @@ impl<'a> Lower<'a> {
                     values.push(match argument {
                         Argument::Scalar(expr) => self.expr(expr)?,
                         Argument::Borrow { borrow } => self.borrow(borrow)?,
-                        Argument::Stream { .. } => return Err(self.unsupported("stream arguments")),
+                        Argument::Stream { stream } => {
+                            self.streams[*stream as usize].expect("checked stream capability")
+                        }
                     });
                 }
                 let ty = self.program.functions[*function].result;
@@ -620,7 +629,21 @@ impl<'a> Lower<'a> {
                 };
                 self.length(view)
             }
-            ExprKind::StreamIo { .. } => return Err(self.unsupported("host streams")),
+            ExprKind::StreamIo {
+                stream,
+                buffer,
+                result,
+            } => {
+                let capability = self.streams[*stream as usize].expect("checked stream capability");
+                let buffer = self.borrow(buffer)?;
+                let dest = self.scalar(Type::Enum(*result));
+                self.emit(Inst::StreamIo {
+                    dest,
+                    capability,
+                    buffer,
+                });
+                dest
+            }
             ExprKind::Struct { ty, fields } => {
                 let ty = Type::Struct(*ty);
                 let mut values = vec![None; fields.len()];

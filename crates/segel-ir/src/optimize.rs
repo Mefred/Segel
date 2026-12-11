@@ -33,6 +33,7 @@ pub fn optimize_function(function: &mut IrFunction) -> Report {
     let ty = |value: Value| match function.values[value.0 as usize] {
         ValueType::Scalar(ty) => ty,
         ValueType::Address(view) | ValueType::View(view) => view.element,
+        ValueType::Capability(_) => unreachable!("capabilities are not arithmetic operands"),
     };
     for block in &mut function.blocks {
         let mut instructions = Vec::with_capacity(block.instructions.len());

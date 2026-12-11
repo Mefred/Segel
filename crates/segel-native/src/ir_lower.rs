@@ -22,6 +22,7 @@ struct Emitter<'a, 'm> {
     ids: &'m [Option<FuncId>],
     trap: FuncRef,
     compare: FuncRef,
+    streams: [Option<FuncId>; 2],
     function: &'m IrFunction,
     ir: &'m IrModule,
     blocks: Vec<Block>,
@@ -50,6 +51,7 @@ pub(crate) fn lower(
     module: &mut ObjectModule,
     ids: &[Option<FuncId>],
     [trap, compare]: [FuncRef; 2],
+    streams: [Option<FuncId>; 2],
     function: &IrFunction,
     ir: &IrModule,
 ) {
@@ -76,6 +78,9 @@ pub(crate) fn lower(
         .map(|_| builder.block_params(entry)[0]);
     let mut param_slot = usize::from(return_ptr.is_some());
     for (slot, parameter) in function.parameters.iter().enumerate() {
+        if matches!(parameter, Parameter::Stream(_)) {
+            continue;
+        }
         let first = builder.block_params(entry)[param_slot];
         param_slot += 1;
         values[slot] = Some(match parameter {
@@ -118,6 +123,7 @@ pub(crate) fn lower(
         ids,
         trap,
         compare,
+        streams,
         function,
         ir,
         blocks,
@@ -182,6 +188,7 @@ impl Emitter<'_, '_> {
         match self.function.values[value.0 as usize] {
             ValueType::Scalar(ty) => ty,
             ValueType::Address(view) | ValueType::View(view) => view.element,
+            ValueType::Capability(_) => unreachable!("erased capability"),
         }
     }
 
@@ -659,6 +666,12 @@ impl Emitter<'_, '_> {
                     Vec::with_capacity(arguments.len() + usize::from(return_ptr.is_some()));
                 args.extend(return_ptr);
                 for &arg in arguments {
+                    if matches!(
+                        self.function.values[arg.0 as usize],
+                        ValueType::Capability(_)
+                    ) {
+                        continue;
+                    }
                     let value = self.get(arg);
                     match self.function.values[arg.0 as usize] {
                         ValueType::View(_) => args
@@ -683,6 +696,26 @@ impl Emitter<'_, '_> {
                     results[0]
                 };
                 (dest, value)
+            }
+            Instruction::StreamIo {
+                dest,
+                capability,
+                buffer,
+            } => {
+                let ValueType::Capability(stream) = self.function.values[capability.0 as usize]
+                else {
+                    unreachable!("verified stream capability");
+                };
+                let pointer = self.get(buffer);
+                let length = self.lengths[buffer.0 as usize].expect("verified buffer length");
+                let function = self.streams[stream as usize].expect("declared stream");
+                let handle = self
+                    .module
+                    .declare_func_in_func(function, self.builder.func);
+                let call = self.builder.ins().call(handle, &[pointer, length]);
+                let results = self.builder.inst_results(call);
+                let (payload, tag) = (results[0], results[1]);
+                (dest, self.builder.ins().iconcat(payload, tag))
             }
             Instruction::Guard {
                 condition,

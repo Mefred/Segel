@@ -1,6 +1,8 @@
 //! Execute verified Segel IR directly, with indexed registers and bounded frames.
 
-use segel_core::{ByteOrder, Parameter, Span, Trap, Type, Value as CoreValue};
+use segel_core::{
+    ByteOrder, Host, IoError, Parameter, Span, Stream, Trap, Type, Value as CoreValue,
+};
 use segel_ir::{
     Instruction, IrFunction, MemoryBase, Module, StructBase, Terminator, Value, ValueType,
     scalar::*,
@@ -138,6 +140,7 @@ pub enum Input {
     Slice(Vec<SliceValue>),
     Aggregate(Fields),
     Variant(EnumValue),
+    Capability(Stream),
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize, Serialize)]
@@ -425,7 +428,7 @@ impl Interpreter {
     }
 
     pub fn invoke(&self, function: usize, arguments: Vec<Input>) -> Invocation {
-        self.invoke_inner::<false>(function, arguments, &mut Observer::default())
+        self.invoke_inner::<false>(function, arguments, &mut Observer::default(), None)
     }
 
     pub fn invoke_observed(
@@ -434,6 +437,39 @@ impl Interpreter {
         arguments: Vec<Input>,
         options: ObservationOptions,
     ) -> (Invocation, Observations) {
+        self.observe(function, arguments, options, None)
+    }
+
+    pub fn invoke_hosted(
+        &self,
+        function: usize,
+        arguments: Vec<Input>,
+        host: &mut dyn Host,
+        options: Option<ObservationOptions>,
+    ) -> (Invocation, Option<Observations>) {
+        if let Some(options) = options {
+            let (invocation, observations) = self.observe(function, arguments, options, Some(host));
+            (invocation, Some(observations))
+        } else {
+            (
+                self.invoke_inner::<false>(
+                    function,
+                    arguments,
+                    &mut Observer::default(),
+                    Some(host),
+                ),
+                None,
+            )
+        }
+    }
+
+    fn observe(
+        &self,
+        function: usize,
+        arguments: Vec<Input>,
+        options: ObservationOptions,
+        host: Option<&mut dyn Host>,
+    ) -> (Invocation, Observations) {
         if let Err(error) = options.validate() {
             return (
                 Invocation::failed(ExecResult::InvalidInvocation(error)),
@@ -441,7 +477,7 @@ impl Interpreter {
             );
         }
         let mut observer = Observer::new(options);
-        let invocation = self.invoke_inner::<true>(function, arguments, &mut observer);
+        let invocation = self.invoke_inner::<true>(function, arguments, &mut observer, host);
         (invocation, observer.finish(&self.module))
     }
 
@@ -450,6 +486,7 @@ impl Interpreter {
         function: usize,
         arguments: Vec<Input>,
         observer: &mut Observer,
+        host: Option<&mut dyn Host>,
     ) -> Invocation {
         let layouts = match &self.layouts {
             Ok(layouts) => layouts,
@@ -479,6 +516,14 @@ impl Interpreter {
         let mut mutable = Vec::new();
         for (index, (&parameter, arg)) in code.parameters.iter().zip(arguments).enumerate() {
             match (parameter, arg) {
+                (Parameter::Stream(stream), Input::Capability(grant)) if stream == grant => {
+                    if host.is_none() {
+                        return Invocation::failed(ExecResult::InvalidInvocation(
+                            "stream argument requires a host provider".into(),
+                        ));
+                    }
+                    registers.push((0, None));
+                }
                 (Parameter::Scalar(ty), Input::Scalar(value)) if ty == value.ty() => {
                     registers.push((value.bits(), None));
                 }
@@ -565,7 +610,7 @@ impl Interpreter {
         }
 
         let result =
-            self.execute::<OBSERVE>(initial, layouts, &mut memory, initial_bytes, observer);
+            self.execute::<OBSERVE>(initial, layouts, &mut memory, initial_bytes, observer, host);
         let mutated = mutable
             .into_iter()
             .map(|(argument, range, ty, stride)| {
@@ -593,6 +638,7 @@ impl Interpreter {
         memory: &mut Vec<u8>,
         frame_bytes: usize,
         observer: &mut Observer,
+        mut host: Option<&mut dyn Host>,
     ) -> ExecResult {
         let mut used = frame_bytes + initial.memory_base;
         if OBSERVE {
@@ -659,26 +705,59 @@ impl Interpreter {
                         observer.push(called.locals.len());
                     }
                     stack.push(called);
-                } else if let Err(error) = execute(
-                    inst,
-                    frame,
-                    code,
-                    &layouts[frame.function],
-                    memory,
-                    &self.module,
-                ) {
-                    if OBSERVE {
-                        observer.failure(frame, &self.module, pc, memory);
-                    }
-                    return match error {
-                        ExecResult::Trap { kind, span } => ExecResult::Trap {
-                            kind,
-                            span: span.shifted(code.span_offset.unwrap_or_default()),
-                        },
-                        other => other,
+                } else {
+                    let result = match *inst {
+                        Instruction::StreamIo {
+                            dest,
+                            capability,
+                            buffer,
+                        } => {
+                            let ValueType::Capability(stream) = code.values[capability.0 as usize]
+                            else {
+                                unreachable!("verified stream capability");
+                            };
+                            let start = frame.get(buffer) as usize;
+                            let len = frame.extra(buffer);
+                            fuel.checked_sub(len).ok_or(ExecResult::OutOfFuel).and_then(
+                                |remaining| {
+                                    fuel = remaining;
+                                    let host =
+                                        host.as_mut().expect("invocation supplied stream provider");
+                                    let (payload, tag) = stream_transfer(
+                                        stream,
+                                        &mut memory[start..start + len as usize],
+                                        &mut **host,
+                                    )?;
+                                    frame.set(dest, payload);
+                                    frame.set_extra(dest, tag);
+                                    Ok(())
+                                },
+                            )
+                        }
+                        _ => execute(
+                            inst,
+                            frame,
+                            code,
+                            &layouts[frame.function],
+                            memory,
+                            &self.module,
+                        ),
                     };
-                } else if OBSERVE && let Instruction::WriteLocal { slot, .. } = inst {
-                    observer.write_local(*slot);
+                    if let Err(error) = result {
+                        if OBSERVE {
+                            observer.failure(frame, &self.module, pc, memory);
+                        }
+                        return match error {
+                            ExecResult::Trap { kind, span } => ExecResult::Trap {
+                                kind,
+                                span: span.shifted(code.span_offset.unwrap_or_default()),
+                            },
+                            other => other,
+                        };
+                    }
+                    if OBSERVE && let Instruction::WriteLocal { slot, .. } = inst {
+                        observer.write_local(*slot);
+                    }
                 }
                 continue;
             }
@@ -760,6 +839,7 @@ fn execute(
     let ty = |value: Value| match code.values[value.0 as usize] {
         ValueType::Scalar(ty) => ty,
         ValueType::Address(view) | ValueType::View(view) => view.element,
+        ValueType::Capability(_) => unreachable!("erased capability"),
     };
     let (dest, result) = match *inst {
         Instruction::Constant { dest, bits, .. } => (dest, bits),
@@ -1123,10 +1203,49 @@ fn execute(
             memory[start..start + bytes.len()].copy_from_slice(bytes);
             return Ok(());
         }
-        Instruction::Call { .. } => unreachable!("handled by the frame stack"),
+        Instruction::Call { .. } | Instruction::StreamIo { .. } => {
+            unreachable!("handled by the execution loop")
+        }
     };
     frame.set(dest, result);
     Ok(())
+}
+
+fn stream_transfer(
+    stream: Stream,
+    window: &mut [u8],
+    host: &mut dyn Host,
+) -> Result<(u64, u64), ExecResult> {
+    if window.is_empty() {
+        return Ok((0, 0));
+    }
+    let transfer = match stream {
+        Stream::Stdin => match host.read(window.len()) {
+            Ok(bytes) if bytes.len() <= window.len() => {
+                window[..bytes.len()].copy_from_slice(&bytes);
+                Ok(bytes.len())
+            }
+            Ok(_) => {
+                return Err(ExecResult::InvalidInvocation(
+                    "host read exceeded the view".into(),
+                ));
+            }
+            Err(error) => Err(error),
+        },
+        Stream::Stdout => match host.write(window) {
+            Ok(0) => Err(IoError::WouldBlock),
+            Ok(count) if count > window.len() => {
+                return Err(ExecResult::InvalidInvocation(
+                    "host write exceeded the view".into(),
+                ));
+            }
+            reply => reply,
+        },
+    };
+    Ok(match transfer {
+        Ok(count) => (count as u64, 0),
+        Err(error) => (error as u64, 1),
+    })
 }
 
 fn store_value(

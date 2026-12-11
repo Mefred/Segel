@@ -136,6 +136,13 @@ keeps its instructions and receives the new span offsets. Tests compare
 division trap locations with a fresh check in the model, persistent
 interpreter, and both native backends.
 
+Manifest-granted streams now lower to a typed shared IR transfer. A
+capability operand must come from the function's declared grants.
+Native calls erase capability operands and use the same read/write ABI.
+Interpreter tests can supply partial transfers and closed output and
+compare stdout. Differential tests cover interruptions, reborrowed write
+suffixes, bounds traps before I/O, and empty transfers without a host call.
+
 ## Verified snapshot
 
 This research prototype accepts one `.sg` module or a closed local project. It supports fixed-width integers, booleans, unit, checked arithmetic, bit operations, integer conversions, explicit function signatures, contracts, and ordinary control flow. Fixed arrays, byte strings, slice parameters and ranged argument borrows support caller-owned buffers and endian word access. Copyable nested structs support by-value calls, field mutation, arrays and slice parameters. Nominal enums support scalar and payloadless-enum payloads, exhaustive matches, the prelude `Option` and `Result`, and `?` propagation. The reference evaluator and the Cranelift x86-64 backend use the same checked core.

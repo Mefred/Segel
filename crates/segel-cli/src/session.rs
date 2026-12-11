@@ -11,7 +11,7 @@ use crate::project::Project;
 use serde::Deserialize;
 use serde_json::{Value, json};
 
-mod probe;
+pub(crate) mod probe;
 
 const PROTOCOL: u32 = 1;
 pub(crate) const MAX_REQUEST_BYTES: usize = 8 * MAX_SOURCE_BYTES;

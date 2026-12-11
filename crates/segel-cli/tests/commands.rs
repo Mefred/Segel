@@ -497,6 +497,54 @@ fn ir_batch_returns_nested_structs_and_wide_slice_mutations() {
 }
 
 #[test]
+fn ir_batch_simulates_partial_stream_transfers_and_closed_output() {
+    use serde_json::{Value, json};
+    use std::{io::Write, process::Stdio};
+
+    let manifest = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../examples/stream-project/project.sgproject");
+    let mut child = Command::new(env!("CARGO_BIN_EXE_segel"))
+        .arg("test-ir")
+        .arg(manifest)
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .spawn()
+        .unwrap();
+    writeln!(
+        child.stdin.take().unwrap(),
+        "{}",
+        json!({
+            "function": "app::main",
+            "optimized": true,
+            "cases": [
+                {
+                    "args": ["stdin", "stdout"],
+                    "host": {"input": [97, 122, 255], "chunk": 2},
+                    "expect": {"status": "return", "value": {"type": "i32", "value": 0}},
+                    "expect_stdout": [65, 90, 255]
+                },
+                {
+                    "args": ["stdin", "stdout"],
+                    "host": {"input": [97], "stdout_closed": true},
+                    "expect": {"status": "return", "value": {"type": "i32", "value": 4}},
+                    "expect_stdout": []
+                }
+            ]
+        })
+    )
+    .unwrap();
+    let output = child.wait_with_output().unwrap();
+    assert!(output.status.success(), "{output:?}");
+    let report: Value = serde_json::from_slice(&output.stdout).unwrap();
+    assert_eq!(report["passed"], true);
+    assert_eq!(report["cases"][0]["host"]["consumed"], 3);
+    assert_eq!(report["cases"][0]["host"]["output"], json!([65, 90, 255]));
+    assert_eq!(report["cases"][0]["host"]["read_calls"], 3);
+    assert_eq!(report["cases"][0]["host"]["write_calls"], 2);
+    assert_eq!(report["cases"][1]["host"]["write_calls"], 1);
+}
+
+#[test]
 fn ir_batch_accepts_and_returns_named_enum_variants() {
     use serde_json::{Value, json};
     use std::{fs, io::Write, process::Stdio};

@@ -64,12 +64,7 @@ pub fn evaluate(
     evaluate_with(program, entry, &arguments, limits, None)
 }
 
-/// The harness supplies transfer replies. A successful read returns the
-/// transferred prefix. A successful write returns the count it consumed.
-pub trait Host {
-    fn read(&mut self, capacity: usize) -> Result<Vec<u8>, IoError>;
-    fn write(&mut self, bytes: &[u8]) -> Result<usize, IoError>;
-}
+pub use segel_core::Host;
 
 pub fn evaluate_hosted(
     program: &Program,

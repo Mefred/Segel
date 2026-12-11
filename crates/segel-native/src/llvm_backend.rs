@@ -136,7 +136,7 @@ pub(crate) fn generate_verified(module: &Module, include: Option<&HashSet<usize>
                         params.extend(["ptr".into(), "i64".into()]);
                     }
                 }
-                Parameter::Stream(_) => unreachable!("verified signature"),
+                Parameter::Stream(_) => {}
             }
         }
         let params = params.join(", ");
@@ -223,6 +223,7 @@ impl Emitter<'_> {
         match self.function.values[value.0 as usize] {
             ValueType::Scalar(ty) => ty,
             ValueType::Address(view) | ValueType::View(view) => view.element,
+            ValueType::Capability(_) => unreachable!("erased capability"),
         }
     }
 
@@ -378,6 +379,23 @@ impl Emitter<'_> {
         emit!(
             self,
             "  %v{dest} = or i128 %wide_payload{dest}, %upper{dest}"
+        );
+    }
+
+    fn join_call_result(&mut self, dest: Value) {
+        let id = dest.0;
+        emit!(
+            self,
+            "  %call_payload{id} = extractvalue {{ i64, i64 }} %pair{id}, 0"
+        );
+        emit!(
+            self,
+            "  %call_tag{id} = extractvalue {{ i64, i64 }} %pair{id}, 1"
+        );
+        self.join_enum(
+            dest,
+            &format!("%call_payload{id}"),
+            &format!("%call_tag{id}"),
         );
     }
 
@@ -857,6 +875,7 @@ impl Emitter<'_> {
                             self.split_enum(label, arg);
                             args.push(format!("i64 %payload{label}, i64 %tag{label}"));
                         }
+                        ValueType::Capability(_) => {}
                         _ => {
                             args.push(format!("{} %v{}", value_type(self.ir, self.ty(arg)), arg.0))
                         }
@@ -869,19 +888,31 @@ impl Emitter<'_> {
                 } else if matches!(ty, Type::Enum(_)) {
                     let id = dest.0;
                     emit!(self, "  %pair{id} = call {result} @{name}({args})");
-                    emit!(
-                        self,
-                        "  %call_payload{id} = extractvalue {result} %pair{id}, 0"
-                    );
-                    emit!(self, "  %call_tag{id} = extractvalue {result} %pair{id}, 1");
-                    self.join_enum(
-                        dest,
-                        &format!("%call_payload{id}"),
-                        &format!("%call_tag{id}"),
-                    );
+                    self.join_call_result(dest);
                 } else {
                     emit!(self, "  %v{} = call {result} @{name}({args})", dest.0);
                 }
+            }
+            Inst::StreamIo {
+                dest,
+                capability,
+                buffer,
+            } => {
+                let ValueType::Capability(stream) = self.function.values[capability.0 as usize]
+                else {
+                    unreachable!("verified stream capability");
+                };
+                let name = crate::shared::stream_symbol(stream);
+                self.intrinsics
+                    .insert(format!("declare {{ i64, i64 }} @{name}(ptr, i64)"));
+                emit!(
+                    self,
+                    "  %pair{} = call {{ i64, i64 }} @{name}(ptr %v{}, i64 %l{})",
+                    dest.0,
+                    buffer.0,
+                    buffer.0
+                );
+                self.join_call_result(dest);
             }
             Inst::Guard {
                 condition: Value(condition),

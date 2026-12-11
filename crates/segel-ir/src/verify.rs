@@ -4,7 +4,7 @@ use std::{
     fmt,
 };
 
-use segel_core::{Binary, ByteOrder, Layout, Type, Unary, ViewType};
+use segel_core::{Binary, ByteOrder, IoError, Layout, Parameter, Stream, Type, Unary, ViewType};
 
 use crate::{
     Block, Instruction as Inst, IrFunction, MemoryBase, Module, StructBase, Terminator, Value,
@@ -93,16 +93,30 @@ fn valid_struct_layouts(module: &Module) -> bool {
 impl Module {
     pub fn verify(&self) -> Result<()> {
         if let Some(entry) = self.entry
-            && !self
-                .functions
-                .get(entry.0 as usize)
-                .is_some_and(|func| func.parameters.is_empty() && func.result == Type::I32)
+            && !self.functions.get(entry.0 as usize).is_some_and(|func| {
+                func.result == Type::I32
+                    && func.parameters.len() == self.streams.len()
+                    && func.parameters.iter().all(|parameter| {
+                        matches!(
+                            parameter, Parameter::Stream(stream) if self.streams.contains(stream)
+                        )
+                    })
+            })
         {
             return Err(VerifyError {
                 function: None,
                 block: None,
                 instruction: None,
-                message: "entry must name a function with signature () -> i32".into(),
+                message: "entry must return i32 and consume exactly the stream grants".into(),
+            });
+        }
+        if self.streams.len() > 2 || (self.streams.len() == 2 && self.streams[0] == self.streams[1])
+        {
+            return Err(VerifyError {
+                function: None,
+                block: None,
+                instruction: None,
+                message: "duplicate stream grants".into(),
             });
         }
         if !valid_struct_layouts(self) {
@@ -211,13 +225,17 @@ impl<'a> Verifier<'a> {
             )?;
         }
         self.dominance = self.dominators()?;
+        let mut capabilities = [false; 2];
         for (index, &parameter) in function.parameters.iter().enumerate() {
-            let ty = parameter_type(parameter)
-                .ok_or_else(|| self.error("unsupported parameter type"))?;
+            let ty = parameter_type(parameter);
             self.require(
                 match ty {
                     ValueType::Scalar(ty) => self.is_register(ty),
                     ValueType::View(view) => self.is_element(view.element),
+                    ValueType::Capability(stream) => {
+                        self.module.streams.contains(&stream)
+                            && !std::mem::replace(&mut capabilities[stream as usize], true)
+                    }
                     _ => false,
                 },
                 "unsupported parameter type",
@@ -651,11 +669,47 @@ impl<'a> Verifier<'a> {
                     "incorrect argument count",
                 )?;
                 for (&arg, &parameter) in arguments.iter().zip(&callee.parameters) {
-                    let ty = parameter_type(parameter)
-                        .ok_or_else(|| self.error("unsupported call parameter"))?;
-                    self.operand_type(arg, ty)?;
+                    self.operand_type(arg, parameter_type(parameter))?;
                 }
                 self.expect_type(dest, Scalar(callee.result))
+            }
+            Inst::StreamIo {
+                dest,
+                capability,
+                buffer,
+            } => {
+                let ValueType::Capability(stream) = self.operand(capability)? else {
+                    return Err(self.error("stream transfer requires a capability"));
+                };
+                self.operand_type(
+                    buffer,
+                    ValueType::View(ViewType {
+                        element: Type::U8,
+                        mutable: stream == Stream::Stdin,
+                    }),
+                )?;
+                let result = self.enum_layout(self.value_type(dest)?)?;
+                self.require(result.name == "Result", "stream transfer requires a Result")?;
+                let [ok, err] = result.variants.as_slice() else {
+                    return Err(self.error("invalid stream result variants"));
+                };
+                self.require(
+                    ok.name == "Ok" && ok.payload == Some(Type::Usize) && err.name == "Err",
+                    "invalid stream result signature",
+                )?;
+                let error = err
+                    .payload
+                    .and_then(|ty| self.module.inline_enum(ty))
+                    .ok_or_else(|| self.error("stream result requires a host error enum"))?;
+                self.require(
+                    error.name == "host::IoError"
+                        && error
+                            .variants
+                            .iter()
+                            .map(|v| (v.name.as_str(), v.payload))
+                            .eq(IoError::NAMES.into_iter().map(|name| (name, None))),
+                    "invalid stream error layout",
+                )
             }
             Inst::Guard { condition, .. } => self.operand_type(condition, Scalar(Type::Bool)),
             Inst::Address {
@@ -991,6 +1045,40 @@ mod tests {
         assert_eq!(
             module.verify().unwrap_err().message,
             "variant payload does not match its declaration"
+        );
+    }
+
+    #[test]
+    fn rejects_missing_stream_grants_and_mismatched_runtime_tags() {
+        let source = segel_frontend::ProjectSource {
+            module: "app",
+            source: r#"
+                fn main(output: &mut host::Writer) -> i32 effects(io) {
+                    let data = b"x";
+                    let status = host::write(output, &data);
+                    return match (status) { .Ok(_) => 0, .Err(_) => 1 };
+                }
+            "#,
+        };
+        let checked =
+            segel_frontend::check_project_with_streams(&[source], "app", &[Stream::Stdout])
+                .unwrap();
+        let mut module = lower_module(&checked).unwrap();
+        module.verify().unwrap();
+        let mut missing = module.clone();
+        missing.streams.clear();
+        assert!(missing.verify().is_err());
+        module
+            .enums
+            .iter_mut()
+            .flatten()
+            .find(|layout| layout.name == "host::IoError")
+            .unwrap()
+            .variants
+            .swap(0, 1);
+        assert_eq!(
+            module.verify().unwrap_err().message,
+            "invalid stream error layout"
         );
     }
 

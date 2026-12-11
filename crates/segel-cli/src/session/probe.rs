@@ -3,15 +3,46 @@ use segel_frontend::Module;
 use segel_model::{Host, Limits, evaluate_hosted};
 use serde_json::{Value as Json, json};
 
-pub(super) const IO_LIMIT: usize = 4096;
+pub(crate) const IO_LIMIT: usize = 4096;
 
-struct Streams<'a> {
+pub(crate) struct Streams<'a> {
     input: &'a [u8],
+    input_len: usize,
     output: Vec<u8>,
     chunk: usize,
     read_calls: usize,
     write_calls: usize,
     output_limit: bool,
+    stdout_closed: bool,
+}
+
+impl<'a> Streams<'a> {
+    pub(crate) fn new(input: &'a [u8], chunk: usize, stdout_closed: bool) -> Self {
+        Self {
+            input,
+            input_len: input.len(),
+            output: Vec::new(),
+            chunk,
+            read_calls: 0,
+            write_calls: 0,
+            output_limit: false,
+            stdout_closed,
+        }
+    }
+
+    pub(crate) fn output(&self) -> &[u8] {
+        &self.output
+    }
+
+    pub(crate) fn report(&self) -> Json {
+        json!({
+            "output": self.output,
+            "consumed": self.input_len - self.input.len(),
+            "read_calls": self.read_calls,
+            "write_calls": self.write_calls,
+            "output_limit": self.output_limit,
+        })
+    }
 }
 
 impl Host for Streams<'_> {
@@ -25,6 +56,9 @@ impl Host for Streams<'_> {
 
     fn write(&mut self, bytes: &[u8]) -> Result<usize, IoError> {
         self.write_calls += 1;
+        if self.stdout_closed {
+            return Err(IoError::Closed);
+        }
         let count = bytes.len().min(self.chunk);
         if self.output.len() + count > IO_LIMIT {
             self.output_limit = true;
@@ -36,14 +70,7 @@ impl Host for Streams<'_> {
 }
 
 pub(super) fn run(module: &Module, input: &[u8], chunk: usize) -> Json {
-    let mut streams = Streams {
-        input,
-        output: Vec::new(),
-        chunk,
-        read_calls: 0,
-        write_calls: 0,
-        output_limit: false,
-    };
+    let mut streams = Streams::new(input, chunk, false);
     let limits = Limits {
         fuel: 2_000_000,
         ..Limits::default()
@@ -64,11 +91,8 @@ pub(super) fn run(module: &Module, input: &[u8], chunk: usize) -> Json {
             Err(error) => json!({"status": "failure", "message": error.to_string()}),
         }
     };
-    json!({
-        "outcome": outcome,
-        "output": streams.output,
-        "consumed": input.len() - streams.input.len(),
-        "read_calls": streams.read_calls,
-        "write_calls": streams.write_calls,
-    })
+    let mut report = streams.report();
+    report.as_object_mut().unwrap().remove("output_limit");
+    report["outcome"] = outcome;
+    report
 }

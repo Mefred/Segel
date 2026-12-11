@@ -14,7 +14,13 @@ use segel_native::interpreter::{
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
-use crate::{Input, USAGE, session::MAX_REQUEST_BYTES};
+use crate::{
+    Input, USAGE,
+    session::{
+        MAX_REQUEST_BYTES,
+        probe::{IO_LIMIT, Streams},
+    },
+};
 
 pub fn emit(arguments: &[OsString]) -> Result<(), u8> {
     let mut json_output = false;
@@ -61,7 +67,8 @@ pub fn emit(arguments: &[OsString]) -> Result<(), u8> {
         }).collect();
         println!(
             "{}",
-            json!({"version": 2, "entry": ir.entry, "structs": ir.structs, "enums": ir.enums, "functions": entries})
+            json!({"version": 2, "entry": ir.entry, "structs": ir.structs, "enums": ir.enums,
+                   "streams": ir.streams, "functions": entries})
         );
     } else {
         let mut output = String::new();
@@ -143,6 +150,7 @@ fn write_function(out: &mut String, index: usize, function: &IrFunction) {
                     ValueType::Scalar(ty) => format!("{ty:?}"),
                     ValueType::Address(view) => format!("address({view:?})"),
                     ValueType::View(view) => format!("view({view:?})"),
+                    ValueType::Capability(stream) => format!("capability({stream:?})"),
                 };
                 write!(out, "%{}: {ty}", dest.0).unwrap();
                 if let Inst::Overflow { overflow, .. } = *instruction {
@@ -229,6 +237,11 @@ fn write_function(out: &mut String, index: usize, function: &IrFunction) {
                         .collect::<Vec<_>>()
                         .join(", ");
                     writeln!(out, "call @{}({args})", function.0)
+                }
+                Inst::StreamIo {
+                    capability, buffer, ..
+                } => {
+                    writeln!(out, "stream %{}, %{}", capability.0, buffer.0)
                 }
                 Inst::Guard {
                     condition,
@@ -350,6 +363,30 @@ struct Case {
     args: Vec<Value>,
     expect: Option<ExecResult>,
     expect_mutated: Option<Vec<Mutation>>,
+    host: Option<HostSpec>,
+    expect_stdout: Option<Vec<u8>>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct HostSpec {
+    #[serde(default)]
+    input: Vec<u8>,
+    chunk: Option<usize>,
+    #[serde(default)]
+    stdout_closed: bool,
+}
+
+impl HostSpec {
+    fn provider(&self) -> Result<Streams<'_>, String> {
+        let chunk = self.chunk.unwrap_or(IO_LIMIT);
+        if self.input.len() > IO_LIMIT || !(1..=IO_LIMIT).contains(&chunk) {
+            return Err(format!(
+                "stream input and transfer limits are {IO_LIMIT} bytes"
+            ));
+        }
+        Ok(Streams::new(&self.input, chunk, self.stdout_closed))
+    }
 }
 
 #[derive(Serialize)]
@@ -361,6 +398,8 @@ struct CaseResult {
     matched: Option<bool>,
     #[serde(skip_serializing_if = "Option::is_none")]
     observations: Option<Observations>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    host: Option<Value>,
 }
 
 pub(crate) struct Engines {
@@ -451,28 +490,42 @@ impl Engines {
                         })
                         .collect::<Result<Vec<_>, _>>()
                 };
-                let (Invocation { result, mutated }, observations) = match (args, batch.observe) {
-                    (Ok(args), Some(options)) => {
-                        let (invocation, observations) =
-                            engine.invoke_observed(index, args, options);
-                        (invocation, Some(observations))
-                    }
-                    (Ok(args), None) => (engine.invoke(index, args), None),
-                    (Err(error), _) => (
-                        Invocation {
-                            result: ExecResult::InvalidInvocation(error),
-                            mutated: Vec::new(),
-                        },
-                        None,
-                    ),
-                };
-                let matched = if case.expect.is_some() || case.expect_mutated.is_some() {
+                let host = case.host.as_ref().map(HostSpec::provider).transpose();
+                let (Invocation { result, mutated }, observations, host) =
+                    match (args.and_then(|args| Ok((args, host?))), batch.observe) {
+                        (Ok((args, Some(mut host))), options) => {
+                            let (invocation, observations) =
+                                engine.invoke_hosted(index, args, &mut host, options);
+                            (invocation, observations, Some(host))
+                        }
+                        (Ok((args, None)), Some(options)) => {
+                            let (invocation, observations) =
+                                engine.invoke_observed(index, args, options);
+                            (invocation, Some(observations), None)
+                        }
+                        (Ok((args, None)), None) => (engine.invoke(index, args), None, None),
+                        (Err(error), _) => (
+                            Invocation {
+                                result: ExecResult::InvalidInvocation(error),
+                                mutated: Vec::new(),
+                            },
+                            None,
+                            None,
+                        ),
+                    };
+                let matched = if case.expect.is_some()
+                    || case.expect_mutated.is_some()
+                    || case.expect_stdout.is_some()
+                {
                     Some(
                         case.expect
                             .map_or(result.is_return(), |expected| result == expected)
                             && case
                                 .expect_mutated
-                                .is_none_or(|expected| mutated == expected),
+                                .is_none_or(|expected| mutated == expected)
+                            && case.expect_stdout.is_none_or(|expected| {
+                                host.as_ref().is_some_and(|host| host.output() == expected)
+                            }),
                     )
                 } else {
                     None
@@ -482,6 +535,7 @@ impl Engines {
                     result,
                     mutated,
                     observations,
+                    host: host.as_ref().map(Streams::report),
                 }
             })
             .collect();
@@ -529,7 +583,10 @@ fn convert_arg(parameter: Parameter, value: &Value, module: &segel_ir::Module) -
             };
             Some(Argument::Slice(values))
         }
-        Parameter::Stream(_) => None,
+        Parameter::Stream(stream) => serde_json::from_value(value.clone())
+            .ok()
+            .filter(|provided| *provided == stream)
+            .map(Argument::Capability),
     }
 }
 

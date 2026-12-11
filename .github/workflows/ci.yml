@@ -101,12 +101,16 @@ jobs:
           manifest=examples/stream-project/project.sgproject
           ./target/release/segel check "$manifest"
           ./target/release/segel build "$manifest" -o /tmp/segel-uppercase
+          cargo run --locked -p segel --features llvm -- build --shared-ir "$manifest" -o /tmp/segel-uppercase-shared
+          cargo run --locked -p segel --features llvm -- build --backend=llvm "$manifest" -o /tmp/segel-uppercase-llvm
+          cargo run --locked -p segel --features llvm -- build --backend-fn=ascii::uppercase:llvm "$manifest" -o /tmp/segel-uppercase-mixed
           python3 - <<'PYTEST'
           import subprocess
 
           source = bytes(range(256)) * 131
-          result = subprocess.run(["/tmp/segel-uppercase"], input=source, capture_output=True)
-          assert (result.returncode, result.stdout, result.stderr) == (0, source.upper(), b"")
+          for suffix in ("", "-shared", "-llvm", "-mixed"):
+              result = subprocess.run(["/tmp/segel-uppercase" + suffix], input=source, capture_output=True)
+              assert (result.returncode, result.stdout, result.stderr) == (0, source.upper(), b"")
           PYTEST
 
       - name: Verify the hosted hex dump example

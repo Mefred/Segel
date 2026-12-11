@@ -68,9 +68,16 @@ def main():
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--peak-rss", type=lambda name: Path(name).resolve())
     parser.add_argument("--baseline", type=lambda name: Path(name).resolve())
+    parser.add_argument("--shared", action="store_true", help="also measure shared Cranelift, LLVM and a mixed build")
+    parser.add_argument("--compiler-revision")
+    parser.add_argument("--perf", action="store_true")
     parser.add_argument("--samples", type=int, default=15)
     parser.add_argument("--cpu", type=int, default=min(os.sched_getaffinity(0)))
     args = parser.parse_args()
+    if args.samples < 1:
+        parser.error("at least one measured sample is required")
+    if args.baseline and args.shared:
+        parser.error("use a paired baseline or the shared backend comparison")
     os.sched_setaffinity(0, {args.cpu})
     rng = random.Random(617)
     data = rng.randbytes(8 * 1024 * 1024 + 23)
@@ -86,14 +93,21 @@ def main():
     }
     if args.baseline:
         lanes = {"before": [args.baseline, "build", manifest], "after": lanes["segel"]}
+    if args.shared:
+        lanes.update({
+            "shared_cranelift": [release, "build", "--shared-ir", manifest],
+            "llvm": [release, "build", "--backend=llvm", manifest],
+            "mixed": [release, "build", "--backend-fn=ascii::uppercase:llvm", manifest],
+        })
     report = {
         "platform": platform.platform(),
         "cpu": args.cpu,
         "cpu_before": scalar.cpu_state(args.cpu),
         "segel_sha256": hashlib.sha256(release.read_bytes()).hexdigest(),
+        "compiler_revision": args.compiler_revision,
         "versions": {
             tool: subprocess.check_output([tool, "--version"], text=True).splitlines()[0]
-            for tool in ("gcc", "g++", "rustc")
+            for tool in ("gcc", "g++", "rustc", *(("clang",) if args.shared else ()))
         },
         "input_bytes": len(data),
         "expected_sha256": expected,
@@ -104,6 +118,7 @@ def main():
         "partial_write": {},
         "peak_rss_kib": {},
         "compiler_peak_kib": {},
+        "perf": {},
     }
     if args.baseline:
         report["baseline_sha256"] = hashlib.sha256(args.baseline.read_bytes()).hexdigest()
@@ -125,6 +140,18 @@ def main():
                 else:
                     report["exe_bytes"][lane] = binary.stat().st_size
                     report["partial_write"][lane] = check_nonblocking(binary)
+                    if args.perf:
+                        payload.seek(0)
+                        result.seek(0)
+                        result.truncate()
+                        counters = subprocess.run(
+                            ["perf", "stat", "-x,", "-e", "instructions,cycles", "--", binary],
+                            stdin=payload, stdout=result, stderr=subprocess.PIPE, text=True,
+                        )
+                        if counters.returncode == 0:
+                            result.seek(0)
+                            assert hashlib.file_digest(result, "sha256").hexdigest() == expected
+                        report["perf"][lane] = {"status": counters.returncode, "counters": counters.stderr}
                     if args.peak_rss:
                         payload.seek(0)
                         result.seek(0)

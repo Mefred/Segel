@@ -424,6 +424,12 @@ impl IoError {
     pub const NAMES: [&'static str; 5] = ["Denied", "Interrupted", "WouldBlock", "Closed", "Other"];
 }
 
+/// Byte transfers supplied by the environment that grants the streams.
+pub trait Host {
+    fn read(&mut self, capacity: usize) -> Result<Vec<u8>, IoError>;
+    fn write(&mut self, bytes: &[u8]) -> Result<usize, IoError>;
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(untagged)]
 pub enum Parameter {

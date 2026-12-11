@@ -1,8 +1,8 @@
 //! Typed control-flow IR shared by the native backends and interpreter.
 
 use segel_core::{
-    Binary, ByteOrder, EnumType, Layout, Parameter, Span, StructField, StructType, Trap, Type,
-    Unary, ViewType,
+    Binary, ByteOrder, EnumType, Layout, Parameter, Span, Stream, StructField, StructType, Trap,
+    Type, Unary, ViewType,
 };
 use serde::{Deserialize, Serialize};
 
@@ -31,6 +31,7 @@ pub enum ValueType {
     Scalar(Type),
     Address(ViewType),
     View(ViewType),
+    Capability(Stream),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -47,11 +48,11 @@ pub enum StructBase {
     Address(Value),
 }
 
-pub fn parameter_type(parameter: Parameter) -> Option<ValueType> {
+pub fn parameter_type(parameter: Parameter) -> ValueType {
     match parameter {
-        Parameter::Scalar(ty) => Some(ValueType::Scalar(ty)),
-        Parameter::View(view) => Some(ValueType::View(view)),
-        Parameter::Stream(_) => None,
+        Parameter::Scalar(ty) => ValueType::Scalar(ty),
+        Parameter::View(view) => ValueType::View(view),
+        Parameter::Stream(stream) => ValueType::Capability(stream),
     }
 }
 
@@ -171,6 +172,12 @@ pub enum Instruction {
         function: Func,
         arguments: Vec<Value>,
     },
+    /// Transfer a prefix of the byte view and return the host result.
+    StreamIo {
+        dest: Value,
+        capability: Value,
+        buffer: Value,
+    },
     Guard {
         condition: Value,
         kind: Trap,
@@ -255,6 +262,7 @@ impl Instruction {
             | EnumTag { dest, .. }
             | VariantPayload { dest, .. }
             | Call { dest, .. }
+            | StreamIo { dest, .. }
             | Address { dest, .. }
             | Borrow { dest, .. }
             | ViewLength { dest, .. }
@@ -326,6 +334,8 @@ pub struct Module {
     pub structs: Vec<Option<StructType>>,
     #[serde(default)]
     pub enums: Vec<Option<EnumType>>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub streams: Vec<Stream>,
 }
 
 impl Module {
