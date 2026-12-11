@@ -4,7 +4,7 @@ use std::collections::HashMap;
 
 use segel_core::{EnumType, EnumVariant, IoError, Span, Type};
 
-use super::{File, Parser, expand_enums, reserved};
+use super::{File, Parser, TypeNames, expand_enums, reserved};
 use crate::{
     Diagnostic, Result,
     lex::{Kind, Token},
@@ -64,27 +64,13 @@ pub(crate) fn parse_project<'s>(
             tokens,
             cursor: header.first_declaration,
             nesting: 0,
-            enums: namespace
-                .types
-                .iter()
-                .filter_map(|(&name, &ty)| match ty {
-                    Type::Enum(id) => Some((name, id)),
-                    _ => None,
-                })
-                .collect(),
-            structs: namespace
-                .types
-                .iter()
-                .filter_map(|(&name, &ty)| match ty {
-                    Type::Struct(id) => Some((name, id)),
-                    _ => None,
-                })
-                .collect(),
+            types: TypeNames::Parsed(&namespace.types),
             definitions: Vec::new(),
             struct_definitions: Vec::new(),
-            named_enums: ids.enums + usize::from(hosted),
+            existing_enums: ids.enums + usize::from(hosted),
             io_error,
             applications,
+            known_applications: None,
         };
         let mut parsed = parser.declarations()?;
         for function in &mut parsed {

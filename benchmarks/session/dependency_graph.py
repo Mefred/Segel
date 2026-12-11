@@ -12,7 +12,7 @@ import tempfile
 import time
 
 
-def fixture(directory, functions):
+def fixture(directory, functions, nominal):
     count = min(100, max(1, functions // 100))
     base, extra = divmod(functions - 1, count)
     declarations = [{"name": "app", "path": "app.sg"}]
@@ -26,12 +26,16 @@ def fixture(directory, functions):
         size = base + int(module < extra)
         imported = f"use m{module - 1:03}::link{module - 1};\n" if module else ""
         anchor = f"link{module - 1}(x)" if module else "x"
-        prefix = f"{imported}pub fn link{module}(x: i32) -> i32 = {anchor} + local0(0);\n"
-        first = "fn local0(x: i32) -> i32 = x + 1;\n"
+        declaration = "struct Sample { value: i32 }\n" if nominal else ""
+        parameter = "Sample" if nominal else "i32"
+        zero = "Sample { value: 0 }" if nominal else "0"
+        value = "x.value" if nominal else "x"
+        prefix = f"{imported}{declaration}pub fn link{module}(x: i32) -> i32 = {anchor} + local0({zero});\n"
+        first = f"fn local0(x: {parameter}) -> i32 = {value} + 1;\n"
         if not module:
             edit_at = len(prefix) + first.rfind("1")
         independent = "".join(
-            f"fn local{i}(x: i32) -> i32 = local{(i - 1) // 2}(x) + {i};\n"
+            f"fn local{i}(x: {parameter}) -> i32 = local{(i - 1) // 2}(x) + {i};\n"
             for i in range(1, size - 1)
         )
         (directory / path).write_text(prefix + first + independent)
@@ -50,9 +54,9 @@ def memory_and_cpu(pid):
     }
 
 
-def measure(compiler, functions, samples, replacement):
+def measure(compiler, functions, samples, replacement, nominal):
     with tempfile.TemporaryDirectory(prefix="segel-dependency-graph-") as staging:
-        manifest, modules, offset = fixture(Path(staging), functions)
+        manifest, modules, offset = fixture(Path(staging), functions, nominal)
         expected = modules
         start = time.perf_counter_ns()
         with subprocess.Popen([compiler, "session", manifest], stdin=subprocess.PIPE, stdout=subprocess.PIPE) as child:
@@ -114,13 +118,16 @@ def main():
     parser.add_argument("--functions", nargs="+", type=int, default=[1000, 10000, 100000])
     parser.add_argument("--samples", type=int, default=7)
     parser.add_argument("--variable-width", action="store_true")
+    parser.add_argument("--nominal", action="store_true",
+                        help="use a module-local struct in the dependency graph")
     parser.add_argument("--cpu", type=int, default=min(os.sched_getaffinity(0)))
     args = parser.parse_args()
     if min(args.functions) < 100 or args.samples < 1:
         parser.error("require at least 100 functions and one measured edit")
     os.sched_setaffinity(0, {args.cpu})
     replacement = "12" if args.variable_width else "2"
-    results = [measure(args.segel, size, args.samples, replacement) for size in args.functions]
+    results = [measure(args.segel, size, args.samples, replacement, args.nominal)
+               for size in args.functions]
     for row in results:
         edit_ms = statistics.median(edit["wall_ns"] for edit in row["edits"]) / 1e6
         print(f"{row['functions']} functions: {edit_ms:.3f} ms median edit")
@@ -128,6 +135,7 @@ def main():
         "platform": platform.platform(), "cpu": args.cpu, "compiler_revision": args.compiler_revision,
         "compiler_sha256": hashlib.sha256(args.segel.read_bytes()).hexdigest(),
         "replacement": replacement,
+        "fixture": "nominal" if args.nominal else "scalar",
         "profiles": results,
     }, indent=2) + "\n")
 

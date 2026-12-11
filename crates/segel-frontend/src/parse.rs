@@ -227,8 +227,9 @@ pub(crate) fn parse<'s>(tokens: &[Token<'s>]) -> Result<File<'s>> {
             "use declarations require a .sgproject manifest",
         ));
     }
-    let mut names = HashMap::new();
-    let mut structs = HashMap::new();
+    let mut types = HashMap::new();
+    let mut named_enums = 0;
+    let mut named_structs = 0;
     let mut depth = 0usize;
     let mut i = 0;
     while i + 1 < tokens.len() {
@@ -254,37 +255,39 @@ pub(crate) fn parse<'s>(tokens: &[Token<'s>]) -> Result<File<'s>> {
                             "this name belongs to a prelude enum",
                         ));
                     }
-                    if names.contains_key(name) || structs.contains_key(name) {
+                    let ty = if declaration == "enum" {
+                        let id = named_enums;
+                        named_enums += 1;
+                        Type::Enum(id)
+                    } else {
+                        let id = named_structs;
+                        named_structs += 1;
+                        Type::Struct(id)
+                    };
+                    if types.insert(name, ty).is_some() {
                         return Err(Diagnostic::new(
                             "S0101",
                             tokens[name_idx].span,
                             format!("duplicate type `{name}`"),
                         ));
                     }
-                    let table = if declaration == "enum" {
-                        &mut names
-                    } else {
-                        &mut structs
-                    };
-                    table.insert(name, table.len() as u32);
                 }
             }
             _ => {}
         }
         i += 1;
     }
-    let named_enums = names.len();
     let mut parser = Parser {
         tokens,
         cursor: 0,
         nesting: 0,
-        enums: names,
-        structs,
+        types: TypeNames::Parsed(&types),
         definitions: Vec::new(),
         struct_definitions: Vec::new(),
-        named_enums,
+        existing_enums: named_enums as usize,
         io_error: None,
         applications: HashMap::new(),
+        known_applications: None,
     };
     let functions = parser.declarations()?;
     let enums = expand_enums(parser.definitions, parser.applications)?;
@@ -297,9 +300,9 @@ pub(crate) fn parse<'s>(tokens: &[Token<'s>]) -> Result<File<'s>> {
     })
 }
 
-type Applications<'s> = HashMap<(&'s str, Type, Option<Type>), u32>;
+type Applications = HashMap<(&'static str, Type, Option<Type>), u32>;
 
-fn expand_enums(mut enums: Vec<EnumType>, applications: Applications<'_>) -> Result<Vec<EnumType>> {
+fn expand_enums(mut enums: Vec<EnumType>, applications: Applications) -> Result<Vec<EnumType>> {
     let count = enums.len() + applications.len();
     enums.resize_with(count, || EnumType {
         name: String::new(),
@@ -349,17 +352,88 @@ fn validate_enum_layouts(enums: &[EnumType]) -> Result<()> {
     Ok(())
 }
 
+enum TypeNames<'t, 's> {
+    Parsed(&'t HashMap<&'s str, Type>),
+    Checked(Option<&'t HashMap<String, Type>>),
+}
+
+impl TypeNames<'_, '_> {
+    fn get(&self, name: &str) -> Option<Type> {
+        match self {
+            Self::Parsed(types) => types.get(name).copied(),
+            Self::Checked(types) => types.as_ref()?.get(name).copied(),
+        }
+    }
+}
+
+pub(crate) struct BodyTypes {
+    applications: Applications,
+    io_error: Option<u32>,
+    enum_count: usize,
+}
+
+impl BodyTypes {
+    pub(crate) fn new(enums: &[EnumType], hosted: bool) -> Self {
+        let mut applications = HashMap::new();
+        let mut io_error = None;
+        for (id, layout) in enums.iter().enumerate() {
+            let id = id as u32;
+            match layout.name.as_str() {
+                "Option" => {
+                    applications.insert(("Option", layout.variants[0].payload.unwrap(), None), id);
+                }
+                "Result" => {
+                    let first = layout.variants[0].payload.unwrap();
+                    applications.insert(("Result", first, layout.variants[1].payload), id);
+                }
+                "host::IoError" if hosted => io_error = Some(id),
+                _ => {}
+            }
+        }
+        Self {
+            applications,
+            io_error,
+            enum_count: enums.len(),
+        }
+    }
+
+    pub(crate) fn reparse<'s>(
+        &self,
+        tokens: &[Token<'s>],
+        types: Option<&HashMap<String, Type>>,
+    ) -> Result<Option<Function<'s>>> {
+        let mut parser = Parser {
+            tokens,
+            cursor: 0,
+            nesting: 0,
+            types: TypeNames::Checked(types),
+            definitions: Vec::new(),
+            struct_definitions: Vec::new(),
+            existing_enums: self.enum_count,
+            io_error: self.io_error,
+            applications: HashMap::new(),
+            known_applications: Some(&self.applications),
+        };
+        let function = parser.function()?;
+        // An unseen prelude type would change the module's layout table.
+        Ok(
+            (parser.current().kind == Kind::Eof && parser.applications.is_empty())
+                .then_some(function),
+        )
+    }
+}
+
 struct Parser<'t, 's> {
     tokens: &'t [Token<'s>],
     cursor: usize,
     nesting: u16,
-    enums: HashMap<&'s str, u32>,
-    structs: HashMap<&'s str, u32>,
+    types: TypeNames<'t, 's>,
     definitions: Vec<EnumType>,
     struct_definitions: Vec<StructType>,
-    named_enums: usize,
+    existing_enums: usize,
     io_error: Option<u32>,
-    applications: Applications<'s>,
+    applications: Applications,
+    known_applications: Option<&'t Applications>,
 }
 
 pub(crate) fn scalar_fragment<'s>(tokens: &[Token<'s>]) -> Result<Expr<'s>> {
@@ -367,13 +441,13 @@ pub(crate) fn scalar_fragment<'s>(tokens: &[Token<'s>]) -> Result<Expr<'s>> {
         tokens,
         cursor: 0,
         nesting: 0,
-        enums: HashMap::new(),
-        structs: HashMap::new(),
+        types: TypeNames::Checked(None),
         definitions: Vec::new(),
         struct_definitions: Vec::new(),
-        named_enums: 0,
+        existing_enums: 0,
         io_error: None,
         applications: HashMap::new(),
+        known_applications: None,
     };
     let expression = parser.expr(0)?;
     if parser.current().kind != Kind::Eof {
@@ -463,11 +537,8 @@ impl<'s> Parser<'_, 's> {
             self.expect("IoError")?;
             return self.host_error(span).map(Type::Enum);
         }
-        if let Some(&id) = self.enums.get(name) {
-            return Ok(Type::Enum(id));
-        }
-        if let Some(&id) = self.structs.get(name) {
-            return Ok(Type::Struct(id));
+        if let Some(ty) = self.types.get(name) {
+            return Ok(ty);
         }
         if matches!(name, "Option" | "Result") {
             self.expect("<")?;
@@ -479,7 +550,8 @@ impl<'s> Parser<'_, 's> {
                 None
             };
             self.expect(">")?;
-            return Ok(self.application(name, first, second));
+            let prelude = if second.is_some() { "Result" } else { "Option" };
+            return Ok(self.application(prelude, first, second));
         }
         Err(Diagnostic::new(
             "S0004",
@@ -488,14 +560,13 @@ impl<'s> Parser<'_, 's> {
         ))
     }
 
-    fn application(&mut self, name: &'s str, first: Type, second: Option<Type>) -> Type {
-        let next = (self.named_enums + self.applications.len()) as u32;
-        Type::Enum(
-            *self
-                .applications
-                .entry((name, first, second))
-                .or_insert(next),
-        )
+    fn application(&mut self, name: &'static str, first: Type, second: Option<Type>) -> Type {
+        let key = (name, first, second);
+        if let Some(&id) = self.known_applications.and_then(|known| known.get(&key)) {
+            return Type::Enum(id);
+        }
+        let next = (self.existing_enums + self.applications.len()) as u32;
+        Type::Enum(*self.applications.entry(key).or_insert(next))
     }
 
     fn host_error(&self, span: Span) -> Result<u32> {

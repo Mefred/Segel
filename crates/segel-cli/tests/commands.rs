@@ -337,6 +337,99 @@ fn incremental_project_body_edits_reuse_imported_signatures_and_interpreters() {
 }
 
 #[test]
+fn hosted_nominal_body_edits_preserve_warmed_interpreters() {
+    use serde_json::{Value, json};
+    use std::{fs, io::Write, process::Stdio};
+
+    let dir = tempfile::tempdir().unwrap();
+    let manifest = dir.path().join("case.sgproject");
+    let app = r#"
+        use data::Packet;
+        use data::Fault;
+        use data::decode;
+        fn main(out: &mut host::Writer) -> i32 effects(io) {
+            let response: Result<Packet, Fault> = decode(4);
+            let value = match (response) { .Ok(packet) => packet.value, .Err(_) => 0 };
+            with core::alloc(1) as bytes {
+                bytes[0] = value as u8;
+                return match (host::write(out, &*bytes)) { .Ok(_) => 0, .Err(_) => 1 };
+            }
+        }
+    "#;
+    let lib = r#"
+        pub struct Packet { value: i32 }
+        pub enum Fault { Bad }
+        pub fn decode(value: i32) -> Result<Packet, Fault> = .Ok(Packet { value: value + 10 });
+        fn untouched() -> i32 = 5;
+    "#;
+    fs::write(dir.path().join("app.sg"), app).unwrap();
+    fs::write(dir.path().join("data.sg"), lib).unwrap();
+    fs::write(&manifest, r#"{"format":1,"root":"app","streams":["stdout"],"modules":[{"name":"app","path":"app.sg"},{"name":"data","path":"data.sg"}]}"#).unwrap();
+    let edit = |module, start: usize, old: &str, new| json!({"module":module,"start":start,"end":start + old.len(),"expected":old,"replacement":new});
+    let apply =
+        |version, edits| json!({"protocol":1,"version":version,"op":"edit_project","edits":edits});
+    let probe = |version, optimized, byte| {
+        json!({"protocol":1,"version":version,"op":"test_ir","function":"app::main","optimized":optimized,
+               "cases":[{"args":["stdout"],"host":{},"expect":{"status":"return","value":{"type":"i32","value":0}},
+                         "expect_stdout":[byte]}]})
+    };
+    let change = app.find("value as u8").unwrap();
+    let constant = lib.rfind("10").unwrap();
+    let introduction = app.find("let response").unwrap();
+    let mut child = Command::new(env!("CARGO_BIN_EXE_segel"))
+        .arg("session")
+        .arg(&manifest)
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .spawn()
+        .unwrap();
+    let mut input = child.stdin.take().unwrap();
+    for request in [
+        probe(1, false, 14),
+        probe(1, true, 14),
+        apply(
+            1,
+            vec![
+                edit("app", change, "value as u8", "(value + 1) as u8"),
+                edit("data", constant, "10", "200"),
+            ],
+        ),
+        probe(2, false, 205),
+        probe(2, true, 205),
+        apply(2, vec![edit("data", constant, "200", "true")]),
+        probe(2, true, 205),
+        apply(
+            2,
+            vec![edit(
+                "app",
+                introduction,
+                "",
+                "let marker: Option<u16> = .None; ",
+            )],
+        ),
+        probe(3, true, 205),
+    ] {
+        writeln!(input, "{request}").unwrap();
+    }
+    drop(input);
+    let output = child.wait_with_output().unwrap();
+    assert!(output.status.success(), "{output:?}");
+    let replies: Vec<Value> = String::from_utf8(output.stdout)
+        .unwrap()
+        .lines()
+        .map(|line| serde_json::from_str(line).unwrap())
+        .collect();
+    for index in [0, 1, 3, 4, 6, 8] {
+        assert_eq!(replies[index]["passed"], true, "{replies:?}");
+    }
+    assert_eq!(replies[2]["rechecked_functions"], 2);
+    assert_eq!(replies[5]["status"], "rejected");
+    assert_eq!(replies[5]["candidate_diagnostic"]["module"], "data");
+    assert_eq!(replies[7]["rechecked_functions"], 3);
+    assert_eq!(replies[7]["status"], "ok");
+}
+
+#[test]
 fn ir_batch_accepts_binary_slices_and_checks_mutated_memory_before_traps() {
     use serde_json::{Value, json};
     use std::{io::Write, process::Stdio};

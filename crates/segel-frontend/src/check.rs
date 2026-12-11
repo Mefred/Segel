@@ -172,6 +172,40 @@ pub(crate) fn check(file: parse::File<'_>, streams: &[Stream]) -> Result<Module>
             (namespace.name.to_owned(), calls)
         })
         .collect();
+    let type_scopes = if namespaces.is_empty() {
+        let mut named = HashMap::new();
+        for (id, layout) in enums.iter().enumerate() {
+            if !matches!(layout.name.as_str(), "Option" | "Result") {
+                named.insert(layout.name.clone(), Type::Enum(id as u32));
+            }
+        }
+        named.extend(
+            structs
+                .iter()
+                .enumerate()
+                .map(|(id, layout)| (layout.name.clone(), Type::Struct(id as u32))),
+        );
+        if named.is_empty() {
+            HashMap::new()
+        } else {
+            HashMap::from([(String::new(), named)])
+        }
+    } else {
+        namespaces
+            .into_iter()
+            .filter(|scope| !scope.types.is_empty())
+            .map(|scope| {
+                (
+                    scope.name.to_owned(),
+                    scope
+                        .types
+                        .into_iter()
+                        .map(|(name, ty)| (name.to_owned(), ty))
+                        .collect(),
+                )
+            })
+            .collect()
+    };
     Ok(Module {
         program: Program {
             version: FORMAT_VERSION,
@@ -184,15 +218,25 @@ pub(crate) fn check(file: parse::File<'_>, streams: &[Stream]) -> Result<Module>
         symbols,
         streams: streams.to_vec(),
         imports,
+        type_scopes,
         body_lookup: std::sync::OnceLock::new(),
     })
 }
 
-pub(crate) fn recheck_scalar<'a>(
+pub(crate) fn recheck<'a>(
     function: parse::Function<'_>,
     signature: &'a SignatureLookup<'a>,
+    program: &'a Program,
+    types: Option<&'a TypeLookup<'a>>,
 ) -> Result<Function> {
-    Body::lower(function, signature, &[], &[], None, false)
+    Body::lower(
+        function,
+        signature,
+        &program.enums,
+        &program.structs,
+        types,
+        false,
+    )
 }
 
 #[derive(Clone, Copy)]

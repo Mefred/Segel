@@ -51,6 +51,8 @@ pub struct Module {
     symbols: Vec<Symbol>,
     streams: Vec<Stream>,
     imports: std::collections::HashMap<String, std::collections::HashMap<String, usize>>,
+    type_scopes:
+        std::collections::HashMap<String, std::collections::HashMap<String, segel_core::Type>>,
     body_lookup: std::sync::OnceLock<recheck::BodyLookup>,
 }
 

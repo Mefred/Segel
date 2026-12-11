@@ -238,6 +238,12 @@ buffer. Shared native builds and interpreted batches use the same checks.
 
 ## Shared IR testing
 
+In a persistent session, body edits reuse checked signatures and existing
+type layouts in the current revision. A successful transaction reports
+`rechecked_functions`. The session refreshes already initialized interpreters
+after publishing the edit. Changes to interfaces or the introduction of a
+new `Option` or `Result` type application trigger a full project check.
+
 Inspect a checked scalar function with
 `segel emit-ir --function=helper --json --opt file.sg`. The optimized report
 counts folded constants, redundant guards and proven bounds checks removed.

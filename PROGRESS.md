@@ -52,7 +52,7 @@ projects. The 100,000-function case went from a 305.0 ms median edit to
 0.021 ms across seven edits, including an 18.3 ms first edit to prepare the
 function index. These figures apply to same-width scalar-body transactions.
 Edits which can affect global interfaces, nominal types or source offsets
-use the full checker. [Session measurements](benchmarks/session/README.md).
+used the full checker in that pilot. [Session measurements](benchmarks/session/README.md).
 
 
 Shared IR now supports read-only and mutable scalar slices, including ranged
@@ -144,6 +144,13 @@ the revision and updates source positions in shifted declarations. Cached IR
 keeps its instructions and receives the new span offsets. Tests compare
 division trap locations with a fresh check in the model, persistent
 interpreter, and both native backends.
+
+Body-only transactions now reuse the checked name scopes and type
+layouts in nominal and hosted projects. An existing prelude enum
+application keeps its ID during the transaction. A newly used application
+or an interface edit triggers a full project check. Tests cover atomic
+changes to an imported struct-producing function and a hosted caller
+with both interpreter variants already initialized.
 
 Manifest-granted streams now lower to a typed shared IR transfer. A
 capability operand must come from the function's declared grants.

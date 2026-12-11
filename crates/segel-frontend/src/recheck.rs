@@ -13,6 +13,7 @@ use crate::{
 pub(crate) struct BodyLookup {
     signatures: Vec<Signature>,
     local: HashMap<String, HashMap<String, usize>>,
+    types: parse::BodyTypes,
 }
 
 impl BodyLookup {
@@ -37,7 +38,11 @@ impl BodyLookup {
                 }
             })
             .collect();
-        Self { signatures, local }
+        Self {
+            signatures,
+            local,
+            types: parse::BodyTypes::new(&module.program.enums, !module.streams.is_empty()),
+        }
     }
 }
 
@@ -65,7 +70,7 @@ struct Update {
 }
 
 impl Module {
-    /// Check and replace scalar function bodies in declaration order. Each
+    /// Check and replace function bodies in declaration order. Each
     /// candidate contains the complete declaration at its new source offset.
     /// Inapplicable edits leave the project available for a full check.
     /// Diagnostics and inapplicable edits leave every checked body untouched.
@@ -73,11 +78,7 @@ impl Module {
         &mut self,
         candidates: &[BodyCandidate<'_>],
     ) -> Result<Option<BodyChanges>> {
-        if candidates.is_empty()
-            || !self.streams.is_empty()
-            || !self.program.enums.is_empty()
-            || !self.program.structs.is_empty()
-        {
+        if candidates.is_empty() {
             return Ok(None);
         }
         let mut updates = Vec::with_capacity(candidates.len());
@@ -117,15 +118,12 @@ impl Module {
                 token.span.start += declaration_start;
                 token.span.end += declaration_start;
             }
-            let Ok(syntax) = parse::parse(&tokens) else {
+            let (namespace, name) = split(&symbol.name);
+            let lookup = self.body_lookup.get_or_init(|| BodyLookup::new(self));
+            let scoped_types = self.type_scopes.get(namespace);
+            let Ok(Some(function)) = lookup.types.reparse(&tokens, scoped_types) else {
                 return Ok(None);
             };
-            if !syntax.enums.is_empty() || !syntax.structs.is_empty() || syntax.functions.len() != 1
-            {
-                return Ok(None);
-            }
-            let function = syntax.functions.into_iter().next().unwrap();
-            let (namespace, name) = split(&symbol.name);
             if function.body_span.start
                 != symbol.body_span.start.saturating_add_signed(offset_change)
                 || function.body_span.end != end
@@ -143,7 +141,6 @@ impl Module {
             {
                 return Ok(None);
             }
-            let lookup = self.body_lookup.get_or_init(|| BodyLookup::new(self));
             let signature = |name: &str| {
                 let id = lookup
                     .local
@@ -152,9 +149,15 @@ impl Module {
                     .or_else(|| self.imports.get(namespace)?.get(name))?;
                 lookup.signatures.get(*id)
             };
+            let lookup_type = |name: &str| scoped_types.and_then(|scope| scope.get(name)).copied();
             let name_span = function.span;
             let body_span = function.body_span;
-            let mut checked = check::recheck_scalar(function, &signature)?;
+            let mut checked = check::recheck(
+                function,
+                &signature,
+                &self.program,
+                (!namespace.is_empty()).then_some(&lookup_type as &dyn Fn(&str) -> _),
+            )?;
             checked.name.clone_from(&symbol.name);
             updates.push(Update {
                 index,
