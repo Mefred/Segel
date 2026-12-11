@@ -64,3 +64,14 @@ rewrote the entire packed row. Whole-module LLVM inlined the hot
 functions into the entry point and eliminated those copies. The mixed
 build kept the entry boundary and performed more instruction work.
 [Raw build and runtime samples, toolchains, memory, and counters](results-c793c10.json).
+
+In a same-CPU paired comparison, direct field reads and writes in
+`cefe407` reduced shared Cranelift's median runtime from 16.36 to 14.33 ms
+and its retired instructions from 164.0 million to 132.0 million. The
+median build time moved from 9.06 to 9.11 ms, and the executable shrank
+from 6,504 to 6,272 bytes. The remaining gap to established Cranelift
+includes by-value call and local snapshots and repeated slice bounds
+checks. LLVM offers general aggregate scalar replacement and copy
+optimization. The shared field operations have a narrower scope and
+depend only on verified place types and layouts.
+[Raw paired samples](direct-fields-cefe407.json), [LLVM pass reference](https://llvm.org/docs/Passes.html#sroa-scalar-replacement-of-aggregates).
