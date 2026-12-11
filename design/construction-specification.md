@@ -46,7 +46,7 @@ Compilation lowers a closed graph through the ordinary checked frontend module a
 | `context` | `function`, `hole`, and optional `after` cursor. Return the obligation, lexical bindings, contract and resource profile, dependencies, applicable intent operation names, and up to 32 signatures compatible by result type. Calls may still require arguments, a contract check, or resolving another hole. |
 | `relationships` | `function` ID. Return direct dependencies and transitive consumers excluding the requested entity. |
 | `probe` | `function` and optional `cases` and `boundaries`. Each case supplies typed `arguments` and optional `expected`. On a hole-free workspace, evaluate up to 64 supplied or generated inputs in the independent reference evaluator. Return the first unequal result, trap or inconclusive execution, with its inputs. No executable entry is required. |
-| `test_ir` | Accepts the same batch fields as source-session `test_ir`, including `function`, `cases`, `optimized`, optional observations and execution limits. On a hole-free workspace, return batch results under `result`. No executable entry is required. |
+| `test_ir` | Accepts the same batch fields as source-session `test_ir`, including `function`, `cases`, `optimized`, `first_failure`, optional observations and execution limits. On a hole-free workspace, return batch results under `result`. No executable entry is required. |
 | `validate` | Return current function and hole counts and whether the closed snapshot has an entry. |
 | `snapshot` | Return the canonical snapshot. To compile, write the result object to a file and run `segel build-graph snapshot.json -o program`. |
 

@@ -387,6 +387,8 @@ pub(crate) struct Batch {
     cases: Vec<Case>,
     #[serde(default)]
     optimized: bool,
+    #[serde(default)]
+    first_failure: bool,
     observe: Option<ObservationOptions>,
     limits: Option<ExecutionLimits>,
 }
@@ -434,6 +436,12 @@ struct CaseResult {
     observations: Option<Observations>,
     #[serde(skip_serializing_if = "Option::is_none")]
     host: Option<Value>,
+}
+
+impl CaseResult {
+    fn passed(&self) -> bool {
+        self.matched.unwrap_or_else(|| self.result.is_return())
+    }
 }
 
 pub(crate) struct Engines {
@@ -513,80 +521,91 @@ impl Engines {
             &self.plain
         };
         let types = &function.parameters;
-        let results: Vec<_> = batch
-            .cases
-            .into_iter()
-            .map(|case| {
-                let args = if case.args.len() != types.len() {
-                    Err(format!(
-                        "expected {} arguments, got {}",
-                        types.len(),
-                        case.args.len()
-                    ))
-                } else {
-                    types
-                        .iter()
-                        .zip(case.args)
-                        .enumerate()
-                        .map(|(index, (&parameter, value))| {
-                            convert_arg(parameter, &value, engine.module()).ok_or_else(|| {
-                                format!("argument {index} does not fit {parameter:?}")
-                            })
-                        })
-                        .collect::<Result<Vec<_>, _>>()
+        let results = batch.cases.into_iter().map(|case| {
+            let args = if case.args.len() != types.len() {
+                Err(format!(
+                    "expected {} arguments, got {}",
+                    types.len(),
+                    case.args.len()
+                ))
+            } else {
+                types
+                    .iter()
+                    .zip(case.args)
+                    .enumerate()
+                    .map(|(index, (&parameter, value))| {
+                        convert_arg(parameter, &value, engine.module())
+                            .ok_or_else(|| format!("argument {index} does not fit {parameter:?}"))
+                    })
+                    .collect::<Result<Vec<_>, _>>()
+            };
+            let host = case.host.as_ref().map(HostSpec::provider).transpose();
+            let (Invocation { result, mutated }, observations, host) =
+                match args.and_then(|args| Ok((args, host?))) {
+                    Ok((args, mut host)) => {
+                        let (invocation, observations) = engine.invoke_bounded(
+                            index,
+                            args,
+                            limits,
+                            host.as_mut().map(|host| host as &mut dyn Host),
+                            batch.observe,
+                        );
+                        (invocation, observations, host)
+                    }
+                    Err(error) => (
+                        Invocation {
+                            result: ExecResult::InvalidInvocation(error),
+                            mutated: Vec::new(),
+                        },
+                        None,
+                        None,
+                    ),
                 };
-                let host = case.host.as_ref().map(HostSpec::provider).transpose();
-                let (Invocation { result, mutated }, observations, host) =
-                    match args.and_then(|args| Ok((args, host?))) {
-                        Ok((args, mut host)) => {
-                            let (invocation, observations) = engine.invoke_bounded(
-                                index,
-                                args,
-                                limits,
-                                host.as_mut().map(|host| host as &mut dyn Host),
-                                batch.observe,
-                            );
-                            (invocation, observations, host)
-                        }
-                        Err(error) => (
-                            Invocation {
-                                result: ExecResult::InvalidInvocation(error),
-                                mutated: Vec::new(),
-                            },
-                            None,
-                            None,
-                        ),
-                    };
-                let matched = if case.expect.is_some()
-                    || case.expect_mutated.is_some()
-                    || case.expect_stdout.is_some()
-                {
-                    Some(
-                        case.expect
-                            .map_or(result.is_return(), |expected| result == expected)
-                            && case
-                                .expect_mutated
-                                .is_none_or(|expected| mutated == expected)
-                            && case.expect_stdout.is_none_or(|expected| {
-                                host.as_ref().is_some_and(|host| host.output() == expected)
-                            }),
-                    )
-                } else {
-                    None
-                };
-                CaseResult {
-                    matched,
-                    result,
-                    mutated,
-                    observations,
-                    host: host.as_ref().map(Streams::report),
+            let matched = if case.expect.is_some()
+                || case.expect_mutated.is_some()
+                || case.expect_stdout.is_some()
+            {
+                Some(
+                    case.expect
+                        .map_or(result.is_return(), |expected| result == expected)
+                        && case
+                            .expect_mutated
+                            .is_none_or(|expected| mutated == expected)
+                        && case.expect_stdout.is_none_or(|expected| {
+                            host.as_ref().is_some_and(|host| host.output() == expected)
+                        }),
+                )
+            } else {
+                None
+            };
+            CaseResult {
+                matched,
+                result,
+                mutated,
+                observations,
+                host: host.as_ref().map(Streams::report),
+            }
+        });
+        let (passed, mut report) = if batch.first_failure {
+            let mut tested = 0;
+            let mut failure = None;
+            for case in results {
+                tested += 1;
+                if !case.passed() {
+                    failure = Some(json!({"index": tested - 1, "case": case}));
+                    break;
                 }
-            })
-            .collect();
-        let passed = results
-            .iter()
-            .all(|case| case.matched.unwrap_or_else(|| case.result.is_return()));
-        let mut report = json!({"passed": passed, "cases": results});
+            }
+            let passed = failure.is_none();
+            (
+                passed,
+                json!({"passed": passed, "tested": tested, "failure": failure}),
+            )
+        } else {
+            let results: Vec<_> = results.collect();
+            let passed = results.iter().all(CaseResult::passed);
+            (passed, json!({"passed": passed, "cases": results}))
+        };
         if batch.limits.is_some() {
             report["limits"] = json!(limits);
         }

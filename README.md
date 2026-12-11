@@ -88,6 +88,9 @@ printf '%s\n' '{"protocol":1,"op":"context","version":1,"names":["app::filter"],
 Use `replace_body` with the current `version`, the qualified `function` name
 from that reply, and the replacement `body` to change a single function. The
 session resolves the source range and can run `test_ir` on the new revision.
+For repair loops, set `first_failure` to `true` in an IR batch. The reply
+reports how many cases ran and returns only the first failing case, with a
+zero-based index into the request.
 
 Owned byte buffers use `with core::alloc(size) as buffer { ... }`.
 They start zero-filled and are released when control leaves the scope or

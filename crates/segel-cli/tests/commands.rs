@@ -95,6 +95,12 @@ fn named_body_replacement_keeps_declaration_boundaries_and_refreshes_ir() {
         test(2, false, 20),
         test(2, true, 20),
         json!({"protocol":1,"op":"context","version":2,"names":["leaf","caller"],"bodies":true}),
+        json!({"protocol":1,"op":"test_ir","version":2,"function":"caller","first_failure":true,
+            "cases":[{"args":[0]},
+                     {"args":[4],"expect":{"status":"return","value":{"type":"i32","value":99}}},
+                     {"args":[8]}]}),
+        json!({"protocol":1,"op":"test_ir","version":2,"function":"caller","first_failure":true,
+            "cases":[{"args":[0]},{"args":[4]}]}),
     ];
     let mut child = Command::new(env!("CARGO_BIN_EXE_segel"))
         .arg("session")
@@ -124,6 +130,16 @@ fn named_body_replacement_keeps_declaration_boundaries_and_refreshes_ir() {
     assert_eq!(replies[8]["code"], "unknown_function");
     assert_eq!(replies[11]["functions"][0]["body"], "{ return x + 16; }");
     assert_eq!(replies[11]["functions"][1]["body"], "= leaf(x);");
+    assert_eq!(replies[12]["passed"], false);
+    assert_eq!(replies[12]["tested"], 2);
+    assert_eq!(replies[12]["failure"]["index"], 1);
+    assert_eq!(
+        replies[12]["failure"]["case"]["result"]["value"]["value"],
+        20
+    );
+    assert_eq!(replies[13]["passed"], true);
+    assert_eq!(replies[13]["tested"], 2);
+    assert!(replies[13]["failure"].is_null());
 }
 
 #[test]
