@@ -44,6 +44,11 @@ enum Command {
         version: u64,
         edits: Vec<ProjectEdit>,
     },
+    ReplaceBody {
+        version: u64,
+        function: String,
+        body: String,
+    },
     Context {
         version: u64,
         names: Vec<String>,
@@ -143,6 +148,19 @@ impl Document {
             interpreter: OnceCell::new(),
         }
     }
+
+    fn function_index(&self, module: &Module, name: &str) -> Option<usize> {
+        let symbols = module.symbols();
+        let index = self.symbol_index.get_or_init(|| {
+            let mut index: Vec<_> = (0..symbols.len()).collect();
+            index.sort_unstable_by(|&a, &b| symbols[a].name.cmp(&symbols[b].name));
+            index
+        });
+        let found = index
+            .binary_search_by(|&slot| symbols[slot].name.as_str().cmp(name))
+            .ok()?;
+        Some(index[found])
+    }
 }
 
 pub(crate) fn serve(input: impl BufRead, output: impl Write) -> io::Result<()> {
@@ -241,6 +259,7 @@ impl Session {
             | Command::Symbols { version }
             | Command::Edit { version, .. }
             | Command::EditProject { version, .. }
+            | Command::ReplaceBody { version, .. }
             | Command::Context { version, .. }
             | Command::ProbeStreams { version, .. }
             | Command::TestIr { version, .. } => *version,
@@ -257,6 +276,7 @@ impl Session {
             Command::ProbeStreams { input, chunk, .. } => self.probe_streams(&input, chunk),
             Command::Edit { edits, .. } => self.edit(edits),
             Command::EditProject { edits, .. } => self.edit_project(edits),
+            Command::ReplaceBody { function, body, .. } => self.replace_body(&function, &body),
             Command::Open { .. } => unreachable!(),
         }
     }
@@ -293,20 +313,15 @@ impl Session {
             return self.report(false);
         };
         let symbols = module.symbols();
-        let index = document.symbol_index.get_or_init(|| {
-            let mut index: Vec<_> = (0..symbols.len()).collect();
-            index.sort_unstable_by(|&left, &right| symbols[left].name.cmp(&symbols[right].name));
-            index
-        });
         let mut functions = Vec::with_capacity(names.len());
         let mut bytes = 0;
         for name in names {
-            let Ok(found) = index.binary_search_by(|&slot| symbols[slot].name.cmp(&name)) else {
+            let Some(found) = document.function_index(module, &name) else {
                 let mut reply = self.error("unknown_function");
                 reply["name"] = json!(name);
                 return reply;
             };
-            let symbol = &symbols[index[found]];
+            let symbol = &symbols[found];
             let (module, source, span) = document.sources.location(symbol.body_span);
             let base = symbol.body_span.start - span.start;
             let header =
@@ -338,9 +353,52 @@ impl Session {
         let spans = edit_spans(&edits, 0);
         match edit_source(source, edits) {
             Ok(candidate) if candidate == *source => self.report(false),
-            Ok(candidate) => self.apply(Sources::Single(candidate), spans),
+            Ok(candidate) => self.apply(Sources::Single(candidate), spans, None),
             Err(code) => self.error(code),
         }
+    }
+
+    fn replace_body(&mut self, name: &str, body: &str) -> Value {
+        let Some(document) = &self.document else {
+            return self.error("no_document");
+        };
+        let Ok(module) = &document.checked else {
+            return self.report(false);
+        };
+        let Some(index) = document.function_index(module, name) else {
+            return self.error("unknown_function");
+        };
+        let original = module.symbols()[index].body_span;
+        let (module_name, text, local) = document.sources.location(original);
+        let body = body.trim();
+        let start = local.start as usize;
+        let end = local.end as usize;
+        if text[start..end] == *body {
+            return self.report(false);
+        }
+        let len = text.len() - (end - start) + body.len();
+        if len > MAX_SOURCE_BYTES {
+            return self.error("source_too_large");
+        }
+        let mut updated = String::with_capacity(len);
+        updated.push_str(&text[..start]);
+        updated.push_str(body);
+        updated.push_str(&text[end..]);
+        let sources = match &document.sources {
+            Sources::Single(_) => Sources::Single(updated),
+            Sources::Project(project) => {
+                let mut candidate = project.clone();
+                *candidate
+                    .module_text_mut(module_name.expect("project body has a module"))
+                    .expect("checked project module exists") = updated.into();
+                Sources::Project(candidate)
+            }
+        };
+        let span = Span {
+            start: original.start,
+            end: original.start + body.len() as u32,
+        };
+        self.apply(sources, None, Some((index, span)))
     }
 
     fn test_ir(&self, batch: crate::ir::Batch) -> Value {
@@ -434,13 +492,18 @@ impl Session {
             }
         }
         if changed {
-            self.apply(Sources::Project(candidate), spans)
+            self.apply(Sources::Project(candidate), spans, None)
         } else {
             self.report(false)
         }
     }
 
-    fn apply(&mut self, sources: Sources, spans: Option<Vec<(Span, i32)>>) -> Value {
+    fn apply(
+        &mut self,
+        sources: Sources,
+        spans: Option<Vec<(Span, i32)>>,
+        body: Option<(usize, Span)>,
+    ) -> Value {
         let Some(version) = self.version.checked_add(1) else {
             return self.error("version_exhausted");
         };
@@ -448,11 +511,27 @@ impl Session {
             json!({"protocol": PROTOCOL, "version": self.version, "status": "rejected",
                 "candidate_diagnostic": sources.diagnostic(diagnostic)})
         };
-        if let Some(spans) = spans
-            && sources.within_source_limit()
+        if sources.within_source_limit()
             && let Some(document) = &mut self.document
             && let Ok(module) = &mut document.checked
-            && let Some(candidates) = body_candidates(module, &sources, &spans)
+            && let Some(candidates) = match body {
+                Some((index, span)) => {
+                    let start = module.symbols()[index].declaration_start;
+                    let (_, text, local) = sources.location(Span {
+                        start,
+                        end: span.end,
+                    });
+                    text.get(local.start as usize..local.end as usize)
+                        .map(|source| {
+                            vec![BodyCandidate {
+                                index,
+                                declaration_start: start,
+                                source,
+                            }]
+                        })
+                }
+                None => spans.and_then(|spans| body_candidates(module, &sources, &spans)),
+            }
         {
             match module.recheck_bodies(&candidates) {
                 Ok(Some(changes)) => {
@@ -482,7 +561,17 @@ impl Session {
         }
         let checked = sources.check();
         let count = match &checked {
-            Ok(module) => module.program().functions.len(),
+            Ok(module) => {
+                if let Some((index, span)) = body
+                    && module
+                        .symbols()
+                        .get(index)
+                        .is_none_or(|symbol| symbol.body_span != span)
+                {
+                    return self.error("expected_single_body");
+                }
+                module.program().functions.len()
+            }
             Err(error) => return rejected(error),
         };
         self.document = Some(Document::new(sources, checked));

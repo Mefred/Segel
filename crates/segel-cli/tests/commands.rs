@@ -72,6 +72,61 @@ fn session_caches_checks_and_commits_only_checked_edits() {
 }
 
 #[test]
+fn named_body_replacement_keeps_declaration_boundaries_and_refreshes_ir() {
+    use serde_json::{Value, json};
+    use std::{io::Write, process::Stdio};
+
+    let replace = |version, function, body| json!({"protocol":1,"op":"replace_body","version":version,"function":function,"body":body});
+    let test = |version, optimized, value| {
+        json!({"protocol":1,"op":"test_ir","version":version,"function":"caller","optimized":optimized,
+            "cases":[{"args":[4],"expect":{"status":"return","value":{"type":"i32","value":value}}}]})
+    };
+    let requests = [
+        json!({"protocol":1,"op":"open","source":
+            "fn leaf(x: i32) -> i32 = x;\nfn caller(x: i32) -> i32 = leaf(x);"}),
+        test(1, false, 4),
+        test(1, true, 4),
+        replace(1, "leaf", "= 81; fn added() -> i32 = 5;"),
+        replace(1, "leaf", "{ return false; }"),
+        test(1, false, 4),
+        replace(1, "leaf", "\n{ return x + 16; }\n"),
+        replace(1, "leaf", "= 75;"),
+        replace(2, "absent", "= 0;"),
+        test(2, false, 20),
+        test(2, true, 20),
+        json!({"protocol":1,"op":"context","version":2,"names":["leaf","caller"],"bodies":true}),
+    ];
+    let mut child = Command::new(env!("CARGO_BIN_EXE_segel"))
+        .arg("session")
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .spawn()
+        .unwrap();
+    let mut input = child.stdin.take().unwrap();
+    for request in requests {
+        writeln!(input, "{request}").unwrap();
+    }
+    drop(input);
+    let output = child.wait_with_output().unwrap();
+    assert!(output.status.success());
+    let replies: Vec<Value> = String::from_utf8(output.stdout)
+        .unwrap()
+        .lines()
+        .map(|line| serde_json::from_str(line).unwrap())
+        .collect();
+    for index in [1, 2, 5, 9, 10] {
+        assert_eq!(replies[index]["passed"], true, "{}", replies[index]);
+    }
+    assert_eq!(replies[3]["code"], "expected_single_body");
+    assert_eq!(replies[4]["candidate_diagnostic"]["code"], "S0102");
+    assert_eq!(replies[6]["rechecked_functions"], 1);
+    assert_eq!(replies[7]["code"], "stale_version");
+    assert_eq!(replies[8]["code"], "unknown_function");
+    assert_eq!(replies[11]["functions"][0]["body"], "{ return x + 16; }");
+    assert_eq!(replies[11]["functions"][1]["body"], "= leaf(x);");
+}
+
+#[test]
 fn checks_and_evaluates_the_packet_project() {
     let manifest = Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("../../examples/packet-project/project.sgproject");
@@ -127,6 +182,8 @@ fn project_sessions_retrieve_focused_context_and_commit_cross_module_edits_atomi
         json!({"protocol":1,"op":"check","version":2}),
         json!({"protocol":1,"op":"probe_streams","version":2,"input":[97,98,255],"chunk":1}),
         json!({"protocol":1,"op":"probe_streams","version":2,"input":[97],"chunk":0}),
+        json!({"protocol":1,"op":"replace_body","version":2,"function":"ascii::transform","body":"{}"}),
+        json!({"protocol":1,"op":"probe_streams","version":3,"input":[97,98,255],"chunk":1}),
     ] {
         writeln!(input, "{request}").unwrap();
     }
@@ -178,6 +235,8 @@ fn project_sessions_retrieve_focused_context_and_commit_cross_module_edits_atomi
     assert_eq!(replies[7]["probe"]["read_calls"], 4);
     assert_eq!(replies[7]["probe"]["write_calls"], 3);
     assert_eq!(replies[8]["code"], "probe_input_limit");
+    assert_eq!(replies[9]["rechecked_functions"], 1);
+    assert_eq!(replies[10]["probe"]["output"], json!([97, 98, 255]));
 }
 
 #[test]
