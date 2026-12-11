@@ -47,6 +47,7 @@ fn compare(source: &str) {
         executable(&module, mode, &filename).unwrap();
         run_checked(&filename, &expected);
     }
+    compare_lowered(source, &module, expected, shared_profiles());
 }
 
 /// Build `source` with per-function optimization overrides and check the emitted
@@ -1463,15 +1464,29 @@ fn shared_profiles() -> Vec<BuildOptions> {
 }
 
 fn compare_shared(source: &str, modes: Vec<BuildOptions>) {
+    let checked =
+        segel_frontend::check(source).unwrap_or_else(|error| panic!("{error:?}\n{source}"));
+    let expected = evaluate(
+        checked.program(),
+        checked.entry().unwrap(),
+        &[],
+        Limits::default(),
+    );
+    compare_lowered(source, &checked, expected, modes);
+}
+
+fn compare_lowered(
+    source: &str,
+    checked: &segel_frontend::Module,
+    expected: Result<Value, Failure>,
+    modes: Vec<BuildOptions>,
+) {
     use segel_native::{
         interpreter::{ExecResult, Interpreter, RuntimeValue},
         lower_to_ir,
     };
-    let checked =
-        segel_frontend::check(source).unwrap_or_else(|error| panic!("{error:?}\n{source}"));
     let entry = checked.entry().unwrap();
-    let expected = evaluate(checked.program(), entry, &[], Limits::default());
-    let ir = lower_to_ir(&checked).unwrap();
+    let ir = lower_to_ir(checked).unwrap_or_else(|error| panic!("{error}\n{source}"));
     let expected_ir = match &expected {
         Ok(value) => ExecResult::Return(RuntimeValue::from_core(value).unwrap()),
         Err(Failure::Trap { kind, span }) => ExecResult::Trap {
@@ -1492,7 +1507,7 @@ fn compare_shared(source: &str, modes: Vec<BuildOptions>) {
     let temp = tempfile::tempdir().unwrap();
     let exe = temp.path().join("program");
     for mode in modes {
-        executable_with_options(&checked, mode.clone(), &exe)
+        executable_with_options(checked, mode.clone(), &exe)
             .unwrap_or_else(|error| panic!("{error}\n{mode:?}\n{source}"));
         run_checked(&exe, &expected);
     }
@@ -2083,6 +2098,12 @@ fn unpacked_enum_payload_is_evaluated_without_emitting_a_dangling_pointer() {
     let tmp = tempfile::tempdir().unwrap();
     let destination = tmp.path().join("program");
     std::fs::write(&destination, b"previous artifact").unwrap();
+    let lowering = segel_native::lower_to_ir(&module).unwrap_err().to_string();
+    assert!(lowering.contains("aggregate"), "{lowering}");
+    for options in shared_profiles() {
+        assert!(executable_with_options(&module, options, &destination).is_err());
+        assert_eq!(std::fs::read(&destination).unwrap(), b"previous artifact");
+    }
     for mode in [Optimization::None, Optimization::Speed] {
         let error = executable(&module, mode, &destination)
             .unwrap_err()

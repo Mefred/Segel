@@ -22,8 +22,8 @@ braces and explicit `return`.
 
 - Comments: `// line comment` only. No block comments.
 - Identifiers: `[A-Za-z_][A-Za-z0-9_]*`.
-- Reserved: `_ fn pub enum let var if else while for in break continue return
-  assert as match use struct mut requires ensures effects result bool i8 i16
+- Reserved: `_ fn pub enum let var if else while for in with free break continue return
+  true false assert as match use struct noncopy mut requires ensures effects result bool i8 i16
   i32 i64 isize u8 u16 u32 u64 usize`.
 - Integers use decimal digits or a `0x` prefix. Group digits with underscores. An adjacent suffix fixes the type:
   `12_000_000u32`, `0xffu8`, `0xffff_ffffu32`, `-0x80i8`. Untyped literals infer.
@@ -84,6 +84,9 @@ x += 1;                     // compound assignment: += -= *= /= %= &= |= ^= <<= 
 
 Each initializer runs once; a failing one skips later initializers in the
 group.
+
+Use `var n = x;` for a mutable local. Use `n += 1;` to increment it.
+In a block body, write `return expression;` for the result.
 
 ## 6. Control flow
 

@@ -38,6 +38,16 @@ The first backend study uses scripted or handwritten IR fixtures for the common 
 
 ## Optimization and validation
 
+The native differential suite also runs the established backend's ordinary
+source fixtures through the verified IR, both interpreter modes, shared
+Cranelift and LLVM. It compares the independent evaluator's complete return or
+trap, including trap bytes in the executable. The all-feature audit passed all
+72 native differential tests. Separately, the 18 checked-in examples produced
+matching process status, stdout and stderr with the established and shared
+Cranelift routes in both optimization modes. The unpacked enum payload fixture
+still runs in the reference evaluator and exercises safe native refusal on
+both lowering routes. These checks cover the current compiled subset.
+
 Start with CFG simplification, constant folding, removal of dead total operations, scalar replacement of local aggregates, bounded range proofs for checks, and redundant copy elimination. Implement reusable intraprocedural proofs before interprocedural search. A fast fallback retains checks or uses scalar code when proof budgets are exhausted. Treat checked arithmetic, allocation failure, and externally observable actions according to the formal specification. Surface optimization evidence through reproducible remarks and disassembly, separate from the correctness diagnostics used in the edit loop.
 
 The shared IR represents scoped byte allocation and release explicitly.
