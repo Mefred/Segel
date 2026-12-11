@@ -31,3 +31,29 @@ environment has no PyTorch, Transformers, or PEFT installation. This
 experiment uses retrieval and prompt changes. Adapter training requires
 a training-capable checkpoint and a separate resource and evaluation
 budget. The 13 records support a proof of the validation pipeline.
+
+## GLM systems training extension
+
+`train-glm-systems.jsonl` adds three independently specified examples
+on scoped allocation, disjoint mutable views, and contextual enum
+construction and matching. These tasks are separate from the original
+evaluation partition and the hosted scalar and VM comparisons.
+GLM-5.3-Flash generated all three through OpenCode. The disjoint-view
+example needed a checked conversion from `i32` to `u8`, and the enum
+example needed one syntax repair. The accepted records retain both
+rejected candidates and their actual diagnostics.
+
+The cases use an independent Python oracle with 28, 28 and 29 unique
+inputs, respectively. Every accepted example passed the Segel reference
+evaluator and established Cranelift, shared Cranelift, and LLVM in
+network-isolated subprocesses. The recorded native runtime checks include
+the scoped allocation's return path. This small extension adds verified
+material for retrieval and adaptation experiments.
+
+```sh
+python3 benchmarks/llm-devcost/generate_corpus.py \
+  --opencode "$(command -v opencode)" --segel target/release/segel \
+  --out /tmp/segel-corpus-run.json --dataset /tmp/segel-train-glm.jsonl
+```
+
+[Prompts, failed candidates, and oracle checks](../results/glm-53-flash-corpus.json).

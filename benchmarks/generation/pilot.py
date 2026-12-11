@@ -154,10 +154,10 @@ def invoke(command, timeout, cpu_seconds=20):
         }
 
 
-def build_and_test(args, lane, source, *, timeout=30, cpu_seconds=20):
+def build_and_test(args, lane, source, *, timeout=30, cpu_seconds=20, segel_flags=()):
     ext = EXTENSIONS[lane]
     commands = {
-        "segel": ["/toolchain/segel", "build", f"candidate.{ext}", "-o", "program"],
+        "segel": ["/toolchain/segel", "build", *segel_flags, f"candidate.{ext}", "-o", "program"],
         "rust": ["/toolchain/rust/bin/rustc", "--edition=2024", "-O", "-C", "overflow-checks=yes",
                  f"candidate.{ext}", "-o", "program"],
         "goose": ["/toolchain/goose/goose", "build", f"candidate.{ext}", "--offline", "-o", "program"],

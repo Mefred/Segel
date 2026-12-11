@@ -57,6 +57,11 @@ jobs:
       - name: Formatting check
         run: cargo fmt --all --check
 
+      - name: Verify benchmark provider and prefix codec
+        run: |
+          python3 -m unittest discover -s benchmarks/llm-devcost -p 'test_*.py'
+          python3 -m unittest discover -s benchmarks/construction -p 'test_*.py'
+
       - name: Clippy (deny warnings)
         run: cargo clippy --workspace --all-features --all-targets --locked -- -D warnings
 
