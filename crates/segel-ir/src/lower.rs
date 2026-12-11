@@ -10,8 +10,8 @@ use segel_core::{
 
 use crate::{
     Array, BasicBlock, Block, Func, Instruction as Inst, IrFunction, MemoryBase, Module,
-    OverflowOp, StructBase, Terminator as Term, Value, ValueType, comparison, field_path,
-    inline_enum, is_scalar, tag_only,
+    OWNED_BYTES, OverflowOp, StructBase, Terminator as Term, Value, ValueType, comparison,
+    field_path, inline_enum, is_scalar, tag_only,
 };
 
 #[derive(Debug)]
@@ -39,6 +39,7 @@ pub fn lower_module(checked: &segel_frontend::Module) -> Result<Module> {
     Ok(Module {
         entry: checked.entry().map(|index| Func(index as u32)),
         streams: checked.streams().to_vec(),
+        heap_limit: program.heap_limit,
         structs: program.structs.iter().cloned().map(Some).collect(),
         enums: program
             .enums
@@ -81,11 +82,12 @@ struct Lower<'a> {
     function: &'a Function,
     locals: Vec<Type>,
     views: Vec<Option<Value>>,
+    owners: Vec<Value>,
     streams: [Option<Value>; 2],
     values: Vec<ValueType>,
     blocks: Vec<PendingBlock>,
     current: Option<Block>,
-    loop_targets: Option<(Block, Block)>,
+    loop_targets: Option<(Block, Block, usize)>,
     return_target: Option<Block>,
 }
 
@@ -103,6 +105,7 @@ impl<'a> Lower<'a> {
             function,
             locals: function.locals.clone(),
             views: Vec::new(),
+            owners: Vec::new(),
             streams: [None; 2],
             values: Vec::new(),
             blocks: Vec::new(),
@@ -269,12 +272,21 @@ impl<'a> Lower<'a> {
     }
 
     fn return_value(&mut self, value: Value) {
+        self.release_since(0);
         if let Some(target) = self.return_target {
             let slot = self.function.postcondition.as_ref().unwrap().slot;
             self.emit(Inst::WriteLocal { slot, value });
             self.jump(target);
         } else {
             self.end(Term::Return { value });
+        }
+    }
+
+    fn release_since(&mut self, depth: usize) {
+        for index in (depth..self.owners.len()).rev() {
+            self.emit(Inst::Release {
+                owner: self.owners[index],
+            });
         }
     }
 
@@ -895,7 +907,7 @@ impl<'a> Lower<'a> {
                     no: exit,
                 });
                 self.current = Some(enter);
-                let previous = self.loop_targets.replace((head, exit));
+                let previous = self.loop_targets.replace((head, exit, self.owners.len()));
                 self.statements(body)?;
                 self.loop_targets = previous;
                 if self.current.is_some() {
@@ -903,8 +915,15 @@ impl<'a> Lower<'a> {
                 }
                 self.current = Some(exit);
             }
-            StmtKind::Break => self.jump(self.loop_targets.expect("checked loop").1),
-            StmtKind::Continue => self.jump(self.loop_targets.expect("checked loop").0),
+            StmtKind::Break | StmtKind::Continue => {
+                let (head, exit, depth) = self.loop_targets.expect("checked loop");
+                self.release_since(depth);
+                self.jump(if matches!(stmt.kind, StmtKind::Break) {
+                    exit
+                } else {
+                    head
+                });
+            }
             StmtKind::InitArray { array, elements } => {
                 let elements = elements
                     .iter()
@@ -989,8 +1008,30 @@ impl<'a> Lower<'a> {
                 self.views[*left] = None;
                 self.views[*right] = None;
             }
-            StmtKind::AllocScope { .. } | StmtKind::Alloc { .. } | StmtKind::Free { .. } => {
-                return Err(self.unsupported("owned buffers"));
+            StmtKind::AllocScope { size, view, body } => {
+                let size = self.expr(size)?;
+                let owner = self.value(ValueType::View(OWNED_BYTES));
+                self.emit(Inst::Allocate {
+                    dest: owner,
+                    size,
+                    span,
+                });
+                self.views.resize(self.views.len().max(*view + 1), None);
+                self.views[*view] = Some(owner);
+                self.owners.push(owner);
+                self.statements(body)?;
+                self.owners.pop();
+                self.views[*view] = None;
+                if self.current.is_some() {
+                    self.emit(Inst::Release { owner });
+                }
+            }
+            StmtKind::Free { view } => {
+                let owner = self.views[*view].expect("checked owner");
+                self.emit(Inst::Release { owner });
+            }
+            StmtKind::Alloc { .. } => {
+                return Err(self.unsupported("unscoped allocation in checked core"));
             }
             StmtKind::SetField {
                 place,

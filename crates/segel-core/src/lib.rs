@@ -589,6 +589,8 @@ pub struct Program {
     pub functions: Vec<Function>,
 }
 
+pub const DEFAULT_HEAP_LIMIT: u64 = 1 << 20;
+
 impl Program {
     pub fn layout(&self, ty: Type) -> Layout {
         if let Type::Struct(id) = ty {
@@ -603,6 +605,6 @@ impl Program {
     }
 
     pub fn heap_limit(&self) -> usize {
-        self.heap_limit.unwrap_or(1 << 20) as usize
+        self.heap_limit.unwrap_or(DEFAULT_HEAP_LIMIT) as usize
     }
 }

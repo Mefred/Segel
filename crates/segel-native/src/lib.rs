@@ -226,17 +226,7 @@ fn legacy_objects(
         let mut trap_signature = module.make_signature();
         trap_signature.params.extend([AbiParam::new(types::I32); 3]);
         let trap = module.declare_function("__segel_trap", Linkage::Import, &trap_signature)?;
-        let mut allocate_signature = module.make_signature();
-        allocate_signature.params.push(AbiParam::new(types::I64));
-        allocate_signature.returns.push(AbiParam::new(types::I64));
-        let allocate =
-            module.declare_function("__segel_alloc", Linkage::Import, &allocate_signature)?;
-        let mut release_signature = module.make_signature();
-        release_signature
-            .params
-            .extend([AbiParam::new(types::I64); 2]);
-        let release =
-            module.declare_function("__segel_release", Linkage::Import, &release_signature)?;
+        let [allocate, release] = shared::declare_allocator(module)?;
         let streams = shared::declare_streams(module, checked.streams())?;
         Ok(ModImports {
             trap,

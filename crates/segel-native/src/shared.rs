@@ -5,7 +5,7 @@ use cranelift_codegen::{
     ir::{AbiParam, Function, UserFuncName, types},
 };
 use cranelift_frontend::{FunctionBuilder, FunctionBuilderContext};
-use cranelift_module::{Linkage, Module};
+use cranelift_module::{FuncId, Linkage, Module};
 use cranelift_object::{ObjectBuilder, ObjectModule};
 use segel_core::Stream;
 use segel_ir::{Instruction, Module as IrModule};
@@ -35,6 +35,17 @@ pub(crate) fn declare_streams(
             Some(module.declare_function(stream_symbol(stream), Linkage::Import, &signature)?);
     }
     Ok(streams)
+}
+
+pub(crate) fn declare_allocator(module: &mut ObjectModule) -> Result<[FuncId; 2]> {
+    let mut signature = module.make_signature();
+    signature.params.push(AbiParam::new(types::I64));
+    signature.returns.push(AbiParam::new(types::I64));
+    let allocate = module.declare_function("__segel_alloc", Linkage::Import, &signature)?;
+    signature.params.push(AbiParam::new(types::I64));
+    signature.returns.clear();
+    let release = module.declare_function("__segel_release", Linkage::Import, &signature)?;
+    Ok([allocate, release])
 }
 
 pub(crate) fn direct_imports(ir: &IrModule, included: impl Fn(usize) -> bool) -> HashSet<usize> {
@@ -115,6 +126,7 @@ fn cranelift(
     compare_signature.returns.push(AbiParam::new(types::I32));
     let compare = module.declare_function("memcmp", Linkage::Import, &compare_signature)?;
     let streams = declare_streams(&mut module, &ir.streams)?;
+    let allocator = declare_allocator(&mut module)?;
     let imports = if count == included.len() {
         HashSet::new()
     } else {
@@ -177,7 +189,7 @@ fn cranelift(
             &mut module,
             &ids,
             [trap, compare],
-            streams,
+            ir_lower::Runtime { streams, allocator },
             &ir.functions[index],
             ir,
         );

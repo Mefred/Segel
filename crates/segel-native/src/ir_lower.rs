@@ -9,12 +9,18 @@ use cranelift_module::{FuncId, Module};
 use cranelift_object::ObjectModule;
 use segel_core::{Binary, ByteOrder, Layout, Parameter, Span, StructType, Trap, Type, Unary};
 use segel_ir::{
-    Instruction, IrFunction, MemoryBase, Module as IrModule, OverflowOp, StructBase, Terminator,
-    Value as Register, ValueType,
+    ALLOCATION_FAILURE, Instruction, IrFunction, MemoryBase, Module as IrModule, OverflowOp,
+    StructBase, Terminator, Value as Register, ValueType,
     scalar::{ArithmeticCondition, arithmetic_checks},
 };
+use std::collections::HashMap;
 
 use crate::lower::ir_type;
+
+pub(crate) struct Runtime {
+    pub streams: [Option<FuncId>; 2],
+    pub allocator: [FuncId; 2],
+}
 
 struct Emitter<'a, 'm> {
     builder: FunctionBuilder<'a>,
@@ -22,12 +28,13 @@ struct Emitter<'a, 'm> {
     ids: &'m [Option<FuncId>],
     trap: FuncRef,
     compare: FuncRef,
-    streams: [Option<FuncId>; 2],
+    runtime: Runtime,
     function: &'m IrFunction,
     ir: &'m IrModule,
     blocks: Vec<Block>,
     values: Vec<Option<Value>>,
     lengths: Vec<Option<Value>>,
+    owners: HashMap<Register, Variable>,
     locals: Vec<Local>,
     arrays: Vec<StackSlot>,
 }
@@ -51,7 +58,7 @@ pub(crate) fn lower(
     module: &mut ObjectModule,
     ids: &[Option<FuncId>],
     [trap, compare]: [FuncRef; 2],
-    streams: [Option<FuncId>; 2],
+    runtime: Runtime,
     function: &IrFunction,
     ir: &IrModule,
 ) {
@@ -123,12 +130,13 @@ pub(crate) fn lower(
         ids,
         trap,
         compare,
-        streams,
+        runtime,
         function,
         ir,
         blocks,
         values,
         lengths,
+        owners: HashMap::new(),
         locals,
         arrays,
     };
@@ -708,7 +716,7 @@ impl Emitter<'_, '_> {
                 };
                 let pointer = self.get(buffer);
                 let length = self.lengths[buffer.0 as usize].expect("verified buffer length");
-                let function = self.streams[stream as usize].expect("declared stream");
+                let function = self.runtime.streams[stream as usize].expect("declared stream");
                 let handle = self
                     .module
                     .declare_func_in_func(function, self.builder.func);
@@ -716,6 +724,39 @@ impl Emitter<'_, '_> {
                 let results = self.builder.inst_results(call);
                 let (payload, tag) = (results[0], results[1]);
                 (dest, self.builder.ins().iconcat(payload, tag))
+            }
+            Instruction::Allocate { dest, size, span } => {
+                let length = self.get(size);
+                let within = self.builder.ins().icmp_imm_u(
+                    IntCC::UnsignedLessThanOrEqual,
+                    length,
+                    self.ir.heap_limit() as i64,
+                );
+                self.guard(within, ALLOCATION_FAILURE, span);
+                let handle = self
+                    .module
+                    .declare_func_in_func(self.runtime.allocator[0], self.builder.func);
+                let call = self.builder.ins().call(handle, &[length]);
+                let pointer = self.builder.inst_results(call)[0];
+                let valid = self.builder.ins().icmp_imm_u(IntCC::NotEqual, pointer, 0);
+                self.guard(valid, ALLOCATION_FAILURE, span);
+                let active = self.builder.declare_var(types::I64);
+                self.builder.def_var(active, pointer);
+                self.owners.insert(dest, active);
+                self.lengths[dest.0 as usize] = Some(length);
+                (dest, pointer)
+            }
+            Instruction::Release { owner } => {
+                let active = self.owners[&owner];
+                let pointer = self.builder.use_var(active);
+                let length = self.lengths[owner.0 as usize].expect("allocation length");
+                let handle = self
+                    .module
+                    .declare_func_in_func(self.runtime.allocator[1], self.builder.func);
+                self.builder.ins().call(handle, &[pointer, length]);
+                let null = self.builder.ins().iconst(types::I64, 0);
+                self.builder.def_var(active, null);
+                return;
             }
             Instruction::Guard {
                 condition,

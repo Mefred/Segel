@@ -1,14 +1,15 @@
 //! Typed control-flow IR shared by the native backends and interpreter.
 
 use segel_core::{
-    Binary, ByteOrder, EnumType, Layout, Parameter, Span, Stream, StructField, StructType, Trap,
-    Type, Unary, ViewType,
+    Binary, ByteOrder, DEFAULT_HEAP_LIMIT, EnumType, IoError, Layout, Parameter, Span, Stream,
+    StructField, StructType, Trap, Type, Unary, ViewType,
 };
 use serde::{Deserialize, Serialize};
 
 mod bounds;
 pub mod lower;
 pub mod optimize;
+mod ownership;
 pub mod scalar;
 mod verify;
 pub use verify::VerifyError;
@@ -47,6 +48,12 @@ pub enum StructBase {
     Local(usize),
     Address(Value),
 }
+
+pub const ALLOCATION_FAILURE: Trap = Trap::IoError(IoError::Other);
+pub const OWNED_BYTES: ViewType = ViewType {
+    element: Type::U8,
+    mutable: true,
+};
 
 pub fn parameter_type(parameter: Parameter) -> ValueType {
     match parameter {
@@ -178,6 +185,16 @@ pub enum Instruction {
         capability: Value,
         buffer: Value,
     },
+    /// Allocate a zeroed byte buffer, trapping on a per-buffer limit or failure.
+    Allocate {
+        dest: Value,
+        size: Value,
+        span: Span,
+    },
+    /// End the lifetime of the original allocation. Repeated cleanup is benign.
+    Release {
+        owner: Value,
+    },
     Guard {
         condition: Value,
         kind: Trap,
@@ -263,6 +280,7 @@ impl Instruction {
             | VariantPayload { dest, .. }
             | Call { dest, .. }
             | StreamIo { dest, .. }
+            | Allocate { dest, .. }
             | Address { dest, .. }
             | Borrow { dest, .. }
             | ViewLength { dest, .. }
@@ -270,6 +288,7 @@ impl Instruction {
             | ArrayEqual { dest, .. } => Some(dest),
             WriteLocal { .. }
             | WriteField { .. }
+            | Release { .. }
             | Guard { .. }
             | Store { .. }
             | Fill { .. }
@@ -336,9 +355,15 @@ pub struct Module {
     pub enums: Vec<Option<EnumType>>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub streams: Vec<Stream>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub heap_limit: Option<u64>,
 }
 
 impl Module {
+    pub fn heap_limit(&self) -> u64 {
+        self.heap_limit.unwrap_or(DEFAULT_HEAP_LIMIT)
+    }
+
     pub fn struct_type(&self, ty: Type) -> Option<&StructType> {
         if let Type::Struct(id) = ty {
             self.structs.get(id as usize)?.as_ref()

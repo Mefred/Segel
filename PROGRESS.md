@@ -33,6 +33,15 @@ return, propagation, break, and continue. A differential regression
 exercises these paths under a 12 MiB process address-space limit.
 [Baseline methodology and results](benchmarks/local/compiler-audit.md).
 
+Shared IR now allocates zeroed scoped byte buffers through both native
+backends and the interpreter. It represents cleanup on each outgoing
+control-flow path explicitly. The verifier checks that allocation-derived
+views and addresses remain live at each use and that returns release
+all owners. The 12 MiB native cleanup regression runs through shared
+Cranelift, LLVM and mixed builds. Both interpreter modes run the same
+fixture with a 140,000-byte memory budget. Hosted tests also transfer
+binary data through allocated memory with simulated and actual streams.
+
 
 Scalar source and project sessions now check only touched function bodies
 when a transaction preserves source offsets and existing interfaces. The
@@ -284,7 +293,7 @@ Byte-string literals initialize fixed-size local arrays. Small literals use imme
 
 ## Fallible owned byte buffers
 
-`with core::alloc(size) as buffer { ... }` allocates a mutable heap buffer of `size` bytes and binds it as an exclusive `u8` view inside the block. The buffer is freed on every block exit. `free(buffer)` releases it early. A size beyond the configured heap limit traps with `IoError::Other`. Shared views of allocated memory are rejected, and allocated memory cannot escape its scope. The reference evaluator and native backend both track allocation and free against the original storage. [Example](examples/alloc-demo.sg), [allocated memory](design/surface-specification.md#fallible-owned-byte-buffers), [core format 11](design/language-specification.md#core-format-11).
+`with core::alloc(size) as buffer { ... }` allocates a mutable heap buffer of `size` bytes and binds it as an exclusive `u8` view inside the block. The buffer is freed on every block exit. `free(buffer)` releases it early. A size beyond the configured heap limit traps with `IoError::Other`. Borrows can access a live buffer, and allocated memory cannot escape its scope. [Example](examples/alloc-demo.sg), [allocated memory](design/surface-specification.md#fallible-owned-byte-buffers).
 
 ## Non-copyable aggregates
 

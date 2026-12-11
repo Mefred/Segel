@@ -229,6 +229,12 @@ For a multi-module program, create a `.sgproject` JSON manifest with format 1, a
 
 Load words with `core::load_le::<u32>(bytes, offset)` or `core::load_be::<u32>(bytes, offset)`. Use `core::store_be::<u32>(bytes, offset, value);` to write to a mutable byte buffer. Choose `u16`, `u32` or `u64` and pass a `usize` offset. An out-of-bounds store traps before evaluating its value. [Byte buffer example](../examples/byte-buffer.sg).
 
+`with core::alloc(size) as bytes { ... }` opens a zero-filled byte buffer
+with a default per-buffer limit of 1 MiB. Use `&mut *bytes[start..end]`
+for a mutable slice argument. Scope exit and `free(bytes)` release the
+buffer. Shared native builds and interpreted batches use the same checks.
+[Owned buffer example](../examples/alloc-demo.sg).
+
 
 ## Shared IR testing
 

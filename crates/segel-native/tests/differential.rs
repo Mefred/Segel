@@ -1787,6 +1787,8 @@ fn shared_large_fixed_arrays_link_in_freestanding_executables() {
 
 #[test]
 fn scoped_buffers_release_on_every_control_flow_exit() {
+    use segel_native::interpreter::{ExecResult, Interpreter, RuntimeValue};
+
     let source = r#"
         fn returning(data: &[u8], early: bool) -> i32 ensures(result == 42) {
             with core::alloc(131072) as buf {
@@ -1833,8 +1835,17 @@ fn scoped_buffers_release_on_every_control_flow_exit() {
     assert_eq!(expected.unwrap(), Value::Int(segel_core::Type::I32, 42));
     let dir = tempfile::tempdir().unwrap();
     let exe = dir.path().join("cleanup");
-    for mode in [Optimization::None, Optimization::Speed] {
-        executable(&checked, mode, &exe).unwrap();
+    let mut modes = shared_profiles();
+    modes.extend([Optimization::None, Optimization::Speed].map(BuildOptions::new));
+    if cfg!(feature = "llvm") {
+        let mut mixed = BuildOptions::default();
+        mixed
+            .function_backend
+            .insert("returning".into(), segel_native::Backend::Llvm);
+        modes.push(mixed);
+    }
+    for mode in modes {
+        executable_with_options(&checked, mode.clone(), &exe).unwrap();
         let output = Command::new("bash")
             .args(["-c", "ulimit -v 12000 && exec \"$1\"", "cleanup"])
             .arg(&exe)
@@ -1842,6 +1853,17 @@ fn scoped_buffers_release_on_every_control_flow_exit() {
             .unwrap();
         assert_eq!(output.status.code(), Some(42), "{mode:?} {output:?}");
         assert!(output.stderr.is_empty());
+    }
+    for optimized in [false, true] {
+        let mut ir = segel_native::lower_to_ir(&checked).unwrap();
+        if optimized {
+            segel_ir::optimize::functions(&mut ir, |_| true);
+        }
+        let vm = Interpreter::new(ir, 2_000_000, 256).with_memory_limit(140_000);
+        assert_eq!(
+            vm.call(checked.entry().unwrap(), vec![]),
+            ExecResult::Return(RuntimeValue::I32(42))
+        );
     }
 }
 
@@ -1853,7 +1875,49 @@ fn owned_buffer_errors_have_the_allocation_or_access_site() {
         "pub fn main() -> i32 { with core::alloc(1 / 0) as b { return b[0] as i32; } }",
     ] {
         compare(source);
+        compare_shared(source, shared_profiles());
     }
+}
+
+#[test]
+fn owned_buffers_pass_ranged_reborrows_and_release_on_propagation() {
+    let source = r#"
+        fn write(bytes: &mut [u8]) -> u8 {
+            core::store_be::<u16>(bytes, 0, 0x2a00);
+            return bytes[0];
+        }
+        fn choose(pass: bool) -> Result<u8, u8> {
+            if (pass) { return .Ok(0); }
+            return .Err(42);
+        }
+        fn run(pass: bool) -> Result<u8, u8> {
+            with core::alloc(16) as bytes {
+                with core::alloc(0) as empty {
+                    assert(empty.len == 0);
+                    free(empty);
+                    let _skip = choose(pass)?;
+                    let value = write(&mut *bytes[3..5]);
+                    assert(bytes[3] == 42);
+                    return .Ok(value);
+                }
+            }
+        }
+        pub fn main() -> i32 {
+            assert(match (run(false)) { .Ok(_) => false, .Err(value) => value == 42 });
+            return match (run(true)) { .Ok(value) => value as i32, .Err(_) => 0 };
+        }
+    "#;
+    let mut modes = shared_profiles();
+    if cfg!(feature = "llvm") {
+        for selected in ["run", "write"] {
+            let mut options = BuildOptions::default();
+            options
+                .function_backend
+                .insert(selected.into(), segel_native::Backend::Llvm);
+            modes.push(options);
+        }
+    }
+    compare_shared(source, modes);
 }
 
 #[test]

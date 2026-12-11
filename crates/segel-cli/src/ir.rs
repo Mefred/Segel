@@ -243,6 +243,10 @@ fn write_function(out: &mut String, index: usize, function: &IrFunction) {
                 } => {
                     writeln!(out, "stream %{}, %{}", capability.0, buffer.0)
                 }
+                Inst::Allocate { size, span, .. } => {
+                    writeln!(out, "allocate %{} @{}..{}", size.0, span.start, span.end)
+                }
+                Inst::Release { owner } => writeln!(out, "release %{}", owner.0),
                 Inst::Guard {
                     condition,
                     kind,

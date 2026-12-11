@@ -95,12 +95,13 @@ ASCII rows. [Hosted example](examples/hex-dump/project.sgproject).
 
 `segel build --shared-ir` uses the shared IR Cranelift route for scalars,
 nested structs, fixed arrays and slices of those values, enums with
-payloads that fit in one word, and manifest-granted streams. Build Segel with
+payloads that fit in one word, scoped owned byte buffers, and
+manifest-granted streams. Build Segel with
 `cargo build --release -p segel --features llvm` to enable
 `--backend=llvm` and per-function selection such as `--backend-fn=helper:llvm`.
 LLVM requires `clang` on PATH. Both adapters use the same verified IR in mixed
 builds. `--no-opt` and `--opt-fn=helper:speed` control optimization per group.
-The established Cranelift route remains the default and covers owned buffers.
+The established Cranelift route remains the default.
 
 `segel emit-ir --opt --function=helper example.sg` prints one function and its
 folding counts. Add `--json` for a versioned representation. The IR interpreter

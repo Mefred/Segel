@@ -4,13 +4,15 @@ use segel_core::{
     ByteOrder, Host, IoError, Parameter, Span, Stream, Trap, Type, Value as CoreValue,
 };
 use segel_ir::{
-    Instruction, IrFunction, MemoryBase, Module, StructBase, Terminator, Value, ValueType,
-    scalar::*,
+    ALLOCATION_FAILURE, Instruction, IrFunction, MemoryBase, Module, StructBase, Terminator, Value,
+    ValueType, scalar::*,
 };
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
+mod heap;
 mod observe;
+use heap::Heap;
 use observe::{Event, Observer};
 pub use observe::{ObservationOptions, Observations};
 
@@ -646,6 +648,7 @@ impl Interpreter {
         }
         let mut stack = vec![initial];
         let mut fuel = self.fuel;
+        let mut heap = Heap::default();
         loop {
             let depth = stack.len() as u64;
             let frame = stack.last_mut().unwrap();
@@ -716,7 +719,7 @@ impl Interpreter {
                             else {
                                 unreachable!("verified stream capability");
                             };
-                            let start = frame.get(buffer) as usize;
+                            let start = frame.get(buffer);
                             let len = frame.extra(buffer);
                             fuel.checked_sub(len).ok_or(ExecResult::OutOfFuel).and_then(
                                 |remaining| {
@@ -725,7 +728,7 @@ impl Interpreter {
                                         host.as_mut().expect("invocation supplied stream provider");
                                     let (payload, tag) = stream_transfer(
                                         stream,
-                                        &mut memory[start..start + len as usize],
+                                        heap.bytes_mut(memory, start, len as usize),
                                         &mut **host,
                                     )?;
                                     frame.set(dest, payload);
@@ -734,12 +737,39 @@ impl Interpreter {
                                 },
                             )
                         }
+                        Instruction::Allocate { dest, size, span } => {
+                            let size = frame.get(size);
+                            if size > self.module.heap_limit() {
+                                Err(ExecResult::Trap {
+                                    kind: ALLOCATION_FAILURE,
+                                    span,
+                                })
+                            } else if size > (self.max_memory - used) as u64
+                                || size > u64::from(u32::MAX)
+                            {
+                                Err(ExecResult::MemoryLimitExceeded)
+                            } else if let Some(remaining) = fuel.checked_sub(size.div_ceil(4096)) {
+                                fuel = remaining;
+                                heap.allocate(size as usize).map(|address| {
+                                    used += size as usize;
+                                    frame.set(dest, address);
+                                    frame.set_extra(dest, size);
+                                })
+                            } else {
+                                Err(ExecResult::OutOfFuel)
+                            }
+                        }
+                        Instruction::Release { owner } => {
+                            used -= heap.release(frame.get(owner));
+                            Ok(())
+                        }
                         _ => execute(
                             inst,
                             frame,
                             code,
                             &layouts[frame.function],
                             memory,
+                            &mut heap,
                             &self.module,
                         ),
                     };
@@ -834,6 +864,7 @@ fn execute(
     code: &IrFunction,
     layout: &FrameLayout,
     memory: &mut [u8],
+    heap: &mut Heap,
     module: &Module,
 ) -> Result<(), ExecResult> {
     let ty = |value: Value| match code.values[value.0 as usize] {
@@ -1127,11 +1158,11 @@ fn execute(
         } => {
             let ty = ty(address);
             let size = module.storage_size(ty) as usize;
-            let offset = frame.get(address) as usize;
+            let offset = frame.get(address);
             let bits = if module.indirect_struct(ty).is_some() {
-                frame.snapshot(layout, dest, offset, size, memory)
+                frame.snapshot(layout, dest, offset as usize, size, memory)
             } else {
-                read_word(&memory[offset..offset + size], order)
+                read_word(heap.bytes_mut(memory, offset, size), order)
             };
             (dest, bits)
         }
@@ -1140,14 +1171,15 @@ fn execute(
             value,
             order,
         } => {
-            store_value(
-                module,
-                ty(address),
-                frame.get(value),
-                frame.get(address) as usize,
-                order,
-                memory,
-            );
+            let ty = ty(address);
+            let bits = frame.get(value);
+            let offset = frame.get(address);
+            if Heap::contains_address(offset) {
+                let size = module.storage_size(ty) as usize;
+                write_word(heap.bytes_mut(memory, offset, size), bits, order);
+            } else {
+                store_value(module, ty, bits, offset as usize, order, memory);
+            }
             return Ok(());
         }
         Instruction::ArrayEqual { dest, left, right } => {
@@ -1203,7 +1235,10 @@ fn execute(
             memory[start..start + bytes.len()].copy_from_slice(bytes);
             return Ok(());
         }
-        Instruction::Call { .. } | Instruction::StreamIo { .. } => {
+        Instruction::Call { .. }
+        | Instruction::StreamIo { .. }
+        | Instruction::Allocate { .. }
+        | Instruction::Release { .. } => {
             unreachable!("handled by the execution loop")
         }
     };
@@ -1261,12 +1296,17 @@ fn store_value(
         let source = bits as usize;
         memory.copy_within(source..source + size, destination);
     } else {
-        let mut bytes = bits.to_le_bytes();
-        if order == ByteOrder::Big {
-            bytes[..size].reverse();
-        }
-        memory[destination..destination + size].copy_from_slice(&bytes[..size]);
+        write_word(&mut memory[destination..destination + size], bits, order);
     }
+}
+
+fn write_word(destination: &mut [u8], bits: u64, order: ByteOrder) {
+    let mut word = bits.to_le_bytes();
+    let bytes = &mut word[..destination.len()];
+    if order == ByteOrder::Big {
+        bytes.reverse();
+    }
+    destination.copy_from_slice(bytes);
 }
 
 fn field_place(

@@ -49,6 +49,10 @@ jobs:
           /tmp/segel-packet-shared
           /tmp/segel-packet-llvm
           /tmp/segel-packet-mixed
+          cargo run --locked -p segel --features llvm -- build --shared-ir examples/alloc-demo.sg -o /tmp/segel-alloc-shared
+          cargo run --locked -p segel --features llvm -- build --backend=llvm examples/alloc-demo.sg -o /tmp/segel-alloc-llvm
+          /tmp/segel-alloc-shared
+          /tmp/segel-alloc-llvm
 
       - name: Formatting check
         run: cargo fmt --all --check

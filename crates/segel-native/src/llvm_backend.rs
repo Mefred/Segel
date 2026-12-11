@@ -443,6 +443,16 @@ impl Emitter<'_> {
                         layout.align
                     );
                 }
+                for instruction in self
+                    .function
+                    .blocks
+                    .iter()
+                    .flat_map(|block| &block.instructions)
+                {
+                    if let Inst::Allocate { dest, .. } = instruction {
+                        emit!(self, "  %owner{} = alloca ptr, align 8", dest.0);
+                    }
+                }
             }
             for instruction in &block.instructions {
                 self.instruction(instruction);
@@ -913,6 +923,49 @@ impl Emitter<'_> {
                     buffer.0
                 );
                 self.join_call_result(dest);
+            }
+            Inst::Allocate {
+                dest: Value(dest),
+                size: Value(size),
+                span,
+            } => {
+                self.intrinsics
+                    .insert("declare ptr @__segel_alloc(i64)".into());
+                emit!(
+                    self,
+                    "  %within{dest} = icmp ule i64 %v{size}, {}",
+                    self.ir.heap_limit()
+                );
+                self.guard(
+                    &format!("%within{dest}"),
+                    segel_ir::ALLOCATION_FAILURE,
+                    span,
+                );
+                emit!(self, "  %v{dest} = call ptr @__segel_alloc(i64 %v{size})");
+                emit!(self, "  %allocated{dest} = icmp ne ptr %v{dest}, null");
+                self.guard(
+                    &format!("%allocated{dest}"),
+                    segel_ir::ALLOCATION_FAILURE,
+                    span,
+                );
+                emit!(self, "  store ptr %v{dest}, ptr %owner{dest}, align 8");
+                emit!(self, "  %l{dest} = add i64 %v{size}, 0");
+            }
+            Inst::Release {
+                owner: Value(owner),
+            } => {
+                self.intrinsics
+                    .insert("declare void @__segel_release(ptr, i64)".into());
+                let label = self.fresh();
+                emit!(
+                    self,
+                    "  %active{label} = load ptr, ptr %owner{owner}, align 8"
+                );
+                emit!(
+                    self,
+                    "  call void @__segel_release(ptr %active{label}, i64 %l{owner})"
+                );
+                emit!(self, "  store ptr null, ptr %owner{owner}, align 8");
             }
             Inst::Guard {
                 condition: Value(condition),

@@ -81,6 +81,79 @@ impl Host for Script {
 }
 
 #[test]
+fn hosted_transfers_accept_live_allocated_buffers() {
+    let source = ProjectSource {
+        module: "app",
+        source: r#"
+            fn main(input: &mut host::Reader, output: &mut host::Writer) -> i32 effects(io) {
+                with core::alloc(4) as bytes {
+                    match (host::read(input, bytes)) {
+                        .Ok(used) => {
+                            return match (host::write(output, &*bytes[0..used])) {
+                                .Ok(written) => written as i32,
+                                .Err(_) => 9,
+                            };
+                        },
+                        .Err(_) => { return 8; },
+                    }
+                }
+            }
+        "#,
+    };
+    let module = check_project_with_streams(&[source], "app", &STREAMS).unwrap();
+    let script = || {
+        Script(VecDeque::from([
+            Event::Read(4, Ok(vec![0, 0xff, 42])),
+            Event::Write(&[0, 0xff, 42], Ok(3)),
+        ]))
+    };
+    let entry = module.entry().unwrap();
+    let mut host = script();
+    assert_eq!(
+        evaluate_hosted(
+            module.program(),
+            entry,
+            &STREAMS,
+            &mut host,
+            Limits::default()
+        ),
+        Ok(Value::Int(Type::I32, 3))
+    );
+    assert!(host.0.is_empty());
+    let engine = Interpreter::new(segel_native::lower_to_ir(&module).unwrap(), 50_000, 64);
+    let mut host = script();
+    let (invocation, _) = engine.invoke_hosted(
+        entry,
+        STREAMS.into_iter().map(Input::Capability).collect(),
+        &mut host,
+        Default::default(),
+    );
+    assert_eq!(invocation.result, ExecResult::Return(RuntimeValue::I32(3)));
+    assert!(host.0.is_empty());
+    let dir = tempfile::tempdir().unwrap();
+    let exe = dir.path().join("heap-stream");
+    for mode in profiles(None) {
+        executable_with_options(&module, mode, &exe).unwrap();
+        let mut child = Command::new(&exe)
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()
+            .unwrap();
+        child
+            .stdin
+            .take()
+            .unwrap()
+            .write_all(&[0, 0xff, 42])
+            .unwrap();
+        let output = child.wait_with_output().unwrap();
+        assert_eq!(output.status.code(), Some(3));
+        assert_eq!(output.stdout, [0, 0xff, 42]);
+        assert!(output.stderr.is_empty());
+    }
+}
+
+#[test]
 fn model_retries_interruptions_and_reborrows_the_unwritten_suffix() {
     let module = example();
     let script = || {

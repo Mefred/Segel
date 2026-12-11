@@ -244,6 +244,7 @@ impl<'a> Verifier<'a> {
             self.expect_type(value, ty)?;
             self.define(value, Definition::Parameter)?;
         }
+        let mut allocates = false;
         for (block, body) in function.blocks.iter().enumerate() {
             self.block = Some(block);
             for (index, instruction) in body.instructions.iter().enumerate() {
@@ -255,6 +256,7 @@ impl<'a> Verifier<'a> {
                 if let Inst::Overflow { overflow, .. } = *instruction {
                     self.define(overflow, definition)?;
                 }
+                allocates |= matches!(instruction, Inst::Allocate { .. });
             }
         }
         self.block = None;
@@ -281,6 +283,9 @@ impl<'a> Verifier<'a> {
             }
         }
         self.verify_initialization()?;
+        if allocates {
+            crate::ownership::verify(function)?;
+        }
         self.verify_bounds()
     }
 
@@ -710,6 +715,21 @@ impl<'a> Verifier<'a> {
                     "invalid stream error layout",
                 )
             }
+            Inst::Allocate { dest, size, .. } => {
+                self.operand_type(size, Scalar(Type::Usize))?;
+                self.expect_type(dest, ValueType::View(crate::OWNED_BYTES))
+            }
+            Inst::Release { owner } => {
+                self.operand_type(owner, ValueType::View(crate::OWNED_BYTES))?;
+                self.require(
+                    matches!(
+                        self.definitions[owner.0 as usize],
+                        Some(Definition::Instruction { block, index })
+                            if matches!(self.function.blocks[block].instructions[index], Inst::Allocate { .. })
+                    ),
+                    "release requires the original allocation",
+                )
+            }
             Inst::Guard { condition, .. } => self.operand_type(condition, Scalar(Type::Bool)),
             Inst::Address {
                 dest,
@@ -1017,6 +1037,75 @@ mod tests {
                 .unwrap_err()
                 .message
                 .contains("does not dominate")
+        );
+    }
+
+    #[test]
+    fn rejects_addresses_to_released_memory_and_missing_cleanup() {
+        let module = lowered(
+            "fn main() -> i32 { with core::alloc(4) as bytes { return bytes[0] as i32; } }",
+        );
+        let mut stale = module.clone();
+        let instructions = &mut stale.functions[0].blocks[0].instructions;
+        let release = instructions
+            .iter()
+            .position(|inst| matches!(inst, Inst::Release { .. }))
+            .unwrap();
+        let release = instructions.remove(release);
+        let load = instructions
+            .iter()
+            .position(|inst| matches!(inst, Inst::Load { .. }))
+            .unwrap();
+        instructions.insert(load, release);
+        assert_eq!(
+            stale.verify().unwrap_err().message,
+            "allocation is not live on every incoming path"
+        );
+
+        let mut leak = module;
+        leak.functions[0].blocks[0]
+            .instructions
+            .retain(|inst| !matches!(inst, Inst::Release { .. }));
+        assert_eq!(
+            leak.verify().unwrap_err().message,
+            "return leaves a live allocation"
+        );
+    }
+
+    #[test]
+    fn rejects_maybe_released_views_at_a_join() {
+        let mut module = lowered(
+            r#"
+            fn probe(free_early: bool) -> i32 {
+                with core::alloc(4) as bytes {
+                    if (free_early) { assert(bytes[1] == 0); }
+                    return bytes[0] as i32;
+                }
+            }
+        "#,
+        );
+        let blocks = &mut module.functions[0].blocks;
+        let owner = blocks[0]
+            .instructions
+            .iter()
+            .find_map(|inst| match *inst {
+                Inst::Allocate { dest, .. } => Some(dest),
+                _ => None,
+            })
+            .unwrap();
+        let branch = blocks
+            .iter_mut()
+            .find(|block| {
+                block
+                    .instructions
+                    .iter()
+                    .any(|inst| matches!(inst, Inst::Guard { .. }))
+            })
+            .unwrap();
+        branch.instructions.push(Inst::Release { owner });
+        assert_eq!(
+            module.verify().unwrap_err().message,
+            "allocation is not live on every incoming path"
         );
     }
 
