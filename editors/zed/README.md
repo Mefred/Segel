@@ -1,19 +1,34 @@
 # Segel for Zed
 
-The extension recognizes `.sg` files and provides highlighting, indentation, brackets, outlines, and text objects. At a `pub fn main`, the inline task evaluates the current file with the `segel` CLI on `PATH`. Snippets cover common syntax. Language server integration is planned.
+The local extension recognizes `.sg` files and provides syntax highlighting,
+indentation, bracket matching, outlines, text objects, and snippets.
+A runnable task at `pub fn main` evaluates the current file with
+`segel eval`. It requires the Segel CLI on Zed's `PATH`.
 
-## Install a development copy
+## Install locally
 
-Open Zed's Extensions page, select **Install Dev Extension**, and point it at `editors/zed` in this repository. Open `examples/frame.sg` to see enum variants, branches, and propagation. Zed fetches the grammar revision pinned in `extension.toml`. [Zed development extensions](https://zed.dev/docs/extensions/developing-extensions).
+1. Build or install the CLI using the [Segel quick start](../../README.md#quick-start).
+2. In Zed's Extensions view, select **Install Dev Extension** and choose
+   this `editors/zed` directory.
+3. Open [the frame example](../../examples/frame.sg) to try highlighting,
+   navigation, and the evaluation task.
 
-## Maintain the grammar
+Zed fetches the grammar pinned in [`extension.toml`](extension.toml).
+[Zed development extension docs](https://zed.dev/docs/extensions/developing-extensions)
 
-The canonical grammar and shared queries live in `tree-sitter-segel/`. Edit them there, regenerate the parser with `npm run generate`, and copy any changed Zed queries into `editors/zed/languages/segel/`. The grammar test checks query compilation, capture behavior, and equality of the copies.
+## Maintain the extension
 
-Zed expects the grammar at the repository root of its Git revision. From the repository root, stage the grammar files and run:
+Keep grammar and query changes in the [canonical grammar](../../tree-sitter-segel/README.md).
+Regenerate the parser, update any corresponding query copies under
+[`languages/segel/`](languages/segel/), and run the grammar tests.
+
+For a grammar update, a maintainer stages the canonical grammar files
+and runs the distribution script from the repository root.
 
 ```sh
 scripts/publish-grammar "$(git write-tree)"
 ```
 
-Set `grammars.segel.rev` in `extension.toml` to the printed commit, then commit the grammar source, generated parser, queries and pin together. The script advances `segel-grammar` with a normal Git push and can reuse the current distribution revision when its content matches. CI verifies that the pinned revision is on the distribution branch and that its tree matches the canonical grammar.
+The script can push to `segel-grammar`. Set `grammars.segel.rev` in
+`extension.toml` to the returned commit. Editor CI checks that the pin is on that
+branch and matches the canonical grammar tree.

@@ -1,13 +1,12 @@
 # Segel LLM reference
 
-Compact, implementation-grounded reference for generating valid Segel
-programs. All spellings below use the **newest implemented surface syntax** and
-are validated against `crates/segel-frontend` (the reference compiler) and the
-examples in `examples/`.
+Compact reference for generating Segel source. The compiler checks these
+forms through `crates/segel-frontend`. The [examples](../examples/) provide
+complete programs.
 
 Segel is a research prototype for x86-64 Linux. A freestanding executable
 uses `fn main() -> i32`. Local projects can import public declarations and
-declare standard stream grants. [Implementation log](../PROGRESS.md).
+declare standard stream grants. [Project overview](../README.md)
 
 ## 1. Minimal program
 
@@ -28,7 +27,7 @@ braces and explicit `return`.
 - Integers use decimal digits or a `0x` prefix. Group digits with underscores. An adjacent suffix fixes the type:
   `12_000_000u32`, `0xffu8`, `0xffff_ffffu32`, `-0x80i8`. Untyped literals infer.
 
-## 3. Types (implemented scalar subset)
+## 3. Types
 
 ```segel
 i8 i16 i32 i64 isize u8 u16 u32 u64 usize bool
@@ -46,8 +45,10 @@ Nominal enums:
 enum DecodeError { Truncated, BadTag }
 ```
 
-Variant payload: one scalar or one payloadless enum:
-`enum Inner { A, B }` then `enum Outer { X(Inner), Y(i32) }`.
+Variants can carry a scalar, a payloadless enum, or a copyable struct.
+Native compilation requires a struct payload to fit the supported packed
+one-word representation. The reference evaluator can also evaluate
+unpacked struct payloads.
 
 ## 4. Functions
 
@@ -123,9 +124,12 @@ counts[sample] += 1;        // compound element assignment
 counts == expected          // structural equality (same shape, scalars)
 ```
 
-Fixed local arrays live on the stack, max 64 KiB per function. Slice
+Fixed local arrays live on the stack, with a 64 KiB limit per function. Slice
 parameters borrow named local arrays explicitly at the call site. Ranged
 borrows check `start <= end <= length` and retain the source root's loan.
+Use `with core::split_at_mut(&mut data, at) as (left, right) { ... }` for
+simultaneous disjoint mutable views. Forward `left` and `right` by name.
+[Disjoint views example](../examples/split-buffer.sg)
 
 ## 8. Enums, matching, and `?`
 
@@ -138,10 +142,11 @@ Constructors (contextual, leading dot; type inferred from context):
 .Err(error)                 // nullary parens optional
 ```
 
-Match must be exhaustive. Statement form:
+Match must be exhaustive. In a value match the expression arms supply
+the result:
 
 ```segel
-match (decode(bytes)) {
+return match (decode(bytes)) {
     .Ok(value) => value,
     .Err(error) => match (error) {
         .Truncated => 65536,
@@ -169,13 +174,13 @@ core::len(data)                   // length query
 `as` is a checked conversion between concrete integer types; range failure
 traps at the cast site.
 
-## 10. What is NOT implemented (do not generate)
+## 10. Current limitations
 
 - External packages and grouped imports
 - Floats, Unicode text strings
 - Stored references, returned references, general lifetimes, generics
 - Concurrency, owned file capabilities, FFI, user destructors
-- Temporary array-literal borrows, simultaneous disjoint mutable views, dynamic arrays
+- Temporary array-literal borrows and dynamic arrays
 
 ### Hosted stream projects
 

@@ -1,21 +1,36 @@
-# Benchmarks
+# Segel benchmarks
 
-These pilots are deliberately small and retain their raw samples. They support specific claims about the current implementation; they do not establish a general language ranking or an end-to-end LLM advantage.
+Segel measures how much work it takes to get from a task to a validated
+program, and how that program builds and runs. Each benchmark documents its
+own workload, correctness oracle, toolchain, and measurement conditions.
 
-| Directory | Measures | Status |
-| --- | --- | --- |
-| [`scalar`](scalar) | Native build time, executable time, compiler and executable peak memory, and executable size for a 12-million-iteration checksum kernel, against Rust, Goose, C, C++, Zig, LLVM IR and QBE controls | Measured at compiler `02d16d5f` |
-| [`structs`](structs) | Native packet-table timing and memory across the six language baselines | Measured at compiler `02d16d5f` with checked nested structs |
-| [`binary`](binary) | Two-module binary record parser with endian loads, slices and wrapping rotations, against C, C++, Rust, Zig and Goose | Measured at compiler `02d16d5f` |
-| [`streams`](streams) | Build, execution, native memory and partial-transfer behavior for a streamed ASCII filter | Measured at compiler `02d16d5f` against C, C++, and Rust |
-| [`bytes`](bytes) | Authored tokens, native build time and ELF size for fixed byte initializers | Measured at compiler `02d16d5f` against element-wise initialization |
-| [`session`](session) | Fresh, edited and cached checks of a generated 1,001-function module; project context, edits and session memory at three project sizes | Measured at compiler `02d16d5f` |
-| [`authoring`](authoring) | Authored source tokens for paired Segel forms across three tokenizers | Counts reproduced at this snapshot |
-| [`construction`](construction) | Typed holes, scoped edit scaling, tokenizer costs, matched full-function and scaffolded model generation, and paired native runtime and RSS | Deterministic mechanisms remeasured at `02d16d5f`; model pilots archived, with no successful model task |
-| [`generation`](generation) | Local-model generation, build, validation and one repair on a single decode task | Measured pilot with Qwen2.5-Coder 1.5B; no validated candidate |
+## Native execution
 
-All timing results require the machine, toolchain versions, CPU affinity and recorded raw samples to be read together. The scalar, structs, binary, streams, bytes and session results were recorded on CPU 0 under the `powersave` governor because absolute latencies move with power management. The token counts use pinned tokenizer vocabularies and are sums of separately encoded complete files.
+| Workload | What it measures |
+| --- | --- |
+| [Scalar checksum](scalar/) | Dependent integer operations, compiler time, and native runtime |
+| [Packet table and optimization islands](structs/) | Nested aggregate updates, selective LLVM builds, and LLVM object reuse |
+| [Binary record parser](binary/) | Multi-module slice access, mixed endianness, and verified record-window checks |
+| [Hosted stream filter](streams/) | Whole-input validation, partial transfers, and the effect of vector stores |
+| [Backend controls](hybrid/) | Fixed frames, packed records, scoped allocation, and native backend selection |
+| [Byte initialization](bytes/) | Authored tokens, build time, and ELF size for fixed arrays |
 
-Compiler and executable peak memory in the refreshed native pilots comes from [`tools/peak-rss.c`](tools/peak-rss.c), which reads the target process's own `VmHWM`. Linux `wait4` high-water values include a floor inherited from the Python launcher and are not used for the small freestanding executables. Archive files retain the earlier `wait4` fields for provenance.
+## Development and model workflows
 
-The [benchmark protocol](../design/benchmarking.md) defines the broader evidence required for release claims. The [implementation log](../PROGRESS.md) records which tests and pilots have actually passed.
+| Benchmark | What it measures |
+| --- | --- |
+| [Persistent sessions](session/) | Discovery, incremental body edits, interpreter feedback, and native crossover |
+| [Semantic construction](construction/) | Typed obligations, transaction cost, shared IR refresh, and native validation |
+| [Model development cost](llm-devcost/) | Matched hosted and local workflows, visible repairs, and independent holdouts |
+| [Verified corpus](llm-devcost/corpus/) | Reproducible training examples, repair pairs, and evaluation fixtures |
+| [Source authoring](authoring/) | Tokenizer counts for equivalent checked source forms |
+| [Hosted stream authoring](streams/authoring/) | Body and expression repair through source and project sessions |
+| [Local decoder generation](generation/) | Six-language generation, repair, and native validation on an independent oracle |
+
+Compare lanes within the same experiment. Reports record CPU affinity,
+tool versions, flags, cache conditions, failed attempts, and raw timings as
+available. Compiler CPU time, compiler-process peak RSS, executable peak RSS,
+and end-to-end model latency measure different costs. Published model usage
+includes only metrics reported by the provider.
+
+[Benchmark protocol](../design/benchmarking.md)

@@ -1,71 +1,39 @@
-# tree-sitter-segel
+# Tree-sitter grammar for Segel
 
-Tree-sitter grammar for the [Segel](https://github.com/Mefred/Segel)
-programming language.
+The grammar recognizes Segel source for editors. Queries provide
+highlighting, scopes, outlines, text objects, indentation, brackets,
+and runnable entry points. Tree-sitter can recover from incomplete code
+while you edit. The [compiler](https://github.com/Mefred/Segel) validates types, ownership,
+effects, and exhaustive matches.
 
-This grammar tracks the syntax accepted by the current `segel-frontend`
-parser (`crates/segel-frontend/src/{lex,parse}.rs`) within the Segel
-repository. It supports the entire currently implemented scalar surface,
-including:
+## Files
 
-- Contextual enum constructors (`.Ok`, `.Err(.BadTag)`, dotted variants)
-- Expression-bodied functions (`fn f() -> T = expr;`)
-- Grouped declarations (`let a = A, b: T = B;`)
-- Contracts (`requires`, `ensures`)
-- Borrowing (`&`, `&mut`, `&*`) and dereferencing (`*`)
-- Fixed arrays, slices, inferred array lengths (`[T; _]`) and repeat
-  initializers (`[value; N]`)
-- Pattern matching and exhaustive enum arms
-- Postfix typed error propagation (`?`)
-- Collection iteration (`for (i in lo..hi)`, `for (value in view)`,
-  `for (&mut item in view)`)
-- Unbraced single-transfer guards (`if (test) return value;`)
-- Checked casts (`as`) and compound assignment (`+=`, etc.)
+| Path | Purpose |
+| --- | --- |
+| [`grammar.js`](grammar.js) | Grammar rules |
+| [`tree-sitter.json`](tree-sitter.json) | Language and parser metadata |
+| [`src/`](src/) | Generated C parser and syntax node definitions |
+| [`queries/`](queries/) | Shared editor queries |
+| [`test/`](test/) | Parser corpus, compiler examples, and query checks |
 
-The editor parser recovers from incomplete code. The compiler is the authority for types, ownership, exhaustiveness, and accepted programs. The grammar corpus checks the syntax of examples and selected intentionally invalid inputs.
+## Generate and test
 
-## Project layout
-
-```
-tree-sitter-segel/
-  grammar.js          Grammar source
-  tree-sitter.json    Tree-sitter project metadata
-  package.json        npm package metadata
-  queries/
-    highlights.scm    Syntax highlighting
-    locals.scm        Scoped symbol references
-    tags.scm          Function/type outlines
-    injections.scm    Language injections (none)
-  src/                Generated parser (created by `tree-sitter generate`)
-  test/corpus/        Valid and invalid Segel source fixtures
-```
-
-## Generating the parser
-
-Requires [Node.js](https://nodejs.org/) and the Tree-sitter CLI:
+In a full Segel checkout, run these commands from `tree-sitter-segel/`.
+Editor CI uses Node.js 22.
 
 ```sh
 npm ci
 npm run generate
-```
-
-This writes a C parser into `src/` plus `grammar.json` and
-`node-types.json`.
-
-## Validating against the corpus
-
-Run from the `tree-sitter-segel` directory:
-
-```sh
 npm test
 ```
 
-The tests parse the fixtures, examples, and the executable scalar and authoring
-benchmarks. They also compile the Tree-sitter queries and check that the shared
-Zed queries match the canonical files.
+Tests parse valid and invalid fixtures, examples, and selected benchmarks.
+They also check queries and their Zed copies. The generated parser is checked
+in, and CI verifies that regeneration produces the same source.
 
-## Distribution
+## Use from an editor
 
-Segel maintains a root-layout grammar snapshot on the `segel-grammar` branch.
-Zed pins a specific Git commit from that branch. The canonical grammar and its
-generated C parser live in the `tree-sitter-segel/` directory on `main`.
+The [Zed extension](https://github.com/Mefred/Segel/tree/main/editors/zed) pins the grammar from the
+[`segel-grammar` distribution branch](https://github.com/Mefred/Segel/tree/segel-grammar).
+The distribution branch places the grammar at its root. Edit the canonical
+grammar and queries in this directory.

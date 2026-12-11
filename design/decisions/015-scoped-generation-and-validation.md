@@ -25,7 +25,7 @@ checked body replacement on source as a strong control. Retain explicit
 opt-in backend selection while shared Cranelift has a meaningful runtime
 regression in the packet workload.
 [Session evidence](../../benchmarks/session/README.md).
-[Native evidence](../../benchmarks/structs/README.md#wide-aggregate-returns-and-backend-parity).
+[Native evidence](../../benchmarks/structs/packet-backend-replicate-2810909.json).
 
 Revisit optional parentheses, expression tails, and a scalar prelude
 through small paired experiments at equivalent safety. Measure the number

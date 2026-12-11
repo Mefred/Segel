@@ -106,7 +106,7 @@ Declare a finite nominal product with `struct Counter { amount: u32, seen: bool 
 
 This profile supports primitives and nested structs as fields, by-value parameters and returns, fixed arrays of structs, and shared or exclusive slice parameters over struct elements. Structs copy at value boundaries. Reading a struct from an array snapshots it before a later operand can mutate the array. Loans still cover their array or view root. Native layout uses declaration order, natural field alignment and trailing padding for array stride. Padding is inaccessible through the language and copies touch only initialized fields. The internal calling convention passes immutable struct storage and writes returns to caller storage. It has no external ABI commitment.
 
-A struct must have finite inline layout. The compiler limits struct nesting to 32 levels, fields to 64 per declaration, and inline storage to 512 bytes per struct. Frontend storage accounting charges struct locals and temporaries together with fixed arrays against the existing fixed-storage budget. Array-valued fields, aggregate enum payloads, stored references, aggregate equality and explicit external layout declarations require their own semantics.
+A struct must have finite inline layout. The compiler limits struct nesting to 32 levels, fields to 64 per declaration, and inline storage to 512 bytes per struct. Frontend storage accounting charges struct locals and temporaries together with fixed arrays against the existing fixed-storage budget. A copyable struct can be an enum payload. Native builds support packed struct payloads that fit in one word. [Storage and ownership rules](language-specification.md#4-storage-references-and-ownership)
 
 ### Endian word access
 

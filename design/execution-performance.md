@@ -94,11 +94,11 @@ The two wrapping loops show the effect of stronger static domain restrictions on
 
 ## Local index-guard reuse
 
-The speed backend remembers one bound on a continuing branch when its opposite branch transfers control. It recognizes unsigned local indices compared with a fixed length or the exact view's length. A write to the index, a new branch or loop, or an unmatched array keeps the ordinary bounds check. The unoptimized backend retains the guard at each access. The reference evaluator continues to check every access. Differential tests cover writes, loop edges and different views, and the packet-table benchmark records code size and paired timing. [Bounds-check results](../benchmarks/structs/README.md#paired-bounds-check-follow-up).
+The speed backend remembers one bound on a continuing branch when its opposite branch transfers control. It recognizes unsigned local indices compared with a fixed length or the exact view's length. A write to the index, a new branch or loop, or an unmatched array keeps the ordinary bounds check. The unoptimized backend retains the guard at each access. The reference evaluator continues to check every access. Differential tests cover writes, loop edges and different views, and the packet-table benchmark records code size and paired timing. [Bounds-check results](../benchmarks/structs/bounds-results.json).
 
 ## Endian word spelling
 
-The following complete function uses 29 / 29 / 31 authored tokens in o200k_base, cl100k_base and Qwen3-4B. The equivalent byte-by-byte assembly on in-bounds inputs uses 74 / 74 / 81 tokens with the same signature. Its text begins at `fn` and includes a final newline in each case. The word operation also establishes an all-or-nothing bounds check before memory access. These counts measure spelling alone. [Tokenizer setup](../benchmarks/construction/README.md#reproduction).
+The following complete function uses 29 / 29 / 31 authored tokens in o200k_base, cl100k_base and Qwen3-4B. The equivalent byte-by-byte assembly on in-bounds inputs uses 74 / 74 / 81 tokens with the same signature. Its text begins at `fn` and includes a final newline in each case. The word operation also establishes an all-or-nothing bounds check before memory access. These counts measure spelling alone. [Tokenizer setup](experiments/tokenizer-study.md).
 
 ```segel
 fn read(bytes: &[u8], offset: usize) -> u32 =
@@ -113,4 +113,4 @@ fn read(bytes: &[u8], offset: usize) -> u32 =
 
 ## Bounds carried by loop guards
 
-On loop entry, a continuing unsigned comparison against a fixed size or the exact borrowed view length proves the index is in bounds along that edge. Collection iteration uses its immutable type or view length as the loop bound, which makes this fact visible to the backend. Conditional branches start with the incoming fact and a merge keeps facts that agree on all continuing paths. Assigning the index clears its fact. An unmatched view or a loop exit still requires the ordinary guard. The independent reference evaluator and unoptimized native builds retain bounds checks. [Paired stream results](../benchmarks/streams/README.md#loop-bounds-follow-up).
+On loop entry, a continuing unsigned comparison against a fixed size or the exact borrowed view length proves the index is in bounds along that edge. Collection iteration uses its immutable type or view length as the loop bound, which makes this fact visible to the backend. Conditional branches start with the incoming fact and a merge keeps facts that agree on all continuing paths. Assigning the index clears its fact. An unmatched view or a loop exit still requires the ordinary guard. The independent reference evaluator and unoptimized native builds retain bounds checks. [Paired stream results](../benchmarks/streams/loop-bounds.json).

@@ -42,7 +42,7 @@ arithmetic guards remain in IR. In eighteen paired binary-parser runs,
 shared Cranelift improved from 9.93 to 4.84 ms, with established
 Cranelift at 8.60 ms. Both versions emitted identical shared Cranelift
 executables for the hosted stream control.
-[Measurements and reproduction](benchmarks/binary/README.md#shared-ir-guarded-record-windows).
+[Measurements and reproduction](benchmarks/binary/shared-window-proof.json).
 
 ## Integrated LLVM islands
 
@@ -92,7 +92,7 @@ source and graph routes. The corresponding saturation expression still
 failed, and DeepSeek completed neither task.
 [Failure audit](benchmarks/llm-devcost/failure-audit.md).
 [Paired local trials](benchmarks/llm-devcost/README.md).
-[Typed fragment trials](benchmarks/construction/README.md#scoped-obligations-and-integer-expression-masking).
+[Typed fragment trials](benchmarks/construction/results/qwen25-3b-fragment-uint.json).
 
 Source and project sessions accept a whole-body transaction by checked
 function name and revision. Construction sessions execute shared IR and
@@ -109,7 +109,7 @@ shared Cranelift fell from 40.68 to 33.28 ms and remained slower than the
 established 19.29 ms route. The default stays on established Cranelift.
 The remaining wide-aggregate copies and cross-function optimization
 boundary are candidates for the next performance experiment.
-[Packet-table measurements](benchmarks/structs/README.md#wide-aggregate-returns-and-backend-parity).
+[Packet-table measurements](benchmarks/structs/packet-backend-replicate-2810909.json).
 
 The first original-VM maintenance task adds a byte-splice instruction.
 Trusted Segel and Rust implementations passed the guest program and
@@ -117,7 +117,7 @@ memory-state oracle. Qwen completed none of the 12 paired trials,
 including an ablation with a disjoint I/O example. A 13-record corpus seed
 separates training and evaluation records and verifies accepted programs,
 corrected diagnostics, and construction traces against executable oracles.
-[VM trials](benchmarks/llm-devcost/README.md#vm-instruction-maintenance).
+[VM trials](benchmarks/llm-devcost/opencode.md#controlled-generation).
 [Verified corpus](benchmarks/llm-devcost/corpus/README.md).
 
 ## December 10 compiler audit
@@ -348,7 +348,7 @@ The packet-table pilot exercises checked nested structs and exclusive slice upda
 
 ## Range latch proof
 
-A counted-loop latch increments only when its immutable index is below the cached, representable bound. The frontend now emits the equivalent nontrapping increment for that internal operation. Signed and unsigned endpoint fixtures match the model in both native modes. The checksum benchmark's entry function shrank from 132 to 88 bytes. Paired execution medians were effectively unchanged. [Range proof measurements](benchmarks/scalar/README.md#range-latch-follow-up).
+A counted-loop latch increments only when its immutable index is below the cached, representable bound. The frontend now emits the equivalent nontrapping increment for that internal operation. Signed and unsigned endpoint fixtures match the model in both native modes. The checksum benchmark's entry function shrank from 132 to 88 bytes. Paired execution medians were effectively unchanged. [Range proof measurements](benchmarks/scalar/range-proof-results.json).
 
 ## Checked slice parameters
 
@@ -433,11 +433,11 @@ Byte-string literals initialize fixed-size local arrays. Small literals use imme
 
 ## Non-copyable aggregates
 
-`struct noncopy Name { ... }` declares a struct that cannot be implicitly copied. Non-copyable structs can only be moved: assignment, argument passing, and return transfer ownership. The frontend statically tracks moved state and rejects use-after-move with diagnostic `S0115`. Copyable structs (the default) continue to support implicit copy. The `copyable` flag on `StructType` is part of core format 12. [Example](examples/noncopy.sg), [non-copyable structs](design/surface-specification.md#non-copyable-aggregates), [core format 12](design/language-specification.md#core-format-12).
+`struct noncopy Name { ... }` declares a struct that cannot be implicitly copied. Non-copyable structs can only be moved: assignment, argument passing, and return transfer ownership. The frontend statically tracks moved state and rejects use-after-move with diagnostic `S0115`. Copyable structs (the default) continue to support implicit copy. The `copyable` flag on `StructType` is part of core format 12. [Example](examples/noncopy.sg), [Ownership and core format 12](design/language-specification.md#4-storage-references-and-ownership).
 
 ## Aggregate enum payloads
 
-Enum variants can now carry struct payloads in addition to scalar or payloadless-enum payloads. Variant payload types are resolved from the enum definition, and pattern matching binds the payload to a local variable. The `Value::Enum.payload` representation changed from `u64` to `Option<Box<Value>>` in core format 13 to accommodate struct payloads. [Aggregate enum payloads](design/surface-specification.md#aggregate-enum-payloads), [core format 13](design/language-specification.md#core-format-13).
+Enum variants can now carry struct payloads in addition to scalar or payloadless-enum payloads. Variant payload types are resolved from the enum definition, and pattern matching binds the payload to a local variable. The `Value::Enum.payload` representation changed from `u64` to `Option<Box<Value>>` in core format 13 to accommodate struct payloads. [Aggregate enum payloads](design/language-specification.md#4-storage-references-and-ownership).
 
 ## Explicit integer conversions
 
@@ -455,10 +455,10 @@ A hosted project revision can run in a bounded reference probe. A probe supplies
 
 ## Bounds checks in collection loops
 
-The native speed profile reuses the continuing iteration guard for loads and stores over the same fixed array or borrowed view. Branches retain the proof only across valid continuing edges. Tests cover index mutation, different views and loop exits. The hosted stream pilot measured a median paired decrease of 0.889 ms over 25 builds and runs. [Paired bounds results](benchmarks/streams/README.md#loop-bounds-follow-up).
+The native speed profile reuses the continuing iteration guard for loads and stores over the same fixed array or borrowed view. Branches retain the proof only across valid continuing edges. Tests cover index mutation, different views and loop exits. The hosted stream pilot measured a median paired decrease of 0.889 ms over 25 builds and runs. [Paired bounds results](benchmarks/streams/loop-bounds.json).
 
 Single-byte literals such as `b'A'` and `b'\xFF'` produce ordinary `u8` values in source and semantic fragments. The shared lexer validates escapes and exactly one decoded byte. [Byte literal semantics](design/surface-specification.md#fixed-byte-strings).
 
 ## Hosted authoring and project measurements
 
-The paired model pilot compared focused source replacements with checked project transactions and reference probes. Two local model families solved three of four tasks per lane with the final expression prompt. Both lanes used the same model token counts. The initial whole-body runs completed zero tasks. At `02d16d5f` a 201-module synthetic project returned two function bodies in 284 response bytes, checked a one-literal edit in 11.406 ms median, and queried the reset context index in a median 1.614 ms. [Model trials](benchmarks/streams/authoring/README.md), [project measurements](benchmarks/session/README.md#project-context-and-transactions).
+The paired model pilot compared focused source replacements with checked project transactions and reference probes. Two local model families solved three of four tasks per lane with the final expression prompt. Both lanes used the same model token counts. The initial whole-body runs completed zero tasks. At `02d16d5f` a 201-module synthetic project returned two function bodies in 284 response bytes, checked a one-literal edit in 11.406 ms median, and queried the reset context index in a median 1.614 ms. [Model trials](benchmarks/streams/authoring/README.md), [project measurements](benchmarks/session/project-results-02d16d5f.json).

@@ -1,8 +1,8 @@
 # Compiler architecture
 
-The compiler has to preserve source-level safety and observation order while keeping a typical edit local. Its own performance is part of the language design. The first implementation is a Rust native AOT compiler for Linux x86-64 ELF. One target and one production backend make it possible to isolate language, lowering, and backend defects before multiplying ABI and optimization combinations. The [integrated architecture](architecture.md) is authoritative for release scope.
+Segel's Rust compiler targets x86-64 Linux and links static ELF executables. Source and closed construction snapshots enter the same checked core. The independent evaluator interprets that core. The shared IR routes provide verification, deterministic optimization, direct interpretation, and Cranelift and LLVM code generation. The established Cranelift route is the default. The [project overview](../README.md) describes the implemented scope.
 
-The semantic construction adapter accepts a separate versioned authoring input and builds shared frontend nodes without an intervening .sg file. A partial check uses typed unknown scalars that never escape into a checked module. A closed build rechecks the assembled program and enters the same checked-core, reference and Cranelift pipeline. The source and graph paths remain independently testable against each other and against the reference evaluator. [Construction profile](construction-specification.md).
+The semantic construction adapter accepts a versioned authoring input and builds shared frontend nodes directly. A partial check uses typed obligations. A closed build rechecks the assembled program and can use the same reference and native execution routes as source input. [Construction profile](construction-specification.md)
 
 ## Architecture alternatives
 

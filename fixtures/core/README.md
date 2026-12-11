@@ -1,5 +1,22 @@
-# Reference conformance fixtures
+# Checked-core conformance fixtures
 
-JSON fixtures contain format version 1, a function table, and a source-spanned tree of scalar expressions and statements. Function index 0 is the test entry. Parameters occupy the first local slots. Integers encode their type and zero-extended bit pattern. These fixtures are hand-authored independently of source parsing and lowering.
+These hand-authored JSON fixtures exercise the independent reference
+evaluator without going through the source parser. They use core format 1,
+which the evaluator accepts alongside the current checked-core format.
+Each fixture has a function table and source-spanned expressions and
+statements. Function index 0 is the entry.
 
-The initial fixtures check function and loop execution, short-circuit behavior, the first evaluated trap site, and explicit observation budgets for divergence and recursion. Exhaustive signed and unsigned byte arithmetic tests supplement the fixtures. The evaluator currently models the scalar subset. Memory, capability traces and ownership fixtures follow in later increments.
+| Fixture | What it checks |
+| --- | --- |
+| [`sum.json`](sum.json) | Function and loop execution |
+| [`short-circuit.json`](short-circuit.json) | Conditional evaluation of operands |
+| [`ordered-trap.json`](ordered-trap.json) | The first evaluated trap and its source span |
+| [`diverges.json`](diverges.json) | Fuel exhaustion |
+| [`recursive.json`](recursive.json) | Call-depth limits |
+
+```sh
+cargo test --locked -p segel-model
+```
+
+[Core format and execution semantics](../../design/language-specification.md) ·
+[Reference evaluator](../../crates/segel-model/)

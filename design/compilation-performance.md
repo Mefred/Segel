@@ -10,7 +10,7 @@ declarations. Each cached body retains its own byte displacement for trap
 reporting, so the same revision can reuse both checked bodies and cached
 interpreter instructions. At 100,000 functions this reduced median
 length-changing edit time from 229.154 ms to 2.269 ms. Updating all shifted
-positions still requires a linear pass. [Project samples](../benchmarks/session/README.md#length-changing-body-edits).
+positions still requires a linear pass. [Project samples](../benchmarks/session/results/dependency-width-f1869d0.json).
 
 ## Alternatives and initial design
 
