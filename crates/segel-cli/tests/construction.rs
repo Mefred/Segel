@@ -28,6 +28,57 @@ fn exchange(requests: Vec<Value>) -> Vec<Value> {
 }
 
 #[test]
+fn shared_ir_batches_follow_published_graph_revisions() {
+    let test = |revision, optimized| {
+        json!({
+            "revision": revision, "op": "test_ir", "function": "decode", "optimized": optimized,
+            "cases": [{"args": [5]}]
+        })
+    };
+    let replace = |revision, source| {
+        json!({
+            "revision": revision, "op": "apply", "edits": [
+                {"op":"replace_body", "function":"decode", "body":{
+                    "op":"return", "value":{"op":"hole", "id":"body", "ty":"i32"}
+                }},
+                {"op":"fill_source", "function":"decode", "hole":"body", "source":source}
+            ]
+        })
+    };
+    let replies = exchange(vec![
+        json!({"revision":0,"op":"apply","edits":[{"op":"declare","interface":{
+            "id":"decode","parameters":[{"name":"x","ty":"i32"}],"result":"i32"
+        }}]}),
+        test(1, false),
+        replace(1, "x + 1"),
+        test(2, false),
+        test(2, true),
+        replace(2, "true"),
+        test(2, true),
+        replace(2, "x + 2"),
+        test(2, false),
+        test(3, false),
+        test(3, true),
+        json!({"revision":3,"op":"probe","function":"decode","cases":[{
+            "arguments":[{"kind":"int","value":["i32",5]}],
+            "expected":{"kind":"int","value":["i32",7]}
+        }]}),
+    ]);
+    assert_eq!(replies[1]["error"]["code"], "unresolved_holes");
+    let returned = |index: usize| replies[index]["result"]["cases"][0]["result"].clone();
+    let value = |n| json!({"status":"return","value":{"type":"i32","value":n}});
+    for index in [3, 4, 6] {
+        assert_eq!(returned(index), value(6), "{}", replies[index]);
+    }
+    assert_eq!(replies[5]["error"]["code"], "rejected");
+    assert_eq!(replies[8]["error"]["code"], "stale_revision");
+    for index in [9, 10] {
+        assert_eq!(returned(index), value(7), "{}", replies[index]);
+    }
+    assert_eq!(replies[11]["result"]["assertions_passed"], 1);
+}
+
+#[test]
 fn publishes_sketches_and_rejects_bad_transactions_atomically() {
     let apply = |revision, edits| json!({"revision":revision,"op":"apply","edits":edits});
     let snapshot = |revision| json!({"revision":revision,"op":"snapshot"});

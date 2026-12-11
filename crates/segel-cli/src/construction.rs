@@ -1,4 +1,5 @@
 use std::{
+    cell::OnceCell,
     fs::{self, File},
     io::{self, BufRead, Read, Write},
     path::Path,
@@ -8,10 +9,13 @@ use segel_frontend::{
     Module,
     construction::{Edit, Failure, Snapshot, Workspace},
 };
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
-use crate::session::{MAX_REQUEST_BYTES, serve_frames};
+use crate::{
+    ir::{Batch, Engines},
+    session::{MAX_REQUEST_BYTES, serve_frames},
+};
 
 mod probe;
 
@@ -57,26 +61,51 @@ enum Command {
         #[serde(default)]
         boundaries: bool,
     },
+    TestIr {
+        #[serde(flatten)]
+        batch: Batch,
+    },
     Validate,
     Snapshot,
 }
 
+#[derive(Serialize)]
+#[serde(untagged)]
+enum RequestError {
+    Construction(Failure),
+    Interpreter { code: &'static str, message: String },
+}
+
+impl From<Failure> for RequestError {
+    fn from(error: Failure) -> Self {
+        Self::Construction(error)
+    }
+}
+
 pub(crate) fn serve(input: impl BufRead, output: impl Write) -> io::Result<()> {
     let mut workspace = Workspace::default();
+    let mut interpreter = OnceCell::new();
     serve_frames(input, output, |frame| {
+        let revision = workspace.summary().revision;
         let response = match frame {
             Some(frame) => match serde_json::from_slice::<Request>(frame) {
-                Ok(request) if request.protocol == PROTOCOL => dispatch(request, &mut workspace)
-                    .map(|result| json!({"status": "ok", "result": result}))
-                    .unwrap_or_else(|error| json!({"status": "error", "error": error})),
+                Ok(request) if request.protocol == PROTOCOL => {
+                    dispatch(request, &mut workspace, &interpreter)
+                        .map(|result| json!({"status": "ok", "result": result}))
+                        .unwrap_or_else(|error| json!({"status": "error", "error": error}))
+                }
                 Ok(_) => transport_error("unsupported_protocol"),
                 Err(_) => transport_error("invalid_request"),
             },
             None => transport_error("request_too_large"),
         };
+        let current_revision = workspace.summary().revision;
+        if current_revision != revision {
+            interpreter.take();
+        }
         let mut response = response;
         response["protocol"] = json!(PROTOCOL);
-        response["revision"] = json!(workspace.summary().revision);
+        response["revision"] = json!(current_revision);
         response
     })
 }
@@ -85,7 +114,11 @@ fn transport_error(code: &str) -> Value {
     json!({"status": "error", "error": {"code": code}})
 }
 
-fn dispatch(request: Request, workspace: &mut Workspace) -> Result<Value, Failure> {
+fn dispatch(
+    request: Request,
+    workspace: &mut Workspace,
+    interpreter: &OnceCell<Engines>,
+) -> Result<Value, RequestError> {
     workspace.expect_revision(request.revision)?;
     Ok(match request.command {
         Command::Open { snapshot } => json!(workspace.open(request.revision, snapshot)?),
@@ -103,6 +136,27 @@ fn dispatch(request: Request, workspace: &mut Workspace) -> Result<Value, Failur
             cases,
             boundaries,
         } => probe::check(workspace, &function, cases, boundaries)?,
+        Command::TestIr { batch } => {
+            let engines = match interpreter.get() {
+                Some(engines) => engines,
+                None => {
+                    let module = workspace.validation_module()?;
+                    let engines =
+                        Engines::new(&module).map_err(|message| RequestError::Interpreter {
+                            code: "ir_unavailable",
+                            message,
+                        })?;
+                    interpreter.get_or_init(|| engines)
+                }
+            };
+            let (_, result) = engines
+                .run(batch)
+                .map_err(|message| RequestError::Interpreter {
+                    code: "invalid_ir_test",
+                    message,
+                })?;
+            result
+        }
         Command::Validate => json!(workspace.summary()),
         Command::Snapshot => json!(workspace.snapshot()),
     })

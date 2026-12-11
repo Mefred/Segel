@@ -46,10 +46,17 @@ Compilation lowers a closed graph through the ordinary checked frontend module a
 | `context` | `function`, `hole`, and optional `after` cursor. Return the obligation, lexical bindings, contract and resource profile, dependencies, applicable intent operation names, and up to 32 signatures compatible by result type. Calls may still require arguments, a contract check, or resolving another hole. |
 | `relationships` | `function` ID. Return direct dependencies and transitive consumers excluding the requested entity. |
 | `probe` | `function` and optional `cases` and `boundaries`. Each case supplies typed `arguments` and optional `expected`. On a hole-free workspace, evaluate up to 64 supplied or generated inputs in the independent reference evaluator. Return the first unequal result, trap or inconclusive execution, with its inputs. No executable entry is required. |
+| `test_ir` | Accepts the same batch fields as source-session `test_ir`, including `function`, `cases`, `optimized`, optional observations and execution limits. On a hole-free workspace, return batch results under `result`. No executable entry is required. |
 | `validate` | Return current function and hole counts and whether the closed snapshot has an entry. |
 | `snapshot` | Return the canonical snapshot. To compile, write the result object to a file and run `segel build-graph snapshot.json -o program`. |
 
 Probe values use the core Value encoding. For example, an unsigned 32-bit value of 7 is `{"kind":"int","value":["u32",7]}`. Signed integers store their two's-complement bit pattern masked to their width. Boundary sampling starts at zero, then changes one parameter at a time to an extreme or neighboring value, in parameter order. Probe evaluations have a 10,000-step model fuel limit per case and a bounded call stack. A generated boundary can fail a legitimate precondition. The response reports the trap as an observation. Completing samples reports only the supplied assertions that passed and the count of tested cases. Budget exhaustion is inconclusive.
+
+The construction session reuses its shared IR engines for repeated batches at a
+published revision. The first batch after a successful revision change checks
+and lowers the closed workspace. Rejected or stale edits preserve the current
+engines. Batch spans in this protocol are revision-local adapter ordinals.
+The independent evaluator remains available through `probe`.
 
 Requests and externally loaded graph files have a 32 MiB limit. A source fragment has a 16 KiB limit. Current limits are 256 edits, 8,192 functions, 32 parameters per function, 32 nested construction levels, 8,192 adapter sites per function and 100,000 sites per workspace. Frames exceeding a limit, invalid requests, rejected edits and failed builds yield no new executable. The native builder stages a successful artifact and only then replaces the destination.
 
