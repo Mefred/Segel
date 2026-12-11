@@ -1,5 +1,23 @@
 # Segel implementation log
 
+## OpenCode and aggregate consolidation
+
+OpenCode 2.5.1 ran tool-denied generation and separate constrained agent
+pilots. GLM-5.3-Flash validated all five scalar tasks in each source and
+named-body lane and passed the VM maintenance task in all three matched
+workflows. Prefix construction passed four of five. A bounded
+conditional-value elaboration recovered the fifth candidate and a fresh
+trial passed. An MCP agent completed one typed obligation by querying
+context, filling the hole, and testing it before an independent native
+holdout. The single-repetition controls still favored Rust on reported
+tokens and wall time. [OpenCode results](benchmarks/llm-devcost/opencode.md).
+
+Field-boundary copies moved shared Cranelift ahead of established
+Cranelift on the padded packet-table case, with 4.61 ms versus 5.42 ms.
+The bounded island prototype added the loop's unique caller and matched
+whole-LLVM runtime while reducing LLVM input from 114,356 to 10,634
+bytes. Its build remained slower. [Native results](benchmarks/structs/README.md).
+
 ## December 11 generation and shared IR validation
 
 The audit began at clean local and remote `98d2c2a`. All 174 baseline

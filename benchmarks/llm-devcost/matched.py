@@ -9,11 +9,13 @@ import platform
 import random
 import shutil
 import subprocess
+import tempfile
 import time
 from urllib.parse import urlparse
 
 from run import SEGEL_SYNTAX_REF, extract_code, ollama_generate
 import vm_maintenance
+import opencode_provider
 
 PILOT = importlib.util.spec_from_file_location(
     "generation_pilot", Path(__file__).resolve().parents[1] / "generation/pilot.py"
@@ -204,19 +206,31 @@ def trial(args, workflow, spec, cases, trial_seed):
     development, held_out = cases[:16], cases[16:]
     session = None
     initial = None
+    isolated = tempfile.TemporaryDirectory(prefix="segel-opencode-") if args.opencode else None
     if workflow == "segel-session" or workflow in PILOT_WORKFLOWS + LLAMA_WORKFLOWS:
         session = subprocess.Popen([args.segel, "session"], stdin=subprocess.PIPE,
                                    stdout=subprocess.PIPE, text=True)
         initial = request(session, {"op": "open", "source": template})
         revision = initial["reply"]["version"]
     try:
+        provider = (opencode_provider.Session(args.opencode, Path(isolated.name), model=args.model)
+                    if isolated else None)
         for attempt in range(1, args.attempts + 1):
             prompt = prompt_for(workflow, spec, previous, args.context)
-            result = generate(args, workflow, prompt, trial_seed)
+            if provider is None:
+                result = generate(args, workflow, prompt, trial_seed)
+            else:
+                if not args.opencode_history:
+                    provider.session_id = None
+                if provider.session_id and previous:
+                    prompt = f"Repair the previous answer. Validation failure:\n{previous['diagnostic']}"
+                result = provider.generate(prompt, args.timeout, args.provider_retries)
             record = {"attempt": attempt, "prompt": prompt, "generation": result}
             records.append(record)
             if not result["ok"]:
                 record["diagnostic"] = result["error"]
+                if provider:
+                    break
                 continue
             try:
                 output = generated_body(workflow, result["text"])
@@ -285,6 +299,8 @@ def trial(args, workflow, spec, cases, trial_seed):
             record["diagnostic"] = diagnostic or f"exit status {stage['status']}"
             previous = record
     finally:
+        if isolated:
+            isolated.cleanup()
         if session is not None:
             session.stdin.close()
             session.stdout.close()
@@ -299,7 +315,13 @@ def trial(args, workflow, spec, cases, trial_seed):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--segel", type=lambda p: Path(p).resolve(strict=True), required=True)
-    parser.add_argument("--model", default="qwen2.5-coder:3b")
+    parser.add_argument("--model", help="model on the selected local inference server")
+    parser.add_argument("--opencode", type=lambda p: Path(p).resolve(strict=True),
+                        help="use the installed OpenCode V2 binary")
+    parser.add_argument("--opencode-model", choices=opencode_provider.MODELS, default=opencode_provider.MODEL)
+    parser.add_argument("--opencode-history", action="store_true",
+                        help="continue the same OpenCode session on repair")
+    parser.add_argument("--provider-retries", type=int, choices=range(3), default=0)
     parser.add_argument("--base-url", default="http://127.0.0.1:11434")
     parser.add_argument("--out", type=Path, required=True)
     parser.add_argument("--workflow", nargs="+", choices=WORKFLOWS + PILOT_WORKFLOWS + LLAMA_WORKFLOWS,
@@ -331,6 +353,16 @@ def main():
                 parser.error("use HTTP endpoints on local inference servers")
     if any(lane in LLAMA_WORKFLOWS for lane in args.workflow) and args.llama_url is None:
         parser.error("llama.cpp workflows require --llama-url")
+    if args.opencode and any(lane in ("segel-schema", *LLAMA_WORKFLOWS) for lane in args.workflow):
+        parser.error("OpenCode supports source and prompt-only envelope lanes")
+    if args.opencode:
+        if args.model is not None:
+            parser.error("use --opencode-model to select the OpenCode model")
+        args.model = args.opencode_model
+    elif args.opencode_history or args.provider_retries:
+        parser.error("OpenCode options require --opencode")
+    else:
+        args.model = args.model or "qwen2.5-coder:3b"
     if args.corpus == "vm" and any(lane != "rust" and not lane.startswith("segel") for lane in args.workflow):
         parser.error("the VM comparison has Segel and Rust drivers")
     if args.vm_example and args.corpus != "vm":
@@ -348,7 +380,11 @@ def main():
         if tool in args.workflow and executable is None:
             parser.error(f"{tool} must be available on PATH")
         setattr(args, tool, Path(executable).resolve().parent if executable else None)
-    toolchains = {name: [name, "--version"] for name in ("rustc", "gcc", "g++", "ollama", "bwrap")}
+    toolchains = {name: [name, "--version"] for name in ("rustc", "gcc", "g++", "bwrap")}
+    if args.opencode:
+        toolchains["opencode"] = [args.opencode, "--version"]
+    else:
+        toolchains["ollama"] = ["ollama", "--version"]
     if args.goose:
         toolchains["goose"] = [args.goose / "goose", "--version"]
     if args.zig:
@@ -370,6 +406,13 @@ def main():
         "toolchains": {name: subprocess.check_output(command, text=True).splitlines()[0]
                        for name, command in toolchains.items()},
     }
+    if args.opencode:
+        for key in ("base_url", "temperature", "inference_threads", "gpu_layers", "max_output_tokens"):
+            metadata.pop(key)
+        metadata.update(provider="opencode", provider_config={**opencode_provider.CONFIG,
+                        "model": args.model, "small_model": args.model},
+                        opencode_history=args.opencode_history, provider_retries=args.provider_retries,
+                        experiment_date=time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()))
     control_sources = {
         "segel": HEADER + "= x + y;",
         "rust": "fn solve(x: i32, y: i32) -> i32 { x + y }",
@@ -401,7 +444,7 @@ def main():
             raise SystemExit(f"control failed: {workflow}: {controls[workflow]}")
     if args.controls_only:
         return
-    if any(lane not in LLAMA_WORKFLOWS for lane in args.workflow):
+    if not args.opencode and any(lane not in LLAMA_WORKFLOWS for lane in args.workflow):
         models = pilot.api(args.base_url, "/api/tags")["models"]
         metadata["model_details"] = next(item for item in models if item["name"] == args.model)
         metadata["server"] = pilot.api(args.base_url, "/api/version")
@@ -425,6 +468,10 @@ def main():
                                 "repetition": repetition, **measured})
                 print(f"{name}/{workflow}/{repetition}: {measured['solved']} in {len(measured['attempts'])} attempts", flush=True)
                 save_report(args.out, report)
+                if args.opencode and not measured["attempts"][-1]["generation"]["ok"]:
+                    report["stopped"] = measured["attempts"][-1]["generation"]["failure"]
+                    save_report(args.out, report)
+                    return
 
 
 if __name__ == "__main__":

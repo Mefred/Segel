@@ -1,5 +1,8 @@
 # Local LLM development cost
 
+Hosted controlled generation and separate file-editing and semantic agent
+pilots are documented in [OpenCode experiments](opencode.md).
+
 Automates a small local-model Segel coding loop via Ollama's HTTP API:
 
 `prompt -> generate -> segel check/build/run -> repair -> validate`

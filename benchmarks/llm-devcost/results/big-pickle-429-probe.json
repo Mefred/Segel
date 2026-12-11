@@ -1,0 +1,46 @@
+{
+  "model": "opencode/big-pickle",
+  "opencode_version": "2.5.1",
+  "prompt": "Reply with the single word READY.",
+  "result": {
+    "ok": false,
+    "text": "",
+    "events": [
+      {
+        "type": "step_start",
+        "timestamp": 1797014084532,
+        "sessionID": "ses_d999d28f1ffeWZnLs9aY7N1Enw",
+        "part": {
+          "id": "prt_26662dbb4001r1KVOIcMEI1udT",
+          "sessionID": "ses_d999d28f1ffeWZnLs9aY7N1Enw",
+          "messageID": "msg_26662dadf001NqOKVLVew23uGo",
+          "type": "step-start"
+        }
+      },
+      {
+        "type": "error",
+        "timestamp": 1797014084555,
+        "sessionID": "ses_d999d28f1ffeWZnLs9aY7N1Enw",
+        "error": {
+          "type": "provider.free-limit",
+          "message": "Free usage limit reached. Connect a provider or subscribe to OpenCode Go to keep going, or switch models.",
+          "status": 429,
+          "retryAfterMs": 19516000
+        }
+      }
+    ],
+    "usage": [],
+    "session_id": "ses_d999d28f1ffeWZnLs9aY7N1Enw",
+    "status": 0,
+    "timed_out": false,
+    "malformed_events": 0,
+    "failure": "rate_limit",
+    "error": "Free usage limit reached. Connect a provider or subscribe to OpenCode Go to keep going, or switch models.",
+    "provider_error": {
+      "type": "provider.free-limit",
+      "message": "Free usage limit reached. Connect a provider or subscribe to OpenCode Go to keep going, or switch models.",
+      "status": 429,
+      "retryAfterMs": 19516000
+    }
+  }
+}

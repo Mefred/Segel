@@ -14,7 +14,7 @@ import tempfile
 import time
 from urllib.parse import urlsplit
 
-from representation import GUIDE, binary, branch, call, integer, node, parse, returns
+from representation import GUIDE, binary, branch, call, integer, node, parse, returns, signed
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "generation"))
 import pilot  # noqa: E402
@@ -61,14 +61,14 @@ def function(interface, body):
     return {"interface": interface, "body": body}
 
 
-def test_functions(corpus):
+def test_functions(corpus, target="decode"):
     helpers = []
     main = returns(integer(0))
     for offset in range(0, len(corpus), 12):
         id = f"check_{offset}"
         tests = returns(integer(0))
         for index, (a, b, expected) in reversed(list(enumerate(corpus[offset:offset + 12], offset + 1))):
-            tests = branch(binary("ne", call("decode", integer(a), integer(b)), integer(expected)),
+            tests = branch(binary("ne", call(target, signed(a), signed(b)), signed(expected)),
                            returns(integer(index)), tests)
         helpers.append(function(interface(id), tests))
         local = f"result_{offset}"

@@ -1,0 +1,3076 @@
+{
+  "workflow": "segel-prefix-graph",
+  "model": "nvidia/z-ai/glm-5.3-flash",
+  "opencode_version": "opencode v2.5.1",
+  "compiler_sha256": "bb3cbd7596bf92a7a4955283cb4cd0f3f20439f09514d110cfc3678509b11288",
+  "case_seed": 1729,
+  "attempt_limit": 2,
+  "timeout_seconds": 90,
+  "conditional_values": true,
+  "control": {
+    "command": [
+      "/segel",
+      "build-graph",
+      "snapshot.json",
+      "-o",
+      "program"
+    ],
+    "build": {
+      "status": 0,
+      "timed_out": false,
+      "wall_ns": 32674673,
+      "cpu_seconds": 0.004714,
+      "max_rss_kib": 16428,
+      "output": ""
+    },
+    "executable_bytes": 5344,
+    "validate": {
+      "status": 0,
+      "timed_out": false,
+      "wall_ns": 9694418,
+      "cpu_seconds": 0.004536999999999999,
+      "max_rss_kib": 16404,
+      "output": ""
+    }
+  },
+  "results": [
+    {
+      "task": "integer_intersection",
+      "cases": [
+        [
+          0,
+          12,
+          1
+        ],
+        [
+          0,
+          13,
+          0
+        ],
+        [
+          0,
+          -4,
+          1
+        ],
+        [
+          0,
+          0,
+          5
+        ],
+        [
+          -237,
+          -89,
+          0
+        ],
+        [
+          -71,
+          146,
+          0
+        ],
+        [
+          -162,
+          -29,
+          0
+        ],
+        [
+          341,
+          140,
+          0
+        ],
+        [
+          28,
+          42,
+          0
+        ],
+        [
+          -252,
+          368,
+          0
+        ],
+        [
+          18,
+          435,
+          0
+        ],
+        [
+          394,
+          114,
+          0
+        ],
+        [
+          235,
+          13,
+          0
+        ],
+        [
+          396,
+          -73,
+          0
+        ],
+        [
+          75,
+          -129,
+          0
+        ],
+        [
+          109,
+          59,
+          0
+        ],
+        [
+          -32,
+          481,
+          0
+        ],
+        [
+          344,
+          238,
+          0
+        ],
+        [
+          397,
+          298,
+          0
+        ],
+        [
+          218,
+          475,
+          0
+        ],
+        [
+          288,
+          -149,
+          0
+        ],
+        [
+          83,
+          -98,
+          0
+        ],
+        [
+          -468,
+          -307,
+          0
+        ],
+        [
+          -494,
+          449,
+          0
+        ],
+        [
+          -230,
+          -259,
+          0
+        ],
+        [
+          128,
+          472,
+          0
+        ],
+        [
+          -84,
+          377,
+          0
+        ],
+        [
+          -447,
+          451,
+          0
+        ],
+        [
+          259,
+          -87,
+          0
+        ],
+        [
+          419,
+          -101,
+          0
+        ],
+        [
+          -179,
+          -275,
+          0
+        ],
+        [
+          74,
+          196,
+          0
+        ],
+        [
+          -228,
+          -36,
+          0
+        ],
+        [
+          -112,
+          -433,
+          0
+        ],
+        [
+          -374,
+          285,
+          0
+        ],
+        [
+          350,
+          266,
+          0
+        ],
+        [
+          -432,
+          45,
+          0
+        ],
+        [
+          310,
+          11,
+          0
+        ],
+        [
+          -81,
+          351,
+          0
+        ],
+        [
+          -482,
+          -110,
+          0
+        ],
+        [
+          58,
+          -106,
+          0
+        ],
+        [
+          431,
+          -66,
+          0
+        ],
+        [
+          175,
+          169,
+          0
+        ],
+        [
+          395,
+          447,
+          0
+        ],
+        [
+          -102,
+          357,
+          0
+        ],
+        [
+          -461,
+          395,
+          0
+        ],
+        [
+          -496,
+          -135,
+          0
+        ],
+        [
+          -419,
+          435,
+          0
+        ],
+        [
+          -123,
+          -221,
+          0
+        ],
+        [
+          -154,
+          -316,
+          0
+        ],
+        [
+          -407,
+          -359,
+          0
+        ],
+        [
+          127,
+          -347,
+          0
+        ]
+      ],
+      "wall_ms": 7453.606906,
+      "attempts": [
+        {
+          "prompt": "Return the number of integers shared by the closed intervals [x, x+12] and [y, y+4]. x and y are in [-500, 500].\n\nWrite only one prefix body. Use (return EXPRESSION),\n(if CONDITION THEN_BODY ELSE_BODY), (let NAME i32 EXPRESSION NEXT_BODY), or\n(fold ACC INDEX i32 INITIAL END UPDATE NEXT_BODY). A fold binds ACC to INITIAL,\nthen reassigns ACC to UPDATE once per INDEX in 0..END, then runs NEXT_BODY.\nExpressions are decimal integers (including negatives), true, false, bindings,\nor prefix binary operators (+ A B), (- A B), (* A B), (/ A B), (% A B),\n(== A B), (!= A B), (< A B), (<= A B), (> A B), (>= A B), (&& A B), (|| A B).\nDivision and remainder truncate toward zero. An unrelated example returning\nthe smaller argument is (if (< x y) (return x) (return y)).\n\nChecked context {\"expected\":\"i32\",\"bindings\":[{\"name\":\"x\",\"ty\":\"i32\"},{\"name\":\"y\",\"ty\":\"i32\"}]}\nA let initializer or return value may also be (if CONDITION THEN_VALUE ELSE_VALUE).",
+          "generation": {
+            "ok": true,
+            "text": "(let lo i32 (if (< x y) y x)\n  (let hi i32 (if (< (+ x 12) (+ y 4)) (+ x 12) (+ y 4))\n    (if (< hi lo) (return 0) (return (+ (- hi lo) 1)))))",
+            "events": [
+              {
+                "type": "step_start",
+                "timestamp": 1797024412982,
+                "sessionID": "ses_d98ff8f1fffex5rvcDigu6hM6k",
+                "part": {
+                  "id": "prt_2670075360012HXRed3tqbE5EL",
+                  "sessionID": "ses_d98ff8f1fffex5rvcDigu6hM6k",
+                  "messageID": "msg_2670072d9001RRZxJvHR4zAn6w",
+                  "type": "step-start"
+                }
+              },
+              {
+                "type": "text",
+                "timestamp": 1797024418587,
+                "sessionID": "ses_d98ff8f1fffex5rvcDigu6hM6k",
+                "part": {
+                  "id": "prt_26700894b001UTmTgfxREICEhB",
+                  "sessionID": "ses_d98ff8f1fffex5rvcDigu6hM6k",
+                  "messageID": "msg_2670072d9001RRZxJvHR4zAn6w",
+                  "type": "text",
+                  "text": "(let lo i32 (if (< x y) y x)\n  (let hi i32 (if (< (+ x 12) (+ y 4)) (+ x 12) (+ y 4))\n    (if (< hi lo) (return 0) (return (+ (- hi lo) 1)))))",
+                  "time": {
+                    "start": 1797024418123,
+                    "end": 1797024418587
+                  }
+                }
+              },
+              {
+                "type": "step_finish",
+                "timestamp": 1797024418593,
+                "sessionID": "ses_d98ff8f1fffex5rvcDigu6hM6k",
+                "part": {
+                  "id": "prt_267008b21001sRA8QIFxBroxc6",
+                  "sessionID": "ses_d98ff8f1fffex5rvcDigu6hM6k",
+                  "messageID": "msg_2670072d9001RRZxJvHR4zAn6w",
+                  "type": "step-finish",
+                  "reason": "stop",
+                  "cost": 0,
+                  "tokens": {
+                    "input": 408,
+                    "output": 66,
+                    "reasoning": 483,
+                    "cache": {
+                      "read": 0,
+                      "write": 0
+                    }
+                  }
+                }
+              }
+            ],
+            "usage": [
+              {
+                "tokens": {
+                  "input": 408,
+                  "output": 66,
+                  "reasoning": 483,
+                  "cache": {
+                    "read": 0,
+                    "write": 0
+                  }
+                },
+                "cost": 0,
+                "reason": "stop"
+              }
+            ],
+            "session_id": "ses_d98ff8f1fffex5rvcDigu6hM6k",
+            "status": 0,
+            "timed_out": false,
+            "malformed_events": 0,
+            "failure": null,
+            "error": null,
+            "provider_error": {},
+            "stderr": "",
+            "wall_ms": 7397.159297,
+            "transmissions": [
+              {
+                "ok": true,
+                "text": "(let lo i32 (if (< x y) y x)\n  (let hi i32 (if (< (+ x 12) (+ y 4)) (+ x 12) (+ y 4))\n    (if (< hi lo) (return 0) (return (+ (- hi lo) 1)))))",
+                "events": [
+                  {
+                    "type": "step_start",
+                    "timestamp": 1797024412982,
+                    "sessionID": "ses_d98ff8f1fffex5rvcDigu6hM6k",
+                    "part": {
+                      "id": "prt_2670075360012HXRed3tqbE5EL",
+                      "sessionID": "ses_d98ff8f1fffex5rvcDigu6hM6k",
+                      "messageID": "msg_2670072d9001RRZxJvHR4zAn6w",
+                      "type": "step-start"
+                    }
+                  },
+                  {
+                    "type": "text",
+                    "timestamp": 1797024418587,
+                    "sessionID": "ses_d98ff8f1fffex5rvcDigu6hM6k",
+                    "part": {
+                      "id": "prt_26700894b001UTmTgfxREICEhB",
+                      "sessionID": "ses_d98ff8f1fffex5rvcDigu6hM6k",
+                      "messageID": "msg_2670072d9001RRZxJvHR4zAn6w",
+                      "type": "text",
+                      "text": "(let lo i32 (if (< x y) y x)\n  (let hi i32 (if (< (+ x 12) (+ y 4)) (+ x 12) (+ y 4))\n    (if (< hi lo) (return 0) (return (+ (- hi lo) 1)))))",
+                      "time": {
+                        "start": 1797024418123,
+                        "end": 1797024418587
+                      }
+                    }
+                  },
+                  {
+                    "type": "step_finish",
+                    "timestamp": 1797024418593,
+                    "sessionID": "ses_d98ff8f1fffex5rvcDigu6hM6k",
+                    "part": {
+                      "id": "prt_267008b21001sRA8QIFxBroxc6",
+                      "sessionID": "ses_d98ff8f1fffex5rvcDigu6hM6k",
+                      "messageID": "msg_2670072d9001RRZxJvHR4zAn6w",
+                      "type": "step-finish",
+                      "reason": "stop",
+                      "cost": 0,
+                      "tokens": {
+                        "input": 408,
+                        "output": 66,
+                        "reasoning": 483,
+                        "cache": {
+                          "read": 0,
+                          "write": 0
+                        }
+                      }
+                    }
+                  }
+                ],
+                "usage": [
+                  {
+                    "tokens": {
+                      "input": 408,
+                      "output": 66,
+                      "reasoning": 483,
+                      "cache": {
+                        "read": 0,
+                        "write": 0
+                      }
+                    },
+                    "cost": 0,
+                    "reason": "stop"
+                  }
+                ],
+                "session_id": "ses_d98ff8f1fffex5rvcDigu6hM6k",
+                "status": 0,
+                "timed_out": false,
+                "malformed_events": 0,
+                "failure": null,
+                "error": null,
+                "provider_error": {},
+                "stderr": "",
+                "wall_ms": 7397.070872
+              }
+            ]
+          },
+          "output": "(let lo i32 (if (< x y) y x)\n  (let hi i32 (if (< (+ x 12) (+ y 4)) (+ x 12) (+ y 4))\n    (if (< hi lo) (return 0) (return (+ (- hi lo) 1)))))",
+          "native": {
+            "command": [
+              "/segel",
+              "build-graph",
+              "snapshot.json",
+              "-o",
+              "program"
+            ],
+            "build": {
+              "status": 0,
+              "timed_out": false,
+              "wall_ns": 34580678,
+              "cpu_seconds": 0.004288999999999999,
+              "max_rss_kib": 18588,
+              "output": ""
+            },
+            "executable_bytes": 7272,
+            "validate": {
+              "status": 0,
+              "timed_out": false,
+              "wall_ns": 9065985,
+              "cpu_seconds": 0.0033629999999999997,
+              "max_rss_kib": 18592,
+              "output": ""
+            }
+          }
+        }
+      ],
+      "solved": true,
+      "compiler_exchange": [
+        {
+          "request": {
+            "protocol": 1,
+            "op": "apply",
+            "edits": [
+              {
+                "op": "declare",
+                "interface": {
+                  "id": "solve",
+                  "parameters": [
+                    {
+                      "name": "x",
+                      "ty": "i32"
+                    },
+                    {
+                      "name": "y",
+                      "ty": "i32"
+                    }
+                  ],
+                  "result": "i32"
+                }
+              }
+            ],
+            "revision": 0
+          },
+          "reply": {
+            "protocol": 1,
+            "result": {
+              "functions": 1,
+              "open_holes": 1,
+              "ready_to_build": false,
+              "revision": 1
+            },
+            "revision": 1,
+            "status": "ok"
+          },
+          "request_bytes": 173,
+          "reply_bytes": 118,
+          "wall_ns": 5778881
+        },
+        {
+          "request": {
+            "protocol": 1,
+            "op": "context",
+            "function": "solve",
+            "hole": "body",
+            "revision": 1
+          },
+          "reply": {
+            "protocol": 1,
+            "result": {
+              "after": null,
+              "calls": [
+                {
+                  "has_contract": false,
+                  "id": "solve",
+                  "parameters": [
+                    {
+                      "name": "x",
+                      "ty": "i32"
+                    },
+                    {
+                      "name": "y",
+                      "ty": "i32"
+                    }
+                  ]
+                }
+              ],
+              "dependencies": [],
+              "effects": [],
+              "heap_allocation": false,
+              "hole": {
+                "expected": "i32",
+                "id": "body",
+                "values": [
+                  {
+                    "name": "x",
+                    "ty": "i32"
+                  },
+                  {
+                    "name": "y",
+                    "ty": "i32"
+                  }
+                ]
+              },
+              "intent_operations": [],
+              "interface": {
+                "id": "solve",
+                "parameters": [
+                  {
+                    "name": "x",
+                    "ty": "i32"
+                  },
+                  {
+                    "name": "y",
+                    "ty": "i32"
+                  }
+                ],
+                "result": "i32"
+              },
+              "obligations": [
+                "typecheck",
+                "close_all_holes",
+                "validate_task_behavior"
+              ],
+              "ownership": "copy_scalars"
+            },
+            "revision": 1,
+            "status": "ok"
+          },
+          "request_bytes": 76,
+          "reply_bytes": 553,
+          "wall_ns": 207148
+        },
+        {
+          "request": {
+            "protocol": 1,
+            "op": "apply",
+            "edits": [
+              {
+                "op": "replace_body",
+                "function": "solve",
+                "body": {
+                  "op": "if",
+                  "condition": {
+                    "op": "binary",
+                    "operator": "lt",
+                    "left": {
+                      "op": "value",
+                      "name": "x"
+                    },
+                    "right": {
+                      "op": "value",
+                      "name": "y"
+                    }
+                  },
+                  "yes": {
+                    "op": "let",
+                    "binding": {
+                      "name": "lo",
+                      "ty": "i32"
+                    },
+                    "value": {
+                      "op": "value",
+                      "name": "y"
+                    },
+                    "next": {
+                      "op": "if",
+                      "condition": {
+                        "op": "binary",
+                        "operator": "lt",
+                        "left": {
+                          "op": "binary",
+                          "operator": "add",
+                          "left": {
+                            "op": "value",
+                            "name": "x"
+                          },
+                          "right": {
+                            "op": "int",
+                            "value": 12
+                          }
+                        },
+                        "right": {
+                          "op": "binary",
+                          "operator": "add",
+                          "left": {
+                            "op": "value",
+                            "name": "y"
+                          },
+                          "right": {
+                            "op": "int",
+                            "value": 4
+                          }
+                        }
+                      },
+                      "yes": {
+                        "op": "let",
+                        "binding": {
+                          "name": "hi",
+                          "ty": "i32"
+                        },
+                        "value": {
+                          "op": "binary",
+                          "operator": "add",
+                          "left": {
+                            "op": "value",
+                            "name": "x"
+                          },
+                          "right": {
+                            "op": "int",
+                            "value": 12
+                          }
+                        },
+                        "next": {
+                          "op": "if",
+                          "condition": {
+                            "op": "binary",
+                            "operator": "lt",
+                            "left": {
+                              "op": "value",
+                              "name": "hi"
+                            },
+                            "right": {
+                              "op": "value",
+                              "name": "lo"
+                            }
+                          },
+                          "yes": {
+                            "op": "return",
+                            "value": {
+                              "op": "int",
+                              "value": 0
+                            }
+                          },
+                          "no": {
+                            "op": "return",
+                            "value": {
+                              "op": "binary",
+                              "operator": "add",
+                              "left": {
+                                "op": "binary",
+                                "operator": "sub",
+                                "left": {
+                                  "op": "value",
+                                  "name": "hi"
+                                },
+                                "right": {
+                                  "op": "value",
+                                  "name": "lo"
+                                }
+                              },
+                              "right": {
+                                "op": "int",
+                                "value": 1
+                              }
+                            }
+                          }
+                        }
+                      },
+                      "no": {
+                        "op": "let",
+                        "binding": {
+                          "name": "hi",
+                          "ty": "i32"
+                        },
+                        "value": {
+                          "op": "binary",
+                          "operator": "add",
+                          "left": {
+                            "op": "value",
+                            "name": "y"
+                          },
+                          "right": {
+                            "op": "int",
+                            "value": 4
+                          }
+                        },
+                        "next": {
+                          "op": "if",
+                          "condition": {
+                            "op": "binary",
+                            "operator": "lt",
+                            "left": {
+                              "op": "value",
+                              "name": "hi"
+                            },
+                            "right": {
+                              "op": "value",
+                              "name": "lo"
+                            }
+                          },
+                          "yes": {
+                            "op": "return",
+                            "value": {
+                              "op": "int",
+                              "value": 0
+                            }
+                          },
+                          "no": {
+                            "op": "return",
+                            "value": {
+                              "op": "binary",
+                              "operator": "add",
+                              "left": {
+                                "op": "binary",
+                                "operator": "sub",
+                                "left": {
+                                  "op": "value",
+                                  "name": "hi"
+                                },
+                                "right": {
+                                  "op": "value",
+                                  "name": "lo"
+                                }
+                              },
+                              "right": {
+                                "op": "int",
+                                "value": 1
+                              }
+                            }
+                          }
+                        }
+                      }
+                    }
+                  },
+                  "no": {
+                    "op": "let",
+                    "binding": {
+                      "name": "lo",
+                      "ty": "i32"
+                    },
+                    "value": {
+                      "op": "value",
+                      "name": "x"
+                    },
+                    "next": {
+                      "op": "if",
+                      "condition": {
+                        "op": "binary",
+                        "operator": "lt",
+                        "left": {
+                          "op": "binary",
+                          "operator": "add",
+                          "left": {
+                            "op": "value",
+                            "name": "x"
+                          },
+                          "right": {
+                            "op": "int",
+                            "value": 12
+                          }
+                        },
+                        "right": {
+                          "op": "binary",
+                          "operator": "add",
+                          "left": {
+                            "op": "value",
+                            "name": "y"
+                          },
+                          "right": {
+                            "op": "int",
+                            "value": 4
+                          }
+                        }
+                      },
+                      "yes": {
+                        "op": "let",
+                        "binding": {
+                          "name": "hi",
+                          "ty": "i32"
+                        },
+                        "value": {
+                          "op": "binary",
+                          "operator": "add",
+                          "left": {
+                            "op": "value",
+                            "name": "x"
+                          },
+                          "right": {
+                            "op": "int",
+                            "value": 12
+                          }
+                        },
+                        "next": {
+                          "op": "if",
+                          "condition": {
+                            "op": "binary",
+                            "operator": "lt",
+                            "left": {
+                              "op": "value",
+                              "name": "hi"
+                            },
+                            "right": {
+                              "op": "value",
+                              "name": "lo"
+                            }
+                          },
+                          "yes": {
+                            "op": "return",
+                            "value": {
+                              "op": "int",
+                              "value": 0
+                            }
+                          },
+                          "no": {
+                            "op": "return",
+                            "value": {
+                              "op": "binary",
+                              "operator": "add",
+                              "left": {
+                                "op": "binary",
+                                "operator": "sub",
+                                "left": {
+                                  "op": "value",
+                                  "name": "hi"
+                                },
+                                "right": {
+                                  "op": "value",
+                                  "name": "lo"
+                                }
+                              },
+                              "right": {
+                                "op": "int",
+                                "value": 1
+                              }
+                            }
+                          }
+                        }
+                      },
+                      "no": {
+                        "op": "let",
+                        "binding": {
+                          "name": "hi",
+                          "ty": "i32"
+                        },
+                        "value": {
+                          "op": "binary",
+                          "operator": "add",
+                          "left": {
+                            "op": "value",
+                            "name": "y"
+                          },
+                          "right": {
+                            "op": "int",
+                            "value": 4
+                          }
+                        },
+                        "next": {
+                          "op": "if",
+                          "condition": {
+                            "op": "binary",
+                            "operator": "lt",
+                            "left": {
+                              "op": "value",
+                              "name": "hi"
+                            },
+                            "right": {
+                              "op": "value",
+                              "name": "lo"
+                            }
+                          },
+                          "yes": {
+                            "op": "return",
+                            "value": {
+                              "op": "int",
+                              "value": 0
+                            }
+                          },
+                          "no": {
+                            "op": "return",
+                            "value": {
+                              "op": "binary",
+                              "operator": "add",
+                              "left": {
+                                "op": "binary",
+                                "operator": "sub",
+                                "left": {
+                                  "op": "value",
+                                  "name": "hi"
+                                },
+                                "right": {
+                                  "op": "value",
+                                  "name": "lo"
+                                }
+                              },
+                              "right": {
+                                "op": "int",
+                                "value": 1
+                              }
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            ],
+            "revision": 1
+          },
+          "reply": {
+            "protocol": 1,
+            "result": {
+              "functions": 1,
+              "open_holes": 0,
+              "ready_to_build": false,
+              "revision": 2
+            },
+            "revision": 2,
+            "status": "ok"
+          },
+          "request_bytes": 3127,
+          "reply_bytes": 118,
+          "wall_ns": 498841
+        },
+        {
+          "request": {
+            "protocol": 1,
+            "op": "test_ir",
+            "function": "solve",
+            "cases": [
+              {
+                "args": [
+                  0,
+                  12
+                ],
+                "expect": {
+                  "status": "return",
+                  "value": {
+                    "type": "i32",
+                    "value": 1
+                  }
+                }
+              },
+              {
+                "args": [
+                  0,
+                  13
+                ],
+                "expect": {
+                  "status": "return",
+                  "value": {
+                    "type": "i32",
+                    "value": 0
+                  }
+                }
+              },
+              {
+                "args": [
+                  0,
+                  -4
+                ],
+                "expect": {
+                  "status": "return",
+                  "value": {
+                    "type": "i32",
+                    "value": 1
+                  }
+                }
+              },
+              {
+                "args": [
+                  0,
+                  0
+                ],
+                "expect": {
+                  "status": "return",
+                  "value": {
+                    "type": "i32",
+                    "value": 5
+                  }
+                }
+              },
+              {
+                "args": [
+                  -237,
+                  -89
+                ],
+                "expect": {
+                  "status": "return",
+                  "value": {
+                    "type": "i32",
+                    "value": 0
+                  }
+                }
+              },
+              {
+                "args": [
+                  -71,
+                  146
+                ],
+                "expect": {
+                  "status": "return",
+                  "value": {
+                    "type": "i32",
+                    "value": 0
+                  }
+                }
+              },
+              {
+                "args": [
+                  -162,
+                  -29
+                ],
+                "expect": {
+                  "status": "return",
+                  "value": {
+                    "type": "i32",
+                    "value": 0
+                  }
+                }
+              },
+              {
+                "args": [
+                  341,
+                  140
+                ],
+                "expect": {
+                  "status": "return",
+                  "value": {
+                    "type": "i32",
+                    "value": 0
+                  }
+                }
+              },
+              {
+                "args": [
+                  28,
+                  42
+                ],
+                "expect": {
+                  "status": "return",
+                  "value": {
+                    "type": "i32",
+                    "value": 0
+                  }
+                }
+              },
+              {
+                "args": [
+                  -252,
+                  368
+                ],
+                "expect": {
+                  "status": "return",
+                  "value": {
+                    "type": "i32",
+                    "value": 0
+                  }
+                }
+              },
+              {
+                "args": [
+                  18,
+                  435
+                ],
+                "expect": {
+                  "status": "return",
+                  "value": {
+                    "type": "i32",
+                    "value": 0
+                  }
+                }
+              },
+              {
+                "args": [
+                  394,
+                  114
+                ],
+                "expect": {
+                  "status": "return",
+                  "value": {
+                    "type": "i32",
+                    "value": 0
+                  }
+                }
+              },
+              {
+                "args": [
+                  235,
+                  13
+                ],
+                "expect": {
+                  "status": "return",
+                  "value": {
+                    "type": "i32",
+                    "value": 0
+                  }
+                }
+              },
+              {
+                "args": [
+                  396,
+                  -73
+                ],
+                "expect": {
+                  "status": "return",
+                  "value": {
+                    "type": "i32",
+                    "value": 0
+                  }
+                }
+              },
+              {
+                "args": [
+                  75,
+                  -129
+                ],
+                "expect": {
+                  "status": "return",
+                  "value": {
+                    "type": "i32",
+                    "value": 0
+                  }
+                }
+              },
+              {
+                "args": [
+                  109,
+                  59
+                ],
+                "expect": {
+                  "status": "return",
+                  "value": {
+                    "type": "i32",
+                    "value": 0
+                  }
+                }
+              }
+            ],
+            "first_failure": true,
+            "revision": 2
+          },
+          "reply": {
+            "protocol": 1,
+            "result": {
+              "failure": null,
+              "passed": true,
+              "tested": 16
+            },
+            "revision": 2,
+            "status": "ok"
+          },
+          "request_bytes": 1374,
+          "reply_bytes": 94,
+          "wall_ns": 522773
+        },
+        {
+          "request": {
+            "protocol": 1,
+            "op": "snapshot",
+            "revision": 2
+          },
+          "reply": {
+            "protocol": 1,
+            "result": {
+              "format": 1,
+              "functions": [
+                {
+                  "body": {
+                    "condition": {
+                      "left": {
+                        "name": "x",
+                        "op": "value"
+                      },
+                      "op": "binary",
+                      "operator": "lt",
+                      "right": {
+                        "name": "y",
+                        "op": "value"
+                      }
+                    },
+                    "no": {
+                      "binding": {
+                        "name": "lo",
+                        "ty": "i32"
+                      },
+                      "next": {
+                        "condition": {
+                          "left": {
+                            "left": {
+                              "name": "x",
+                              "op": "value"
+                            },
+                            "op": "binary",
+                            "operator": "add",
+                            "right": {
+                              "op": "int",
+                              "value": 12
+                            }
+                          },
+                          "op": "binary",
+                          "operator": "lt",
+                          "right": {
+                            "left": {
+                              "name": "y",
+                              "op": "value"
+                            },
+                            "op": "binary",
+                            "operator": "add",
+                            "right": {
+                              "op": "int",
+                              "value": 4
+                            }
+                          }
+                        },
+                        "no": {
+                          "binding": {
+                            "name": "hi",
+                            "ty": "i32"
+                          },
+                          "next": {
+                            "condition": {
+                              "left": {
+                                "name": "hi",
+                                "op": "value"
+                              },
+                              "op": "binary",
+                              "operator": "lt",
+                              "right": {
+                                "name": "lo",
+                                "op": "value"
+                              }
+                            },
+                            "no": {
+                              "op": "return",
+                              "value": {
+                                "left": {
+                                  "left": {
+                                    "name": "hi",
+                                    "op": "value"
+                                  },
+                                  "op": "binary",
+                                  "operator": "sub",
+                                  "right": {
+                                    "name": "lo",
+                                    "op": "value"
+                                  }
+                                },
+                                "op": "binary",
+                                "operator": "add",
+                                "right": {
+                                  "op": "int",
+                                  "value": 1
+                                }
+                              }
+                            },
+                            "op": "if",
+                            "yes": {
+                              "op": "return",
+                              "value": {
+                                "op": "int",
+                                "value": 0
+                              }
+                            }
+                          },
+                          "op": "let",
+                          "value": {
+                            "left": {
+                              "name": "y",
+                              "op": "value"
+                            },
+                            "op": "binary",
+                            "operator": "add",
+                            "right": {
+                              "op": "int",
+                              "value": 4
+                            }
+                          }
+                        },
+                        "op": "if",
+                        "yes": {
+                          "binding": {
+                            "name": "hi",
+                            "ty": "i32"
+                          },
+                          "next": {
+                            "condition": {
+                              "left": {
+                                "name": "hi",
+                                "op": "value"
+                              },
+                              "op": "binary",
+                              "operator": "lt",
+                              "right": {
+                                "name": "lo",
+                                "op": "value"
+                              }
+                            },
+                            "no": {
+                              "op": "return",
+                              "value": {
+                                "left": {
+                                  "left": {
+                                    "name": "hi",
+                                    "op": "value"
+                                  },
+                                  "op": "binary",
+                                  "operator": "sub",
+                                  "right": {
+                                    "name": "lo",
+                                    "op": "value"
+                                  }
+                                },
+                                "op": "binary",
+                                "operator": "add",
+                                "right": {
+                                  "op": "int",
+                                  "value": 1
+                                }
+                              }
+                            },
+                            "op": "if",
+                            "yes": {
+                              "op": "return",
+                              "value": {
+                                "op": "int",
+                                "value": 0
+                              }
+                            }
+                          },
+                          "op": "let",
+                          "value": {
+                            "left": {
+                              "name": "x",
+                              "op": "value"
+                            },
+                            "op": "binary",
+                            "operator": "add",
+                            "right": {
+                              "op": "int",
+                              "value": 12
+                            }
+                          }
+                        }
+                      },
+                      "op": "let",
+                      "value": {
+                        "name": "x",
+                        "op": "value"
+                      }
+                    },
+                    "op": "if",
+                    "yes": {
+                      "binding": {
+                        "name": "lo",
+                        "ty": "i32"
+                      },
+                      "next": {
+                        "condition": {
+                          "left": {
+                            "left": {
+                              "name": "x",
+                              "op": "value"
+                            },
+                            "op": "binary",
+                            "operator": "add",
+                            "right": {
+                              "op": "int",
+                              "value": 12
+                            }
+                          },
+                          "op": "binary",
+                          "operator": "lt",
+                          "right": {
+                            "left": {
+                              "name": "y",
+                              "op": "value"
+                            },
+                            "op": "binary",
+                            "operator": "add",
+                            "right": {
+                              "op": "int",
+                              "value": 4
+                            }
+                          }
+                        },
+                        "no": {
+                          "binding": {
+                            "name": "hi",
+                            "ty": "i32"
+                          },
+                          "next": {
+                            "condition": {
+                              "left": {
+                                "name": "hi",
+                                "op": "value"
+                              },
+                              "op": "binary",
+                              "operator": "lt",
+                              "right": {
+                                "name": "lo",
+                                "op": "value"
+                              }
+                            },
+                            "no": {
+                              "op": "return",
+                              "value": {
+                                "left": {
+                                  "left": {
+                                    "name": "hi",
+                                    "op": "value"
+                                  },
+                                  "op": "binary",
+                                  "operator": "sub",
+                                  "right": {
+                                    "name": "lo",
+                                    "op": "value"
+                                  }
+                                },
+                                "op": "binary",
+                                "operator": "add",
+                                "right": {
+                                  "op": "int",
+                                  "value": 1
+                                }
+                              }
+                            },
+                            "op": "if",
+                            "yes": {
+                              "op": "return",
+                              "value": {
+                                "op": "int",
+                                "value": 0
+                              }
+                            }
+                          },
+                          "op": "let",
+                          "value": {
+                            "left": {
+                              "name": "y",
+                              "op": "value"
+                            },
+                            "op": "binary",
+                            "operator": "add",
+                            "right": {
+                              "op": "int",
+                              "value": 4
+                            }
+                          }
+                        },
+                        "op": "if",
+                        "yes": {
+                          "binding": {
+                            "name": "hi",
+                            "ty": "i32"
+                          },
+                          "next": {
+                            "condition": {
+                              "left": {
+                                "name": "hi",
+                                "op": "value"
+                              },
+                              "op": "binary",
+                              "operator": "lt",
+                              "right": {
+                                "name": "lo",
+                                "op": "value"
+                              }
+                            },
+                            "no": {
+                              "op": "return",
+                              "value": {
+                                "left": {
+                                  "left": {
+                                    "name": "hi",
+                                    "op": "value"
+                                  },
+                                  "op": "binary",
+                                  "operator": "sub",
+                                  "right": {
+                                    "name": "lo",
+                                    "op": "value"
+                                  }
+                                },
+                                "op": "binary",
+                                "operator": "add",
+                                "right": {
+                                  "op": "int",
+                                  "value": 1
+                                }
+                              }
+                            },
+                            "op": "if",
+                            "yes": {
+                              "op": "return",
+                              "value": {
+                                "op": "int",
+                                "value": 0
+                              }
+                            }
+                          },
+                          "op": "let",
+                          "value": {
+                            "left": {
+                              "name": "x",
+                              "op": "value"
+                            },
+                            "op": "binary",
+                            "operator": "add",
+                            "right": {
+                              "op": "int",
+                              "value": 12
+                            }
+                          }
+                        }
+                      },
+                      "op": "let",
+                      "value": {
+                        "name": "y",
+                        "op": "value"
+                      }
+                    }
+                  },
+                  "interface": {
+                    "id": "solve",
+                    "parameters": [
+                      {
+                        "name": "x",
+                        "ty": "i32"
+                      },
+                      {
+                        "name": "y",
+                        "ty": "i32"
+                      }
+                    ],
+                    "result": "i32"
+                  }
+                },
+                {
+                  "interface": {
+                    "id": "check_0",
+                    "parameters": [],
+                    "result": "i32"
+                  },
+                  "body": {
+                    "op": "if",
+                    "condition": {
+                      "op": "binary",
+                      "operator": "ne",
+                      "left": {
+                        "op": "call",
+                        "function": "solve",
+                        "arguments": [
+                          {
+                            "op": "unary",
+                            "operator": "neg",
+                            "value": {
+                              "op": "int",
+                              "value": 32
+                            }
+                          },
+                          {
+                            "op": "int",
+                            "value": 481
+                          }
+                        ]
+                      },
+                      "right": {
+                        "op": "int",
+                        "value": 0
+                      }
+                    },
+                    "yes": {
+                      "op": "return",
+                      "value": {
+                        "op": "int",
+                        "value": 1
+                      }
+                    },
+                    "no": {
+                      "op": "if",
+                      "condition": {
+                        "op": "binary",
+                        "operator": "ne",
+                        "left": {
+                          "op": "call",
+                          "function": "solve",
+                          "arguments": [
+                            {
+                              "op": "int",
+                              "value": 344
+                            },
+                            {
+                              "op": "int",
+                              "value": 238
+                            }
+                          ]
+                        },
+                        "right": {
+                          "op": "int",
+                          "value": 0
+                        }
+                      },
+                      "yes": {
+                        "op": "return",
+                        "value": {
+                          "op": "int",
+                          "value": 2
+                        }
+                      },
+                      "no": {
+                        "op": "if",
+                        "condition": {
+                          "op": "binary",
+                          "operator": "ne",
+                          "left": {
+                            "op": "call",
+                            "function": "solve",
+                            "arguments": [
+                              {
+                                "op": "int",
+                                "value": 397
+                              },
+                              {
+                                "op": "int",
+                                "value": 298
+                              }
+                            ]
+                          },
+                          "right": {
+                            "op": "int",
+                            "value": 0
+                          }
+                        },
+                        "yes": {
+                          "op": "return",
+                          "value": {
+                            "op": "int",
+                            "value": 3
+                          }
+                        },
+                        "no": {
+                          "op": "if",
+                          "condition": {
+                            "op": "binary",
+                            "operator": "ne",
+                            "left": {
+                              "op": "call",
+                              "function": "solve",
+                              "arguments": [
+                                {
+                                  "op": "int",
+                                  "value": 218
+                                },
+                                {
+                                  "op": "int",
+                                  "value": 475
+                                }
+                              ]
+                            },
+                            "right": {
+                              "op": "int",
+                              "value": 0
+                            }
+                          },
+                          "yes": {
+                            "op": "return",
+                            "value": {
+                              "op": "int",
+                              "value": 4
+                            }
+                          },
+                          "no": {
+                            "op": "if",
+                            "condition": {
+                              "op": "binary",
+                              "operator": "ne",
+                              "left": {
+                                "op": "call",
+                                "function": "solve",
+                                "arguments": [
+                                  {
+                                    "op": "int",
+                                    "value": 288
+                                  },
+                                  {
+                                    "op": "unary",
+                                    "operator": "neg",
+                                    "value": {
+                                      "op": "int",
+                                      "value": 149
+                                    }
+                                  }
+                                ]
+                              },
+                              "right": {
+                                "op": "int",
+                                "value": 0
+                              }
+                            },
+                            "yes": {
+                              "op": "return",
+                              "value": {
+                                "op": "int",
+                                "value": 5
+                              }
+                            },
+                            "no": {
+                              "op": "if",
+                              "condition": {
+                                "op": "binary",
+                                "operator": "ne",
+                                "left": {
+                                  "op": "call",
+                                  "function": "solve",
+                                  "arguments": [
+                                    {
+                                      "op": "int",
+                                      "value": 83
+                                    },
+                                    {
+                                      "op": "unary",
+                                      "operator": "neg",
+                                      "value": {
+                                        "op": "int",
+                                        "value": 98
+                                      }
+                                    }
+                                  ]
+                                },
+                                "right": {
+                                  "op": "int",
+                                  "value": 0
+                                }
+                              },
+                              "yes": {
+                                "op": "return",
+                                "value": {
+                                  "op": "int",
+                                  "value": 6
+                                }
+                              },
+                              "no": {
+                                "op": "if",
+                                "condition": {
+                                  "op": "binary",
+                                  "operator": "ne",
+                                  "left": {
+                                    "op": "call",
+                                    "function": "solve",
+                                    "arguments": [
+                                      {
+                                        "op": "unary",
+                                        "operator": "neg",
+                                        "value": {
+                                          "op": "int",
+                                          "value": 468
+                                        }
+                                      },
+                                      {
+                                        "op": "unary",
+                                        "operator": "neg",
+                                        "value": {
+                                          "op": "int",
+                                          "value": 307
+                                        }
+                                      }
+                                    ]
+                                  },
+                                  "right": {
+                                    "op": "int",
+                                    "value": 0
+                                  }
+                                },
+                                "yes": {
+                                  "op": "return",
+                                  "value": {
+                                    "op": "int",
+                                    "value": 7
+                                  }
+                                },
+                                "no": {
+                                  "op": "if",
+                                  "condition": {
+                                    "op": "binary",
+                                    "operator": "ne",
+                                    "left": {
+                                      "op": "call",
+                                      "function": "solve",
+                                      "arguments": [
+                                        {
+                                          "op": "unary",
+                                          "operator": "neg",
+                                          "value": {
+                                            "op": "int",
+                                            "value": 494
+                                          }
+                                        },
+                                        {
+                                          "op": "int",
+                                          "value": 449
+                                        }
+                                      ]
+                                    },
+                                    "right": {
+                                      "op": "int",
+                                      "value": 0
+                                    }
+                                  },
+                                  "yes": {
+                                    "op": "return",
+                                    "value": {
+                                      "op": "int",
+                                      "value": 8
+                                    }
+                                  },
+                                  "no": {
+                                    "op": "if",
+                                    "condition": {
+                                      "op": "binary",
+                                      "operator": "ne",
+                                      "left": {
+                                        "op": "call",
+                                        "function": "solve",
+                                        "arguments": [
+                                          {
+                                            "op": "unary",
+                                            "operator": "neg",
+                                            "value": {
+                                              "op": "int",
+                                              "value": 230
+                                            }
+                                          },
+                                          {
+                                            "op": "unary",
+                                            "operator": "neg",
+                                            "value": {
+                                              "op": "int",
+                                              "value": 259
+                                            }
+                                          }
+                                        ]
+                                      },
+                                      "right": {
+                                        "op": "int",
+                                        "value": 0
+                                      }
+                                    },
+                                    "yes": {
+                                      "op": "return",
+                                      "value": {
+                                        "op": "int",
+                                        "value": 9
+                                      }
+                                    },
+                                    "no": {
+                                      "op": "if",
+                                      "condition": {
+                                        "op": "binary",
+                                        "operator": "ne",
+                                        "left": {
+                                          "op": "call",
+                                          "function": "solve",
+                                          "arguments": [
+                                            {
+                                              "op": "int",
+                                              "value": 128
+                                            },
+                                            {
+                                              "op": "int",
+                                              "value": 472
+                                            }
+                                          ]
+                                        },
+                                        "right": {
+                                          "op": "int",
+                                          "value": 0
+                                        }
+                                      },
+                                      "yes": {
+                                        "op": "return",
+                                        "value": {
+                                          "op": "int",
+                                          "value": 10
+                                        }
+                                      },
+                                      "no": {
+                                        "op": "if",
+                                        "condition": {
+                                          "op": "binary",
+                                          "operator": "ne",
+                                          "left": {
+                                            "op": "call",
+                                            "function": "solve",
+                                            "arguments": [
+                                              {
+                                                "op": "unary",
+                                                "operator": "neg",
+                                                "value": {
+                                                  "op": "int",
+                                                  "value": 84
+                                                }
+                                              },
+                                              {
+                                                "op": "int",
+                                                "value": 377
+                                              }
+                                            ]
+                                          },
+                                          "right": {
+                                            "op": "int",
+                                            "value": 0
+                                          }
+                                        },
+                                        "yes": {
+                                          "op": "return",
+                                          "value": {
+                                            "op": "int",
+                                            "value": 11
+                                          }
+                                        },
+                                        "no": {
+                                          "op": "if",
+                                          "condition": {
+                                            "op": "binary",
+                                            "operator": "ne",
+                                            "left": {
+                                              "op": "call",
+                                              "function": "solve",
+                                              "arguments": [
+                                                {
+                                                  "op": "unary",
+                                                  "operator": "neg",
+                                                  "value": {
+                                                    "op": "int",
+                                                    "value": 447
+                                                  }
+                                                },
+                                                {
+                                                  "op": "int",
+                                                  "value": 451
+                                                }
+                                              ]
+                                            },
+                                            "right": {
+                                              "op": "int",
+                                              "value": 0
+                                            }
+                                          },
+                                          "yes": {
+                                            "op": "return",
+                                            "value": {
+                                              "op": "int",
+                                              "value": 12
+                                            }
+                                          },
+                                          "no": {
+                                            "op": "return",
+                                            "value": {
+                                              "op": "int",
+                                              "value": 0
+                                            }
+                                          }
+                                        }
+                                      }
+                                    }
+                                  }
+                                }
+                              }
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                },
+                {
+                  "interface": {
+                    "id": "check_12",
+                    "parameters": [],
+                    "result": "i32"
+                  },
+                  "body": {
+                    "op": "if",
+                    "condition": {
+                      "op": "binary",
+                      "operator": "ne",
+                      "left": {
+                        "op": "call",
+                        "function": "solve",
+                        "arguments": [
+                          {
+                            "op": "int",
+                            "value": 259
+                          },
+                          {
+                            "op": "unary",
+                            "operator": "neg",
+                            "value": {
+                              "op": "int",
+                              "value": 87
+                            }
+                          }
+                        ]
+                      },
+                      "right": {
+                        "op": "int",
+                        "value": 0
+                      }
+                    },
+                    "yes": {
+                      "op": "return",
+                      "value": {
+                        "op": "int",
+                        "value": 13
+                      }
+                    },
+                    "no": {
+                      "op": "if",
+                      "condition": {
+                        "op": "binary",
+                        "operator": "ne",
+                        "left": {
+                          "op": "call",
+                          "function": "solve",
+                          "arguments": [
+                            {
+                              "op": "int",
+                              "value": 419
+                            },
+                            {
+                              "op": "unary",
+                              "operator": "neg",
+                              "value": {
+                                "op": "int",
+                                "value": 101
+                              }
+                            }
+                          ]
+                        },
+                        "right": {
+                          "op": "int",
+                          "value": 0
+                        }
+                      },
+                      "yes": {
+                        "op": "return",
+                        "value": {
+                          "op": "int",
+                          "value": 14
+                        }
+                      },
+                      "no": {
+                        "op": "if",
+                        "condition": {
+                          "op": "binary",
+                          "operator": "ne",
+                          "left": {
+                            "op": "call",
+                            "function": "solve",
+                            "arguments": [
+                              {
+                                "op": "unary",
+                                "operator": "neg",
+                                "value": {
+                                  "op": "int",
+                                  "value": 179
+                                }
+                              },
+                              {
+                                "op": "unary",
+                                "operator": "neg",
+                                "value": {
+                                  "op": "int",
+                                  "value": 275
+                                }
+                              }
+                            ]
+                          },
+                          "right": {
+                            "op": "int",
+                            "value": 0
+                          }
+                        },
+                        "yes": {
+                          "op": "return",
+                          "value": {
+                            "op": "int",
+                            "value": 15
+                          }
+                        },
+                        "no": {
+                          "op": "if",
+                          "condition": {
+                            "op": "binary",
+                            "operator": "ne",
+                            "left": {
+                              "op": "call",
+                              "function": "solve",
+                              "arguments": [
+                                {
+                                  "op": "int",
+                                  "value": 74
+                                },
+                                {
+                                  "op": "int",
+                                  "value": 196
+                                }
+                              ]
+                            },
+                            "right": {
+                              "op": "int",
+                              "value": 0
+                            }
+                          },
+                          "yes": {
+                            "op": "return",
+                            "value": {
+                              "op": "int",
+                              "value": 16
+                            }
+                          },
+                          "no": {
+                            "op": "if",
+                            "condition": {
+                              "op": "binary",
+                              "operator": "ne",
+                              "left": {
+                                "op": "call",
+                                "function": "solve",
+                                "arguments": [
+                                  {
+                                    "op": "unary",
+                                    "operator": "neg",
+                                    "value": {
+                                      "op": "int",
+                                      "value": 228
+                                    }
+                                  },
+                                  {
+                                    "op": "unary",
+                                    "operator": "neg",
+                                    "value": {
+                                      "op": "int",
+                                      "value": 36
+                                    }
+                                  }
+                                ]
+                              },
+                              "right": {
+                                "op": "int",
+                                "value": 0
+                              }
+                            },
+                            "yes": {
+                              "op": "return",
+                              "value": {
+                                "op": "int",
+                                "value": 17
+                              }
+                            },
+                            "no": {
+                              "op": "if",
+                              "condition": {
+                                "op": "binary",
+                                "operator": "ne",
+                                "left": {
+                                  "op": "call",
+                                  "function": "solve",
+                                  "arguments": [
+                                    {
+                                      "op": "unary",
+                                      "operator": "neg",
+                                      "value": {
+                                        "op": "int",
+                                        "value": 112
+                                      }
+                                    },
+                                    {
+                                      "op": "unary",
+                                      "operator": "neg",
+                                      "value": {
+                                        "op": "int",
+                                        "value": 433
+                                      }
+                                    }
+                                  ]
+                                },
+                                "right": {
+                                  "op": "int",
+                                  "value": 0
+                                }
+                              },
+                              "yes": {
+                                "op": "return",
+                                "value": {
+                                  "op": "int",
+                                  "value": 18
+                                }
+                              },
+                              "no": {
+                                "op": "if",
+                                "condition": {
+                                  "op": "binary",
+                                  "operator": "ne",
+                                  "left": {
+                                    "op": "call",
+                                    "function": "solve",
+                                    "arguments": [
+                                      {
+                                        "op": "unary",
+                                        "operator": "neg",
+                                        "value": {
+                                          "op": "int",
+                                          "value": 374
+                                        }
+                                      },
+                                      {
+                                        "op": "int",
+                                        "value": 285
+                                      }
+                                    ]
+                                  },
+                                  "right": {
+                                    "op": "int",
+                                    "value": 0
+                                  }
+                                },
+                                "yes": {
+                                  "op": "return",
+                                  "value": {
+                                    "op": "int",
+                                    "value": 19
+                                  }
+                                },
+                                "no": {
+                                  "op": "if",
+                                  "condition": {
+                                    "op": "binary",
+                                    "operator": "ne",
+                                    "left": {
+                                      "op": "call",
+                                      "function": "solve",
+                                      "arguments": [
+                                        {
+                                          "op": "int",
+                                          "value": 350
+                                        },
+                                        {
+                                          "op": "int",
+                                          "value": 266
+                                        }
+                                      ]
+                                    },
+                                    "right": {
+                                      "op": "int",
+                                      "value": 0
+                                    }
+                                  },
+                                  "yes": {
+                                    "op": "return",
+                                    "value": {
+                                      "op": "int",
+                                      "value": 20
+                                    }
+                                  },
+                                  "no": {
+                                    "op": "if",
+                                    "condition": {
+                                      "op": "binary",
+                                      "operator": "ne",
+                                      "left": {
+                                        "op": "call",
+                                        "function": "solve",
+                                        "arguments": [
+                                          {
+                                            "op": "unary",
+                                            "operator": "neg",
+                                            "value": {
+                                              "op": "int",
+                                              "value": 432
+                                            }
+                                          },
+                                          {
+                                            "op": "int",
+                                            "value": 45
+                                          }
+                                        ]
+                                      },
+                                      "right": {
+                                        "op": "int",
+                                        "value": 0
+                                      }
+                                    },
+                                    "yes": {
+                                      "op": "return",
+                                      "value": {
+                                        "op": "int",
+                                        "value": 21
+                                      }
+                                    },
+                                    "no": {
+                                      "op": "if",
+                                      "condition": {
+                                        "op": "binary",
+                                        "operator": "ne",
+                                        "left": {
+                                          "op": "call",
+                                          "function": "solve",
+                                          "arguments": [
+                                            {
+                                              "op": "int",
+                                              "value": 310
+                                            },
+                                            {
+                                              "op": "int",
+                                              "value": 11
+                                            }
+                                          ]
+                                        },
+                                        "right": {
+                                          "op": "int",
+                                          "value": 0
+                                        }
+                                      },
+                                      "yes": {
+                                        "op": "return",
+                                        "value": {
+                                          "op": "int",
+                                          "value": 22
+                                        }
+                                      },
+                                      "no": {
+                                        "op": "if",
+                                        "condition": {
+                                          "op": "binary",
+                                          "operator": "ne",
+                                          "left": {
+                                            "op": "call",
+                                            "function": "solve",
+                                            "arguments": [
+                                              {
+                                                "op": "unary",
+                                                "operator": "neg",
+                                                "value": {
+                                                  "op": "int",
+                                                  "value": 81
+                                                }
+                                              },
+                                              {
+                                                "op": "int",
+                                                "value": 351
+                                              }
+                                            ]
+                                          },
+                                          "right": {
+                                            "op": "int",
+                                            "value": 0
+                                          }
+                                        },
+                                        "yes": {
+                                          "op": "return",
+                                          "value": {
+                                            "op": "int",
+                                            "value": 23
+                                          }
+                                        },
+                                        "no": {
+                                          "op": "if",
+                                          "condition": {
+                                            "op": "binary",
+                                            "operator": "ne",
+                                            "left": {
+                                              "op": "call",
+                                              "function": "solve",
+                                              "arguments": [
+                                                {
+                                                  "op": "unary",
+                                                  "operator": "neg",
+                                                  "value": {
+                                                    "op": "int",
+                                                    "value": 482
+                                                  }
+                                                },
+                                                {
+                                                  "op": "unary",
+                                                  "operator": "neg",
+                                                  "value": {
+                                                    "op": "int",
+                                                    "value": 110
+                                                  }
+                                                }
+                                              ]
+                                            },
+                                            "right": {
+                                              "op": "int",
+                                              "value": 0
+                                            }
+                                          },
+                                          "yes": {
+                                            "op": "return",
+                                            "value": {
+                                              "op": "int",
+                                              "value": 24
+                                            }
+                                          },
+                                          "no": {
+                                            "op": "return",
+                                            "value": {
+                                              "op": "int",
+                                              "value": 0
+                                            }
+                                          }
+                                        }
+                                      }
+                                    }
+                                  }
+                                }
+                              }
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                },
+                {
+                  "interface": {
+                    "id": "check_24",
+                    "parameters": [],
+                    "result": "i32"
+                  },
+                  "body": {
+                    "op": "if",
+                    "condition": {
+                      "op": "binary",
+                      "operator": "ne",
+                      "left": {
+                        "op": "call",
+                        "function": "solve",
+                        "arguments": [
+                          {
+                            "op": "int",
+                            "value": 58
+                          },
+                          {
+                            "op": "unary",
+                            "operator": "neg",
+                            "value": {
+                              "op": "int",
+                              "value": 106
+                            }
+                          }
+                        ]
+                      },
+                      "right": {
+                        "op": "int",
+                        "value": 0
+                      }
+                    },
+                    "yes": {
+                      "op": "return",
+                      "value": {
+                        "op": "int",
+                        "value": 25
+                      }
+                    },
+                    "no": {
+                      "op": "if",
+                      "condition": {
+                        "op": "binary",
+                        "operator": "ne",
+                        "left": {
+                          "op": "call",
+                          "function": "solve",
+                          "arguments": [
+                            {
+                              "op": "int",
+                              "value": 431
+                            },
+                            {
+                              "op": "unary",
+                              "operator": "neg",
+                              "value": {
+                                "op": "int",
+                                "value": 66
+                              }
+                            }
+                          ]
+                        },
+                        "right": {
+                          "op": "int",
+                          "value": 0
+                        }
+                      },
+                      "yes": {
+                        "op": "return",
+                        "value": {
+                          "op": "int",
+                          "value": 26
+                        }
+                      },
+                      "no": {
+                        "op": "if",
+                        "condition": {
+                          "op": "binary",
+                          "operator": "ne",
+                          "left": {
+                            "op": "call",
+                            "function": "solve",
+                            "arguments": [
+                              {
+                                "op": "int",
+                                "value": 175
+                              },
+                              {
+                                "op": "int",
+                                "value": 169
+                              }
+                            ]
+                          },
+                          "right": {
+                            "op": "int",
+                            "value": 0
+                          }
+                        },
+                        "yes": {
+                          "op": "return",
+                          "value": {
+                            "op": "int",
+                            "value": 27
+                          }
+                        },
+                        "no": {
+                          "op": "if",
+                          "condition": {
+                            "op": "binary",
+                            "operator": "ne",
+                            "left": {
+                              "op": "call",
+                              "function": "solve",
+                              "arguments": [
+                                {
+                                  "op": "int",
+                                  "value": 395
+                                },
+                                {
+                                  "op": "int",
+                                  "value": 447
+                                }
+                              ]
+                            },
+                            "right": {
+                              "op": "int",
+                              "value": 0
+                            }
+                          },
+                          "yes": {
+                            "op": "return",
+                            "value": {
+                              "op": "int",
+                              "value": 28
+                            }
+                          },
+                          "no": {
+                            "op": "if",
+                            "condition": {
+                              "op": "binary",
+                              "operator": "ne",
+                              "left": {
+                                "op": "call",
+                                "function": "solve",
+                                "arguments": [
+                                  {
+                                    "op": "unary",
+                                    "operator": "neg",
+                                    "value": {
+                                      "op": "int",
+                                      "value": 102
+                                    }
+                                  },
+                                  {
+                                    "op": "int",
+                                    "value": 357
+                                  }
+                                ]
+                              },
+                              "right": {
+                                "op": "int",
+                                "value": 0
+                              }
+                            },
+                            "yes": {
+                              "op": "return",
+                              "value": {
+                                "op": "int",
+                                "value": 29
+                              }
+                            },
+                            "no": {
+                              "op": "if",
+                              "condition": {
+                                "op": "binary",
+                                "operator": "ne",
+                                "left": {
+                                  "op": "call",
+                                  "function": "solve",
+                                  "arguments": [
+                                    {
+                                      "op": "unary",
+                                      "operator": "neg",
+                                      "value": {
+                                        "op": "int",
+                                        "value": 461
+                                      }
+                                    },
+                                    {
+                                      "op": "int",
+                                      "value": 395
+                                    }
+                                  ]
+                                },
+                                "right": {
+                                  "op": "int",
+                                  "value": 0
+                                }
+                              },
+                              "yes": {
+                                "op": "return",
+                                "value": {
+                                  "op": "int",
+                                  "value": 30
+                                }
+                              },
+                              "no": {
+                                "op": "if",
+                                "condition": {
+                                  "op": "binary",
+                                  "operator": "ne",
+                                  "left": {
+                                    "op": "call",
+                                    "function": "solve",
+                                    "arguments": [
+                                      {
+                                        "op": "unary",
+                                        "operator": "neg",
+                                        "value": {
+                                          "op": "int",
+                                          "value": 496
+                                        }
+                                      },
+                                      {
+                                        "op": "unary",
+                                        "operator": "neg",
+                                        "value": {
+                                          "op": "int",
+                                          "value": 135
+                                        }
+                                      }
+                                    ]
+                                  },
+                                  "right": {
+                                    "op": "int",
+                                    "value": 0
+                                  }
+                                },
+                                "yes": {
+                                  "op": "return",
+                                  "value": {
+                                    "op": "int",
+                                    "value": 31
+                                  }
+                                },
+                                "no": {
+                                  "op": "if",
+                                  "condition": {
+                                    "op": "binary",
+                                    "operator": "ne",
+                                    "left": {
+                                      "op": "call",
+                                      "function": "solve",
+                                      "arguments": [
+                                        {
+                                          "op": "unary",
+                                          "operator": "neg",
+                                          "value": {
+                                            "op": "int",
+                                            "value": 419
+                                          }
+                                        },
+                                        {
+                                          "op": "int",
+                                          "value": 435
+                                        }
+                                      ]
+                                    },
+                                    "right": {
+                                      "op": "int",
+                                      "value": 0
+                                    }
+                                  },
+                                  "yes": {
+                                    "op": "return",
+                                    "value": {
+                                      "op": "int",
+                                      "value": 32
+                                    }
+                                  },
+                                  "no": {
+                                    "op": "if",
+                                    "condition": {
+                                      "op": "binary",
+                                      "operator": "ne",
+                                      "left": {
+                                        "op": "call",
+                                        "function": "solve",
+                                        "arguments": [
+                                          {
+                                            "op": "unary",
+                                            "operator": "neg",
+                                            "value": {
+                                              "op": "int",
+                                              "value": 123
+                                            }
+                                          },
+                                          {
+                                            "op": "unary",
+                                            "operator": "neg",
+                                            "value": {
+                                              "op": "int",
+                                              "value": 221
+                                            }
+                                          }
+                                        ]
+                                      },
+                                      "right": {
+                                        "op": "int",
+                                        "value": 0
+                                      }
+                                    },
+                                    "yes": {
+                                      "op": "return",
+                                      "value": {
+                                        "op": "int",
+                                        "value": 33
+                                      }
+                                    },
+                                    "no": {
+                                      "op": "if",
+                                      "condition": {
+                                        "op": "binary",
+                                        "operator": "ne",
+                                        "left": {
+                                          "op": "call",
+                                          "function": "solve",
+                                          "arguments": [
+                                            {
+                                              "op": "unary",
+                                              "operator": "neg",
+                                              "value": {
+                                                "op": "int",
+                                                "value": 154
+                                              }
+                                            },
+                                            {
+                                              "op": "unary",
+                                              "operator": "neg",
+                                              "value": {
+                                                "op": "int",
+                                                "value": 316
+                                              }
+                                            }
+                                          ]
+                                        },
+                                        "right": {
+                                          "op": "int",
+                                          "value": 0
+                                        }
+                                      },
+                                      "yes": {
+                                        "op": "return",
+                                        "value": {
+                                          "op": "int",
+                                          "value": 34
+                                        }
+                                      },
+                                      "no": {
+                                        "op": "if",
+                                        "condition": {
+                                          "op": "binary",
+                                          "operator": "ne",
+                                          "left": {
+                                            "op": "call",
+                                            "function": "solve",
+                                            "arguments": [
+                                              {
+                                                "op": "unary",
+                                                "operator": "neg",
+                                                "value": {
+                                                  "op": "int",
+                                                  "value": 407
+                                                }
+                                              },
+                                              {
+                                                "op": "unary",
+                                                "operator": "neg",
+                                                "value": {
+                                                  "op": "int",
+                                                  "value": 359
+                                                }
+                                              }
+                                            ]
+                                          },
+                                          "right": {
+                                            "op": "int",
+                                            "value": 0
+                                          }
+                                        },
+                                        "yes": {
+                                          "op": "return",
+                                          "value": {
+                                            "op": "int",
+                                            "value": 35
+                                          }
+                                        },
+                                        "no": {
+                                          "op": "if",
+                                          "condition": {
+                                            "op": "binary",
+                                            "operator": "ne",
+                                            "left": {
+                                              "op": "call",
+                                              "function": "solve",
+                                              "arguments": [
+                                                {
+                                                  "op": "int",
+                                                  "value": 127
+                                                },
+                                                {
+                                                  "op": "unary",
+                                                  "operator": "neg",
+                                                  "value": {
+                                                    "op": "int",
+                                                    "value": 347
+                                                  }
+                                                }
+                                              ]
+                                            },
+                                            "right": {
+                                              "op": "int",
+                                              "value": 0
+                                            }
+                                          },
+                                          "yes": {
+                                            "op": "return",
+                                            "value": {
+                                              "op": "int",
+                                              "value": 36
+                                            }
+                                          },
+                                          "no": {
+                                            "op": "return",
+                                            "value": {
+                                              "op": "int",
+                                              "value": 0
+                                            }
+                                          }
+                                        }
+                                      }
+                                    }
+                                  }
+                                }
+                              }
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                },
+                {
+                  "interface": {
+                    "id": "main",
+                    "parameters": [],
+                    "result": "i32"
+                  },
+                  "body": {
+                    "op": "let",
+                    "binding": {
+                      "name": "result_24",
+                      "ty": "i32"
+                    },
+                    "value": {
+                      "op": "call",
+                      "function": "check_24",
+                      "arguments": []
+                    },
+                    "next": {
+                      "op": "if",
+                      "condition": {
+                        "op": "binary",
+                        "operator": "ne",
+                        "left": {
+                          "op": "value",
+                          "name": "result_24"
+                        },
+                        "right": {
+                          "op": "int",
+                          "value": 0
+                        }
+                      },
+                      "yes": {
+                        "op": "return",
+                        "value": {
+                          "op": "value",
+                          "name": "result_24"
+                        }
+                      },
+                      "no": {
+                        "op": "let",
+                        "binding": {
+                          "name": "result_12",
+                          "ty": "i32"
+                        },
+                        "value": {
+                          "op": "call",
+                          "function": "check_12",
+                          "arguments": []
+                        },
+                        "next": {
+                          "op": "if",
+                          "condition": {
+                            "op": "binary",
+                            "operator": "ne",
+                            "left": {
+                              "op": "value",
+                              "name": "result_12"
+                            },
+                            "right": {
+                              "op": "int",
+                              "value": 0
+                            }
+                          },
+                          "yes": {
+                            "op": "return",
+                            "value": {
+                              "op": "value",
+                              "name": "result_12"
+                            }
+                          },
+                          "no": {
+                            "op": "let",
+                            "binding": {
+                              "name": "result_0",
+                              "ty": "i32"
+                            },
+                            "value": {
+                              "op": "call",
+                              "function": "check_0",
+                              "arguments": []
+                            },
+                            "next": {
+                              "op": "if",
+                              "condition": {
+                                "op": "binary",
+                                "operator": "ne",
+                                "left": {
+                                  "op": "value",
+                                  "name": "result_0"
+                                },
+                                "right": {
+                                  "op": "int",
+                                  "value": 0
+                                }
+                              },
+                              "yes": {
+                                "op": "return",
+                                "value": {
+                                  "op": "value",
+                                  "name": "result_0"
+                                }
+                              },
+                              "no": {
+                                "op": "return",
+                                "value": {
+                                  "op": "int",
+                                  "value": 0
+                                }
+                              }
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              ]
+            },
+            "revision": 2,
+            "status": "ok"
+          },
+          "request_bytes": 44,
+          "reply_bytes": 3220,
+          "wall_ns": 443877
+        }
+      ]
+    }
+  ]
+}

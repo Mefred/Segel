@@ -11,6 +11,12 @@ def integer(value):
     return node("int", value=value)
 
 
+def signed(value):
+    if value < 0:
+        return node("unary", operator="neg", value=integer(-value))
+    return integer(value)
+
+
 def name(value):
     return node("value", name=value)
 
@@ -45,7 +51,7 @@ Offset counts from the least-significant bit. Example unrelated to this task:
 (let x u32 (+ word 1) (if (== x length) (return 0) (return (extract x 4 3))))"""
 
 
-def parse(text):
+def parse(text, *, conditional_values=False):
     """Decode a single checked-size reply into an unvalidated body."""
     tokens = re.findall(r"\(|\)|[^\s()]+", text)
     if len(tokens) > 4096:
@@ -67,7 +73,7 @@ def parse(text):
             stack[-1].append(token)
     if len(root) != 1 or len(stack) != 1:
         raise ValueError("expected exactly one balanced prefix body")
-    return body(root[0])
+    return body(root[0], conditional_values=conditional_values)
 
 
 def number(token):
@@ -91,6 +97,8 @@ def expr(tree):
             return node("bool", value=tree == "true")
         case str(token) if token[0].isdigit():
             return integer(number(token))
+        case str(token) if token.startswith("-") and len(token) > 1:
+            return signed(-number(token[1:]))
         case str(token):
             return name(identifier(token))
         case ["extract", value, offset, width]:
@@ -105,13 +113,36 @@ def expr(tree):
             raise ValueError("unknown prefix expression or wrong arity")
 
 
-def body(tree):
-    match tree:
-        case ["return", value]:
-            return returns(expr(value))
-        case ["if", condition, yes, no]:
-            return branch(expr(condition), body(yes), body(no))
-        case ["let", str(binding), str(ty), value, next]:
-            return node("let", binding={"name": identifier(binding), "ty": ty}, value=expr(value), next=body(next))
-        case _:
-            raise ValueError("expected return, if or let body")
+def body(tree, *, conditional_values=False):
+    remaining = 256
+
+    def lower(tree):
+        nonlocal remaining
+        remaining -= 1
+        if remaining < 0:
+            raise ValueError("prefix body exceeds expansion budget")
+        return lower_body(tree)
+
+    def lower_body(tree):
+        match tree:
+            case ["return", ["if", condition, yes, no]] if conditional_values:
+                return branch(expr(condition), lower(["return", yes]), lower(["return", no]))
+            case ["let", str(binding), str(ty), ["if", condition, yes, no], next] if conditional_values:
+                return branch(expr(condition), lower(["let", binding, ty, yes, next]),
+                              lower(["let", binding, ty, no, next]))
+            case ["return", value]:
+                return returns(expr(value))
+            case ["if", condition, yes, no]:
+                return branch(expr(condition), lower(yes), lower(no))
+            case ["let", str(binding), str(ty), value, next]:
+                return node("let", binding={"name": identifier(binding), "ty": ty},
+                            value=expr(value), next=lower(next))
+            case ["fold", str(binding), str(index), str(ty), initial, end, update, next]:
+                return node("fold_range",
+                            accumulator={"name": identifier(binding), "ty": ty},
+                            index={"name": identifier(index), "ty": ty},
+                            initial=expr(initial), end=expr(end), updates=[expr(update)], next=lower(next))
+            case _:
+                raise ValueError("expected return, if, let or fold body")
+
+    return lower(tree)
