@@ -50,6 +50,8 @@ pub struct BuildOptions {
     /// Selection hook for selective hybrid compilation: Cranelift (default) or
     /// LLVM for individual functions.
     pub function_backend: std::collections::BTreeMap<String, Backend>,
+    /// Opt in to bounded LLVM selection around this direct-call root.
+    pub llvm_island: Option<String>,
     /// Use IR-based lowering for Cranelift (shared IR pipeline) instead of
     /// direct Checked-Core lowering. Enables the unified IR architecture.
     pub use_ir_lowering: bool,
@@ -62,6 +64,7 @@ impl BuildOptions {
             backend: Backend::Cranelift,
             function_optimization: std::collections::BTreeMap::new(),
             function_backend: std::collections::BTreeMap::new(),
+            llvm_island: None,
             use_ir_lowering: false,
         }
     }
@@ -127,7 +130,7 @@ pub fn object_with_options(checked: &CheckedModule, options: BuildOptions) -> Re
 
 pub fn objects_with_options(
     checked: &CheckedModule,
-    options: BuildOptions,
+    mut options: BuildOptions,
 ) -> Result<Vec<Vec<u8>>> {
     let entry = checked
         .entry()
@@ -147,6 +150,7 @@ pub fn objects_with_options(
         }
     }
     if options.use_ir_lowering
+        || options.llvm_island.is_some()
         || options.backend == Backend::Llvm
         || options
             .function_backend
@@ -154,14 +158,18 @@ pub fn objects_with_options(
             .any(|&backend| backend == Backend::Llvm)
     {
         if !cfg!(feature = "llvm")
-            && program
-                .functions
-                .iter()
-                .any(|func| options.backend_for(&func.name) == Backend::Llvm)
+            && (options.llvm_island.is_some()
+                || program
+                    .functions
+                    .iter()
+                    .any(|func| options.backend_for(&func.name) == Backend::Llvm))
         {
             return Err("LLVM backend requires the `llvm` feature".into());
         }
         let mut ir = lower_to_ir(checked)?;
+        if let Some(root) = options.llvm_island.take() {
+            shared::select_llvm_island(&ir, &mut options, &root)?;
+        }
         segel_ir::optimize::functions(&mut ir, |name| {
             options.optimization_for(name) == Optimization::Speed
         });

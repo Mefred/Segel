@@ -1,5 +1,16 @@
 # Segel implementation log
 
+## Integrated LLVM islands
+
+The native compiler selects a bounded LLVM island directly from verified IR.
+It starts at an explicit root, considers immediate callees and a unique
+caller, and respects explicit backend and optimization choices. Twelve
+paired measurements at each scale verified the packet-table oracle and
+produced identical executables for the integrated and externally designated
+islands. At 4,099 generated declarations, the integrated build took
+180.41 ms versus 196.48 ms for whole LLVM, and both ran in about 3 ms.
+[Measurements and reproduction](benchmarks/structs/README.md#integrated-adjacent-llvm-island).
+
 ## OpenCode and aggregate consolidation
 
 OpenCode 2.5.1 ran tool-denied generation and separate constrained agent

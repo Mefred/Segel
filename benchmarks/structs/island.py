@@ -66,7 +66,10 @@ def run(args, directory):
     lanes = {"legacy": [], "shared": ["--shared-ir"], "llvm": ["--backend=llvm"],
              "selected": ["--backend-fn=run:llvm", "--backend-fn=decode:llvm"],
              "adjacent": [f"--backend-fn={name}:llvm" for name in plan["functions"]]}
+    if args.integrated:
+        lanes["integrated"] = ["--llvm-island=run"]
     rows = {name: [] for name in lanes}
+    hashes = {}
     order, rng, counters = list(lanes), random.Random(3219), {}
     with tempfile.TemporaryFile() as log:
         for block in range(args.samples + 1):
@@ -77,6 +80,8 @@ def run(args, directory):
                 build = packet.scalar.invoke([args.segel, "build", *lanes[name], source, "-o", executable],
                                              env, log)
                 runtime = packet.scalar.invoke([executable], env, log)
+                digest = hashlib.sha256(executable.read_bytes()).hexdigest()
+                assert hashes.setdefault(name, digest) == digest, f"build changed for {name}"
                 if not block:
                     measurement = subprocess.run(["perf", "stat", "-x,", "-e", "instructions:u,cycles:u",
                                                   "--", executable], capture_output=True, text=True)
@@ -90,7 +95,8 @@ def run(args, directory):
                      for key in ("build", "run")], entries[0]["llvm_bytes"])
     return {"compiler_sha256": hashlib.sha256(args.segel.read_bytes()).hexdigest(),
             "source_sha256": hashlib.sha256(text.encode()).hexdigest(), "platform": platform.platform(),
-            "cpu": args.cpu, "plan": plan, "lanes": lanes, "expected": oracle, "samples": rows, "perf": counters}
+            "cpu": args.cpu, "plan": plan, "lanes": lanes, "expected": oracle, "samples": rows, "perf": counters,
+            "executable_sha256": hashes}
 
 
 def main():
@@ -98,6 +104,7 @@ def main():
     parser.add_argument("--segel", required=True, type=lambda p: Path(p).resolve(strict=True))
     parser.add_argument("--out", required=True, type=Path)
     parser.add_argument("--samples", type=int, default=12)
+    parser.add_argument("--integrated", action="store_true")
     parser.add_argument("--unrelated", type=int, default=512)
     parser.add_argument("--cpu", type=int, default=min(os.sched_getaffinity(0)))
     args = parser.parse_args()

@@ -9,7 +9,7 @@ use cranelift_module::{FuncId, Linkage, Module};
 use cranelift_object::{ObjectBuilder, ObjectModule};
 use segel_core::Stream;
 use segel_ir::{Instruction, IrFunction, Module as IrModule};
-use std::collections::HashSet;
+use std::collections::{BTreeSet, HashSet};
 
 use crate::{
     Backend, BuildOptions, Optimization, Result, ir_lower, lower::ir_type, make_isa, symbol,
@@ -55,6 +55,72 @@ fn callees(function: &IrFunction) -> impl Iterator<Item = usize> {
         .flat_map(|block| &block.instructions)
         .filter_map(Instruction::called_function)
         .map(|callee| callee.0 as usize)
+}
+
+pub(crate) fn select_llvm_island(
+    ir: &IrModule,
+    options: &mut BuildOptions,
+    name: &str,
+) -> Result<()> {
+    const MAX_FUNCTIONS: usize = 4;
+    const MAX_INSTRUCTIONS: usize = 256;
+    const MAX_NEIGHBOR: usize = 96;
+
+    let root = ir
+        .functions
+        .iter()
+        .position(|function| function.name == name)
+        .ok_or_else(|| format!("unknown LLVM island root `{name}`"))?;
+    if options.function_backend.get(name) == Some(&Backend::Cranelift) {
+        return Err(format!("LLVM island root `{name}` explicitly selects Cranelift").into());
+    }
+    let size = |index: usize| {
+        ir.functions[index]
+            .blocks
+            .iter()
+            .map(|block| block.instructions.len())
+            .sum::<usize>()
+    };
+    let mut remaining = MAX_INSTRUCTIONS
+        .checked_sub(size(root))
+        .ok_or("LLVM island root exceeds the instruction budget")?;
+
+    let mut callers = ir
+        .functions
+        .iter()
+        .enumerate()
+        .filter(|&(index, function)| {
+            index != root && callees(function).any(|callee| callee == root)
+        })
+        .map(|(index, _)| index);
+    let mut neighbors: BTreeSet<_> = callees(&ir.functions[root]).collect();
+    neighbors.remove(&root);
+    if let (Some(caller), None) = (callers.next(), callers.next()) {
+        neighbors.insert(caller);
+    }
+
+    let mut selected = 1;
+    options
+        .function_backend
+        .insert(name.to_owned(), Backend::Llvm);
+    for index in neighbors {
+        if selected == MAX_FUNCTIONS {
+            break;
+        }
+        let neighbor = &ir.functions[index].name;
+        let instructions = size(index);
+        if options.function_backend.get(neighbor) != Some(&Backend::Cranelift)
+            && options.optimization_for(neighbor) == options.optimization_for(name)
+            && instructions <= remaining.min(MAX_NEIGHBOR)
+        {
+            selected += 1;
+            remaining -= instructions;
+            options
+                .function_backend
+                .insert(neighbor.clone(), Backend::Llvm);
+        }
+    }
+    Ok(())
 }
 
 #[cfg(feature = "llvm")]
@@ -241,6 +307,50 @@ fn cranelift(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn island_respects_direct_edges_and_explicit_profiles() {
+        let checked = segel_frontend::check(
+            r#"
+                fn leaf(x: i32) -> i32 = x + 1;
+                fn helper(x: i32) -> i32 = leaf(x) + 2;
+                fn cold(x: i32) -> i32 = x + 3;
+                fn debug(x: i32) -> i32 = x + 4;
+                fn kernel(x: i32) -> i32 = helper(x) + cold(x) + debug(x);
+                fn wrapper(x: i32) -> i32 = kernel(x);
+                pub fn main() -> i32 = wrapper(1);
+            "#,
+        )
+        .unwrap();
+        let ir = crate::lower_to_ir(&checked).unwrap();
+        let mut options = BuildOptions::default();
+        options
+            .function_backend
+            .insert("cold".into(), Backend::Cranelift);
+        options
+            .function_optimization
+            .insert("debug".into(), Optimization::None);
+        select_llvm_island(&ir, &mut options, "kernel").unwrap();
+        assert_eq!(
+            options.function_backend,
+            [
+                ("cold".into(), Backend::Cranelift),
+                ("helper".into(), Backend::Llvm),
+                ("kernel".into(), Backend::Llvm),
+                ("wrapper".into(), Backend::Llvm),
+            ]
+            .into_iter()
+            .collect()
+        );
+        assert!(select_llvm_island(&ir, &mut options, "cold").is_err());
+        assert!(select_llvm_island(&ir, &mut options, "unknown").is_err());
+
+        let mut options = BuildOptions::default();
+        select_llvm_island(&ir, &mut options, "leaf").unwrap();
+        assert_eq!(options.function_backend.len(), 2);
+        assert_eq!(options.backend_for("helper"), Backend::Llvm);
+        assert_eq!(options.backend_for("kernel"), Backend::Cranelift);
+    }
 
     #[test]
     fn partitions_include_only_direct_cross_object_symbols_and_entry() {

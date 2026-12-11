@@ -173,3 +173,37 @@ Against shared Cranelift, the adjacent build pays back after about 10 runs
 with a precomputed plan, or 19 with this planner. The prototype generates
 explicit backend flags. Automatic selection remains open.
 [Raw island measurements](packet-adjacent-island.json).
+
+### Integrated adjacent LLVM island
+
+`--llvm-island=run` selects the same three functions directly from verified IR.
+The twelve shuffled blocks per scale used CPU 8 and checked the packet oracle
+after every build. The integrated and explicit adjacent lanes produced
+byte-identical executables at both scales.
+
+| Functions | Route | Build (ms) | Build CPU (ms) | Run (ms) | LLVM input (bytes) |
+| ---: | --- | ---: | ---: | ---: | ---: |
+| 515 | Shared Cranelift | 31.22 | 30.77 | 6.56 | — |
+| 515 | Whole LLVM | 77.94 | 77.17 | 2.99 | 114,356 |
+| 515 | Integrated | 81.78 | 80.87 | 3.00 | 10,634 |
+| 4,099 | Shared Cranelift | 130.81 | 129.85 | 6.56 | — |
+| 4,099 | Whole LLVM | 196.48 | 195.07 | 3.01 | 848,103 |
+| 4,099 | Integrated | 180.41 | 178.88 | 3.04 | 10,634 |
+
+The separate external planning step took 42.20 ms and 162.30 ms at the two
+scales. The larger integrated build saved 8.2% elapsed build time compared
+with whole LLVM and retained a 233,344-byte executable, while whole LLVM
+produced 9,128 bytes by eliminating unrelated functions. These generated
+unrelated declarations exercise compilation scaling. Application-level
+performance and object reuse need separate experiments.
+
+```sh
+cargo build --release --locked -p segel --features llvm
+python3 benchmarks/structs/island.py --segel target/release/segel \
+  --integrated --unrelated 512 --samples 12 --cpu 8 --out /tmp/island-515.json
+python3 benchmarks/structs/island.py --segel target/release/segel \
+  --integrated --unrelated 4096 --samples 12 --cpu 8 --out /tmp/island-4099.json
+```
+
+[515 functions](packet-integrated-island-515.json) ·
+[4,099 functions](packet-integrated-island-4099.json)

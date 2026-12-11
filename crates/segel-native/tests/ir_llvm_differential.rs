@@ -53,6 +53,7 @@ fn eval_llvm_ir(checked: &CheckedModule) -> Result<Value, Failure> {
         backend: Backend::Llvm,
         function_optimization: std::collections::BTreeMap::new(),
         function_backend: std::collections::BTreeMap::new(),
+        llvm_island: None,
         use_ir_lowering: true,
     };
 

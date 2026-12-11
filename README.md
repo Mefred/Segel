@@ -108,6 +108,8 @@ manifest-granted streams. Build Segel with
 `--backend=llvm` and per-function selection such as `--backend-fn=helper:llvm`.
 LLVM requires `clang` on PATH. Both adapters use the same verified IR in mixed
 builds. `--no-opt` and `--opt-fn=helper:speed` control optimization per group.
+`--llvm-island=helper` selects an explicit root for LLVM and can include
+small direct callees and a unique direct caller under a fixed budget.
 The established Cranelift route remains the default.
 
 `segel emit-ir --opt --function=helper example.sg` prints one function and its
