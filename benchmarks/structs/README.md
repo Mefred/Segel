@@ -110,3 +110,14 @@ established default while investigating the remaining difference.
 
 [Backend audit](packet-backend-audit-7a46dfd.json).
 [Paired direct-return samples](direct-aggregate-return-a77f75c.json).
+
+A quieter 18-block repeat used compiler `2810909` after the model trials
+finished. The Cranelift change again removed 14.0 million retired
+instructions in the counter capture, and reduced the run median from
+13.75 to 11.52 ms. Established Cranelift ran in 5.52 ms. The LLVM-only
+candidate built in 38.65 ms and ran in 1.69 ms, which repays its build
+cost after eight executions at these medians. The earlier mixed lane
+ran in 18.27 ms and retired about 196 million instructions in this
+repeat, versus about 27 million for LLVM-only. The split between the
+driver and loop materially changes the workload's optimization.
+[Quiet-host repeat](packet-backend-replicate-2810909.json).
