@@ -148,3 +148,28 @@ differential suite are recorded separately.
 [Paired packet samples](packet-padded-copy.json).
 [Scalar and fixed-frame controls](../hybrid/padded-copy-controls.json).
 [Hosted-stream control](../streams/padded-copy-controls.json).
+
+### Bounded adjacent LLVM island
+
+`island.py` adds 512 unrelated declarations to the packet program and
+selects the loop, its small direct decoder, and its unique direct caller.
+The planner admits at most four functions and 256 instructions including
+the root. It selected three functions and 141 instructions out of 515
+functions on this fixture. Every executable checked the packet oracle.
+
+| Route | Median build (ms) | Median run (ms) | LLVM input (bytes) | ELF bytes |
+| --- | ---: | ---: | ---: | ---: |
+| Established | 17.91 | 5.43 | — | 33,368 |
+| Shared Cranelift | 19.73 | 4.65 | — | 33,384 |
+| Whole LLVM | 46.30 | 1.67 | 114,356 | 9,128 |
+| LLVM loop and decoder | 47.29 | 17.91 | 5,024 | 36,424 |
+| Adjacent LLVM island | 48.66 | 1.69 | 10,634 | 36,200 |
+
+Including the caller recovered whole-LLVM runtime with under one tenth
+of its LLVM input. It did not beat whole-LLVM build time or executable
+size on this fixture. The experimental planner took 24.81 ms to emit,
+transport, and parse 254,031 bytes of IR JSON, outside the build column.
+Against shared Cranelift, the adjacent build pays back after about 10 runs
+with a precomputed plan, or 19 with this planner. The prototype generates
+explicit backend flags. Automatic selection remains open.
+[Raw island measurements](packet-adjacent-island.json).
