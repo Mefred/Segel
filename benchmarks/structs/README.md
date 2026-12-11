@@ -121,3 +121,30 @@ ran in 18.27 ms and retired about 196 million instructions in this
 repeat, versus about 27 million for LLVM-only. The split between the
 driver and loop materially changes the workload's optimization.
 [Quiet-host repeat](packet-backend-replicate-2810909.json).
+
+### Field-aligned copies of small padded structs
+
+The decoder still copied its nested `Route` through an eight-byte load
+after writing its two-byte priority field. Shared IR now plans short
+copies at the verified field and padding boundaries, and the Cranelift
+adapter uses matching load and store widths. It loads each piece before
+storing and copies the actual padding bytes. The plan applies to at most
+32 bytes, four fields and eight pieces. Larger layouts use the existing
+bulk copies.
+
+| Route | Median build (ms) | Median run (ms) | Retired instructions |
+| --- | ---: | ---: | ---: |
+| Established Cranelift | 10.34 | 5.42 | 111.0 M |
+| Shared Cranelift before | 10.07 | 11.56 | 100.0 M |
+| Shared Cranelift after | 10.36 | 4.61 | 108.0 M |
+
+The 18-block comparison verified the full packet table on each run. A
+single counter capture recorded 50.1 million cycles before and 19.7
+million after, despite eight million additional retired instructions.
+The narrower loads are consistent with avoiding a dependency on an
+overlapping wider load. These counters alone do not identify the
+microarchitectural stall. The other measured workloads and full
+differential suite are recorded separately.
+[Paired packet samples](packet-padded-copy.json).
+[Scalar and fixed-frame controls](../hybrid/padded-copy-controls.json).
+[Hosted-stream control](../streams/padded-copy-controls.json).

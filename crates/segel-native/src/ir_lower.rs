@@ -240,6 +240,29 @@ impl Emitter<'_, '_> {
     }
 
     fn copy_struct(&mut self, ty: Type, destination: Value, source: Value) {
+        if let Some(parts) = self.ir.small_padded_copy(ty) {
+            let mut loaded = Vec::with_capacity(parts.len());
+            for (offset, size) in parts {
+                let ty = match size {
+                    1 => types::I8,
+                    2 => types::I16,
+                    4 => types::I32,
+                    8 => types::I64,
+                    _ => unreachable!("verified copy width"),
+                };
+                let value = self
+                    .builder
+                    .ins()
+                    .load(ty, MemFlagsData::new(), source, offset as i32);
+                loaded.push((offset, value));
+            }
+            for (offset, value) in loaded {
+                self.builder
+                    .ins()
+                    .store(MemFlagsData::new(), value, destination, offset as i32);
+            }
+            return;
+        }
         let layout = self.ir.storage_layout(ty);
         let align = layout.align as u8;
         self.builder.emit_small_memory_copy(

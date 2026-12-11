@@ -425,6 +425,37 @@ impl Module {
         self.storage_layout(ty).size
     }
 
+    /// Split a small padded struct copy at field boundaries. Include padding
+    /// so adapters can use the same byte-preserving layout as a bulk copy.
+    pub fn small_padded_copy(&self, ty: Type) -> Option<Vec<(u32, u32)>> {
+        let structure = self.indirect_struct(ty)?;
+        if structure.size > 32 || structure.fields.len() > 4 {
+            return None;
+        }
+        let mut parts = Vec::new();
+        let mut cursor = 0;
+        let mut padded = false;
+        let mut append = |mut start: u32, end: u32| {
+            while start < end {
+                let size = [8, 4, 2, 1]
+                    .into_iter()
+                    .find(|size| start.is_multiple_of(*size) && *size <= end - start)
+                    .expect("a byte fits");
+                parts.push((start, size));
+                start += size;
+            }
+        };
+        for field in &structure.fields {
+            padded |= field.offset > cursor;
+            append(cursor, field.offset);
+            cursor = field.offset + self.storage_size(field.ty);
+            append(field.offset, cursor);
+        }
+        padded |= structure.size > cursor;
+        append(cursor, structure.size);
+        (padded && parts.len() <= 8).then_some(parts)
+    }
+
     /// Aggregate instructions that create an immutable storage snapshot in
     /// their frame. Parameters and projections refer to an existing snapshot.
     pub fn struct_temporaries<'a>(
