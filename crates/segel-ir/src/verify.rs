@@ -7,8 +7,8 @@ use std::{
 use segel_core::{Binary, ByteOrder, Layout, Type, Unary, ViewType};
 
 use crate::{
-    Block, Instruction as Inst, IrFunction, MemoryBase, Module, Terminator, Value, ValueType,
-    comparison, inline_enum, is_scalar, parameter_type, tag_only,
+    Block, Instruction as Inst, IrFunction, MemoryBase, Module, StructBase, Terminator, Value,
+    ValueType, comparison, inline_enum, is_scalar, parameter_type, tag_only,
 };
 
 #[derive(Debug)]
@@ -410,6 +410,35 @@ impl<'a> Verifier<'a> {
         Err(self.error("operation requires a struct"))
     }
 
+    fn field_type(&self, base: StructBase, path: &[usize], write: bool) -> Result<ValueType> {
+        let ty = match base {
+            StructBase::Local(slot) => {
+                let ValueType::Scalar(ty) = self.local(slot)? else {
+                    unreachable!("local has a scalar or aggregate type");
+                };
+                self.require(
+                    self.module.indirect_struct(ty).is_some(),
+                    "field access requires a memory-backed struct local",
+                )?;
+                ty
+            }
+            StructBase::Address(address) => {
+                let ValueType::Address(view) = self.operand(address)? else {
+                    return Err(self.error("field access requires a checked address"));
+                };
+                self.require(
+                    !write || view.mutable,
+                    "field store requires writable memory",
+                )?;
+                view.element
+            }
+        };
+        self.module
+            .field_path(ty, path)
+            .map(|(ty, _)| ValueType::Scalar(ty))
+            .ok_or_else(|| self.error("invalid field path"))
+    }
+
     fn verify_instruction(&self, instruction: &Inst) -> Result<()> {
         use ValueType::{Address, Scalar};
         match *instruction {
@@ -572,6 +601,16 @@ impl<'a> Verifier<'a> {
                 self.operand_type(value, Scalar(field.ty))?;
                 self.expect_type(dest, ty)
             }
+            Inst::ReadField {
+                dest,
+                base,
+                ref path,
+            } => self.expect_type(dest, self.field_type(base, path, false)?),
+            Inst::WriteField {
+                base,
+                ref path,
+                value,
+            } => self.operand_type(value, self.field_type(base, path, true)?),
             Inst::PackVariant { dest, tag, payload } => {
                 let layout = self.enum_layout(self.value_type(dest)?)?;
                 let variant = layout
@@ -737,6 +776,14 @@ impl<'a> Verifier<'a> {
                 let position = (block, index);
                 let read = match *inst {
                     Inst::ReadLocal { slot, .. } => [Some(slot), None],
+                    Inst::ReadField {
+                        base: StructBase::Local(slot),
+                        ..
+                    }
+                    | Inst::WriteField {
+                        base: StructBase::Local(slot),
+                        ..
+                    } => [Some(slot), None],
                     Inst::Address {
                         base: MemoryBase::Array(slot),
                         ..
@@ -962,6 +1009,31 @@ mod tests {
         assert_eq!(
             module.verify().unwrap_err().message,
             "invalid inline struct layout"
+        );
+    }
+
+    #[test]
+    fn verifies_field_paths_and_initialization_before_mutation() {
+        let mut module = lowered(
+            "struct Pair { a: u8, b: u64 } fn update() -> u64 { var p = Pair { a: 1, b: 2 }; p.b = 3; return p.b; }",
+        );
+        let mut invalid_path = module.clone();
+        let instructions = &mut invalid_path.functions[0].blocks[0].instructions;
+        let Some(Inst::ReadField { path, .. }) = instructions.last_mut() else {
+            panic!("expected a direct field read");
+        };
+        path.push(1);
+        assert_eq!(
+            invalid_path.verify().unwrap_err().message,
+            "invalid field path"
+        );
+
+        module.functions[0].blocks[0]
+            .instructions
+            .retain(|instruction| !matches!(instruction, Inst::WriteLocal { .. }));
+        assert_eq!(
+            module.verify().unwrap_err().message,
+            "local may be uninitialized"
         );
     }
 

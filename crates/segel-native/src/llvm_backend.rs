@@ -11,7 +11,8 @@ use std::{
 use segel_core::{Binary, ByteOrder, Layout, Parameter, Span, StructType, Trap, Type, Unary};
 use segel_frontend::Module as CheckedModule;
 use segel_ir::{
-    Instruction as Inst, IrFunction, MemoryBase, Module, OverflowOp, Terminator, Value, ValueType,
+    Instruction as Inst, IrFunction, MemoryBase, Module, OverflowOp, StructBase, Terminator, Value,
+    ValueType,
     scalar::{ArithmeticCondition, arithmetic_checks},
 };
 
@@ -285,6 +286,24 @@ impl Emitter<'_> {
                 bits = swapped;
             }
             emit!(self, "  store {storage} {bits}, ptr {address}, align 1");
+        }
+    }
+
+    fn field_place(&mut self, base: StructBase, path: &[usize]) -> (Type, String) {
+        let (ty, address) = match base {
+            StructBase::Local(slot) => (self.function.locals[slot], format!("%local{slot}")),
+            StructBase::Address(address) => (self.ty(address), format!("%v{}", address.0)),
+        };
+        let (ty, offset) = self.ir.field_path(ty, path).expect("verified field");
+        if offset == 0 {
+            (ty, address)
+        } else {
+            let field = format!("%field_ptr{}", self.fresh());
+            emit!(
+                self,
+                "  {field} = getelementptr i8, ptr {address}, i64 {offset}"
+            );
+            (ty, field)
         }
     }
 
@@ -743,6 +762,26 @@ impl Emitter<'_> {
                     !(mask << shift)
                 );
                 emit!(self, "  %v{} = or i64 %retained{}, {bits}", dest.0, dest.0);
+            }
+            Inst::ReadField {
+                dest,
+                base,
+                ref path,
+            } => {
+                let (ty, address) = self.field_place(base, path);
+                if self.ir.indirect_struct(ty).is_some() {
+                    self.copy_struct(ty, &format!("%v{}", dest.0), &address);
+                } else {
+                    self.load_bits(dest, ty, &address, ByteOrder::Little);
+                }
+            }
+            Inst::WriteField {
+                base,
+                ref path,
+                value,
+            } => {
+                let (ty, address) = self.field_place(base, path);
+                self.store_at(ty, value, &address, ByteOrder::Little);
             }
             Inst::PackVariant { dest, tag, payload } => {
                 let bits = if let Some(value) = payload {

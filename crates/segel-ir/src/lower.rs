@@ -4,13 +4,14 @@ use std::{error::Error, fmt};
 
 use segel_core::{
     Argument, ArrayBase, Binary, Borrow, ByteOrder, CastMode, Expr, ExprKind, Function, MatchArm,
-    Parameter, Program, Span, Stmt, StmtKind, StructPlace, Trap, Type, Unary, Value as CoreValue,
-    ViewType,
+    Parameter, Program, Span, Stmt, StmtKind, StructPlace, StructType, Trap, Type, Unary,
+    Value as CoreValue, ViewType,
 };
 
 use crate::{
     Array, BasicBlock, Block, Func, Instruction as Inst, IrFunction, MemoryBase, Module,
-    OverflowOp, Terminator as Term, Value, ValueType, comparison, inline_enum, is_scalar, tag_only,
+    OverflowOp, StructBase, Terminator as Term, Value, ValueType, comparison, field_path,
+    inline_enum, is_scalar, tag_only,
 };
 
 #[derive(Debug)]
@@ -189,6 +190,19 @@ impl<'a> Lower<'a> {
 
     fn is_element(&self, ty: Type) -> bool {
         !matches!(ty, Type::Unit | Type::Enum(_)) && self.is_register(ty)
+    }
+
+    fn struct_type(&self, ty: Type) -> Option<&StructType> {
+        if let Type::Struct(id) = ty {
+            self.program.structs.get(id as usize)
+        } else {
+            None
+        }
+    }
+
+    fn packed(&self, ty: Type) -> bool {
+        self.struct_type(ty)
+            .is_some_and(|layout| layout.packed_size().is_some())
     }
 
     fn block(&mut self) -> Block {
@@ -608,9 +622,6 @@ impl<'a> Lower<'a> {
             ExprKind::StreamIo { .. } => return Err(self.unsupported("host streams")),
             ExprKind::Struct { ty, fields } => {
                 let ty = Type::Struct(*ty);
-                if !self.is_register(ty) {
-                    return Err(self.unsupported("unpacked struct values"));
-                }
                 let mut values = vec![None; fields.len()];
                 for (field, expr) in fields {
                     values[*field] = Some(self.expr(expr)?);
@@ -623,10 +634,7 @@ impl<'a> Lower<'a> {
                 self.emit(Inst::PackStruct { dest, fields });
                 dest
             }
-            ExprKind::Field { base, field } => {
-                let base = self.expr(base)?;
-                self.extract_field(base, *field)
-            }
+            ExprKind::Field { base, field } => self.field_expr(base, *field)?,
             ExprKind::Variant { ty, tag, payload } => {
                 let ty = Type::Enum(*ty);
                 if !self.is_register(ty) {
@@ -746,6 +754,51 @@ impl<'a> Lower<'a> {
         let dest = self.scalar(ty);
         self.emit(Inst::ExtractField { dest, base, field });
         dest
+    }
+
+    fn read_field(&mut self, base: StructBase, ty: Type, path: Vec<usize>) -> Value {
+        let (ty, _) = field_path(ty, &path, |ty| self.struct_type(ty)).expect("checked field path");
+        let dest = self.scalar(ty);
+        self.emit(Inst::ReadField { dest, base, path });
+        dest
+    }
+
+    fn field_expr(&mut self, mut base: &Expr, field: usize) -> Result<Value> {
+        if let ExprKind::Local { slot } = base.kind
+            && self.packed(self.locals[slot])
+        {
+            let base = self.read_local(slot);
+            return Ok(self.extract_field(base, field));
+        }
+        let mut path = vec![field];
+        while let ExprKind::Field {
+            base: parent,
+            field,
+        } = &base.kind
+        {
+            path.push(*field);
+            base = parent;
+        }
+        path.reverse();
+        match &base.kind {
+            ExprKind::Local { slot } => {
+                Ok(self.read_field(StructBase::Local(*slot), self.locals[*slot], path))
+            }
+            ExprKind::Element { array, index } => {
+                let memory = self.base(*array)?;
+                let ty = self.view_type(memory).element;
+                let index = self.expr(index)?;
+                let address = self.address(memory, index, ty, base.span);
+                Ok(self.read_field(StructBase::Address(address), ty, path))
+            }
+            _ => {
+                let mut value = self.expr(base)?;
+                for field in path {
+                    value = self.extract_field(value, field);
+                }
+                Ok(value)
+            }
+        }
     }
 
     fn statements(&mut self, stmts: &[Stmt]) -> Result<()> {
@@ -921,47 +974,41 @@ impl<'a> Lower<'a> {
                 value,
                 update,
             } => {
-                let (&field, parent_fields) = fields.split_last().expect("checked field path");
-                let (base, address) = match place {
-                    StructPlace::Local { slot } => (self.read_local(*slot), None),
+                let (base, ty) = match place {
+                    StructPlace::Local { slot } => (StructBase::Local(*slot), self.locals[*slot]),
                     StructPlace::Element { array, index, span } => {
                         let memory = self.base(*array)?;
                         let ty = self.view_type(memory).element;
                         let index = self.expr(index)?;
                         let address = self.address(memory, index, ty, *span);
-                        (self.load(address, ty, ByteOrder::Little), Some(address))
+                        (StructBase::Address(address), ty)
                     }
                 };
-                let mut parents = Vec::with_capacity(parent_fields.len());
-                let mut owner = base;
-                for &field in parent_fields {
-                    parents.push((owner, field));
-                    owner = self.extract_field(owner, field);
-                }
-                let old = update.map(|_| self.extract_field(owner, field));
-                let mut value = self.expr(value)?;
-                if let (Some(op), Some(old)) = (update, old) {
-                    value = self.binary(*op, old, value, span);
-                }
-                let mut dest = self.replace_field(owner, field, value);
-                for (owner, field) in parents.into_iter().rev() {
-                    dest = self.replace_field(owner, field, dest);
-                }
-                match (place, address) {
-                    (StructPlace::Local { slot }, None) => {
-                        self.emit(Inst::WriteLocal {
-                            slot: *slot,
-                            value: dest,
-                        });
+                if let StructBase::Local(slot) = base
+                    && self.packed(ty)
+                {
+                    let &[field] = fields.as_slice() else {
+                        unreachable!("packed fields contain only scalars");
+                    };
+                    let owner = self.read_local(slot);
+                    let old = update.map(|_| self.extract_field(owner, field));
+                    let mut value = self.expr(value)?;
+                    if let (Some(op), Some(old)) = (update, old) {
+                        value = self.binary(*op, old, value, span);
                     }
-                    (_, Some(address)) => {
-                        self.emit(Inst::Store {
-                            address,
-                            value: dest,
-                            order: ByteOrder::Little,
-                        });
+                    let value = self.replace_field(owner, field, value);
+                    self.emit(Inst::WriteLocal { slot, value });
+                } else {
+                    let old = update.map(|_| self.read_field(base, ty, fields.clone()));
+                    let mut value = self.expr(value)?;
+                    if let (Some(op), Some(old)) = (update, old) {
+                        value = self.binary(*op, old, value, span);
                     }
-                    _ => unreachable!("checked struct place"),
+                    self.emit(Inst::WriteField {
+                        base,
+                        path: fields.clone(),
+                        value,
+                    });
                 }
             }
             StmtKind::Match { input, arms } => {

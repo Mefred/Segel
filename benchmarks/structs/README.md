@@ -36,3 +36,31 @@ Against the compiler at `39205f0`, retaining a local range proof after a termina
 ```sh
 python3 benchmarks/structs/compare_bounds.py --before /path/to/baseline-segel   --after target/release/segel --output /tmp/segel-bounds-results.json
 ```
+
+## Shared backend baseline for nested records
+
+Compiler `c793c10` ran this packet table through all four Segel routes with
+the same oracle, alongside the existing comparisons. The mixed build
+selected both the decode and update-loop functions for LLVM.
+
+| Route | Build median (ms) | Run median (ms) | Retired instructions | Executable bytes |
+| --- | ---: | ---: | ---: | ---: |
+| Established Cranelift | 9.38 | 5.58 | 111.0 M | 6,080 |
+| Shared Cranelift | 9.58 | 16.11 | 164.0 M | 6,504 |
+| LLVM | 34.17 | 2.27 | 32.0 M | 9,128 |
+| Mixed | 35.09 | 17.32 | 200.8 M | 9,448 |
+| C | 54.18 | 3.08 | 58.0 M | 17,232 |
+| C++ | 62.16 | 3.07 | 57.8 M | 17,232 |
+| Rust | 62.59 | 2.07 | 30.3 M | 4,530,536 |
+| Zig, stripped | 2,764.11 | 1.91 | 21.0 M | 300,824 |
+| Goose | 57.46 | 1.96 | 26.3 M | 80,400 |
+
+Eight shuffled blocks followed one provisioning block pinned to CPU 0.
+Each instruction count is a separate hardware-counter sample. All lanes
+passed the full table oracle. Different languages retain the safety
+profiles described above. The shared Cranelift loop emitted several
+whole-record copies per decoded update, and its table field stores
+rewrote the entire packed row. Whole-module LLVM inlined the hot
+functions into the entry point and eliminated those copies. The mixed
+build kept the entry boundary and performed more instruction work.
+[Raw build and runtime samples, toolchains, memory, and counters](results-c793c10.json).

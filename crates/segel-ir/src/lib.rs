@@ -40,6 +40,13 @@ pub enum MemoryBase {
     View(Value),
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum StructBase {
+    Local(usize),
+    Address(Value),
+}
+
 pub fn parameter_type(parameter: Parameter) -> Option<ValueType> {
     match parameter {
         Parameter::Scalar(ty) => Some(ValueType::Scalar(ty)),
@@ -126,6 +133,18 @@ pub enum Instruction {
         dest: Value,
         base: Value,
         field: usize,
+        value: Value,
+    },
+    /// Read one field from a local or an already-checked struct address.
+    ReadField {
+        dest: Value,
+        base: StructBase,
+        path: Vec<usize>,
+    },
+    /// Mutate one field after the enclosing place and value have been evaluated.
+    WriteField {
+        base: StructBase,
+        path: Vec<usize>,
         value: Value,
     },
     /// An enum is represented by a 64-bit payload word followed by a 64-bit
@@ -231,6 +250,7 @@ impl Instruction {
             | PackStruct { dest, .. }
             | ExtractField { dest, .. }
             | ReplaceField { dest, .. }
+            | ReadField { dest, .. }
             | PackVariant { dest, .. }
             | EnumTag { dest, .. }
             | VariantPayload { dest, .. }
@@ -241,6 +261,7 @@ impl Instruction {
             | Load { dest, .. }
             | ArrayEqual { dest, .. } => Some(dest),
             WriteLocal { .. }
+            | WriteField { .. }
             | Guard { .. }
             | Store { .. }
             | Fill { .. }
@@ -357,6 +378,7 @@ impl Module {
                 let (Instruction::ReadLocal { dest, .. }
                 | Instruction::PackStruct { dest, .. }
                 | Instruction::ReplaceField { dest, .. }
+                | Instruction::ReadField { dest, .. }
                 | Instruction::Call { dest, .. }
                 | Instruction::Load { dest, .. }) = *instruction
                 else {
@@ -383,6 +405,27 @@ impl Module {
             None
         }
     }
+
+    pub fn field_path(&self, ty: Type, path: &[usize]) -> Option<(Type, u32)> {
+        field_path(ty, path, |ty| self.struct_type(ty))
+    }
+}
+
+fn field_path<'a>(
+    mut ty: Type,
+    path: &[usize],
+    structure: impl Fn(Type) -> Option<&'a StructType>,
+) -> Option<(Type, u32)> {
+    if path.is_empty() {
+        return None;
+    }
+    let mut offset = 0u32;
+    for &index in path {
+        let field = structure(ty)?.fields.get(index)?;
+        offset = offset.checked_add(field.offset)?;
+        ty = field.ty;
+    }
+    Some((ty, offset))
 }
 
 fn inline_enum(

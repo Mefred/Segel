@@ -6,7 +6,7 @@ use std::{
 };
 
 use segel_core::{Parameter, Type, Value as CoreValue};
-use segel_ir::{Instruction as Inst, IrFunction, MemoryBase, Terminator, ValueType};
+use segel_ir::{Instruction as Inst, IrFunction, MemoryBase, StructBase, Terminator, ValueType};
 use segel_native::interpreter::{
     EnumPayload, EnumValue, ExecResult, FieldValue, Fields, Input as Argument, Interpreter,
     Invocation, Mutation, ObservationOptions, Observations, RuntimeValue, SliceValue,
@@ -200,6 +200,16 @@ fn write_function(out: &mut String, index: usize, function: &IrFunction) {
                 Inst::ReplaceField {
                     base, field, value, ..
                 } => writeln!(out, "replace %{}.{}, %{}", base.0, field, value.0),
+                Inst::ReadField { base, ref path, .. } => {
+                    writeln!(out, "read_field {}", field_place(base, path))
+                }
+                Inst::WriteField {
+                    base,
+                    ref path,
+                    value,
+                } => {
+                    writeln!(out, "write_field {}, %{}", field_place(base, path), value.0)
+                }
                 Inst::PackVariant { tag, payload, .. } => match payload {
                     Some(payload) => writeln!(out, "variant {tag}, %{}", payload.0),
                     None => writeln!(out, "variant {tag}"),
@@ -312,6 +322,17 @@ fn memory_name(base: MemoryBase) -> String {
         MemoryBase::Array(slot) => format!("a{slot}"),
         MemoryBase::View(view) => format!("%{}", view.0),
     }
+}
+
+fn field_place(base: StructBase, path: &[usize]) -> String {
+    let mut place = match base {
+        StructBase::Local(slot) => format!("l{slot}"),
+        StructBase::Address(value) => format!("%{}", value.0),
+    };
+    for field in path {
+        write!(place, ".{field}").unwrap();
+    }
+    place
 }
 
 #[derive(Deserialize)]

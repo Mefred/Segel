@@ -2,7 +2,8 @@
 
 use segel_core::{ByteOrder, Parameter, Span, Trap, Type, Value as CoreValue};
 use segel_ir::{
-    Instruction, IrFunction, MemoryBase, Module, Terminator, Value, ValueType, scalar::*,
+    Instruction, IrFunction, MemoryBase, Module, StructBase, Terminator, Value, ValueType,
+    scalar::*,
 };
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
@@ -917,6 +918,36 @@ fn execute(
                 )
             }
         }
+        Instruction::ReadField {
+            dest,
+            base,
+            ref path,
+        } => {
+            let (ty, offset) = field_place(frame, code, module, base, path);
+            let size = module.storage_size(ty) as usize;
+            let bits = if module.indirect_struct(ty).is_some() {
+                frame.snapshot(layout, dest, offset, size, memory)
+            } else {
+                read_word(&memory[offset..offset + size], ByteOrder::Little)
+            };
+            (dest, bits)
+        }
+        Instruction::WriteField {
+            base,
+            ref path,
+            value,
+        } => {
+            let (ty, offset) = field_place(frame, code, module, base, path);
+            store_value(
+                module,
+                ty,
+                frame.get(value),
+                offset,
+                ByteOrder::Little,
+                memory,
+            );
+            return Ok(());
+        }
         Instruction::PackVariant { dest, tag, payload } => {
             frame.set_extra(dest, u64::from(tag));
             let bits = payload.map_or(0, |value| {
@@ -1104,6 +1135,26 @@ fn store_value(
         }
         memory[destination..destination + size].copy_from_slice(&bytes[..size]);
     }
+}
+
+fn field_place(
+    frame: &Frame,
+    code: &IrFunction,
+    module: &Module,
+    base: StructBase,
+    path: &[usize],
+) -> (Type, usize) {
+    let (ty, address) = match base {
+        StructBase::Local(slot) => (code.locals[slot], frame.locals[slot]),
+        StructBase::Address(address) => {
+            let ValueType::Address(view) = code.values[address.0 as usize] else {
+                unreachable!("verified struct address");
+            };
+            (view.element, frame.get(address))
+        }
+    };
+    let (ty, offset) = module.field_path(ty, path).expect("verified field");
+    (ty, address as usize + offset as usize)
 }
 
 fn frame_memory(

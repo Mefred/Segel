@@ -2097,6 +2097,9 @@ fn shared_nested_struct_snapshots_survive_moves_and_mixed_abi() {
             assert(records[1].amount.value == 6 && !records[1].flags.open);
             assert(records[2].amount.value == 16 && records[2].marker == 17);
             assert(records[3].amount.value == 10 && records[3].flags.code == 32);
+            let amount = records[2].amount;
+            records[2].amount.value += 1;
+            assert(amount.value == 16 && records[2].amount.value == 17);
             var last = previous;
             for (i in 4..10u64) {
                 let item = new_packet(i, 22);

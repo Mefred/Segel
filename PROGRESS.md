@@ -124,6 +124,10 @@ that need more than the packed representation. The verifier checks field
 offsets, alignment, size, and recursive layout dependencies. The final
 inherited ignored LLVM test now runs, and mixed tests cover recursive
 wide returns, nested mutation, and neighboring slice elements.
+Field reads and writes on memory-backed structs now use one verified path
+to the selected field. A compound update reads the old field before
+evaluating its right-hand side, and writing one field leaves the other
+bytes alone. A read of a nested struct still captures a value snapshot.
 
 ## Verified snapshot
 
