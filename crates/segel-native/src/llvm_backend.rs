@@ -16,7 +16,11 @@ use segel_ir::{
     scalar::{ArithmeticCondition, arithmetic_checks},
 };
 
-use crate::{Backend, BuildOptions, Optimization, Result, lower_to_ir, symbol};
+use crate::{
+    Backend, BuildOptions, Optimization, Result, lower_to_ir,
+    shared::{Partition, direct_imports},
+    symbol,
+};
 
 pub fn emit_object(checked: &CheckedModule) -> Result<Vec<u8>> {
     emit_object_from_ir(&lower_to_ir(checked)?, None)
@@ -34,24 +38,22 @@ pub fn emit_executable(checked: &CheckedModule, output: &Path) -> Result<()> {
 }
 
 pub fn emit_object_from_ir(module: &Module, include: Option<&HashSet<usize>>) -> Result<Vec<u8>> {
-    emit_selected(module, include, Optimization::Speed)
+    compile(&generate_ir_from_ir(module, include)?, Optimization::Speed)
 }
 
-pub(crate) fn emit_selected(
+pub(crate) fn emit_partition(
     module: &Module,
-    include: Option<&HashSet<usize>>,
+    included: impl Fn(usize) -> bool,
+    partition: &Partition,
     optimization: Optimization,
 ) -> Result<Vec<u8>> {
-    module.verify()?;
-    emit_verified(module, include, optimization)
+    let source = generate(module, included, &partition.imports, |index| {
+        partition.exports.contains(&index)
+    });
+    compile(&source, optimization)
 }
 
-pub(crate) fn emit_verified(
-    module: &Module,
-    include: Option<&HashSet<usize>>,
-    optimization: Optimization,
-) -> Result<Vec<u8>> {
-    let source = generate_verified(module, include);
+fn compile(source: &str, optimization: Optimization) -> Result<Vec<u8>> {
     let temp = tempfile::tempdir()?;
     let input = temp.path().join("program.ll");
     let output = temp.path().join("program.o");
@@ -82,24 +84,28 @@ pub(crate) fn emit_verified(
 
 pub fn generate_ir_from_ir(module: &Module, include: Option<&HashSet<usize>>) -> Result<String> {
     module.verify()?;
-    Ok(generate_verified(module, include))
+    let included = |index: usize| include.is_none_or(|selected| selected.contains(&index));
+    let imports = include.map_or_else(HashSet::new, |_| direct_imports(module, included));
+    let entry = module.entry.map(|entry| entry.0 as usize);
+    Ok(generate(module, included, &imports, |index| {
+        include.is_some() || Some(index) == entry
+    }))
 }
 
-pub(crate) fn generate_verified(module: &Module, include: Option<&HashSet<usize>>) -> String {
+fn generate(
+    module: &Module,
+    included: impl Fn(usize) -> bool,
+    imports: &HashSet<usize>,
+    exported: impl Fn(usize) -> bool,
+) -> String {
     let mut out = String::from(
         "target triple = \"x86_64-unknown-linux-gnu\"\ndeclare void @__segel_trap(i32, i32, i32) noreturn\n",
     );
     let entry = module.entry.map(|entry| entry.0 as usize);
-    let imports = include
-        .map(|selected| crate::shared::direct_imports(module, |index| selected.contains(&index)));
     let mut intrinsics = BTreeSet::new();
     for (index, function) in module.functions.iter().enumerate() {
-        let define = include.is_none_or(|selected| selected.contains(&index));
-        if !define
-            && imports
-                .as_ref()
-                .is_none_or(|imports| !imports.contains(&index))
-        {
+        let define = included(index);
+        if !define && !imports.contains(&index) {
             continue;
         }
         let name = symbol(index, entry);
@@ -144,11 +150,7 @@ pub(crate) fn generate_verified(module: &Module, include: Option<&HashSet<usize>
             writeln!(out, "declare {result} @{name}({params})").unwrap();
             continue;
         }
-        let linkage = if include.is_none() && Some(index) != entry {
-            "internal "
-        } else {
-            ""
-        };
+        let linkage = if exported(index) { "" } else { "internal " };
         writeln!(out, "define {linkage}{result} @{name}({params}) {{").unwrap();
         let mut emitter = Emitter {
             out: &mut out,

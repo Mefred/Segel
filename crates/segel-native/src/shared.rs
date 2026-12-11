@@ -8,7 +8,7 @@ use cranelift_frontend::{FunctionBuilder, FunctionBuilderContext};
 use cranelift_module::{FuncId, Linkage, Module};
 use cranelift_object::{ObjectBuilder, ObjectModule};
 use segel_core::Stream;
-use segel_ir::{Instruction, Module as IrModule};
+use segel_ir::{Instruction, IrFunction, Module as IrModule};
 use std::collections::HashSet;
 
 use crate::{
@@ -48,66 +48,111 @@ pub(crate) fn declare_allocator(module: &mut ObjectModule) -> Result<[FuncId; 2]
     Ok([allocate, release])
 }
 
+fn callees(function: &IrFunction) -> impl Iterator<Item = usize> {
+    function
+        .blocks
+        .iter()
+        .flat_map(|block| &block.instructions)
+        .filter_map(|instruction| match instruction {
+            Instruction::Call { function, .. } => Some(function.0 as usize),
+            _ => None,
+        })
+}
+
+#[cfg(feature = "llvm")]
 pub(crate) fn direct_imports(ir: &IrModule, included: impl Fn(usize) -> bool) -> HashSet<usize> {
     ir.functions
         .iter()
         .enumerate()
         .filter(|(index, _)| included(*index))
-        .flat_map(|(_, function)| &function.blocks)
-        .flat_map(|block| &block.instructions)
-        .filter_map(|instruction| match instruction {
-            Instruction::Call { function, .. } => {
-                let callee = function.0 as usize;
-                (!included(callee)).then_some(callee)
-            }
-            _ => None,
-        })
+        .flat_map(|(_, function)| callees(function))
+        .filter(|&callee| !included(callee))
         .collect()
 }
 
-pub(crate) fn objects(ir: &IrModule, options: &BuildOptions) -> Result<Vec<Vec<u8>>> {
-    let mut objects = Vec::new();
-    for backend in [Backend::Cranelift, Backend::Llvm] {
-        for optimization in [Optimization::None, Optimization::Speed] {
-            let included: Vec<_> = ir
-                .functions
+const PROFILES: [(Backend, Optimization); 4] = [
+    (Backend::Cranelift, Optimization::None),
+    (Backend::Cranelift, Optimization::Speed),
+    (Backend::Llvm, Optimization::None),
+    (Backend::Llvm, Optimization::Speed),
+];
+
+#[derive(Default)]
+pub(crate) struct Partition {
+    count: usize,
+    pub imports: HashSet<usize>,
+    pub exports: HashSet<usize>,
+}
+
+fn plan(ir: &IrModule, options: &BuildOptions) -> (Vec<u8>, [Partition; PROFILES.len()]) {
+    let mut partitions: [_; PROFILES.len()] = std::array::from_fn(|_| Partition::default());
+    let groups: Vec<_> = ir
+        .functions
+        .iter()
+        .map(|function| {
+            let backend = options.backend_for(&function.name);
+            let optimization = options.optimization_for(&function.name);
+            let index = PROFILES
                 .iter()
-                .map(|function| {
-                    options.backend_for(&function.name) == backend
-                        && options.optimization_for(&function.name) == optimization
-                })
-                .collect();
-            let count = included.iter().filter(|&&include| include).count();
-            if count == 0 {
-                continue;
-            }
-            objects.push(match backend {
-                Backend::Cranelift => cranelift(ir, &included, count, optimization)?,
-                Backend::Llvm => {
-                    #[cfg(feature = "llvm")]
-                    {
-                        let selected = (count != included.len()).then(|| {
-                            included
-                                .iter()
-                                .enumerate()
-                                .filter_map(|(index, &yes)| yes.then_some(index))
-                                .collect()
-                        });
-                        crate::llvm_backend::emit_verified(ir, selected.as_ref(), optimization)?
-                    }
-                    #[cfg(not(feature = "llvm"))]
-                    return Err("LLVM backend requires the `llvm` feature".into());
+                .position(|&profile| profile == (backend, optimization))
+                .expect("all backend and optimization profiles");
+            partitions[index].count += 1;
+            index as u8
+        })
+        .collect();
+    if partitions
+        .iter()
+        .filter(|partition| partition.count > 0)
+        .count()
+        > 1
+    {
+        for (caller, function) in ir.functions.iter().enumerate() {
+            let from = groups[caller];
+            for callee in callees(function) {
+                let to = groups[callee];
+                if from != to {
+                    partitions[usize::from(from)].imports.insert(callee);
+                    partitions[usize::from(to)].exports.insert(callee);
                 }
-            });
+            }
         }
+    }
+    if let Some(entry) = ir.entry {
+        let index = entry.0 as usize;
+        partitions[usize::from(groups[index])].exports.insert(index);
+    }
+    (groups, partitions)
+}
+
+pub(crate) fn objects(ir: &IrModule, options: &BuildOptions) -> Result<Vec<Vec<u8>>> {
+    let (groups, partitions) = plan(ir, options);
+    let mut objects = Vec::new();
+    for (group, (&(backend, optimization), partition)) in
+        PROFILES.iter().zip(&partitions).enumerate()
+    {
+        if partition.count == 0 {
+            continue;
+        }
+        let included = |index: usize| usize::from(groups[index]) == group;
+        objects.push(match backend {
+            Backend::Cranelift => cranelift(ir, included, partition, optimization)?,
+            Backend::Llvm => {
+                #[cfg(feature = "llvm")]
+                {
+                    crate::llvm_backend::emit_partition(ir, included, partition, optimization)?
+                }
+                #[cfg(not(feature = "llvm"))]
+                return Err("LLVM backend requires the `llvm` feature".into());
+            }
+        });
     }
     Ok(objects)
 }
 
 fn cranelift(
     ir: &IrModule,
-    included: &[bool],
-    count: usize,
+    included: impl Fn(usize) -> bool,
+    partition: &Partition,
     optimization: Optimization,
 ) -> Result<Vec<u8>> {
     let mut module = ObjectModule::new(ObjectBuilder::new(
@@ -127,15 +172,11 @@ fn cranelift(
     let compare = module.declare_function("memcmp", Linkage::Import, &compare_signature)?;
     let streams = declare_streams(&mut module, &ir.streams)?;
     let allocator = declare_allocator(&mut module)?;
-    let imports = if count == included.len() {
-        HashSet::new()
-    } else {
-        direct_imports(ir, |index| included[index])
-    };
     let mut ids = vec![None; ir.functions.len()];
-    let mut signatures = Vec::with_capacity(count);
+    let mut signatures = Vec::with_capacity(partition.count);
     for (index, function) in ir.functions.iter().enumerate() {
-        if !included[index] && !imports.contains(&index) {
+        let define = included(index);
+        if !define && !partition.imports.contains(&index) {
             continue;
         }
         let mut signature = module.make_signature();
@@ -164,15 +205,15 @@ fn cranelift(
                 .returns
                 .push(AbiParam::new(ir_type(function.result)));
         }
-        let linkage = if !included[index] {
+        let linkage = if !define {
             Linkage::Import
-        } else if Some(index) == entry || count != included.len() {
+        } else if partition.exports.contains(&index) {
             Linkage::Export
         } else {
             Linkage::Local
         };
         ids[index] = Some(module.declare_function(&symbol(index, entry), linkage, &signature)?);
-        if included[index] {
+        if define {
             signatures.push((index, signature));
         }
     }
@@ -197,4 +238,41 @@ fn cranelift(
         module.clear_context(&mut context);
     }
     Ok(module.finish().emit()?)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn partitions_include_only_direct_cross_object_symbols_and_entry() {
+        let checked = segel_frontend::check(
+            r#"
+                fn leaf(x: i32) -> i32 = x + 1;
+                fn private_helper(x: i32) -> i32 = leaf(x) * 3;
+                fn kernel(x: i32) -> i32 = private_helper(x);
+                fn unused() -> i32 = 15;
+                pub fn main() -> i32 = kernel(13);
+            "#,
+        )
+        .unwrap();
+        let ir = crate::lower_to_ir(&checked).unwrap();
+        let mut options = BuildOptions::default();
+        for selected in ["kernel", "private_helper"] {
+            options
+                .function_backend
+                .insert(selected.into(), Backend::Llvm);
+        }
+        options
+            .function_optimization
+            .insert("leaf".into(), Optimization::None);
+        let (groups, plans) = plan(&ir, &options);
+        let partition = |function| &plans[usize::from(groups[function])];
+        assert_eq!(partition(0).exports, HashSet::from([0]));
+        assert!(partition(0).imports.is_empty());
+        assert_eq!(partition(1).exports, HashSet::from([2]));
+        assert_eq!(partition(1).imports, HashSet::from([0]));
+        assert_eq!(partition(4).exports, HashSet::from([4]));
+        assert_eq!(partition(4).imports, HashSet::from([2]));
+    }
 }

@@ -47,6 +47,12 @@ checked addresses, requires the owner to be live at each use, and checks
 for outstanding allocations at each return. Release is idempotent so that
 one scope exit can cover paths with and without an early `free`.
 
+Native compilation assigns verified functions to objects by backend and
+optimization level. A direct call across objects adds an import to the
+caller and an export to the callee's object. The program entry is also
+exported for the runtime. Private definitions remain available for
+optimization within their own object.
+
 Avoid a proliferation of default tuning levels. Provide one named optimized build configuration and an unoptimized validation/debug configuration over identical semantics. Interprocedural specialization, cross-package inlining, vector transformation, or richer IR require measured coverage, build-time/code-size budgets, and evidence that they improve the eligible workload with all safety checks retained. Begin with an empirical sensitivity study that adds and subtracts one pass at a time and records the affected functions. CPU or target features influence instruction selection and cost assumptions, never change whether safe code is valid. [Execution performance](execution-performance.md).
 
 Use verified IR invariants and semantic differential tests on checked graphs, unoptimized code, and optimized binaries. Use exhaustive small-width mathematical tests and fixed-width boundary suites for checked arithmetic, wrapping operations, and comparisons. At the first implementation milestone include an independent core evaluator and tests that compare its return, first trap class and site, and ordered host events against other execution paths. Fuzz program generation within the defined safe subset and minimize divergences. Check backend-lowering rules with exhaustive or solver-backed validation when the domain is tractable. Run costly validation in CI or development, outside the standard build path. Alive2 is a precedent for bounded LLVM translation validation and a possible verifier for LLVM-specific rules. Cranelift's instruction-selection research verifies selected upstream patterns and motivates testing Segel's adapter independently. [Alive2](https://github.com/AliveToolkit/alive2), [independent Cranelift instruction-selection validation](https://cfallin.org/pubs/asplos2024_veri_isle.pdf), [Csmith differential testing](https://www.flux.utah.edu/paper/yang-pldi11/).

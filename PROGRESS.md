@@ -165,6 +165,11 @@ The proof applies to single-element addresses in the same view. The
 verifier recomputes it and rejects annotations for wider word accesses,
 other views, and indices modified after the check.
 
+Shared native builds now plan imports and exports in one pass over direct
+calls across backend and optimization groups. Both adapters keep functions
+local to their object unless another group calls them or the function is
+the program entry. LLVM can discard a private helper after inlining it.
+
 ## Verified snapshot
 
 This research prototype accepts one `.sg` module or a closed local project. It supports fixed-width integers, booleans, unit, checked arithmetic, bit operations, integer conversions, explicit function signatures, contracts, and ordinary control flow. Fixed arrays, byte strings, slice parameters and ranged argument borrows support caller-owned buffers and endian word access. Copyable nested structs support by-value calls, field mutation, arrays and slice parameters. Nominal enums support scalar and payloadless-enum payloads, exhaustive matches, the prelude `Option` and `Result`, and `?` propagation. The reference evaluator and the Cranelift x86-64 backend use the same checked core.
