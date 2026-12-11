@@ -75,10 +75,32 @@ def workloads():
             return digest;
         }}
     """
+    groups, words = 8192, 64
+    arena_digest = sum(((group + index) & MASK16) ^ group
+                       for group in range(groups) for index in range(words))
+    arena = f"""
+        fn kernel() -> u64 {{
+            var digest: u64 = 0;
+            for (group in 0..{groups}usize) {{
+                with core::alloc({words * 2}) as bytes {{
+                    for (i in 0..{words}usize) {{
+                        let word = ((group + i) & 65535) as u16;
+                        core::store_le::<u16>(bytes, i * 2, word);
+                    }}
+                    for (i in 0..{words}usize) {{
+                        let word = core::load_le::<u16>(bytes, i * 2);
+                        digest += (word as u64) ^ (group as u64);
+                    }}
+                }}
+            }}
+            return digest;
+        }}
+    """
     return {
         "scalar": (scalar_source, scalar_result, "u32"),
         "fixed_frame": (frame, digest, "u64"),
         "packed_records": (packed, packed_digest, "u64"),
+        "scoped_arena": (arena, arena_digest, "u64"),
     }
 
 

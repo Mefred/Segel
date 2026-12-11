@@ -124,3 +124,30 @@ There were 12 paired blocks for `05e4766` and `258c28c` with Clang
 run. The measurements establish symbol visibility and a small size
 reduction. The build timing difference needs a quieter replicate.
 [Raw private-helper measurements](private-islands-258c28c.json).
+
+## Scoped allocation control
+
+The scoped-arena fixture allocates 8,192 byte buffers. Each scope stores
+64 words, reloads them in order, and releases the buffer. An independent
+Python sum specifies the expected digest. All six routes passed the
+oracle across 12 shuffled blocks pinned to CPU 8.
+
+| Route | Build median (ms) | Run median (ms) |
+| --- | ---: | ---: |
+| Established Cranelift | 13.40 | 24.17 |
+| Shared Cranelift | 13.58 | 24.46 |
+| Shared Cranelift, unoptimized | 13.27 | 24.97 |
+| LLVM | 44.33 | 22.33 |
+| LLVM, unoptimized | 33.56 | 26.13 |
+| LLVM kernel with Cranelift entry | 44.12 | 22.40 |
+
+The measured shared and established runtimes differ by 0.29 ms on this
+allocation-heavy case. The benchmark includes allocator and kernel
+costs and exercises normal scoped release.
+[Raw timings and counters](scoped-arena.json).
+
+```sh
+python3 benchmarks/hybrid/run.py --segel target/release/segel \
+  --compiler-revision "$(git rev-parse --short HEAD)" --workload scoped_arena \
+  --samples 12 --cpu 8 --perf --output /tmp/scoped-arena.json
+```
