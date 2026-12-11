@@ -57,3 +57,24 @@ python3 benchmarks/llm-devcost/generate_corpus.py \
 ```
 
 [Prompts, failed candidates, and oracle checks](../results/glm-53-flash-corpus.json).
+
+## Systems diagnostic and repair extension
+
+`train-systems-repairs.jsonl` adds eight trusted diagnostic and
+correction pairs. They cover integer narrowing, immutable storage,
+overlapping exclusive loans, moved values, result construction,
+total function contracts, released buffers, and endian word types.
+The exporter verifies the rejected compiler rule and checks the repaired
+program's independently specified result against the evaluator, both
+interpreter modes, and three native routes. This brings the two
+training extensions and training seed to 21 records. The three
+evaluation records and hosted holdouts stay separate.
+
+```sh
+cargo build --release --locked -p segel --features llvm
+python3 benchmarks/llm-devcost/corpus.py --segel target/release/segel \
+  --compiler-revision "$(git rev-parse --short HEAD)" --systems-repairs \
+  --out /tmp/segel-repair-corpus
+```
+
+[Verification manifest](systems-repair-verification.json)
