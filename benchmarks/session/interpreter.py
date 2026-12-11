@@ -64,7 +64,6 @@ def check_batch(reply, cases):
 
 def measure(args, label, cases, directory):
     driver = directory / "driver.sg"
-    native = directory / "driver"
     statements = []
     for item in cases:
         rounds, seed = item["args"]
@@ -73,7 +72,6 @@ def measure(args, label, cases, directory):
     source = KERNEL + "pub fn main() -> i32 {\n" + "\n".join(statements) + "\n    return 0;\n}\n"
     driver.write_text(source)
     request = {"function": "checksum", "cases": cases}
-    build = [args.segel, "build", "--shared-ir", driver, "-o", native]
     check = lambda wire: check_batch(json.loads(wire), cases)
 
     open_start = time.perf_counter_ns()
@@ -123,26 +121,35 @@ def measure(args, label, cases, directory):
         init["first_optimized"] = session_test(True)
         before = memory_and_cpu(session.pid)
 
-        def build_and_run():
+        def build_and_run(backend):
+            native = directory / backend
             native.unlink(missing_ok=True)
+            flag = "--shared-ir" if backend == "cranelift" else "--backend=llvm"
+            build = [args.segel, "build", flag, driver, "-o", native]
             compiled = process(build, lambda stdout: equal(stdout, b""))
             executed = process([native], lambda stdout: equal(stdout, b""))
+            digest = hashlib.sha256(native.read_bytes()).hexdigest()
+            assert hashes.setdefault(backend, digest) == digest, backend
             return {"wall_ns": compiled["wall_ns"] + executed["wall_ns"],
                     "build": compiled, "run": executed, "executable_bytes": native.stat().st_size}
 
-        build_and_run()
+        hashes = {}
+        build_and_run("cranelift")
         lanes = {
             "reference_cli": lambda: process(
                 [args.segel, "eval", driver], lambda out: equal(out, b"0\n"),
-                allow_model_limit=label == "batch_heavy",
+                allow_model_limit=label == "batch_heavy" or args.crossover,
             ),
             "plain_cli": lambda: process([args.segel, "test-ir", driver], check, body(request)),
             "plain_session": lambda: session_test(False),
             "optimized_session": lambda: session_test(True),
             "observed_session": lambda: session_test(True, {"trace_limit": 16, "coverage": True}),
-            "native_build_and_run": build_and_run,
-            "native_run": lambda: process([native], lambda stdout: equal(stdout, b"")),
+            "native_build_and_run": lambda: build_and_run("cranelift"),
+            "native_run": lambda: process([directory / "cranelift"], lambda stdout: equal(stdout, b"")),
         }
+        if args.crossover:
+            build_and_run("llvm")
+            lanes["llvm_build_and_run"] = lambda: build_and_run("llvm")
         if args.repair_feedback:
             lanes["full_repair_feedback"] = lambda: repair_test(False)
             lanes["first_failure_feedback"] = lambda: repair_test(True)
@@ -163,7 +170,7 @@ def measure(args, label, cases, directory):
         else:
             print(f"{label}/{lane}: {values[0]['error']}")
     return {"cases": cases, "program": source, "initialization": init, "session_before": before,
-            "session_after": after, "results": timings}
+            "session_after": after, "executable_sha256": hashes, "results": timings}
 
 
 def equal(actual, expected):
@@ -177,6 +184,8 @@ def main():
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--samples", type=int, default=16)
     parser.add_argument("--repair-feedback", action="store_true")
+    parser.add_argument("--crossover", action="store_true",
+                        help="sweep batch size in iterations with shared Cranelift and LLVM")
     parser.add_argument("--cpu", type=int, default=min(os.sched_getaffinity(0)))
     args = parser.parse_args()
     if args.samples < 1:
@@ -188,6 +197,11 @@ def main():
         "batch_long": [case(128 + i, 123 + i) for i in range(32)],
         "batch_heavy": [case(1024 + i, 123 + i) for i in range(32)],
     }
+    if args.crossover:
+        workloads = {"single_short": workloads["single_short"], **{
+            f"batch_{rounds}": [case(rounds, 123 + index) for index in range(32)]
+            for rounds in (128, 512, 2048, 8192, 16384)
+        }}
     with tempfile.TemporaryDirectory(prefix="segel-interpreter-") as staging:
         results = {name: measure(args, name, cases, Path(staging)) for name, cases in workloads.items()}
     args.output.write_text(json.dumps({

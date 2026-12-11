@@ -222,3 +222,34 @@ python3 benchmarks/session/dependency_graph.py --segel target/release/segel \
   --compiler-revision "$(git rev-parse --short HEAD)" --named-body \
   --functions 1000 10000 100000 --samples 17 --cpu 8 --output /tmp/discovery.json
 ```
+
+## Interpreter and native crossover
+
+The checksum sweep holds the kernel and Python oracle constant and
+increases the number of loop iterations per batch. Twelve shuffled
+blocks use CPU 8. Each native build compiles the same checksum and a
+driver that checks every answer. Repeated builds have verified hashes.
+The interpreter column uses an already-open optimized session.
+
+| Total iterations | Persistent IR (ms) | Shared Cranelift build + run (ms) | LLVM build + run (ms) | Existing Cranelift executable (ms) |
+| ---: | ---: | ---: | ---: | ---: |
+| 8 | 0.061 | 13.81 | 38.18 | 1.34 |
+| 4,096 | 1.00 | 15.10 | 73.15 | 1.33 |
+| 16,384 | 4.02 | 16.28 | 78.25 | 1.38 |
+| 65,536 | 13.65 | 15.80 | 74.38 | 1.43 |
+| 262,144 | 52.98 | 16.17 | 74.55 | 1.73 |
+| 524,288 | 114.57 | 17.26 | 79.90 | 2.18 |
+
+The measured crossover for a fresh shared Cranelift build falls between
+65,536 and 262,144 iterations. The comparable whole-LLVM crossover
+falls between 262,144 and 524,288. Session startup added about 1 ms
+on these sources. The reference CLI exhausted its fuel at the largest
+batch, so its failed attempts are recorded and the Python oracle
+validates the other routes. Loop shape and existing build artifacts
+affect the crossover. [Raw timing samples](results/native-crossover.json).
+
+```sh
+python3 benchmarks/session/interpreter.py --segel target/release/segel \
+  --compiler-revision "$(git rev-parse --short HEAD)" --crossover \
+  --cpu 8 --samples 12 --output /tmp/native-crossover.json
+```
