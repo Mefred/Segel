@@ -83,6 +83,36 @@ accounts for the gap to same-width edits.
 [length-changing edits](results/dependency-width-f1869d0.json),
 [same-width control](results/dependency-same-f1869d0.json).
 
+## Nominal project body edits
+
+The nominal fixture uses the same cross-module call chain and local call
+trees. Each library module declares a distinct `Sample` struct, and its
+local calls pass that type. The leaf edit alternates `1` and `12`.
+Every project starts with a root probe through the interpreter and
+checks the changed answer at the final revision.
+
+| Functions | Earlier median edit (ms) | Incremental median edit (ms) | Bodies checked per edit, before / after |
+| ---: | ---: | ---: | ---: |
+| 1,000 | 3.744 | 0.028 | 1,000 / 1 |
+| 10,000 | 40.039 | 0.239 | 10,000 / 1 |
+| 100,000 | 483.524 | 2.846 | 100,000 / 1 |
+
+At 100,000 functions, process CPU across the 11 edits fell from 5.50 s
+to 0.08 s. Peak session RSS fell from 537 MiB to 284 MiB, and the first
+probe after editing took 0.314 ms compared with 234.92 ms. The baseline
+cold open was 404 ms and the new cold open was 590 ms. Each cold figure
+comes from one process while a local Ollama experiment was active.
+Both release builds used Rust 1.99.0 and the LLVM feature. Measurements
+ran on CPU 0 of an Intel Core Ultra 5 125H.
+[Baseline at `f10b118`](results/nominal-before-f10b118.json),
+[incremental run at `05e4766`](results/nominal-after-05e4766.json).
+
+```sh
+python3 benchmarks/session/dependency_graph.py --segel target/release/segel \
+  --compiler-revision "$(git rev-parse HEAD)" --nominal --variable-width \
+  --samples 11 --cpu 0 --output /tmp/segel-nominal.json
+```
+
 ## Direct interpreter batches
 
 `interpreter.py` compares fresh evaluator and interpreter processes, a
