@@ -84,3 +84,23 @@ uncertain. LLVM and the mixed builds retired essentially the same number
 of instructions on both revisions.
 [Before samples](bounds-before-4408f0f.json),
 [after samples](bounds-after-40bfe79.json).
+
+## One LLVM island in a large module
+
+`islands.py` selects one function for LLVM and checks the linked program's
+answer. The kernel calls one Cranelift function and is called from the
+Cranelift entry point. The other declarations are unrelated. A wrapper
+records the byte count of the exact LLVM file handed to Clang. The same
+wrapper runs in both lanes.
+
+| Checked functions | LLVM input before / after (bytes) | Median build before / after (ms) |
+| ---: | ---: | ---: |
+| 1,000 | 31,573 / 743 | 44.40 / 42.67 |
+| 10,000 | 319,573 / 743 | 199.53 / 186.77 |
+
+These are 12 paired blocks on CPU 0, with `b932478` before and
+`dec5e91` after. An earlier run reused the same Cargo target directory
+for both source trees and measured duplicate binaries. The reported run
+used an isolated target directory for the second revision and records
+both executable hashes. The frontend and Cranelift still compile the
+whole module in this profile. [Raw island measurements](islands-dec5e91.json).
