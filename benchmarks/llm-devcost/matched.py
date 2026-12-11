@@ -368,6 +368,8 @@ def main():
     parser.add_argument("--seed", type=int, default=1729)
     parser.add_argument("--temperature", type=float, default=0.15)
     parser.add_argument("--timeout", type=int, default=120)
+    parser.add_argument("--transport-timeout-budget", type=int, default=1,
+                        help="stop after this many hosted request timeouts across independent trials")
     parser.add_argument("--max-output", type=int, default=384)
     parser.add_argument("--named-body", action="store_true",
                         help="send revisioned whole-body edits by function name")
@@ -390,7 +392,7 @@ def main():
         if args.model is not None:
             parser.error("use --opencode-model to select the OpenCode model")
         args.model = args.opencode_model
-    elif args.opencode_history or args.provider_retries:
+    elif args.opencode_history or args.provider_retries or args.transport_timeout_budget != 1:
         parser.error("OpenCode options require --opencode")
     else:
         args.model = args.model or "qwen2.5-coder:3b"
@@ -399,7 +401,8 @@ def main():
     if args.vm_example and args.corpus != "vm":
         parser.error("--vm-example requires the VM corpus")
     args.grammar = Path(__file__).with_name("scalar-body.gbnf").read_text()
-    if min(args.tasks, args.trials, args.attempts, args.timeout, args.threads, args.max_output) < 1:
+    if min(args.tasks, args.trials, args.attempts, args.timeout, args.threads,
+           args.max_output, args.transport_timeout_budget) < 1:
         parser.error("task, trial, attempt, timeout, thread and output limits must be positive")
     if any(target_lane(lane) == "rust" for lane in args.workflow):
         rustc = Path(subprocess.check_output(["rustup", "which", "rustc"], text=True).strip())
@@ -444,6 +447,7 @@ def main():
         metadata.update(provider="opencode", provider_config={**opencode_provider.CONFIG,
                         "model": args.model, "small_model": args.model},
                         opencode_history=args.opencode_history, provider_retries=args.provider_retries,
+                        transport_timeout_budget=args.transport_timeout_budget,
                         experiment_date=time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()))
     control_sources = {
         "segel": HEADER + "= x + y;",
@@ -485,6 +489,7 @@ def main():
         metadata["llama_url"] = args.llama_url
         metadata["grammar"] = args.grammar if "segel-grammar" in args.workflow else None
     order = random.Random(args.seed)
+    transport_timeouts = 0
     task_sets = {"scalar": corpus, "vm": vm_maintenance.corpus, "records": packed_records.corpus}
     tasks = task_sets[args.corpus](args.seed)
     for name, spec, cases in list(tasks)[:args.tasks]:
@@ -502,7 +507,12 @@ def main():
                 print(f"{name}/{workflow}/{repetition}: {measured['solved']} in {len(measured['attempts'])} attempts", flush=True)
                 save_report(args.out, report)
                 if args.opencode and not measured["attempts"][-1]["generation"]["ok"]:
-                    report["stopped"] = measured["attempts"][-1]["generation"]["failure"]
+                    failure = measured["attempts"][-1]["generation"]["failure"]
+                    if failure == "timeout":
+                        transport_timeouts += 1
+                        if transport_timeouts < args.transport_timeout_budget:
+                            continue
+                    report["stopped"] = failure
                     save_report(args.out, report)
                     return
 

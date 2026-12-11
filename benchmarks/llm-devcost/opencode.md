@@ -239,3 +239,20 @@ difference. The paired runs use one hosted model alias and one host.
 [Offline replay](results/glm-53-flash-statement-replay.json) ·
 [Initial pilot](results/glm-53-flash-statement-transport.json) ·
 [Repeated trials](results/glm-53-flash-statement-repeat.json)
+
+## Packed-record pilot interruptions
+
+The first packed-record run stopped on its third recorded trial when
+the statement-only request timed out. Rust source and focused Segel
+had both validated the segment-window task. The harness now accepts
+a bounded `--transport-timeout-budget` for proceeding to independent
+trials after a deadline. The default still stops after one timeout.
+Rate limits and other transport failures still stop the run.
+
+The follow-up was interrupted after four validated trials. All three
+workflows passed segment-window validation and Rust passed the
+polynomial-update task. The in-flight request was cancelled before
+its usage could be recorded. The two partial runs give no matched
+aggregate for the packed-record corpus.
+[First run](results/glm-53-flash-packed-records-timeout.json) ·
+[Interrupted follow-up](results/glm-53-flash-packed-records-interrupted.json)
