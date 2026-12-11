@@ -503,6 +503,47 @@ impl Workspace {
         })
     }
 
+    /// Refresh a validation module from this workspace after body-only changes.
+    /// Callers supply every changed body since they obtained the module. An
+    /// interface or type addition requires a new validation module.
+    pub fn refresh_validation_bodies(
+        &self,
+        module: &mut Module,
+        changed: &BTreeSet<String>,
+    ) -> Result<Vec<usize>> {
+        if self.open_holes != 0 {
+            return Err(Failure::new("unresolved_holes"));
+        }
+        if module.program.functions.len() != self.functions.len()
+            || module.program.structs.len() != self.types.len()
+        {
+            return Err(Failure::new("shape_changed"));
+        }
+        let mut updates = Vec::with_capacity(changed.len());
+        for id in changed {
+            let index = module
+                .symbols
+                .binary_search_by(|symbol| symbol.name.cmp(id))
+                .map_err(|_| Failure::in_function("unknown_function", id))?;
+            let state = self.function_state(id)?;
+            let (syntax, _) = adapter::function(&state.function, self.types.len())
+                .map_err(|error| Failure::rejected(id, error))?;
+            let (name_span, body_span) = (syntax.span, syntax.body_span);
+            let function = module
+                .check_graph_body(syntax)
+                .map_err(|error| Failure::rejected(id, error))?;
+            updates.push((index, function, name_span, body_span));
+        }
+        let mut indices = Vec::with_capacity(updates.len());
+        for (index, function, name_span, body_span) in updates {
+            module.program.functions[index] = function;
+            module.symbols[index].name_span = name_span;
+            module.symbols[index].body_span = body_span;
+            indices.push(index);
+        }
+        Ok(indices)
+    }
+
     fn function_state(&self, id: &str) -> Result<&FunctionState> {
         self.functions
             .get(id)

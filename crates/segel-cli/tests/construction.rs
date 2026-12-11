@@ -63,6 +63,15 @@ fn shared_ir_batches_follow_published_graph_revisions() {
             "arguments":[{"kind":"int","value":["i32",5]}],
             "expected":{"kind":"int","value":["i32",7]}
         }]}),
+        json!({"revision":3,"op":"apply","edits":[
+            {"op":"declare","interface":{"id":"caller","parameters":[],"result":"i32"}},
+            {"op":"fill_source","function":"caller","hole":"body","source":"decode(5)"}
+        ]}),
+        json!({"revision":4,"op":"test_ir","function":"caller","cases":[{}]}),
+        json!({"revision":4,"op":"test_ir","function":"caller","optimized":true,"cases":[{}]}),
+        replace(4, "x * 9"),
+        json!({"revision":5,"op":"test_ir","function":"caller","cases":[{}]}),
+        json!({"revision":5,"op":"test_ir","function":"caller","optimized":true,"cases":[{}]}),
     ]);
     assert_eq!(replies[1]["error"]["code"], "unresolved_holes");
     let returned = |index: usize| replies[index]["result"]["cases"][0]["result"].clone();
@@ -76,6 +85,12 @@ fn shared_ir_batches_follow_published_graph_revisions() {
         assert_eq!(returned(index), value(7), "{}", replies[index]);
     }
     assert_eq!(replies[11]["result"]["assertions_passed"], 1);
+    for index in [13, 14] {
+        assert_eq!(returned(index), value(7), "{}", replies[index]);
+    }
+    for index in [16, 17] {
+        assert_eq!(returned(index), value(45), "{}", replies[index]);
+    }
 }
 
 #[test]

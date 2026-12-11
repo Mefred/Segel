@@ -1,5 +1,5 @@
 use std::{
-    cell::OnceCell,
+    collections::BTreeSet,
     fs::{self, File},
     io::{self, BufRead, Read, Write},
     path::Path,
@@ -82,15 +82,40 @@ impl From<Failure> for RequestError {
     }
 }
 
+struct CheckedInterpreter {
+    module: Module,
+    engines: Engines,
+}
+
+impl CheckedInterpreter {
+    fn new(workspace: &Workspace) -> Result<Self, RequestError> {
+        let module = workspace.validation_module()?;
+        let engines = Engines::new(&module).map_err(|message| RequestError::Interpreter {
+            code: "ir_unavailable",
+            message,
+        })?;
+        Ok(Self { module, engines })
+    }
+
+    fn refresh(&mut self, workspace: &Workspace, changed: &BTreeSet<String>) -> bool {
+        workspace
+            .refresh_validation_bodies(&mut self.module, changed)
+            .is_ok_and(|indices| {
+                self.engines
+                    .refresh(&self.module, indices.into_iter(), false)
+                    .is_ok()
+            })
+    }
+}
+
 pub(crate) fn serve(input: impl BufRead, output: impl Write) -> io::Result<()> {
     let mut workspace = Workspace::default();
-    let mut interpreter = OnceCell::new();
+    let mut interpreter = None;
     serve_frames(input, output, |frame| {
-        let revision = workspace.summary().revision;
         let response = match frame {
             Some(frame) => match serde_json::from_slice::<Request>(frame) {
                 Ok(request) if request.protocol == PROTOCOL => {
-                    dispatch(request, &mut workspace, &interpreter)
+                    dispatch(request, &mut workspace, &mut interpreter)
                         .map(|result| json!({"status": "ok", "result": result}))
                         .unwrap_or_else(|error| json!({"status": "error", "error": error}))
                 }
@@ -99,13 +124,9 @@ pub(crate) fn serve(input: impl BufRead, output: impl Write) -> io::Result<()> {
             },
             None => transport_error("request_too_large"),
         };
-        let current_revision = workspace.summary().revision;
-        if current_revision != revision {
-            interpreter.take();
-        }
         let mut response = response;
         response["protocol"] = json!(PROTOCOL);
-        response["revision"] = json!(current_revision);
+        response["revision"] = json!(workspace.summary().revision);
         response
     })
 }
@@ -117,12 +138,36 @@ fn transport_error(code: &str) -> Value {
 fn dispatch(
     request: Request,
     workspace: &mut Workspace,
-    interpreter: &OnceCell<Engines>,
+    interpreter: &mut Option<CheckedInterpreter>,
 ) -> Result<Value, RequestError> {
     workspace.expect_revision(request.revision)?;
     Ok(match request.command {
-        Command::Open { snapshot } => json!(workspace.open(request.revision, snapshot)?),
-        Command::Apply { edits } => json!(workspace.apply(request.revision, edits)?),
+        Command::Open { snapshot } => {
+            let summary = workspace.open(request.revision, snapshot)?;
+            *interpreter = None;
+            json!(summary)
+        }
+        Command::Apply { edits } => {
+            let changed: Option<BTreeSet<_>> = interpreter.as_ref().and_then(|_| {
+                edits
+                    .iter()
+                    .map(|edit| match edit {
+                        Edit::ReplaceBody { function, .. }
+                        | Edit::Fill { function, .. }
+                        | Edit::FillSource { function, .. } => Some(function.clone()),
+                        Edit::Declare { .. } | Edit::DeclareStruct { .. } => None,
+                    })
+                    .collect()
+            });
+            let summary = workspace.apply(request.revision, edits)?;
+            if summary.revision != request.revision
+                && let Some(cached) = interpreter
+                && !changed.is_some_and(|changed| cached.refresh(workspace, &changed))
+            {
+                *interpreter = None;
+            }
+            json!(summary)
+        }
         Command::InspectStruct { structure } => json!(workspace.inspect_struct(structure)?),
         Command::Inspect { function } => json!(workspace.inspect(&function)?),
         Command::Context {
@@ -137,24 +182,18 @@ fn dispatch(
             boundaries,
         } => probe::check(workspace, &function, cases, boundaries)?,
         Command::TestIr { batch } => {
-            let engines = match interpreter.get() {
-                Some(engines) => engines,
-                None => {
-                    let module = workspace.validation_module()?;
-                    let engines =
-                        Engines::new(&module).map_err(|message| RequestError::Interpreter {
-                            code: "ir_unavailable",
-                            message,
-                        })?;
-                    interpreter.get_or_init(|| engines)
-                }
+            let cached = match interpreter {
+                Some(cached) => cached,
+                None => interpreter.insert(CheckedInterpreter::new(workspace)?),
             };
-            let (_, result) = engines
-                .run(batch)
-                .map_err(|message| RequestError::Interpreter {
-                    code: "invalid_ir_test",
-                    message,
-                })?;
+            let (_, result) =
+                cached
+                    .engines
+                    .run(batch)
+                    .map_err(|message| RequestError::Interpreter {
+                        code: "invalid_ir_test",
+                        message,
+                    })?;
             result
         }
         Command::Validate => json!(workspace.summary()),

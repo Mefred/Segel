@@ -70,6 +70,15 @@ struct Update {
 }
 
 impl Module {
+    pub(crate) fn check_graph_body(&self, function: parse::Function<'_>) -> Result<Function> {
+        let lookup = self.body_lookup.get_or_init(|| BodyLookup::new(self));
+        let signature = |name: &str| {
+            let index = lookup.local.get("")?.get(name)?;
+            lookup.signatures.get(*index)
+        };
+        check::recheck(function, &signature, &self.program, None)
+    }
+
     /// Check and replace function bodies in declaration order. Each
     /// candidate contains the complete declaration at its new source offset.
     /// Inapplicable edits leave the project available for a full check.
