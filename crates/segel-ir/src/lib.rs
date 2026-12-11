@@ -179,6 +179,12 @@ pub enum Instruction {
         function: Func,
         arguments: Vec<Value>,
     },
+    /// Return a wide struct into a frame local after the call succeeds.
+    CallInto {
+        slot: usize,
+        function: Func,
+        arguments: Vec<Value>,
+    },
     /// Transfer a prefix of the byte view and return the host result.
     StreamIo {
         dest: Value,
@@ -288,12 +294,20 @@ impl Instruction {
             | ArrayEqual { dest, .. } => Some(dest),
             WriteLocal { .. }
             | WriteField { .. }
+            | CallInto { .. }
             | Release { .. }
             | Guard { .. }
             | Store { .. }
             | Fill { .. }
             | InitArray { .. }
             | InitBytes { .. } => None,
+        }
+    }
+
+    pub fn called_function(&self) -> Option<Func> {
+        match *self {
+            Self::Call { function, .. } | Self::CallInto { function, .. } => Some(function),
+            _ => None,
         }
     }
 }

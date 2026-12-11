@@ -79,12 +79,9 @@ pub fn emit(arguments: &[OsString]) -> Result<(), u8> {
                 .blocks
                 .iter()
                 .flat_map(|block| &block.instructions)
-                .filter_map(|instruction| match instruction {
-                    Inst::Call { function, .. } if function.0 as usize != target => {
-                        Some(function.0)
-                    }
-                    _ => None,
-                })
+                .filter_map(Inst::called_function)
+                .map(|callee| callee.0)
+                .filter(|&callee| callee as usize != target)
                 .collect();
             output["callees"] = Value::Array(callees.into_iter().map(|id| {
                 let function = &ir.functions[id as usize];
@@ -252,6 +249,11 @@ fn write_function(out: &mut String, ir: &IrModule, index: usize, function: &IrFu
                     function,
                     ref arguments,
                     ..
+                }
+                | Inst::CallInto {
+                    function,
+                    ref arguments,
+                    ..
                 } => {
                     let args = arguments
                         .iter()
@@ -259,7 +261,11 @@ fn write_function(out: &mut String, ir: &IrModule, index: usize, function: &IrFu
                         .collect::<Vec<_>>()
                         .join(", ");
                     let name = &ir.functions[function.0 as usize].name;
-                    writeln!(out, "call @{} {name}({args})", function.0)
+                    if let Inst::CallInto { slot, .. } = *instruction {
+                        writeln!(out, "call @{} {name}({args}) -> l{slot}", function.0)
+                    } else {
+                        writeln!(out, "call @{} {name}({args})", function.0)
+                    }
                 }
                 Inst::StreamIo {
                     capability, buffer, ..

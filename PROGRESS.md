@@ -138,6 +138,10 @@ Field reads and writes on memory-backed structs now use one verified path
 to the selected field. A compound update reads the old field before
 evaluating its right-hand side, and writing one field leaves the other
 bytes alone. A read of a nested struct still captures a value snapshot.
+Assignments from wide struct calls now use the destination local as the
+return slot. Arguments still finish evaluation and capture any required
+snapshots before the call. Mixed calls and self-assignment exercise the
+same ABI, and the verifier checks the destination layout.
 
 Scalar body edits in a session can now grow or shrink without rechecking
 untouched functions. The transaction checks changed bodies before publishing

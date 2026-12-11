@@ -53,10 +53,8 @@ fn callees(function: &IrFunction) -> impl Iterator<Item = usize> {
         .blocks
         .iter()
         .flat_map(|block| &block.instructions)
-        .filter_map(|instruction| match instruction {
-            Instruction::Call { function, .. } => Some(function.0 as usize),
-            _ => None,
-        })
+        .filter_map(Instruction::called_function)
+        .map(|callee| callee.0 as usize)
 }
 
 #[cfg(feature = "llvm")]

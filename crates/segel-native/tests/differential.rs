@@ -2229,9 +2229,21 @@ fn shared_nested_struct_snapshots_survive_moves_and_mixed_abi() {
                 last = item;
             }
             assert(last.amount.value == 9);
+            let keep = last;
+            last = advance(1, 2, 3, 4, 5, last, 2);
+            assert(keep.amount.value == 9 && last.amount.value == 11);
             return 42;
         }
     "#;
+    let checked = segel_frontend::check(source).unwrap();
+    let ir = segel_native::lower_to_ir(&checked).unwrap();
+    assert!(
+        ir.functions[checked.entry().unwrap()]
+            .blocks
+            .iter()
+            .flat_map(|block| &block.instructions)
+            .any(|inst| matches!(inst, segel_ir::Instruction::CallInto { .. }))
+    );
     let mut profiles = shared_profiles();
     if cfg!(feature = "llvm") {
         for name in ["new_packet", "advance", "adjust", "main"] {

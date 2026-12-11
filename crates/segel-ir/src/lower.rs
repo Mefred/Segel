@@ -586,16 +586,7 @@ impl<'a> Lower<'a> {
                 function,
                 arguments,
             } => {
-                let mut values = Vec::with_capacity(arguments.len());
-                for argument in arguments {
-                    values.push(match argument {
-                        Argument::Scalar(expr) => self.expr(expr)?,
-                        Argument::Borrow { borrow } => self.borrow(borrow)?,
-                        Argument::Stream { stream } => {
-                            self.streams[*stream as usize].expect("checked stream capability")
-                        }
-                    });
-                }
+                let arguments = self.call_arguments(arguments)?;
                 let ty = self.program.functions[*function].result;
                 if !self.is_register(ty) {
                     return Err(self.unsupported("unpacked aggregate call results"));
@@ -604,7 +595,7 @@ impl<'a> Lower<'a> {
                 self.emit(Inst::Call {
                     dest,
                     function: Func(*function as u32),
-                    arguments: values,
+                    arguments,
                 });
                 dest
             }
@@ -715,6 +706,19 @@ impl<'a> Lower<'a> {
                 self.variant_payload(input, 0)
             }
         })
+    }
+
+    fn call_arguments(&mut self, arguments: &[Argument]) -> Result<Vec<Value>> {
+        arguments
+            .iter()
+            .map(|argument| match argument {
+                Argument::Scalar(expr) => self.expr(expr),
+                Argument::Borrow { borrow } => self.borrow(borrow),
+                Argument::Stream { stream } => {
+                    Ok(self.streams[*stream as usize].expect("checked stream capability"))
+                }
+            })
+            .collect()
     }
 
     fn pack_variant(&mut self, ty: Type, tag: u32, payload: Option<Value>) -> Value {
@@ -867,8 +871,25 @@ impl<'a> Lower<'a> {
                 self.expr(value)?;
             }
             StmtKind::Set { slot, value } => {
-                let value = self.expr(value)?;
-                self.emit(Inst::WriteLocal { slot: *slot, value });
+                let ty = self.locals[*slot];
+                if let ExprKind::Call {
+                    function,
+                    arguments,
+                } = &value.kind
+                    && self
+                        .struct_type(ty)
+                        .is_some_and(|layout| layout.packed_size().is_none())
+                {
+                    let arguments = self.call_arguments(arguments)?;
+                    self.emit(Inst::CallInto {
+                        slot: *slot,
+                        function: Func(*function as u32),
+                        arguments,
+                    });
+                } else {
+                    let value = self.expr(value)?;
+                    self.emit(Inst::WriteLocal { slot: *slot, value });
+                }
             }
             StmtKind::If {
                 condition,

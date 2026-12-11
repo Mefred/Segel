@@ -659,9 +659,14 @@ impl<'a> Verifier<'a> {
                 self.expect_type(dest, Scalar(ty))
             }
             Inst::Call {
-                dest,
                 function,
                 ref arguments,
+                ..
+            }
+            | Inst::CallInto {
+                function,
+                ref arguments,
+                ..
             } => {
                 let callee = self
                     .module
@@ -675,7 +680,20 @@ impl<'a> Verifier<'a> {
                 for (&arg, &parameter) in arguments.iter().zip(&callee.parameters) {
                     self.operand_type(arg, parameter_type(parameter))?;
                 }
-                self.expect_type(dest, Scalar(callee.result))
+                match *instruction {
+                    Inst::Call { dest, .. } => self.expect_type(dest, Scalar(callee.result)),
+                    Inst::CallInto { slot, .. } => {
+                        self.require(
+                            self.module.indirect_struct(callee.result).is_some(),
+                            "call destination requires a wide struct result",
+                        )?;
+                        self.require(
+                            self.local(slot)? == Scalar(callee.result),
+                            "call destination disagrees with the result type",
+                        )
+                    }
+                    _ => unreachable!(),
+                }
             }
             Inst::StreamIo {
                 dest,
@@ -876,7 +894,7 @@ impl<'a> Verifier<'a> {
                     }
                 }
                 let write = match *inst {
-                    Inst::WriteLocal { slot, .. } => Some(slot),
+                    Inst::WriteLocal { slot, .. } | Inst::CallInto { slot, .. } => Some(slot),
                     Inst::Fill { array, .. }
                     | Inst::InitArray { array, .. }
                     | Inst::InitBytes { array, .. } => Some(locals + array),
@@ -1069,6 +1087,34 @@ mod tests {
         assert_eq!(
             leak.verify().unwrap_err().message,
             "return leaves a live allocation"
+        );
+    }
+
+    #[test]
+    fn call_into_requires_a_local_with_the_callee_layout() {
+        let mut module = lowered(
+            r#"
+            struct Pair { first: u64, second: u64 }
+            fn pair() -> Pair = Pair { first: 1, second: 2 };
+            fn main() -> i32 {
+                let code = 0;
+                let value = pair();
+                return code + value.second as i32;
+            }
+        "#,
+        );
+        let slot = module.functions[1].blocks[0]
+            .instructions
+            .iter_mut()
+            .find_map(|instruction| match instruction {
+                Inst::CallInto { slot, .. } => Some(slot),
+                _ => None,
+            })
+            .unwrap();
+        *slot = 0;
+        assert_eq!(
+            module.verify().unwrap_err().message,
+            "call destination disagrees with the result type"
         );
     }
 

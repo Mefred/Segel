@@ -301,11 +301,17 @@ fn has_extra_word(ty: ValueType) -> bool {
     matches!(ty, ValueType::View(_) | ValueType::Scalar(Type::Enum(_)))
 }
 
+#[derive(Clone, Copy)]
+enum ReturnTo {
+    Register(Value),
+    Local(usize),
+}
+
 struct Frame {
     function: usize,
     block: usize,
     pc: usize,
-    return_to: Option<Value>,
+    return_to: Option<ReturnTo>,
     registers: Vec<u64>,
     locals: Vec<u64>,
     extra: Vec<u64>,
@@ -318,7 +324,7 @@ impl Frame {
         function: usize,
         code: &IrFunction,
         layout: &FrameLayout,
-        return_to: Option<Value>,
+        return_to: Option<ReturnTo>,
         memory: &mut Vec<u8>,
     ) -> Self {
         let memory_base = memory.len();
@@ -715,12 +721,20 @@ impl Interpreter {
             }
             if let Some(inst) = block.instructions.get(pc) {
                 frame.pc += 1;
-                if let Instruction::Call {
-                    dest,
-                    function,
-                    arguments,
-                } = inst
-                {
+                let call = match inst {
+                    Instruction::Call {
+                        dest,
+                        function,
+                        arguments,
+                    } => Some((ReturnTo::Register(*dest), function, arguments)),
+                    Instruction::CallInto {
+                        slot,
+                        function,
+                        arguments,
+                    } => Some((ReturnTo::Local(*slot), function, arguments)),
+                    _ => None,
+                };
+                if let Some((dest, function, arguments)) = call {
                     if depth >= limits.max_depth {
                         if OBSERVE {
                             observer.failure(frame, &self.module, pc, memory);
@@ -743,7 +757,7 @@ impl Interpreter {
                         callee,
                         &self.module.functions[callee],
                         layout,
-                        Some(*dest),
+                        Some(dest),
                         memory,
                     );
                     for (index, &value) in arguments.iter().enumerate() {
@@ -855,22 +869,38 @@ impl Interpreter {
                     stack.pop();
                     if let Some(dest) = return_to {
                         let caller = stack.last_mut().unwrap();
-                        let result = if let Some(record) = indirect {
-                            caller.snapshot(
-                                &layouts[caller.function],
-                                dest,
-                                result as usize,
-                                record.size as usize,
-                                memory,
-                            )
-                        } else {
-                            result
-                        };
-                        memory.truncate(memory_base);
-                        caller.set(dest, result);
-                        if let Some(tag) = tag {
-                            caller.set_extra(dest, tag);
+                        match dest {
+                            ReturnTo::Register(dest) => {
+                                let result = if let Some(record) = indirect {
+                                    caller.snapshot(
+                                        &layouts[caller.function],
+                                        dest,
+                                        result as usize,
+                                        record.size as usize,
+                                        memory,
+                                    )
+                                } else {
+                                    result
+                                };
+                                caller.set(dest, result);
+                                if let Some(tag) = tag {
+                                    caller.set_extra(dest, tag);
+                                }
+                            }
+                            ReturnTo::Local(slot) => {
+                                let source = result as usize;
+                                let size =
+                                    indirect.expect("verified wide struct return").size as usize;
+                                memory.copy_within(
+                                    source..source + size,
+                                    caller.locals[slot] as usize,
+                                );
+                                if OBSERVE {
+                                    observer.write_local(slot);
+                                }
+                            }
                         }
+                        memory.truncate(memory_base);
                     } else {
                         if let Some(layout) = self.module.struct_type(code.result) {
                             let word = result.to_le_bytes();
@@ -1284,6 +1314,7 @@ fn execute(
             return Ok(());
         }
         Instruction::Call { .. }
+        | Instruction::CallInto { .. }
         | Instruction::StreamIo { .. }
         | Instruction::Allocate { .. }
         | Instruction::Release { .. } => {

@@ -101,7 +101,7 @@ pub(crate) fn verify(function: &IrFunction) -> Result<(), VerifyError> {
                     base: StructBase::Address(value),
                     ..
                 } => check(value)?,
-                Inst::Call { ref arguments, .. } => {
+                Inst::Call { ref arguments, .. } | Inst::CallInto { ref arguments, .. } => {
                     for &value in arguments {
                         check(value)?;
                     }

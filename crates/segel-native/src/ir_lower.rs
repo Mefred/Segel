@@ -660,16 +660,35 @@ impl Emitter<'_, '_> {
                 (dest, result)
             }
             Instruction::Call {
-                dest,
                 function,
                 ref arguments,
+                ..
+            }
+            | Instruction::CallInto {
+                function,
+                ref arguments,
+                ..
             } => {
-                let ty = self.ty(dest);
-                let return_ptr = self
-                    .ir
-                    .indirect_struct(ty)
-                    .is_some()
-                    .then(|| self.allocate_struct(ty));
+                let ty = self.ir.functions[function.0 as usize].result;
+                let (dest, return_ptr) = match *inst {
+                    Instruction::Call { dest, .. } => (
+                        Some(dest),
+                        self.ir
+                            .indirect_struct(ty)
+                            .is_some()
+                            .then(|| self.allocate_struct(ty)),
+                    ),
+                    Instruction::CallInto { slot, .. } => {
+                        let Local::Memory(local) = self.locals[slot] else {
+                            unreachable!("verified wide struct destination");
+                        };
+                        (
+                            None,
+                            Some(self.builder.ins().stack_addr(types::I64, local, 0)),
+                        )
+                    }
+                    _ => unreachable!(),
+                };
                 let mut args =
                     Vec::with_capacity(arguments.len() + usize::from(return_ptr.is_some()));
                 args.extend(return_ptr);
@@ -694,6 +713,7 @@ impl Emitter<'_, '_> {
                 let callee = self.ids[function.0 as usize].expect("declared direct callee");
                 let handle = self.module.declare_func_in_func(callee, self.builder.func);
                 let call = self.builder.ins().call(handle, &args);
+                let Some(dest) = dest else { return };
                 let results = self.builder.inst_results(call);
                 let value = if let Some(return_ptr) = return_ptr {
                     return_ptr

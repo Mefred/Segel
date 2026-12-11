@@ -867,16 +867,31 @@ impl Emitter<'_> {
                 }
             }
             Inst::Call {
-                dest,
                 function,
                 ref arguments,
+                ..
+            }
+            | Inst::CallInto {
+                function,
+                ref arguments,
+                ..
             } => {
                 let mut args = Vec::with_capacity(arguments.len());
-                let ty = self.ty(dest);
+                let ty = self.ir.functions[function.0 as usize].result;
                 let result = abi_result(self.ir, ty);
-                if result == "void" {
-                    args.push(format!("ptr %v{}", dest.0));
-                }
+                let dest = match *instruction {
+                    Inst::Call { dest, .. } => {
+                        if result == "void" {
+                            args.push(format!("ptr %v{}", dest.0));
+                        }
+                        Some(dest)
+                    }
+                    Inst::CallInto { slot, .. } => {
+                        args.push(format!("ptr %local{slot}"));
+                        None
+                    }
+                    _ => unreachable!(),
+                };
                 for &arg in arguments {
                     match self.function.values[arg.0 as usize] {
                         ValueType::View(_) => {
@@ -897,12 +912,14 @@ impl Emitter<'_> {
                 let args = args.join(", ");
                 if result == "void" {
                     emit!(self, "  call void @{name}({args})");
-                } else if matches!(ty, Type::Enum(_)) {
-                    let id = dest.0;
-                    emit!(self, "  %pair{id} = call {result} @{name}({args})");
-                    self.join_call_result(dest);
                 } else {
-                    emit!(self, "  %v{} = call {result} @{name}({args})", dest.0);
+                    let dest = dest.expect("verified register return");
+                    if matches!(ty, Type::Enum(_)) {
+                        emit!(self, "  %pair{} = call {result} @{name}({args})", dest.0);
+                        self.join_call_result(dest);
+                    } else {
+                        emit!(self, "  %v{} = call {result} @{name}({args})", dest.0);
+                    }
                 }
             }
             Inst::StreamIo {
