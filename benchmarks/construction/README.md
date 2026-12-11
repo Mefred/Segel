@@ -76,6 +76,117 @@ lane per task with a trusted partial solution. It gives no estimate of
 full-function development success or cost across tasks and model families.
 [Raw Qwen2.5-Coder 3B responses and controls](results/qwen25-3b-fragment-json.json).
 
+### Shared IR repair with a native holdout
+
+The same two scaffolds now reserve 16 seeded development cases for IR tests
+and 144 distinct held-out cases for native validation, per task. Both
+lanes use the same interpreter and independent expected results. The
+source lane checks the completed scaffold in a fresh source session. The
+graph lane fills a checked expression hole in a persistent construction
+session. The prompts differ in whether the bindings are listed explicitly.
+A development mismatch provides the expected and actual values for the
+first failed input. Once development succeeds, the native holdout determines
+the outcome and ends the trial. All eight trusted controls passed.
+
+| Model and lane | Passed / tasks | Attempts | Input / output tokens | Wall (s) |
+| --- | ---: | ---: | ---: | ---: |
+| Qwen2.5-Coder 3B source | 0 / 2 | 4 | 1,195 / 37 | 45.57 |
+| Qwen2.5-Coder 3B graph | 1 / 2 | 3 | 832 / 27 | 27.03 |
+| DeepSeek Coder 1.3B source | 0 / 2 | 4 | 1,678 / 206 | 34.62 |
+| DeepSeek Coder 1.3B graph | 0 / 2 | 4 | 1,730 / 126 | 19.80 |
+
+Qwen returned the correct byte order on its first graph attempt. In the
+source lane it reversed the byte order and then copied the unrelated
+example expression. Both lanes produced valid expressions for the
+saturation task and failed its development tests. DeepSeek produced
+invalid fragments or envelopes and reached no interpreted execution.
+These are two fixed scaffolds, one seed per lane, Ollama 0.24.0, and up to
+96 generated tokens per attempt. Other inference work shared the host.
+Use `--fragment-pair --fragment-format json --fragment-ir --max-output 96`
+with the reproduction command below, and select the model under test.
+[Qwen raw trials](results/qwen25-3b-fragment-ir.json).
+[DeepSeek raw trials](results/deepseek-13b-fragment-ir.json).
+
+### Scoped obligations and integer-expression masking
+
+Two follow-ups gave both lanes identical local obligations and bindings
+without the full scaffold in the model prompt. The graph lane obtained
+its bindings from the compiler. The source control supplied the same
+bindings. A second decoder condition constrained the string to a sequence
+of in-scope names, decimal literals and integer operators. The task and
+prompt stayed fixed within that comparison. The completed program still
+passed through the ordinary checker, IR development suite, and native
+holdout.
+
+| Model and lane | Scoped JSON passed / 2 | Scoped input / output tokens | Masked passed / 2 | Masked input / output tokens | Scoped / masked wall (s) |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Qwen source | 1 | 488 / 43 | 1 | 474 / 33 | 17.29 / 10.28 |
+| Qwen graph | 1 | 478 / 45 | 1 | 474 / 33 | 9.57 / 4.93 |
+| DeepSeek source | 0 | 945 / 116 | 0 | 916 / 74 | 14.74 / 8.51 |
+| DeepSeek graph | 0 | 932 / 116 | 0 | 907 / 72 | 8.46 / 5.07 |
+
+Both Qwen routes solved the frame obligation with the scoped prompt.
+The integer mask prevented comparisons in the saturation hole, where
+unrestricted Qwen returned Booleans. The masked candidates were integers
+and still used the wrong thresholds. Masked DeepSeek reached IR on the
+frame task and failed its oracle. It also used `u32` bindings in shift
+counts where Segel expects `usize`. The prompt makes the local behavioral
+obligation explicit. This reduces context and shifts work to writing the
+specification. These two examples do not establish a graph advantage at
+equal information or a small-model advantage over Rust.
+
+Use `--fragment-context scoped` and compare `--fragment-format json` with
+`--fragment-format json-uint`. [Qwen scoped](results/qwen25-3b-fragment-scoped.json).
+[Qwen masked](results/qwen25-3b-fragment-uint.json).
+[DeepSeek scoped](results/deepseek-13b-fragment-scoped.json).
+[DeepSeek masked](results/deepseek-13b-fragment-uint.json).
+
+### Cost within a checked revision
+
+Seventeen edits per size alternate a constant return and compare each
+first and repeated IR test with the independent reference evaluator.
+The first IR test lowers the entire closed revision. Repeated tests
+reuse the interpreter. Timings include the JSON line exchange.
+
+| Graph functions | First IR batch (µs) | Repeat IR batch (µs) | Reference probe (µs) |
+| ---: | ---: | ---: | ---: |
+| 1 | 102 | 95 | 80 |
+| 100 | 548 | 110 | 318 |
+| 1,000 | 3,801 | 145 | 2,150 |
+| 8,000 | 23,945 | 286 | 13,771 |
+
+These medians are from a shared host with other inference active. At the
+larger sizes, the second test at the same revision recovers the initial
+IR setup penalty relative to two uncached reference probes. A repair that
+tests only once per revision still pays that penalty. The synthetic graph
+contains one edited function and unrelated declarations.
+[Raw samples](results/interpreter-2eb2d66.json).
+
+### Refreshing an interpreter after a body edit
+
+The next revision rechecks and lowers changed functions into initialized
+engines when the graph stays closed and the interfaces stay fixed. A
+31-edit replay on the same synthetic fixture pinned both compilers to CPU
+0. Every sample compared with the independent reference evaluator. The
+first edit in each process still initialized the engine from the full
+workspace.
+
+| Graph functions | Median edit + first batch, rebuild (µs) | With refresh (µs) | Process RSS, rebuild / refresh (KiB) |
+| ---: | ---: | ---: | ---: |
+| 1 | 47 | 47 | 4,984 / 5,116 |
+| 100 | 195 | 47 | 5,316 / 5,516 |
+| 1,000 | 1,383 | 65 | 8,728 / 9,796 |
+| 8,000 | 8,095 | 195 | 33,648 / 42,872 |
+
+The 8,000-declaration replay reduced median edit-plus-test time by 41× and
+used about 9 MiB more resident memory after the measurements. The retained
+checked module and indexes allow revision-local refresh. A graph that opens
+a hole or changes an interface pays full initialization when it closes.
+Reproduce with `interpreter.py --segel <compiler> --compiler-revision
+<revision> --samples 31 --output /tmp/graph-ir.json`.
+[Rebuild control](results/interpreter-control-7a46dfd.json).
+[Refresh samples](results/interpreter-f951eb3.json).
+
 ## Native parity on a sustained kernel
 
 A deterministic agent constructed a 12-million-iteration ordered fold with a typed update hole. A Python oracle checked the reference digest before timing. Both optimized executables were 4,872 bytes and byte-identical. Unoptimized artifacts were both 5,016 bytes and had distinct hashes due in part to trap-site provenance. All timed invocations validated the reference digest.

@@ -1,0 +1,945 @@
+{
+  "compiler_revision": "7a46dfd",
+  "compiler_sha256": "0c77cf9cc9d6d2c58dd8651d2aa246f7e7bdf45ce98a0c12a4329e398b7c7d7b",
+  "platform": "Linux-7.2.11-arch1-1-x86_64-with-glibc2.44",
+  "cpu": "Intel(R) Core(TM) Ultra 5 125H",
+  "pinned_cpu": 0,
+  "profiles": [
+    {
+      "functions": 1,
+      "open_ns": 209679,
+      "samples": [
+        {
+          "edit_ns": 55393,
+          "first_ir_ns": 112072,
+          "repeat_ir_ns": 28946,
+          "reference_ns": 42144,
+          "edit_and_first_ir_ns": 167465
+        },
+        {
+          "edit_ns": 33595,
+          "first_ir_ns": 34298,
+          "repeat_ir_ns": 21608,
+          "reference_ns": 22456,
+          "edit_and_first_ir_ns": 67893
+        },
+        {
+          "edit_ns": 23851,
+          "first_ir_ns": 28215,
+          "repeat_ir_ns": 22137,
+          "reference_ns": 22479,
+          "edit_and_first_ir_ns": 52066
+        },
+        {
+          "edit_ns": 22755,
+          "first_ir_ns": 26322,
+          "repeat_ir_ns": 20136,
+          "reference_ns": 22453,
+          "edit_and_first_ir_ns": 49077
+        },
+        {
+          "edit_ns": 21487,
+          "first_ir_ns": 27004,
+          "repeat_ir_ns": 19418,
+          "reference_ns": 39999,
+          "edit_and_first_ir_ns": 48491
+        },
+        {
+          "edit_ns": 24804,
+          "first_ir_ns": 26642,
+          "repeat_ir_ns": 18039,
+          "reference_ns": 19039,
+          "edit_and_first_ir_ns": 51446
+        },
+        {
+          "edit_ns": 19966,
+          "first_ir_ns": 26146,
+          "repeat_ir_ns": 19278,
+          "reference_ns": 19768,
+          "edit_and_first_ir_ns": 46112
+        },
+        {
+          "edit_ns": 20455,
+          "first_ir_ns": 24394,
+          "repeat_ir_ns": 17942,
+          "reference_ns": 18990,
+          "edit_and_first_ir_ns": 44849
+        },
+        {
+          "edit_ns": 20988,
+          "first_ir_ns": 26466,
+          "repeat_ir_ns": 21985,
+          "reference_ns": 19755,
+          "edit_and_first_ir_ns": 47454
+        },
+        {
+          "edit_ns": 20582,
+          "first_ir_ns": 24827,
+          "repeat_ir_ns": 22485,
+          "reference_ns": 20157,
+          "edit_and_first_ir_ns": 45409
+        },
+        {
+          "edit_ns": 21714,
+          "first_ir_ns": 25226,
+          "repeat_ir_ns": 18480,
+          "reference_ns": 18936,
+          "edit_and_first_ir_ns": 46940
+        },
+        {
+          "edit_ns": 19820,
+          "first_ir_ns": 25577,
+          "repeat_ir_ns": 21233,
+          "reference_ns": 20005,
+          "edit_and_first_ir_ns": 45397
+        },
+        {
+          "edit_ns": 19781,
+          "first_ir_ns": 25079,
+          "repeat_ir_ns": 30174,
+          "reference_ns": 20232,
+          "edit_and_first_ir_ns": 44860
+        },
+        {
+          "edit_ns": 20893,
+          "first_ir_ns": 26312,
+          "repeat_ir_ns": 22094,
+          "reference_ns": 18869,
+          "edit_and_first_ir_ns": 47205
+        },
+        {
+          "edit_ns": 20567,
+          "first_ir_ns": 24592,
+          "repeat_ir_ns": 18240,
+          "reference_ns": 18562,
+          "edit_and_first_ir_ns": 45159
+        },
+        {
+          "edit_ns": 19356,
+          "first_ir_ns": 24871,
+          "repeat_ir_ns": 20620,
+          "reference_ns": 18523,
+          "edit_and_first_ir_ns": 44227
+        },
+        {
+          "edit_ns": 20997,
+          "first_ir_ns": 25807,
+          "repeat_ir_ns": 21161,
+          "reference_ns": 19399,
+          "edit_and_first_ir_ns": 46804
+        },
+        {
+          "edit_ns": 20073,
+          "first_ir_ns": 24519,
+          "repeat_ir_ns": 17474,
+          "reference_ns": 22824,
+          "edit_and_first_ir_ns": 44592
+        },
+        {
+          "edit_ns": 20794,
+          "first_ir_ns": 24406,
+          "repeat_ir_ns": 17370,
+          "reference_ns": 19587,
+          "edit_and_first_ir_ns": 45200
+        },
+        {
+          "edit_ns": 23258,
+          "first_ir_ns": 25210,
+          "repeat_ir_ns": 18377,
+          "reference_ns": 20004,
+          "edit_and_first_ir_ns": 48468
+        },
+        {
+          "edit_ns": 19937,
+          "first_ir_ns": 43938,
+          "repeat_ir_ns": 21946,
+          "reference_ns": 22208,
+          "edit_and_first_ir_ns": 63875
+        },
+        {
+          "edit_ns": 21762,
+          "first_ir_ns": 25443,
+          "repeat_ir_ns": 23418,
+          "reference_ns": 22142,
+          "edit_and_first_ir_ns": 47205
+        },
+        {
+          "edit_ns": 20665,
+          "first_ir_ns": 24384,
+          "repeat_ir_ns": 17424,
+          "reference_ns": 18787,
+          "edit_and_first_ir_ns": 45049
+        },
+        {
+          "edit_ns": 20126,
+          "first_ir_ns": 24668,
+          "repeat_ir_ns": 17856,
+          "reference_ns": 17644,
+          "edit_and_first_ir_ns": 44794
+        },
+        {
+          "edit_ns": 20393,
+          "first_ir_ns": 24504,
+          "repeat_ir_ns": 21248,
+          "reference_ns": 18933,
+          "edit_and_first_ir_ns": 44897
+        },
+        {
+          "edit_ns": 20228,
+          "first_ir_ns": 24727,
+          "repeat_ir_ns": 17791,
+          "reference_ns": 18285,
+          "edit_and_first_ir_ns": 44955
+        },
+        {
+          "edit_ns": 21220,
+          "first_ir_ns": 26473,
+          "repeat_ir_ns": 18260,
+          "reference_ns": 18585,
+          "edit_and_first_ir_ns": 47693
+        },
+        {
+          "edit_ns": 20731,
+          "first_ir_ns": 24801,
+          "repeat_ir_ns": 21379,
+          "reference_ns": 20186,
+          "edit_and_first_ir_ns": 45532
+        },
+        {
+          "edit_ns": 39437,
+          "first_ir_ns": 31348,
+          "repeat_ir_ns": 19188,
+          "reference_ns": 21419,
+          "edit_and_first_ir_ns": 70785
+        },
+        {
+          "edit_ns": 21291,
+          "first_ir_ns": 28442,
+          "repeat_ir_ns": 18628,
+          "reference_ns": 19530,
+          "edit_and_first_ir_ns": 49733
+        },
+        {
+          "edit_ns": 24603,
+          "first_ir_ns": 26779,
+          "repeat_ir_ns": 18568,
+          "reference_ns": 19367,
+          "edit_and_first_ir_ns": 51382
+        }
+      ],
+      "resident_kib": {
+        "VmRSS:": 4984,
+        "VmHWM:": 4984
+      },
+      "medians_ns": {
+        "edit_ns": 20893,
+        "first_ir_ns": 25577,
+        "repeat_ir_ns": 19418,
+        "reference_ns": 19755,
+        "edit_and_first_ir_ns": 46940
+      }
+    },
+    {
+      "functions": 100,
+      "open_ns": 661963,
+      "samples": [
+        {
+          "edit_ns": 52422,
+          "first_ir_ns": 318463,
+          "repeat_ir_ns": 32161,
+          "reference_ns": 153484,
+          "edit_and_first_ir_ns": 370885
+        },
+        {
+          "edit_ns": 41326,
+          "first_ir_ns": 160675,
+          "repeat_ir_ns": 42421,
+          "reference_ns": 117273,
+          "edit_and_first_ir_ns": 202001
+        },
+        {
+          "edit_ns": 54312,
+          "first_ir_ns": 166554,
+          "repeat_ir_ns": 21699,
+          "reference_ns": 92729,
+          "edit_and_first_ir_ns": 220866
+        },
+        {
+          "edit_ns": 39263,
+          "first_ir_ns": 161780,
+          "repeat_ir_ns": 21827,
+          "reference_ns": 89975,
+          "edit_and_first_ir_ns": 201043
+        },
+        {
+          "edit_ns": 33683,
+          "first_ir_ns": 165742,
+          "repeat_ir_ns": 21827,
+          "reference_ns": 87515,
+          "edit_and_first_ir_ns": 199425
+        },
+        {
+          "edit_ns": 35120,
+          "first_ir_ns": 160063,
+          "repeat_ir_ns": 20341,
+          "reference_ns": 96617,
+          "edit_and_first_ir_ns": 195183
+        },
+        {
+          "edit_ns": 35394,
+          "first_ir_ns": 172415,
+          "repeat_ir_ns": 20286,
+          "reference_ns": 88513,
+          "edit_and_first_ir_ns": 207809
+        },
+        {
+          "edit_ns": 40775,
+          "first_ir_ns": 156967,
+          "repeat_ir_ns": 19826,
+          "reference_ns": 86872,
+          "edit_and_first_ir_ns": 197742
+        },
+        {
+          "edit_ns": 33442,
+          "first_ir_ns": 156769,
+          "repeat_ir_ns": 21517,
+          "reference_ns": 87640,
+          "edit_and_first_ir_ns": 190211
+        },
+        {
+          "edit_ns": 32692,
+          "first_ir_ns": 161266,
+          "repeat_ir_ns": 20814,
+          "reference_ns": 112524,
+          "edit_and_first_ir_ns": 193958
+        },
+        {
+          "edit_ns": 36570,
+          "first_ir_ns": 157255,
+          "repeat_ir_ns": 19717,
+          "reference_ns": 91305,
+          "edit_and_first_ir_ns": 193825
+        },
+        {
+          "edit_ns": 32778,
+          "first_ir_ns": 159483,
+          "repeat_ir_ns": 20103,
+          "reference_ns": 90014,
+          "edit_and_first_ir_ns": 192261
+        },
+        {
+          "edit_ns": 31685,
+          "first_ir_ns": 159592,
+          "repeat_ir_ns": 71376,
+          "reference_ns": 93189,
+          "edit_and_first_ir_ns": 191277
+        },
+        {
+          "edit_ns": 33460,
+          "first_ir_ns": 154587,
+          "repeat_ir_ns": 20135,
+          "reference_ns": 86262,
+          "edit_and_first_ir_ns": 188047
+        },
+        {
+          "edit_ns": 30593,
+          "first_ir_ns": 161951,
+          "repeat_ir_ns": 21458,
+          "reference_ns": 89272,
+          "edit_and_first_ir_ns": 192544
+        },
+        {
+          "edit_ns": 33758,
+          "first_ir_ns": 168512,
+          "repeat_ir_ns": 20874,
+          "reference_ns": 86029,
+          "edit_and_first_ir_ns": 202270
+        },
+        {
+          "edit_ns": 31981,
+          "first_ir_ns": 158423,
+          "repeat_ir_ns": 19926,
+          "reference_ns": 95991,
+          "edit_and_first_ir_ns": 190404
+        },
+        {
+          "edit_ns": 37644,
+          "first_ir_ns": 182091,
+          "repeat_ir_ns": 22175,
+          "reference_ns": 101737,
+          "edit_and_first_ir_ns": 219735
+        },
+        {
+          "edit_ns": 30845,
+          "first_ir_ns": 191339,
+          "repeat_ir_ns": 21258,
+          "reference_ns": 84137,
+          "edit_and_first_ir_ns": 222184
+        },
+        {
+          "edit_ns": 32551,
+          "first_ir_ns": 159848,
+          "repeat_ir_ns": 19948,
+          "reference_ns": 87821,
+          "edit_and_first_ir_ns": 192399
+        },
+        {
+          "edit_ns": 31930,
+          "first_ir_ns": 155305,
+          "repeat_ir_ns": 20876,
+          "reference_ns": 84575,
+          "edit_and_first_ir_ns": 187235
+        },
+        {
+          "edit_ns": 40769,
+          "first_ir_ns": 159736,
+          "repeat_ir_ns": 22851,
+          "reference_ns": 85498,
+          "edit_and_first_ir_ns": 200505
+        },
+        {
+          "edit_ns": 33273,
+          "first_ir_ns": 158160,
+          "repeat_ir_ns": 20330,
+          "reference_ns": 85548,
+          "edit_and_first_ir_ns": 191433
+        },
+        {
+          "edit_ns": 31312,
+          "first_ir_ns": 156102,
+          "repeat_ir_ns": 22862,
+          "reference_ns": 94276,
+          "edit_and_first_ir_ns": 187414
+        },
+        {
+          "edit_ns": 35226,
+          "first_ir_ns": 167844,
+          "repeat_ir_ns": 21269,
+          "reference_ns": 84481,
+          "edit_and_first_ir_ns": 203070
+        },
+        {
+          "edit_ns": 34328,
+          "first_ir_ns": 154312,
+          "repeat_ir_ns": 20644,
+          "reference_ns": 82809,
+          "edit_and_first_ir_ns": 188640
+        },
+        {
+          "edit_ns": 34349,
+          "first_ir_ns": 158684,
+          "repeat_ir_ns": 20226,
+          "reference_ns": 122451,
+          "edit_and_first_ir_ns": 193033
+        },
+        {
+          "edit_ns": 51150,
+          "first_ir_ns": 175627,
+          "repeat_ir_ns": 22017,
+          "reference_ns": 84751,
+          "edit_and_first_ir_ns": 226777
+        },
+        {
+          "edit_ns": 32614,
+          "first_ir_ns": 152194,
+          "repeat_ir_ns": 21044,
+          "reference_ns": 84669,
+          "edit_and_first_ir_ns": 184808
+        },
+        {
+          "edit_ns": 32937,
+          "first_ir_ns": 181253,
+          "repeat_ir_ns": 24464,
+          "reference_ns": 87875,
+          "edit_and_first_ir_ns": 214190
+        },
+        {
+          "edit_ns": 35209,
+          "first_ir_ns": 162181,
+          "repeat_ir_ns": 22379,
+          "reference_ns": 86339,
+          "edit_and_first_ir_ns": 197390
+        }
+      ],
+      "resident_kib": {
+        "VmRSS:": 5316,
+        "VmHWM:": 5316
+      },
+      "medians_ns": {
+        "edit_ns": 33758,
+        "first_ir_ns": 160063,
+        "repeat_ir_ns": 21258,
+        "reference_ns": 87875,
+        "edit_and_first_ir_ns": 195183
+      }
+    },
+    {
+      "functions": 1000,
+      "open_ns": 5049146,
+      "samples": [
+        {
+          "edit_ns": 93882,
+          "first_ir_ns": 1951523,
+          "repeat_ir_ns": 45981,
+          "reference_ns": 914512,
+          "edit_and_first_ir_ns": 2045405
+        },
+        {
+          "edit_ns": 142213,
+          "first_ir_ns": 1269723,
+          "repeat_ir_ns": 36876,
+          "reference_ns": 684962,
+          "edit_and_first_ir_ns": 1411936
+        },
+        {
+          "edit_ns": 122330,
+          "first_ir_ns": 1253335,
+          "repeat_ir_ns": 36835,
+          "reference_ns": 641420,
+          "edit_and_first_ir_ns": 1375665
+        },
+        {
+          "edit_ns": 131400,
+          "first_ir_ns": 1257616,
+          "repeat_ir_ns": 35687,
+          "reference_ns": 617037,
+          "edit_and_first_ir_ns": 1389016
+        },
+        {
+          "edit_ns": 124263,
+          "first_ir_ns": 1258701,
+          "repeat_ir_ns": 43467,
+          "reference_ns": 635367,
+          "edit_and_first_ir_ns": 1382964
+        },
+        {
+          "edit_ns": 127626,
+          "first_ir_ns": 1275122,
+          "repeat_ir_ns": 33917,
+          "reference_ns": 614221,
+          "edit_and_first_ir_ns": 1402748
+        },
+        {
+          "edit_ns": 128614,
+          "first_ir_ns": 1236871,
+          "repeat_ir_ns": 36719,
+          "reference_ns": 611804,
+          "edit_and_first_ir_ns": 1365485
+        },
+        {
+          "edit_ns": 142198,
+          "first_ir_ns": 1258337,
+          "repeat_ir_ns": 35196,
+          "reference_ns": 627308,
+          "edit_and_first_ir_ns": 1400535
+        },
+        {
+          "edit_ns": 126292,
+          "first_ir_ns": 1254015,
+          "repeat_ir_ns": 43571,
+          "reference_ns": 653489,
+          "edit_and_first_ir_ns": 1380307
+        },
+        {
+          "edit_ns": 127346,
+          "first_ir_ns": 1260203,
+          "repeat_ir_ns": 40238,
+          "reference_ns": 630591,
+          "edit_and_first_ir_ns": 1387549
+        },
+        {
+          "edit_ns": 121621,
+          "first_ir_ns": 1262193,
+          "repeat_ir_ns": 33785,
+          "reference_ns": 670957,
+          "edit_and_first_ir_ns": 1383814
+        },
+        {
+          "edit_ns": 122381,
+          "first_ir_ns": 1283106,
+          "repeat_ir_ns": 44041,
+          "reference_ns": 645890,
+          "edit_and_first_ir_ns": 1405487
+        },
+        {
+          "edit_ns": 131386,
+          "first_ir_ns": 1275780,
+          "repeat_ir_ns": 41387,
+          "reference_ns": 686458,
+          "edit_and_first_ir_ns": 1407166
+        },
+        {
+          "edit_ns": 181324,
+          "first_ir_ns": 1239384,
+          "repeat_ir_ns": 34597,
+          "reference_ns": 697015,
+          "edit_and_first_ir_ns": 1420708
+        },
+        {
+          "edit_ns": 157459,
+          "first_ir_ns": 1311804,
+          "repeat_ir_ns": 29831,
+          "reference_ns": 611030,
+          "edit_and_first_ir_ns": 1469263
+        },
+        {
+          "edit_ns": 119906,
+          "first_ir_ns": 1214472,
+          "repeat_ir_ns": 27699,
+          "reference_ns": 612327,
+          "edit_and_first_ir_ns": 1334378
+        },
+        {
+          "edit_ns": 115938,
+          "first_ir_ns": 1279842,
+          "repeat_ir_ns": 30829,
+          "reference_ns": 616268,
+          "edit_and_first_ir_ns": 1395780
+        },
+        {
+          "edit_ns": 119840,
+          "first_ir_ns": 1238950,
+          "repeat_ir_ns": 32805,
+          "reference_ns": 655481,
+          "edit_and_first_ir_ns": 1358790
+        },
+        {
+          "edit_ns": 128018,
+          "first_ir_ns": 1236895,
+          "repeat_ir_ns": 31379,
+          "reference_ns": 612287,
+          "edit_and_first_ir_ns": 1364913
+        },
+        {
+          "edit_ns": 115622,
+          "first_ir_ns": 1242425,
+          "repeat_ir_ns": 34051,
+          "reference_ns": 615858,
+          "edit_and_first_ir_ns": 1358047
+        },
+        {
+          "edit_ns": 121272,
+          "first_ir_ns": 1234762,
+          "repeat_ir_ns": 30381,
+          "reference_ns": 606137,
+          "edit_and_first_ir_ns": 1356034
+        },
+        {
+          "edit_ns": 117682,
+          "first_ir_ns": 1276567,
+          "repeat_ir_ns": 32768,
+          "reference_ns": 623845,
+          "edit_and_first_ir_ns": 1394249
+        },
+        {
+          "edit_ns": 136993,
+          "first_ir_ns": 1226931,
+          "repeat_ir_ns": 31003,
+          "reference_ns": 621886,
+          "edit_and_first_ir_ns": 1363924
+        },
+        {
+          "edit_ns": 117557,
+          "first_ir_ns": 1246861,
+          "repeat_ir_ns": 33115,
+          "reference_ns": 614584,
+          "edit_and_first_ir_ns": 1364418
+        },
+        {
+          "edit_ns": 115640,
+          "first_ir_ns": 1246308,
+          "repeat_ir_ns": 35363,
+          "reference_ns": 637869,
+          "edit_and_first_ir_ns": 1361948
+        },
+        {
+          "edit_ns": 116265,
+          "first_ir_ns": 1230228,
+          "repeat_ir_ns": 33191,
+          "reference_ns": 629107,
+          "edit_and_first_ir_ns": 1346493
+        },
+        {
+          "edit_ns": 119383,
+          "first_ir_ns": 1240681,
+          "repeat_ir_ns": 33381,
+          "reference_ns": 641917,
+          "edit_and_first_ir_ns": 1360064
+        },
+        {
+          "edit_ns": 122606,
+          "first_ir_ns": 1234789,
+          "repeat_ir_ns": 37618,
+          "reference_ns": 660176,
+          "edit_and_first_ir_ns": 1357395
+        },
+        {
+          "edit_ns": 127086,
+          "first_ir_ns": 1260601,
+          "repeat_ir_ns": 32988,
+          "reference_ns": 633519,
+          "edit_and_first_ir_ns": 1387687
+        },
+        {
+          "edit_ns": 158308,
+          "first_ir_ns": 1539342,
+          "repeat_ir_ns": 35228,
+          "reference_ns": 654350,
+          "edit_and_first_ir_ns": 1697650
+        },
+        {
+          "edit_ns": 155175,
+          "first_ir_ns": 1220404,
+          "repeat_ir_ns": 28153,
+          "reference_ns": 614990,
+          "edit_and_first_ir_ns": 1375579
+        }
+      ],
+      "resident_kib": {
+        "VmRSS:": 8728,
+        "VmHWM:": 8728
+      },
+      "medians_ns": {
+        "edit_ns": 124263,
+        "first_ir_ns": 1254015,
+        "repeat_ir_ns": 34051,
+        "reference_ns": 630591,
+        "edit_and_first_ir_ns": 1382964
+      }
+    },
+    {
+      "functions": 8000,
+      "open_ns": 44725513,
+      "samples": [
+        {
+          "edit_ns": 87080,
+          "first_ir_ns": 13539850,
+          "repeat_ir_ns": 76746,
+          "reference_ns": 7320983,
+          "edit_and_first_ir_ns": 13626930
+        },
+        {
+          "edit_ns": 742506,
+          "first_ir_ns": 11549226,
+          "repeat_ir_ns": 65352,
+          "reference_ns": 5997669,
+          "edit_and_first_ir_ns": 12291732
+        },
+        {
+          "edit_ns": 874599,
+          "first_ir_ns": 10977282,
+          "repeat_ir_ns": 111165,
+          "reference_ns": 5923247,
+          "edit_and_first_ir_ns": 11851881
+        },
+        {
+          "edit_ns": 790294,
+          "first_ir_ns": 10494588,
+          "repeat_ir_ns": 66207,
+          "reference_ns": 6412325,
+          "edit_and_first_ir_ns": 11284882
+        },
+        {
+          "edit_ns": 906912,
+          "first_ir_ns": 11058000,
+          "repeat_ir_ns": 80148,
+          "reference_ns": 5887519,
+          "edit_and_first_ir_ns": 11964912
+        },
+        {
+          "edit_ns": 770651,
+          "first_ir_ns": 10429505,
+          "repeat_ir_ns": 62362,
+          "reference_ns": 6279296,
+          "edit_and_first_ir_ns": 11200156
+        },
+        {
+          "edit_ns": 886865,
+          "first_ir_ns": 9967960,
+          "repeat_ir_ns": 71115,
+          "reference_ns": 5370915,
+          "edit_and_first_ir_ns": 10854825
+        },
+        {
+          "edit_ns": 870606,
+          "first_ir_ns": 9638923,
+          "repeat_ir_ns": 106772,
+          "reference_ns": 6312768,
+          "edit_and_first_ir_ns": 10509529
+        },
+        {
+          "edit_ns": 950092,
+          "first_ir_ns": 9050543,
+          "repeat_ir_ns": 84355,
+          "reference_ns": 5182244,
+          "edit_and_first_ir_ns": 10000635
+        },
+        {
+          "edit_ns": 732861,
+          "first_ir_ns": 8975709,
+          "repeat_ir_ns": 70660,
+          "reference_ns": 5198665,
+          "edit_and_first_ir_ns": 9708570
+        },
+        {
+          "edit_ns": 607016,
+          "first_ir_ns": 8859815,
+          "repeat_ir_ns": 57937,
+          "reference_ns": 5067031,
+          "edit_and_first_ir_ns": 9466831
+        },
+        {
+          "edit_ns": 671736,
+          "first_ir_ns": 7982735,
+          "repeat_ir_ns": 97187,
+          "reference_ns": 4612468,
+          "edit_and_first_ir_ns": 8654471
+        },
+        {
+          "edit_ns": 775434,
+          "first_ir_ns": 8207666,
+          "repeat_ir_ns": 71255,
+          "reference_ns": 4906153,
+          "edit_and_first_ir_ns": 8983100
+        },
+        {
+          "edit_ns": 561689,
+          "first_ir_ns": 7533087,
+          "repeat_ir_ns": 80363,
+          "reference_ns": 4544571,
+          "edit_and_first_ir_ns": 8094776
+        },
+        {
+          "edit_ns": 619808,
+          "first_ir_ns": 7924257,
+          "repeat_ir_ns": 143679,
+          "reference_ns": 4717438,
+          "edit_and_first_ir_ns": 8544065
+        },
+        {
+          "edit_ns": 1067299,
+          "first_ir_ns": 8862651,
+          "repeat_ir_ns": 69810,
+          "reference_ns": 5748461,
+          "edit_and_first_ir_ns": 9929950
+        },
+        {
+          "edit_ns": 537042,
+          "first_ir_ns": 6826179,
+          "repeat_ir_ns": 81867,
+          "reference_ns": 4284642,
+          "edit_and_first_ir_ns": 7363221
+        },
+        {
+          "edit_ns": 742848,
+          "first_ir_ns": 6696386,
+          "repeat_ir_ns": 62059,
+          "reference_ns": 4114558,
+          "edit_and_first_ir_ns": 7439234
+        },
+        {
+          "edit_ns": 747992,
+          "first_ir_ns": 6421416,
+          "repeat_ir_ns": 57583,
+          "reference_ns": 4082832,
+          "edit_and_first_ir_ns": 7169408
+        },
+        {
+          "edit_ns": 667632,
+          "first_ir_ns": 7137965,
+          "repeat_ir_ns": 51136,
+          "reference_ns": 4109950,
+          "edit_and_first_ir_ns": 7805597
+        },
+        {
+          "edit_ns": 681262,
+          "first_ir_ns": 7111059,
+          "repeat_ir_ns": 40701,
+          "reference_ns": 3955837,
+          "edit_and_first_ir_ns": 7792321
+        },
+        {
+          "edit_ns": 789835,
+          "first_ir_ns": 7104587,
+          "repeat_ir_ns": 78928,
+          "reference_ns": 5103101,
+          "edit_and_first_ir_ns": 7894422
+        },
+        {
+          "edit_ns": 472631,
+          "first_ir_ns": 6072019,
+          "repeat_ir_ns": 63029,
+          "reference_ns": 4295840,
+          "edit_and_first_ir_ns": 6544650
+        },
+        {
+          "edit_ns": 622165,
+          "first_ir_ns": 6758917,
+          "repeat_ir_ns": 60530,
+          "reference_ns": 4519404,
+          "edit_and_first_ir_ns": 7381082
+        },
+        {
+          "edit_ns": 490645,
+          "first_ir_ns": 6123099,
+          "repeat_ir_ns": 59418,
+          "reference_ns": 3421308,
+          "edit_and_first_ir_ns": 6613744
+        },
+        {
+          "edit_ns": 553286,
+          "first_ir_ns": 6471232,
+          "repeat_ir_ns": 47198,
+          "reference_ns": 3798426,
+          "edit_and_first_ir_ns": 7024518
+        },
+        {
+          "edit_ns": 599818,
+          "first_ir_ns": 6301341,
+          "repeat_ir_ns": 54460,
+          "reference_ns": 3763950,
+          "edit_and_first_ir_ns": 6901159
+        },
+        {
+          "edit_ns": 458430,
+          "first_ir_ns": 5720130,
+          "repeat_ir_ns": 56497,
+          "reference_ns": 3043208,
+          "edit_and_first_ir_ns": 6178560
+        },
+        {
+          "edit_ns": 444708,
+          "first_ir_ns": 5695173,
+          "repeat_ir_ns": 56684,
+          "reference_ns": 3155989,
+          "edit_and_first_ir_ns": 6139881
+        },
+        {
+          "edit_ns": 444557,
+          "first_ir_ns": 5729829,
+          "repeat_ir_ns": 59821,
+          "reference_ns": 3332299,
+          "edit_and_first_ir_ns": 6174386
+        },
+        {
+          "edit_ns": 568840,
+          "first_ir_ns": 7125295,
+          "repeat_ir_ns": 69239,
+          "reference_ns": 3199717,
+          "edit_and_first_ir_ns": 7694135
+        }
+      ],
+      "resident_kib": {
+        "VmRSS:": 33648,
+        "VmHWM:": 34168
+      },
+      "medians_ns": {
+        "edit_ns": 671736,
+        "first_ir_ns": 7533087,
+        "repeat_ir_ns": 66207,
+        "reference_ns": 4612468,
+        "edit_and_first_ir_ns": 8094776
+      }
+    }
+  ]
+}

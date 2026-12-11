@@ -83,9 +83,10 @@ def wired(value):
 
 
 class Session:
-    def __init__(self, argv):
+    def __init__(self, argv, *, revision_key="revision"):
         self.process = subprocess.Popen(argv, stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
         self.revision = 0
+        self.revision_key = revision_key
         self.log = []
 
     def __enter__(self):
@@ -97,17 +98,20 @@ class Session:
         self.process.wait(timeout=5)
 
     def send(self, op, **fields):
-        request = dict(protocol=1, revision=self.revision, op=op, **fields)
+        request = dict(protocol=1, op=op, **fields)
+        if self.revision_key == "revision" or op != "open":
+            request[self.revision_key] = self.revision
+        encoded = wired(request) + "\n"
         start = time.monotonic_ns()
-        self.process.stdin.write(wired(request) + "\n")
+        self.process.stdin.write(encoded)
         self.process.stdin.flush()
         wire = self.process.stdout.readline()
         if not wire:
             raise RuntimeError("construction protocol exited without replying")
         reply = json.loads(wire)
-        self.log.append(dict(request=request, reply=reply, request_bytes=len(wired(request)) + 1,
+        self.log.append(dict(request=request, reply=reply, request_bytes=len(encoded),
                              reply_bytes=len(wire), wall_ns=time.monotonic_ns() - start))
-        self.revision = reply["revision"]
+        self.revision = reply[self.revision_key]
         return reply
 
 
@@ -250,11 +254,18 @@ def main():
     parser.add_argument("--build-cpu", type=int, default=20)
     parser.add_argument("--controls-only", action="store_true")
     parser.add_argument("--fragment-pair", action="store_true")
-    parser.add_argument("--fragment-format", choices=("plain", "json"), default="plain")
+    parser.add_argument("--fragment-format", choices=("plain", "json", "json-uint"), default="plain")
+    parser.add_argument("--fragment-ir", action="store_true",
+                        help="validate development cases in shared IR before a held-out native build")
+    parser.add_argument("--fragment-context", choices=("sketch", "scoped"), default="sketch")
     parser.add_argument("--tasks", choices=TASKS, nargs="+", default=list(TASKS))
     parser.add_argument("--lanes", choices=[*pilot.SIGNATURES, "graph"], nargs="+",
                         default=[*pilot.SIGNATURES, "graph"])
     args = parser.parse_args()
+    if (args.fragment_ir or args.fragment_context != "sketch") and not args.fragment_pair:
+        parser.error("fragment validation and context options require --fragment-pair")
+    if args.fragment_format == "json-uint" and args.fragment_context != "scoped":
+        parser.error("the integer expression grammar requires scoped bindings")
     url = urlsplit(args.url)
     if url.scheme != "http" or not url.hostname or not ipaddress.ip_address(url.hostname).is_loopback:
         parser.error("Ollama URL must use an HTTP loopback address")

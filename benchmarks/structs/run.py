@@ -33,7 +33,7 @@ def oracle():
 
 
 def commands(args):
-    return {
+    lanes = {
         "segel": [args.segel, "build", HERE / "main.sg", "-o", "segel"],
         "segel_no_opt": [args.segel, "build", "--no-opt", HERE / "main.sg", "-o", "segel_no_opt"],
         "segel_shared": [args.segel, "build", "--shared-ir", HERE / "main.sg", "-o", "segel_shared"],
@@ -51,6 +51,11 @@ def commands(args):
                          HERE / "main.zig", "-femit-bin=zig_stripped"],
         "goose": [args.goose, "build", HERE / "main.goose", "--offline", "-o", "goose"],
     }
+    if args.candidate_segel:
+        for name in ("segel_shared", "segel_llvm"):
+            candidate = f"{name}_candidate"
+            lanes[candidate] = [args.candidate_segel, *lanes[name][1:-1], candidate]
+    return lanes
 
 
 def peak(helper, command, env):
@@ -78,6 +83,8 @@ def main():
     parser.add_argument("--peak-rss", type=lambda p: Path(p).resolve())
     parser.add_argument("--perf", action="store_true")
     parser.add_argument("--compiler-revision")
+    parser.add_argument("--candidate-segel", type=lambda p: Path(p).resolve(strict=True))
+    parser.add_argument("--candidate-revision")
     parser.add_argument("--samples", type=int, default=12)
     parser.add_argument("--cpu", type=int, default=min(os.sched_getaffinity(0)))
     parser.add_argument("--lanes", nargs="+")
@@ -92,7 +99,8 @@ def main():
             assert ", ".join(map(str, values)) in source.read_text(), source
         assert str(expected["accepted"]) in source.read_text(), source
     all_commands = commands(args)
-    extra = {"segel_shared", "segel_llvm", "segel_hybrid"}
+    extra = {name for name in all_commands if name.endswith("_candidate")}
+    extra.update(("segel_shared", "segel_llvm", "segel_hybrid"))
     lanes = args.lanes or [lane for lane in all_commands if lane not in extra]
     if unknown := set(lanes).difference(all_commands):
         parser.error(f"unknown lanes: {', '.join(sorted(unknown))}")
@@ -136,7 +144,7 @@ def main():
         "gcc": ["gcc", "--version"], "g++": ["g++", "--version"], "rust": ["rustc", "--version"],
         "zig": [args.zig, "version"], "goose": [args.goose, "--version"],
     }
-    if set(lanes).intersection(("segel_llvm", "segel_hybrid")):
+    if set(lanes).intersection(("segel_llvm", "segel_hybrid", "segel_llvm_candidate")):
         toolchains["clang"] = ["clang", "--version"]
     metadata = {"platform": platform.platform(), "cpu": args.cpu, "cpu_before": cpu_before,
                 "cpu_after": scalar.cpu_state(args.cpu),
@@ -145,6 +153,9 @@ def main():
                 "versions": {name: subprocess.check_output(argv, text=True).splitlines()[0]
                              for name, argv in toolchains.items()},
                 "commands": {lane: list(map(str, all_commands[lane])) for lane in lanes}}
+    if args.candidate_segel:
+        metadata["candidate_revision"] = args.candidate_revision
+        metadata["candidate_sha256"] = hashlib.sha256(args.candidate_segel.read_bytes()).hexdigest()
     result = {"metadata": metadata, "expected": expected, "order": order, "artifacts_bytes": artifacts,
               "samples": series, "proc_peak": peak_rss, "perf": perf}
     args.output.write_text(json.dumps(result, indent=2) + "\n")

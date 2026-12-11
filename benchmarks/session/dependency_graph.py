@@ -54,7 +54,7 @@ def memory_and_cpu(pid):
     }
 
 
-def measure(compiler, functions, samples, replacement, nominal):
+def measure(compiler, functions, samples, replacement, nominal, named_body=False):
     with tempfile.TemporaryDirectory(prefix="segel-dependency-graph-") as staging:
         manifest, modules, offset = fixture(Path(staging), functions, nominal)
         expected = modules
@@ -89,10 +89,15 @@ def measure(compiler, functions, samples, replacement, nominal):
             edits = []
             for i in range(samples):
                 old, new = ("1", replacement) if i % 2 == 0 else (replacement, "1")
-                response, transaction = exchange("edit_project", i + 1, edits=[{
-                    "module": "m000", "start": offset, "end": offset + len(old),
-                    "expected": old, "replacement": new
-                }])
+                if named_body:
+                    value = "x.value" if nominal else "x"
+                    response, transaction = exchange("replace_body", i + 1, function="m000::local0",
+                                                     body=f"= {value} + {new};")
+                else:
+                    response, transaction = exchange("edit_project", i + 1, edits=[{
+                        "module": "m000", "start": offset, "end": offset + len(old),
+                        "expected": old, "replacement": new
+                    }])
                 assert response["valid"] and response["version"] == i + 2, response
                 transaction["rechecked_functions"] = response.get("rechecked_functions")
                 edits.append(transaction)
@@ -120,13 +125,15 @@ def main():
     parser.add_argument("--variable-width", action="store_true")
     parser.add_argument("--nominal", action="store_true",
                         help="use a module-local struct in the dependency graph")
+    parser.add_argument("--named-body", action="store_true",
+                        help="identify the modified function by name and replace its body")
     parser.add_argument("--cpu", type=int, default=min(os.sched_getaffinity(0)))
     args = parser.parse_args()
     if min(args.functions) < 100 or args.samples < 1:
         parser.error("require at least 100 functions and one measured edit")
     os.sched_setaffinity(0, {args.cpu})
     replacement = "12" if args.variable_width else "2"
-    results = [measure(args.segel, size, args.samples, replacement, args.nominal)
+    results = [measure(args.segel, size, args.samples, replacement, args.nominal, args.named_body)
                for size in args.functions]
     for row in results:
         edit_ms = statistics.median(edit["wall_ns"] for edit in row["edits"]) / 1e6
@@ -136,6 +143,7 @@ def main():
         "compiler_sha256": hashlib.sha256(args.segel.read_bytes()).hexdigest(),
         "replacement": replacement,
         "fixture": "nominal" if args.nominal else "scalar",
+        "edit": "replace_body" if args.named_body else "edit_project",
         "profiles": results,
     }, indent=2) + "\n")
 

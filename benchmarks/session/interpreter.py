@@ -101,6 +101,24 @@ def measure(args, label, cases, directory):
             check_batch(reply, cases)
             return time_info
 
+        def repair_test(compact):
+            bad_case = {**cases[0], "expect": {"status": "return", "value": {
+                "type": "u32", "value": cases[0]["expect"]["value"]["value"] ^ 1,
+            }}}
+            reply, time_info = exchange({
+                "op": "test_ir", "version": version, "function": "checksum",
+                "cases": [bad_case, *cases[1:]], "first_failure": compact,
+            })
+            assert not reply["passed"], reply
+            if compact:
+                assert reply["tested"] == 1 and reply["failure"]["index"] == 0
+                first = reply["failure"]["case"]
+            else:
+                assert len(reply["cases"]) == len(cases)
+                first = reply["cases"][0]
+            assert first["result"] == cases[0]["expect"] and first["matched"] is False
+            return time_info
+
         init["first_plain"] = session_test(False)
         init["first_optimized"] = session_test(True)
         before = memory_and_cpu(session.pid)
@@ -125,6 +143,9 @@ def measure(args, label, cases, directory):
             "native_build_and_run": build_and_run,
             "native_run": lambda: process([native], lambda stdout: equal(stdout, b"")),
         }
+        if args.repair_feedback:
+            lanes["full_repair_feedback"] = lambda: repair_test(False)
+            lanes["first_failure_feedback"] = lambda: repair_test(True)
         order = list(lanes)
         timings = {name: [] for name in order}
         rng = random.Random(0x4D318)
@@ -155,6 +176,7 @@ def main():
     parser.add_argument("--compiler-revision", required=True)
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--samples", type=int, default=16)
+    parser.add_argument("--repair-feedback", action="store_true")
     parser.add_argument("--cpu", type=int, default=min(os.sched_getaffinity(0)))
     args = parser.parse_args()
     if args.samples < 1:

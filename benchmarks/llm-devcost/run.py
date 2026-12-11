@@ -76,13 +76,16 @@ class NoRedirect(urllib.request.HTTPRedirectHandler):
         return None
 
 
-def ollama_generate(base_url: str, model: str, prompt: str, options: dict, timeout: int) -> dict:
+def ollama_generate(base_url: str, model: str, prompt: str, options: dict, timeout: int,
+                    *, response_format: dict | None = None) -> dict:
     payload = {
         "model": model,
         "prompt": prompt,
         "stream": False,
         "options": options,
     }
+    if response_format is not None:
+        payload["format"] = response_format
     data = json.dumps(payload).encode()
     req = urllib.request.Request(
         base_url.rstrip("/") + "/api/generate",

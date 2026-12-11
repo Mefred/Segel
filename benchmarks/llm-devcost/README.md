@@ -119,3 +119,66 @@ different familiarity across languages. These trials measure the
 selected prompts and tools on small scalar tasks. They give no
 estimate for LLM-assisted application maintenance.
 [Raw controls, prompts, responses, and validation costs](results/qwen25-coder-3b-five-tasks.json).
+
+## Verified examples and JSON envelopes
+
+The follow-up held the five task specifications, two seeds, two-attempt
+budget, interpreter validation and native holdout fixed. It ran the focused
+body baseline again, a body prompt with a verified mutation and loop
+example, and the same JSON-envelope prompt with masking disabled or
+enabled. The compiler was rebuilt from `98d2c2a`. All trusted controls
+passed. Times include all failed attempts. Other work shared the host.
+
+| Workflow | Accepted envelopes / attempts | Checked bodies | Passed trials / 10 | Input / output tokens | Total wall (s) |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Focused body | — | 0 | 0 | 4,448 / 1,139 | 196.27 |
+| Verified example | — | 2 | 0 | 5,662 / 986 | 193.18 |
+| JSON prompt | 0 / 20 | 0 | 0 | 5,820 / 1,196 | 190.24 |
+| JSON Schema | 20 / 20 | 2 | 0 | 5,924 / 1,077 | 237.89 |
+
+The unmasked envelope lane returned Markdown and object-like fragments
+where a JSON string was expected. All four accepted bodies solved the
+centered-distance task incorrectly. The interpreter reported actual negative
+distances and selection of the farther multiple. No generated candidate
+reached the native holdout. The focused baseline reproduced its earlier
+token counts exactly, with wall time increasing from 139.56 to 196.27 seconds.
+No per-success cost is defined in this run.
+[Failure analysis](failure-audit.md). [Raw follow-up](results/qwen25-coder-3b-reliability.json).
+
+```sh
+python3 benchmarks/llm-devcost/matched.py --segel target/release/segel \
+  --compiler-revision "$(git rev-parse HEAD)" --model qwen2.5-coder:3b \
+  --workflow segel-session segel-examples segel-envelope segel-schema \
+  --context focused --tasks 5 --trials 2 --attempts 2 --threads 8 --timeout 90 \
+  --out /tmp/segel-reliability.json
+```
+
+## Grammar-constrained scalar bodies
+
+llama.cpp `b13171` loaded the same cached Qwen2.5-Coder 3B GGUF
+(`4a188102020e9c9530b687fd6400f775c45e90a0d7baafe65bd0a36963fbb7ba`).
+Both lanes used its chat template, six CPU threads, 4,096 context tokens,
+the verified example prompt, and a 384-token output cap. The grammar lane
+enabled a restricted Segel body grammar. The pair used three tasks, two
+seeds and two attempts. Both development and holdout validation were the
+same as in the envelope study.
+
+| Decoder | Checked bodies / attempts | Timeouts | Passed trials / 6 | Observed input / output tokens | Total wall (s) |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Unconstrained | 7 / 12 | 0 | 0 | 3,505 / 636 | 233.87 |
+| Scalar grammar | 8 / 12 | 2 | 0 | 2,773 / 1,050 | 415.27 |
+
+The reported token sums exclude timed-out requests because the client did
+not receive counters. Their wall time is included. In the clamped-sum
+task, the grammar still admitted `if` as an identifier in expression
+position, leading to long incomplete outputs. Both lanes shared the
+host with Ollama and compiler tests, so the timing difference cannot be
+attributed solely to grammar masking. The gap in successful tasks is
+zero and the additional cost argues against using this grammar as a
+default. [Raw paired results](results/qwen25-coder-3b-llama-grammar.json).
+
+Start `llama-server` on a loopback port with the local model file,
+`--threads 6 --threads-batch 6 --ctx-size 4096 --parallel 1 --n-gpu-layers 0`.
+Use `matched.py` with `--workflow segel-llama segel-grammar --llama-url
+http://127.0.0.1:11441 --tasks 3 --trials 2 --attempts 2 --threads 6 --timeout 90`.
+The exact grammar and formatted prompts are stored in the report.

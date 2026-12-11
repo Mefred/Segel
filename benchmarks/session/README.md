@@ -145,3 +145,50 @@ cargo build --release --locked -p segel
 python3 benchmarks/session/interpreter.py --segel target/release/segel \
   --compiler-revision 7280ef5 --samples 24 --cpu 0 --output /tmp/segel-interpreter.json
 ```
+## Named body edits
+
+`replace_body` names one function in the checked revision and carries its
+full replacement body. The ranged control supplies a one-character
+replacement and its expected text. The nominal dependency graph changed
+one leaf between `1` and `12` in 15 edits per size. Both routes rechecked a
+single function and verified the new result in the existing interpreter.
+
+| Functions | Range median / first (ms) | Named median / first (ms) |
+| ---: | ---: | ---: |
+| 1,000 | 0.038 / 0.480 | 0.044 / 0.600 |
+| 10,000 | 0.390 / 6.479 | 0.364 / 7.478 |
+| 100,000 | 5.043 / 63.166 | 4.673 / 108.173 |
+
+The named requests occupied 97–99 bytes versus 131–132 for the range
+control. The first named request builds the same function index used by
+`context`. First-edit timing is one observation per size. The runs used
+separate processes on a shared host. The results quantify the transport
+and cold lookup trade-off for this narrow edit, with no inference timing.
+Reproduce with `dependency_graph.py --nominal --variable-width --samples 15`
+with and without `--named-body`.
+[Named samples](results/named-body-a77f75c.json).
+[Range control](results/named-body-control-a77f75c.json).
+
+## Compact failure feedback
+
+The interpreter pilot deliberately changed the first expected checksum in
+each batch. Both reply modes identified the same mismatch. The default
+replied with all cases. `first_failure` returned the first case and its
+index, skipping later invocations. Each row has 16 interleaved blocks at
+`2810909`, including local JSON encoding and decoding.
+
+| Workload | Full reply bytes / median (ms) | First failure bytes / median (ms) |
+| --- | ---: | ---: |
+| Single short | 155 / 0.031 | 185 / 0.041 |
+| 32 short | 2,879 / 0.436 | 185 / 0.138 |
+| 32 long | 2,874 / 1.333 | 185 / 0.185 |
+| 32 heavy | 2,875 / 6.806 | 184 / 0.329 |
+
+The compact option pays only when there are enough cases or observations
+to suppress. These are first-case failures. A last-case failure saves
+reply volume but still executes every case. The valid 32-case heavy
+batch took 6.45 ms in the optimized interpreter, versus 16.96 ms to build
+and run fresh or 1.51 ms to execute the prebuilt artifact. The independent
+reference run exhausted fuel at the heavy size.
+Reproduce with `interpreter.py --repair-feedback`.
+[Raw samples](results/repair-feedback-2810909.json).

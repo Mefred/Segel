@@ -1,0 +1,3955 @@
+{
+  "system": "Linux-7.2.11-arch1-1-x86_64-with-glibc2.44",
+  "cpu": "Intel(R) Core(TM) Ultra 5 125H",
+  "options": {
+    "seed": 84273,
+    "temperature": 0,
+    "num_ctx": 4096,
+    "num_predict": 96,
+    "num_thread": 8,
+    "num_gpu": 0
+  },
+  "order": [
+    [
+      "frame",
+      "source-fragment"
+    ],
+    [
+      "frame",
+      "graph-fragment"
+    ],
+    [
+      "saturate",
+      "source-fragment"
+    ],
+    [
+      "saturate",
+      "graph-fragment"
+    ]
+  ],
+  "build_limits": {
+    "wall_seconds": 30,
+    "cpu_seconds": 20
+  },
+  "case_counts": {
+    "frame": 160,
+    "saturate": 160
+  },
+  "controls": {
+    "frame/source-fragment": {
+      "interpreter_exchange": [
+        {
+          "request": {
+            "protocol": 1,
+            "op": "open",
+            "source": "fn decode(word: u32, length: u32) -> u32 {\n\n    if (length != 4) { return 65536; }\n    let tag = word & 255;\n    if (tag != 167) { return 65537; }\n    let low = (word >> 8) & 255;\n    let high = (word >> 16) & 255;\n    if (((word >> 24) & 255) != (tag ^ low ^ high)) { return 65538; }\n    return ((word >> 8) & 65535);\n}\n"
+          },
+          "reply": {
+            "protocol": 1,
+            "status": "ok",
+            "valid": true,
+            "version": 1
+          },
+          "request_bytes": 370,
+          "reply_bytes": 54,
+          "wall_ns": 4647023
+        },
+        {
+          "request": {
+            "protocol": 1,
+            "op": "test_ir",
+            "function": "decode",
+            "cases": [
+              {
+                "args": [
+                  269918630,
+                  4
+                ],
+                "expect": {
+                  "status": "return",
+                  "value": {
+                    "type": "u32",
+                    "value": 65537
+                  }
+                }
+              },
+              {
+                "args": [
+                  522423483,
+                  4
+                ],
+                "expect": {
+                  "status": "return",
+                  "value": {
+                    "type": "u32",
+                    "value": 65537
+                  }
+                }
+              },
+              {
+                "args": [
+                  662494157,
+                  0
+                ],
+                "expect": {
+                  "status": "return",
+                  "value": {
+                    "type": "u32",
+                    "value": 65536
+                  }
+                }
+              },
+              {
+                "args": [
+                  1153063335,
+                  0
+                ],
+                "expect": {
+                  "status": "return",
+                  "value": {
+                    "type": "u32",
+                    "value": 65536
+                  }
+                }
+              },
+              {
+                "args": [
+                  1493106855,
+                  3
+                ],
+                "expect": {
+                  "status": "return",
+                  "value": {
+                    "type": "u32",
+                    "value": 65536
+                  }
+                }
+              },
+              {
+                "args": [
+                  1493106855,
+                  4
+                ],
+                "expect": {
+                  "status": "return",
+                  "value": {
+                    "type": "u32",
+                    "value": 65280
+                  }
+                }
+              },
+              {
+                "args": [
+                  1790409382,
+                  4
+                ],
+                "expect": {
+                  "status": "return",
+                  "value": {
+                    "type": "u32",
+                    "value": 65537
+                  }
+                }
+              },
+              {
+                "args": [
+                  2417402279,
+                  4
+                ],
+                "expect": {
+                  "status": "return",
+                  "value": {
+                    "type": "u32",
+                    "value": 65538
+                  }
+                }
+              },
+              {
+                "args": [
+                  2959966730,
+                  4294967295
+                ],
+                "expect": {
+                  "status": "return",
+                  "value": {
+                    "type": "u32",
+                    "value": 65536
+                  }
+                }
+              },
+              {
+                "args": [
+                  3135128487,
+                  4
+                ],
+                "expect": {
+                  "status": "return",
+                  "value": {
+                    "type": "u32",
+                    "value": 65538
+                  }
+                }
+              },
+              {
+                "args": [
+                  3388234676,
+                  0
+                ],
+                "expect": {
+                  "status": "return",
+                  "value": {
+                    "type": "u32",
+                    "value": 65536
+                  }
+                }
+              },
+              {
+                "args": [
+                  3764430759,
+                  4
+                ],
+                "expect": {
+                  "status": "return",
+                  "value": {
+                    "type": "u32",
+                    "value": 65538
+                  }
+                }
+              },
+              {
+                "args": [
+                  3790547367,
+                  4
+                ],
+                "expect": {
+                  "status": "return",
+                  "value": {
+                    "type": "u32",
+                    "value": 65538
+                  }
+                }
+              },
+              {
+                "args": [
+                  3792587687,
+                  4
+                ],
+                "expect": {
+                  "status": "return",
+                  "value": {
+                    "type": "u32",
+                    "value": 3659
+                  }
+                }
+              },
+              {
+                "args": [
+                  4006713510,
+                  4
+                ],
+                "expect": {
+                  "status": "return",
+                  "value": {
+                    "type": "u32",
+                    "value": 65537
+                  }
+                }
+              },
+              {
+                "args": [
+                  4294967295,
+                  4
+                ],
+                "expect": {
+                  "status": "return",
+                  "value": {
+                    "type": "u32",
+                    "value": 65537
+                  }
+                }
+              }
+            ],
+            "version": 1
+          },
+          "reply": {
+            "cases": [
+              {
+                "matched": true,
+                "result": {
+                  "status": "return",
+                  "value": {
+                    "type": "u32",
+                    "value": 65537
+                  }
+                }
+              },
+              {
+                "matched": true,
+                "result": {
+                  "status": "return",
+                  "value": {
+                    "type": "u32",
+                    "value": 65537
+                  }
+                }
+              },
+              {
+                "matched": true,
+                "result": {
+                  "status": "return",
+                  "value": {
+                    "type": "u32",
+                    "value": 65536
+                  }
+                }
+              },
+              {
+                "matched": true,
+                "result": {
+                  "status": "return",
+                  "value": {
+                    "type": "u32",
+                    "value": 65536
+                  }
+                }
+              },
+              {
+                "matched": true,
+                "result": {
+                  "status": "return",
+                  "value": {
+                    "type": "u32",
+                    "value": 65536
+                  }
+                }
+              },
+              {
+                "matched": true,
+                "result": {
+                  "status": "return",
+                  "value": {
+                    "type": "u32",
+                    "value": 65280
+                  }
+                }
+              },
+              {
+                "matched": true,
+                "result": {
+                  "status": "return",
+                  "value": {
+                    "type": "u32",
+                    "value": 65537
+                  }
+                }
+              },
+              {
+                "matched": true,
+                "result": {
+                  "status": "return",
+                  "value": {
+                    "type": "u32",
+                    "value": 65538
+                  }
+                }
+              },
+              {
+                "matched": true,
+                "result": {
+                  "status": "return",
+                  "value": {
+                    "type": "u32",
+                    "value": 65536
+                  }
+                }
+              },
+              {
+                "matched": true,
+                "result": {
+                  "status": "return",
+                  "value": {
+                    "type": "u32",
+                    "value": 65538
+                  }
+                }
+              },
+              {
+                "matched": true,
+                "result": {
+                  "status": "return",
+                  "value": {
+                    "type": "u32",
+                    "value": 65536
+                  }
+                }
+              },
+              {
+                "matched": true,
+                "result": {
+                  "status": "return",
+                  "value": {
+                    "type": "u32",
+                    "value": 65538
+                  }
+                }
+              },
+              {
+                "matched": true,
+                "result": {
+                  "status": "return",
+                  "value": {
+                    "type": "u32",
+                    "value": 65538
+                  }
+                }
+              },
+              {
+                "matched": true,
+                "result": {
+                  "status": "return",
+                  "value": {
+                    "type": "u32",
+                    "value": 3659
+                  }
+                }
+              },
+              {
+                "matched": true,
+                "result": {
+                  "status": "return",
+                  "value": {
+                    "type": "u32",
+                    "value": 65537
+                  }
+                }
+              },
+              {
+                "matched": true,
+                "result": {
+                  "status": "return",
+                  "value": {
+                    "type": "u32",
+                    "value": 65537
+                  }
+                }
+              }
+            ],
+            "passed": true,
+            "protocol": 1,
+            "status": "ok",
+            "version": 1
+          },
+          "request_bytes": 1517,
+          "reply_bytes": 1392,
+          "wall_ns": 379183
+        }
+      ],
+      "command": [
+        "/toolchain/segel",
+        "build",
+        "candidate.sg",
+        "-o",
+        "program"
+      ],
+      "build": {
+        "status": 0,
+        "timed_out": false,
+        "wall_ns": 35649220,
+        "cpu_seconds": 0.002807,
+        "max_rss_kib": 16788,
+        "output": ""
+      },
+      "executable_bytes": 10416,
+      "validate": {
+        "status": 0,
+        "timed_out": false,
+        "wall_ns": 9554014,
+        "cpu_seconds": 0.004063,
+        "max_rss_kib": 16788,
+        "output": ""
+      }
+    },
+    "frame/graph-fragment": {
+      "interpreted": {
+        "protocol": 1,
+        "result": {
+          "cases": [
+            {
+              "matched": true,
+              "result": {
+                "status": "return",
+                "value": {
+                  "type": "u32",
+                  "value": 65537
+                }
+              }
+            },
+            {
+              "matched": true,
+              "result": {
+                "status": "return",
+                "value": {
+                  "type": "u32",
+                  "value": 65537
+                }
+              }
+            },
+            {
+              "matched": true,
+              "result": {
+                "status": "return",
+                "value": {
+                  "type": "u32",
+                  "value": 65536
+                }
+              }
+            },
+            {
+              "matched": true,
+              "result": {
+                "status": "return",
+                "value": {
+                  "type": "u32",
+                  "value": 65536
+                }
+              }
+            },
+            {
+              "matched": true,
+              "result": {
+                "status": "return",
+                "value": {
+                  "type": "u32",
+                  "value": 65536
+                }
+              }
+            },
+            {
+              "matched": true,
+              "result": {
+                "status": "return",
+                "value": {
+                  "type": "u32",
+                  "value": 65280
+                }
+              }
+            },
+            {
+              "matched": true,
+              "result": {
+                "status": "return",
+                "value": {
+                  "type": "u32",
+                  "value": 65537
+                }
+              }
+            },
+            {
+              "matched": true,
+              "result": {
+                "status": "return",
+                "value": {
+                  "type": "u32",
+                  "value": 65538
+                }
+              }
+            },
+            {
+              "matched": true,
+              "result": {
+                "status": "return",
+                "value": {
+                  "type": "u32",
+                  "value": 65536
+                }
+              }
+            },
+            {
+              "matched": true,
+              "result": {
+                "status": "return",
+                "value": {
+                  "type": "u32",
+                  "value": 65538
+                }
+              }
+            },
+            {
+              "matched": true,
+              "result": {
+                "status": "return",
+                "value": {
+                  "type": "u32",
+                  "value": 65536
+                }
+              }
+            },
+            {
+              "matched": true,
+              "result": {
+                "status": "return",
+                "value": {
+                  "type": "u32",
+                  "value": 65538
+                }
+              }
+            },
+            {
+              "matched": true,
+              "result": {
+                "status": "return",
+                "value": {
+                  "type": "u32",
+                  "value": 65538
+                }
+              }
+            },
+            {
+              "matched": true,
+              "result": {
+                "status": "return",
+                "value": {
+                  "type": "u32",
+                  "value": 3659
+                }
+              }
+            },
+            {
+              "matched": true,
+              "result": {
+                "status": "return",
+                "value": {
+                  "type": "u32",
+                  "value": 65537
+                }
+              }
+            },
+            {
+              "matched": true,
+              "result": {
+                "status": "return",
+                "value": {
+                  "type": "u32",
+                  "value": 65537
+                }
+              }
+            }
+          ],
+          "passed": true
+        },
+        "revision": 2,
+        "status": "ok"
+      },
+      "command": [
+        "/segel",
+        "build-graph",
+        "snapshot.json",
+        "-o",
+        "program"
+      ],
+      "build": {
+        "status": 0,
+        "timed_out": false,
+        "wall_ns": 37810680,
+        "cpu_seconds": 0.0034219999999999997,
+        "max_rss_kib": 17360,
+        "output": ""
+      },
+      "executable_bytes": 11184,
+      "validate": {
+        "status": 0,
+        "timed_out": false,
+        "wall_ns": 9029880,
+        "cpu_seconds": 0.003744,
+        "max_rss_kib": 17200,
+        "output": ""
+      }
+    },
+    "saturate/source-fragment": {
+      "interpreter_exchange": [
+        {
+          "request": {
+            "protocol": 1,
+            "op": "open",
+            "source": "fn decode(word: u32, length: u32) -> u32 {\n    if (length > 1000) { return 1000; }\n    if (word > (1000 - length)) { return 1000; }\n    return word + length;\n}\n"
+          },
+          "reply": {
+            "protocol": 1,
+            "status": "ok",
+            "valid": true,
+            "version": 1
+          },
+          "request_bytes": 204,
+          "reply_bytes": 54,
+          "wall_ns": 5595374
+        },
+        {
+          "request": {
+            "protocol": 1,
+            "op": "test_ir",
+            "function": "decode",
+            "cases": [
+              {
+                "args": [
+                  1,
+                  0
+                ],
+                "expect": {
+                  "status": "return",
+                  "value": {
+                    "type": "u32",
+                    "value": 1
+                  }
+                }
+              },
+              {
+                "args": [
+                  499,
+                  499
+                ],
+                "expect": {
+                  "status": "return",
+                  "value": {
+                    "type": "u32",
+                    "value": 998
+                  }
+                }
+              },
+              {
+                "args": [
+                  499,
+                  1000
+                ],
+                "expect": {
+                  "status": "return",
+                  "value": {
+                    "type": "u32",
+                    "value": 1000
+                  }
+                }
+              },
+              {
+                "args": [
+                  1000,
+                  0
+                ],
+                "expect": {
+                  "status": "return",
+                  "value": {
+                    "type": "u32",
+                    "value": 1000
+                  }
+                }
+              },
+              {
+                "args": [
+                  1001,
+                  499
+                ],
+                "expect": {
+                  "status": "return",
+                  "value": {
+                    "type": "u32",
+                    "value": 1000
+                  }
+                }
+              },
+              {
+                "args": [
+                  1001,
+                  500
+                ],
+                "expect": {
+                  "status": "return",
+                  "value": {
+                    "type": "u32",
+                    "value": 1000
+                  }
+                }
+              },
+              {
+                "args": [
+                  972,
+                  273
+                ],
+                "expect": {
+                  "status": "return",
+                  "value": {
+                    "type": "u32",
+                    "value": 1000
+                  }
+                }
+              },
+              {
+                "args": [
+                  1283,
+                  1300
+                ],
+                "expect": {
+                  "status": "return",
+                  "value": {
+                    "type": "u32",
+                    "value": 1000
+                  }
+                }
+              },
+              {
+                "args": [
+                  734,
+                  995
+                ],
+                "expect": {
+                  "status": "return",
+                  "value": {
+                    "type": "u32",
+                    "value": 1000
+                  }
+                }
+              },
+              {
+                "args": [
+                  887,
+                  1249
+                ],
+                "expect": {
+                  "status": "return",
+                  "value": {
+                    "type": "u32",
+                    "value": 1000
+                  }
+                }
+              },
+              {
+                "args": [
+                  957,
+                  154
+                ],
+                "expect": {
+                  "status": "return",
+                  "value": {
+                    "type": "u32",
+                    "value": 1000
+                  }
+                }
+              },
+              {
+                "args": [
+                  1062,
+                  1079
+                ],
+                "expect": {
+                  "status": "return",
+                  "value": {
+                    "type": "u32",
+                    "value": 1000
+                  }
+                }
+              },
+              {
+                "args": [
+                  799,
+                  1079
+                ],
+                "expect": {
+                  "status": "return",
+                  "value": {
+                    "type": "u32",
+                    "value": 1000
+                  }
+                }
+              },
+              {
+                "args": [
+                  741,
+                  1153
+                ],
+                "expect": {
+                  "status": "return",
+                  "value": {
+                    "type": "u32",
+                    "value": 1000
+                  }
+                }
+              },
+              {
+                "args": [
+                  423,
+                  580
+                ],
+                "expect": {
+                  "status": "return",
+                  "value": {
+                    "type": "u32",
+                    "value": 1000
+                  }
+                }
+              },
+              {
+                "args": [
+                  774,
+                  138
+                ],
+                "expect": {
+                  "status": "return",
+                  "value": {
+                    "type": "u32",
+                    "value": 912
+                  }
+                }
+              }
+            ],
+            "version": 1
+          },
+          "reply": {
+            "cases": [
+              {
+                "matched": true,
+                "result": {
+                  "status": "return",
+                  "value": {
+                    "type": "u32",
+                    "value": 1
+                  }
+                }
+              },
+              {
+                "matched": true,
+                "result": {
+                  "status": "return",
+                  "value": {
+                    "type": "u32",
+                    "value": 998
+                  }
+                }
+              },
+              {
+                "matched": true,
+                "result": {
+                  "status": "return",
+                  "value": {
+                    "type": "u32",
+                    "value": 1000
+                  }
+                }
+              },
+              {
+                "matched": true,
+                "result": {
+                  "status": "return",
+                  "value": {
+                    "type": "u32",
+                    "value": 1000
+                  }
+                }
+              },
+              {
+                "matched": true,
+                "result": {
+                  "status": "return",
+                  "value": {
+                    "type": "u32",
+                    "value": 1000
+                  }
+                }
+              },
+              {
+                "matched": true,
+                "result": {
+                  "status": "return",
+                  "value": {
+                    "type": "u32",
+                    "value": 1000
+                  }
+                }
+              },
+              {
+                "matched": true,
+                "result": {
+                  "status": "return",
+                  "value": {
+                    "type": "u32",
+                    "value": 1000
+                  }
+                }
+              },
+              {
+                "matched": true,
+                "result": {
+                  "status": "return",
+                  "value": {
+                    "type": "u32",
+                    "value": 1000
+                  }
+                }
+              },
+              {
+                "matched": true,
+                "result": {
+                  "status": "return",
+                  "value": {
+                    "type": "u32",
+                    "value": 1000
+                  }
+                }
+              },
+              {
+                "matched": true,
+                "result": {
+                  "status": "return",
+                  "value": {
+                    "type": "u32",
+                    "value": 1000
+                  }
+                }
+              },
+              {
+                "matched": true,
+                "result": {
+                  "status": "return",
+                  "value": {
+                    "type": "u32",
+                    "value": 1000
+                  }
+                }
+              },
+              {
+                "matched": true,
+                "result": {
+                  "status": "return",
+                  "value": {
+                    "type": "u32",
+                    "value": 1000
+                  }
+                }
+              },
+              {
+                "matched": true,
+                "result": {
+                  "status": "return",
+                  "value": {
+                    "type": "u32",
+                    "value": 1000
+                  }
+                }
+              },
+              {
+                "matched": true,
+                "result": {
+                  "status": "return",
+                  "value": {
+                    "type": "u32",
+                    "value": 1000
+                  }
+                }
+              },
+              {
+                "matched": true,
+                "result": {
+                  "status": "return",
+                  "value": {
+                    "type": "u32",
+                    "value": 1000
+                  }
+                }
+              },
+              {
+                "matched": true,
+                "result": {
+                  "status": "return",
+                  "value": {
+                    "type": "u32",
+                    "value": 912
+                  }
+                }
+              }
+            ],
+            "passed": true,
+            "protocol": 1,
+            "status": "ok",
+            "version": 1
+          },
+          "request_bytes": 1416,
+          "reply_bytes": 1372,
+          "wall_ns": 345367
+        }
+      ],
+      "command": [
+        "/toolchain/segel",
+        "build",
+        "candidate.sg",
+        "-o",
+        "program"
+      ],
+      "build": {
+        "status": 0,
+        "timed_out": false,
+        "wall_ns": 38110450,
+        "cpu_seconds": 0.003529,
+        "max_rss_kib": 17204,
+        "output": ""
+      },
+      "executable_bytes": 10400,
+      "validate": {
+        "status": 0,
+        "timed_out": false,
+        "wall_ns": 6921151,
+        "cpu_seconds": 0.003048,
+        "max_rss_kib": 17204,
+        "output": ""
+      }
+    },
+    "saturate/graph-fragment": {
+      "interpreted": {
+        "protocol": 1,
+        "result": {
+          "cases": [
+            {
+              "matched": true,
+              "result": {
+                "status": "return",
+                "value": {
+                  "type": "u32",
+                  "value": 1
+                }
+              }
+            },
+            {
+              "matched": true,
+              "result": {
+                "status": "return",
+                "value": {
+                  "type": "u32",
+                  "value": 998
+                }
+              }
+            },
+            {
+              "matched": true,
+              "result": {
+                "status": "return",
+                "value": {
+                  "type": "u32",
+                  "value": 1000
+                }
+              }
+            },
+            {
+              "matched": true,
+              "result": {
+                "status": "return",
+                "value": {
+                  "type": "u32",
+                  "value": 1000
+                }
+              }
+            },
+            {
+              "matched": true,
+              "result": {
+                "status": "return",
+                "value": {
+                  "type": "u32",
+                  "value": 1000
+                }
+              }
+            },
+            {
+              "matched": true,
+              "result": {
+                "status": "return",
+                "value": {
+                  "type": "u32",
+                  "value": 1000
+                }
+              }
+            },
+            {
+              "matched": true,
+              "result": {
+                "status": "return",
+                "value": {
+                  "type": "u32",
+                  "value": 1000
+                }
+              }
+            },
+            {
+              "matched": true,
+              "result": {
+                "status": "return",
+                "value": {
+                  "type": "u32",
+                  "value": 1000
+                }
+              }
+            },
+            {
+              "matched": true,
+              "result": {
+                "status": "return",
+                "value": {
+                  "type": "u32",
+                  "value": 1000
+                }
+              }
+            },
+            {
+              "matched": true,
+              "result": {
+                "status": "return",
+                "value": {
+                  "type": "u32",
+                  "value": 1000
+                }
+              }
+            },
+            {
+              "matched": true,
+              "result": {
+                "status": "return",
+                "value": {
+                  "type": "u32",
+                  "value": 1000
+                }
+              }
+            },
+            {
+              "matched": true,
+              "result": {
+                "status": "return",
+                "value": {
+                  "type": "u32",
+                  "value": 1000
+                }
+              }
+            },
+            {
+              "matched": true,
+              "result": {
+                "status": "return",
+                "value": {
+                  "type": "u32",
+                  "value": 1000
+                }
+              }
+            },
+            {
+              "matched": true,
+              "result": {
+                "status": "return",
+                "value": {
+                  "type": "u32",
+                  "value": 1000
+                }
+              }
+            },
+            {
+              "matched": true,
+              "result": {
+                "status": "return",
+                "value": {
+                  "type": "u32",
+                  "value": 1000
+                }
+              }
+            },
+            {
+              "matched": true,
+              "result": {
+                "status": "return",
+                "value": {
+                  "type": "u32",
+                  "value": 912
+                }
+              }
+            }
+          ],
+          "passed": true
+        },
+        "revision": 2,
+        "status": "ok"
+      },
+      "command": [
+        "/segel",
+        "build-graph",
+        "snapshot.json",
+        "-o",
+        "program"
+      ],
+      "build": {
+        "status": 0,
+        "timed_out": false,
+        "wall_ns": 33593018,
+        "cpu_seconds": 0.003099,
+        "max_rss_kib": 17228,
+        "output": ""
+      },
+      "executable_bytes": 11176,
+      "validate": {
+        "status": 0,
+        "timed_out": false,
+        "wall_ns": 9431425,
+        "cpu_seconds": 0.003483,
+        "max_rss_kib": 17228,
+        "output": ""
+      }
+    }
+  },
+  "results": {
+    "frame/source-fragment": {
+      "attempts": [
+        {
+          "attempt": 1,
+          "request": {
+            "model": "deepseek-coder:1.3b",
+            "stream": false,
+            "keep_alive": "10m",
+            "prompt": "Decode a packed four-byte record. The least-significant byte is byte 0.\nEvaluate these rules in order and return exactly the specified unsigned integer:\n1. If length is not 4, return 65536.\n2. If byte 0 is not 167, return 65537.\n3. If byte 3 does not equal the bitwise XOR of bytes 0, 1 and 2, return 65538.\n4. Return the unsigned little-endian 16-bit value formed by bytes 1 and 2.\nThe function must handle all 32-bit inputs, use no I/O or allocation, and avoid\nout-of-range shifts or lossy conversions.\nThis trusted Segel sketch has one missing expression. Reply with only one Segel expression for HOLE. HOLE expects u32.\nfn decode(word: u32, length: u32) -> u32 {\n\n    if (length != 4) { return 65536; }\n    let tag = word & 255;\n    if (tag != 167) { return 65537; }\n    let low = (word >> 8) & 255;\n    let high = (word >> 16) & 255;\n    if (((word >> 24) & 255) != (tag ^ low ^ high)) { return 65538; }\n    return HOLE;\n}\n\nReturn the expression in one JSON field, for example {\"expression\":\"word ^ 15\"}.",
+            "options": {
+              "seed": 84273,
+              "temperature": 0,
+              "num_ctx": 4096,
+              "num_predict": 96,
+              "num_thread": 8,
+              "num_gpu": 0
+            },
+            "format": {
+              "type": "object",
+              "properties": {
+                "expression": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "expression"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "request_wall_ns": 14353412330,
+          "candidate": "+/ word <= 8 + (low ^ high)",
+          "response": {
+            "model": "deepseek-coder:1.3b",
+            "created_at": "2026-12-11T17:09:36.856731554Z",
+            "response": "{ \"expression\": \"\\u002b\\u002f word \\u003c= 8 + (low ^ high)\" }\n",
+            "done": true,
+            "done_reason": "stop",
+            "total_duration": 14340553340,
+            "load_duration": 48392077,
+            "prompt_eval_count": 483,
+            "prompt_eval_duration": 12392387301,
+            "eval_count": 35,
+            "eval_duration": 1602644128
+          },
+          "success": false,
+          "interpreter_exchange": [
+            {
+              "request": {
+                "protocol": 1,
+                "op": "open",
+                "source": "fn decode(word: u32, length: u32) -> u32 {\n\n    if (length != 4) { return 65536; }\n    let tag = word & 255;\n    if (tag != 167) { return 65537; }\n    let low = (word >> 8) & 255;\n    let high = (word >> 16) & 255;\n    if (((word >> 24) & 255) != (tag ^ low ^ high)) { return 65538; }\n    return (+/ word <= 8 + (low ^ high));\n}\n"
+              },
+              "reply": {
+                "diagnostic": {
+                  "code": "S0002",
+                  "message": "expected a scalar expression",
+                  "span": {
+                    "end": 298,
+                    "start": 297
+                  }
+                },
+                "protocol": 1,
+                "status": "ok",
+                "valid": false,
+                "version": 1
+              },
+              "request_bytes": 378,
+              "reply_bytes": 157,
+              "wall_ns": 4512639
+            }
+          ],
+          "feedback": "{\"diagnostic\":{\"code\":\"S0002\",\"message\":\"expected a scalar expression\",\"span\":{\"end\":298,\"start\":297}},\"protocol\":1,\"status\":\"ok\",\"valid\":false,\"version\":1}"
+        },
+        {
+          "attempt": 2,
+          "request": {
+            "model": "deepseek-coder:1.3b",
+            "stream": false,
+            "keep_alive": "10m",
+            "prompt": "Decode a packed four-byte record. The least-significant byte is byte 0.\nEvaluate these rules in order and return exactly the specified unsigned integer:\n1. If length is not 4, return 65536.\n2. If byte 0 is not 167, return 65537.\n3. If byte 3 does not equal the bitwise XOR of bytes 0, 1 and 2, return 65538.\n4. Return the unsigned little-endian 16-bit value formed by bytes 1 and 2.\nThe function must handle all 32-bit inputs, use no I/O or allocation, and avoid\nout-of-range shifts or lossy conversions.\nThis trusted Segel sketch has one missing expression. Reply with only one Segel expression for HOLE. HOLE expects u32.\nfn decode(word: u32, length: u32) -> u32 {\n\n    if (length != 4) { return 65536; }\n    let tag = word & 255;\n    if (tag != 167) { return 65537; }\n    let low = (word >> 8) & 255;\n    let high = (word >> 16) & 255;\n    if (((word >> 24) & 255) != (tag ^ low ^ high)) { return 65538; }\n    return HOLE;\n}\n\nReturn the expression in one JSON field, for example {\"expression\":\"word ^ 15\"}.\nPrevious expression: +/ word <= 8 + (low ^ high)\n{\"diagnostic\":{\"code\":\"S0002\",\"message\":\"expected a scalar expression\",\"span\":{\"end\":298,\"start\":297}},\"protocol\":1,\"status\":\"ok\",\"valid\":false,\"version\":1}",
+            "options": {
+              "seed": 84273,
+              "temperature": 0,
+              "num_ctx": 4096,
+              "num_predict": 96,
+              "num_thread": 8,
+              "num_gpu": 0
+            },
+            "format": {
+              "type": "object",
+              "properties": {
+                "expression": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "expression"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "request_wall_ns": 3266120124,
+          "candidate": "%u ^ %d <= (%d ^ %d)",
+          "response": {
+            "model": "deepseek-coder:1.3b",
+            "created_at": "2026-12-11T17:09:40.130054749Z",
+            "response": "{ \"expression\" : \"%u ^ %d <= (%d ^ %d)\" } ",
+            "done": true,
+            "done_reason": "stop",
+            "total_duration": 3253281701,
+            "load_duration": 44968867,
+            "prompt_eval_count": 559,
+            "prompt_eval_duration": 2104555356,
+            "eval_count": 21,
+            "eval_duration": 927402442
+          },
+          "success": false,
+          "interpreter_exchange": [
+            {
+              "request": {
+                "protocol": 1,
+                "op": "open",
+                "source": "fn decode(word: u32, length: u32) -> u32 {\n\n    if (length != 4) { return 65536; }\n    let tag = word & 255;\n    if (tag != 167) { return 65537; }\n    let low = (word >> 8) & 255;\n    let high = (word >> 16) & 255;\n    if (((word >> 24) & 255) != (tag ^ low ^ high)) { return 65538; }\n    return (%u ^ %d <= (%d ^ %d));\n}\n"
+              },
+              "reply": {
+                "diagnostic": {
+                  "code": "S0002",
+                  "message": "expected a scalar expression",
+                  "span": {
+                    "end": 298,
+                    "start": 297
+                  }
+                },
+                "protocol": 1,
+                "status": "ok",
+                "valid": false,
+                "version": 1
+              },
+              "request_bytes": 371,
+              "reply_bytes": 157,
+              "wall_ns": 7705178
+            }
+          ],
+          "feedback": "{\"diagnostic\":{\"code\":\"S0002\",\"message\":\"expected a scalar expression\",\"span\":{\"end\":298,\"start\":297}},\"protocol\":1,\"status\":\"ok\",\"valid\":false,\"version\":1}"
+        }
+      ],
+      "success": false,
+      "elapsed_ns": 17637845301,
+      "compiler_exchange": []
+    },
+    "frame/graph-fragment": {
+      "attempts": [
+        {
+          "attempt": 1,
+          "request": {
+            "model": "deepseek-coder:1.3b",
+            "stream": false,
+            "keep_alive": "10m",
+            "prompt": "Decode a packed four-byte record. The least-significant byte is byte 0.\nEvaluate these rules in order and return exactly the specified unsigned integer:\n1. If length is not 4, return 65536.\n2. If byte 0 is not 167, return 65537.\n3. If byte 3 does not equal the bitwise XOR of bytes 0, 1 and 2, return 65538.\n4. Return the unsigned little-endian 16-bit value formed by bytes 1 and 2.\nThe function must handle all 32-bit inputs, use no I/O or allocation, and avoid\nout-of-range shifts or lossy conversions.\nThis trusted Segel sketch has one missing expression. Reply with only one Segel expression for HOLE. HOLE expects u32. Local values: high: u32, length: u32, low: u32, tag: u32, word: u32.\nfn decode(word: u32, length: u32) -> u32 {\n\n    if (length != 4) { return 65536; }\n    let tag = word & 255;\n    if (tag != 167) { return 65537; }\n    let low = (word >> 8) & 255;\n    let high = (word >> 16) & 255;\n    if (((word >> 24) & 255) != (tag ^ low ^ high)) { return 65538; }\n    return HOLE;\n}\n\nReturn the expression in one JSON field, for example {\"expression\":\"word ^ 15\"}.",
+            "options": {
+              "seed": 84273,
+              "temperature": 0,
+              "num_ctx": 4096,
+              "num_predict": 96,
+              "num_thread": 8,
+              "num_gpu": 0
+            },
+            "format": {
+              "type": "object",
+              "properties": {
+                "expression": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "expression"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "request_wall_ns": 10586044715,
+          "candidate": "'(' + word.toString(2).padStart(4,'0')  + ' ^ 167'+ ': true', length }   // JavaScript (NodeJS) code to decode the packed four-byte record and return a JSON object with expression in one field, for example: {",
+          "response": {
+            "model": "deepseek-coder:1.3b",
+            "created_at": "2026-12-11T17:09:50.735336006Z",
+            "response": "{ \"expression\": \"'(' + word.toString(2).padStart(4,'0')  + ' ^ 167'+ ': true', length }   // JavaScript (NodeJS) code to decode the packed four-byte record and return a JSON object with expression in one field, for example: {\"\n}\n",
+            "done": true,
+            "done_reason": "stop",
+            "total_duration": 10574862067,
+            "load_duration": 42020722,
+            "prompt_eval_count": 516,
+            "prompt_eval_duration": 6179908612,
+            "eval_count": 71,
+            "eval_duration": 3685223097
+          },
+          "success": false,
+          "feedback": "expected one Segel expression, without statements, braces, comments, or Markdown"
+        },
+        {
+          "attempt": 2,
+          "request": {
+            "model": "deepseek-coder:1.3b",
+            "stream": false,
+            "keep_alive": "10m",
+            "prompt": "Decode a packed four-byte record. The least-significant byte is byte 0.\nEvaluate these rules in order and return exactly the specified unsigned integer:\n1. If length is not 4, return 65536.\n2. If byte 0 is not 167, return 65537.\n3. If byte 3 does not equal the bitwise XOR of bytes 0, 1 and 2, return 65538.\n4. Return the unsigned little-endian 16-bit value formed by bytes 1 and 2.\nThe function must handle all 32-bit inputs, use no I/O or allocation, and avoid\nout-of-range shifts or lossy conversions.\nThis trusted Segel sketch has one missing expression. Reply with only one Segel expression for HOLE. HOLE expects u32. Local values: high: u32, length: u32, low: u32, tag: u32, word: u32.\nfn decode(word: u32, length: u32) -> u32 {\n\n    if (length != 4) { return 65536; }\n    let tag = word & 255;\n    if (tag != 167) { return 65537; }\n    let low = (word >> 8) & 255;\n    let high = (word >> 16) & 255;\n    if (((word >> 24) & 255) != (tag ^ low ^ high)) { return 65538; }\n    return HOLE;\n}\n\nReturn the expression in one JSON field, for example {\"expression\":\"word ^ 15\"}.\nPrevious expression: '(' + word.toString(2).padStart(4,'0')  + ' ^ 167'+ ': true', length }   // JavaScript (NodeJS) code to decode the packed four-byte record and return a JSON object with expression in one field, for example: {\nexpected one Segel expression, without statements, braces, comments, or Markdown",
+            "options": {
+              "seed": 84273,
+              "temperature": 0,
+              "num_ctx": 4096,
+              "num_predict": 96,
+              "num_thread": 8,
+              "num_gpu": 0
+            },
+            "format": {
+              "type": "object",
+              "properties": {
+                "expression": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "expression"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "request_wall_ns": 3161192046,
+          "candidate": "'",
+          "response": {
+            "model": "deepseek-coder:1.3b",
+            "created_at": "2026-12-11T17:09:53.89555228Z",
+            "response": "{\"expression\":\"'\" } ",
+            "done": true,
+            "done_reason": "stop",
+            "total_duration": 3145196262,
+            "load_duration": 40461833,
+            "prompt_eval_count": 609,
+            "prompt_eval_duration": 2605389103,
+            "eval_count": 9,
+            "eval_duration": 431585544
+          },
+          "success": false,
+          "feedback": "{\"code\":\"invalid_source_fragment\",\"diagnostic\":{\"code\":\"S0001\",\"message\":\"invalid source character\",\"span\":{\"end\":1,\"start\":0}},\"function\":\"decode\"}"
+        }
+      ],
+      "success": false,
+      "elapsed_ns": 13753912205,
+      "compiler_exchange": [
+        {
+          "request": {
+            "protocol": 1,
+            "op": "apply",
+            "edits": [
+              {
+                "op": "declare",
+                "interface": {
+                  "id": "decode",
+                  "parameters": [
+                    {
+                      "name": "word",
+                      "ty": "u32"
+                    },
+                    {
+                      "name": "length",
+                      "ty": "u32"
+                    }
+                  ],
+                  "result": "u32"
+                }
+              },
+              {
+                "op": "replace_body",
+                "function": "decode",
+                "body": {
+                  "op": "if",
+                  "condition": {
+                    "op": "binary",
+                    "operator": "ne",
+                    "left": {
+                      "op": "value",
+                      "name": "length"
+                    },
+                    "right": {
+                      "op": "int",
+                      "value": 4
+                    }
+                  },
+                  "yes": {
+                    "op": "return",
+                    "value": {
+                      "op": "int",
+                      "value": 65536
+                    }
+                  },
+                  "no": {
+                    "op": "let",
+                    "binding": {
+                      "name": "tag",
+                      "ty": "u32"
+                    },
+                    "value": {
+                      "op": "extract_bits",
+                      "value": {
+                        "op": "value",
+                        "name": "word"
+                      },
+                      "offset": 0,
+                      "width": 8
+                    },
+                    "next": {
+                      "op": "if",
+                      "condition": {
+                        "op": "binary",
+                        "operator": "ne",
+                        "left": {
+                          "op": "value",
+                          "name": "tag"
+                        },
+                        "right": {
+                          "op": "int",
+                          "value": 167
+                        }
+                      },
+                      "yes": {
+                        "op": "return",
+                        "value": {
+                          "op": "int",
+                          "value": 65537
+                        }
+                      },
+                      "no": {
+                        "op": "let",
+                        "binding": {
+                          "name": "low",
+                          "ty": "u32"
+                        },
+                        "value": {
+                          "op": "extract_bits",
+                          "value": {
+                            "op": "value",
+                            "name": "word"
+                          },
+                          "offset": 8,
+                          "width": 8
+                        },
+                        "next": {
+                          "op": "let",
+                          "binding": {
+                            "name": "high",
+                            "ty": "u32"
+                          },
+                          "value": {
+                            "op": "extract_bits",
+                            "value": {
+                              "op": "value",
+                              "name": "word"
+                            },
+                            "offset": 16,
+                            "width": 8
+                          },
+                          "next": {
+                            "op": "if",
+                            "condition": {
+                              "op": "binary",
+                              "operator": "ne",
+                              "left": {
+                                "op": "extract_bits",
+                                "value": {
+                                  "op": "value",
+                                  "name": "word"
+                                },
+                                "offset": 24,
+                                "width": 8
+                              },
+                              "right": {
+                                "op": "binary",
+                                "operator": "bit_xor",
+                                "left": {
+                                  "op": "binary",
+                                  "operator": "bit_xor",
+                                  "left": {
+                                    "op": "value",
+                                    "name": "tag"
+                                  },
+                                  "right": {
+                                    "op": "value",
+                                    "name": "low"
+                                  }
+                                },
+                                "right": {
+                                  "op": "value",
+                                  "name": "high"
+                                }
+                              }
+                            },
+                            "yes": {
+                              "op": "return",
+                              "value": {
+                                "op": "int",
+                                "value": 65538
+                              }
+                            },
+                            "no": {
+                              "op": "return",
+                              "value": {
+                                "op": "hole",
+                                "id": "target",
+                                "ty": "u32"
+                              }
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            ],
+            "revision": 0
+          },
+          "reply": {
+            "protocol": 1,
+            "result": {
+              "functions": 1,
+              "open_holes": 1,
+              "ready_to_build": false,
+              "revision": 1
+            },
+            "revision": 1,
+            "status": "ok"
+          },
+          "request_bytes": 1504,
+          "reply_bytes": 118,
+          "wall_ns": 4737235
+        },
+        {
+          "request": {
+            "protocol": 1,
+            "op": "context",
+            "function": "decode",
+            "hole": "target",
+            "revision": 1
+          },
+          "reply": {
+            "protocol": 1,
+            "result": {
+              "after": null,
+              "calls": [
+                {
+                  "has_contract": false,
+                  "id": "decode",
+                  "parameters": [
+                    {
+                      "name": "word",
+                      "ty": "u32"
+                    },
+                    {
+                      "name": "length",
+                      "ty": "u32"
+                    }
+                  ]
+                }
+              ],
+              "dependencies": [],
+              "effects": [],
+              "heap_allocation": false,
+              "hole": {
+                "expected": "u32",
+                "id": "target",
+                "values": [
+                  {
+                    "name": "high",
+                    "ty": "u32"
+                  },
+                  {
+                    "name": "length",
+                    "ty": "u32"
+                  },
+                  {
+                    "name": "low",
+                    "ty": "u32"
+                  },
+                  {
+                    "name": "tag",
+                    "ty": "u32"
+                  },
+                  {
+                    "name": "word",
+                    "ty": "u32"
+                  }
+                ]
+              },
+              "intent_operations": [
+                "extract_bits"
+              ],
+              "interface": {
+                "id": "decode",
+                "parameters": [
+                  {
+                    "name": "word",
+                    "ty": "u32"
+                  },
+                  {
+                    "name": "length",
+                    "ty": "u32"
+                  }
+                ],
+                "result": "u32"
+              },
+              "obligations": [
+                "typecheck",
+                "close_all_holes",
+                "validate_task_behavior"
+              ],
+              "ownership": "copy_scalars"
+            },
+            "revision": 1,
+            "status": "ok"
+          },
+          "request_bytes": 79,
+          "reply_bytes": 674,
+          "wall_ns": 184159
+        },
+        {
+          "request": {
+            "protocol": 1,
+            "op": "apply",
+            "edits": [
+              {
+                "op": "fill_source",
+                "function": "decode",
+                "hole": "target",
+                "source": "'"
+              }
+            ],
+            "revision": 1
+          },
+          "reply": {
+            "error": {
+              "code": "invalid_source_fragment",
+              "diagnostic": {
+                "code": "S0001",
+                "message": "invalid source character",
+                "span": {
+                  "end": 1,
+                  "start": 0
+                }
+              },
+              "function": "decode"
+            },
+            "protocol": 1,
+            "revision": 1,
+            "status": "error"
+          },
+          "request_bytes": 121,
+          "reply_bytes": 202,
+          "wall_ns": 395213
+        }
+      ]
+    },
+    "saturate/source-fragment": {
+      "attempts": [
+        {
+          "attempt": 1,
+          "request": {
+            "model": "deepseek-coder:1.3b",
+            "stream": false,
+            "keep_alive": "10m",
+            "prompt": "Return the sum of word and length capped at 1000. Both arguments are arbitrary u32 values. Handle all inputs without overflow, wrapping, lossy casts, I/O or allocation.\nThis trusted Segel sketch has one missing expression. Reply with only one Segel expression for HOLE. HOLE expects u32.\nfn decode(word: u32, length: u32) -> u32 {\n    if (length > 1000) { return 1000; }\n    if (word > HOLE) { return 1000; }\n    return word + length;\n}\n\nReturn the expression in one JSON field, for example {\"expression\":\"word ^ 15\"}.",
+            "options": {
+              "seed": 84273,
+              "temperature": 0,
+              "num_ctx": 4096,
+              "num_predict": 96,
+              "num_thread": 8,
+              "num_gpu": 0
+            },
+            "format": {
+              "type": "object",
+              "properties": {
+                "expression": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "expression"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "request_wall_ns": 11247392154,
+          "candidate": "{ \"expression\": \"'(' + (u32)' ' ^ u32) * (' + ~(length < 0x7FFFFFFF)) ~ ((uint)(((s64){'+ length}) << 8 | word & uint_mask<=> 15)); }  // HOLE expects a JSON field with the expression in one of these formats. The actual implementation will depend on your specific use case and constraints, such as how you want",
+          "response": {
+            "model": "deepseek-coder:1.3b",
+            "created_at": "2026-12-11T17:10:05.148661588Z",
+            "response": "{ \"expression\": \"'(' + (u32)' ' ^ u32) * (' + ~(length < 0x7FFFFFFF)) ~ ((uint)(((s64){'+ length}) << 8 | word & uint_mask<=> 15)); }  // HOLE expects a JSON field with the expression in one of these formats. The actual implementation will depend on your specific use case and constraints, such as how you want",
+            "done": true,
+            "done_reason": "length",
+            "total_duration": 11230378712,
+            "load_duration": 52776507,
+            "prompt_eval_count": 253,
+            "prompt_eval_duration": 4596270969,
+            "eval_count": 96,
+            "eval_duration": 5546277095
+          },
+          "success": false,
+          "feedback": "Return an expression in the requested JSON object."
+        },
+        {
+          "attempt": 2,
+          "request": {
+            "model": "deepseek-coder:1.3b",
+            "stream": false,
+            "keep_alive": "10m",
+            "prompt": "Return the sum of word and length capped at 1000. Both arguments are arbitrary u32 values. Handle all inputs without overflow, wrapping, lossy casts, I/O or allocation.\nThis trusted Segel sketch has one missing expression. Reply with only one Segel expression for HOLE. HOLE expects u32.\nfn decode(word: u32, length: u32) -> u32 {\n    if (length > 1000) { return 1000; }\n    if (word > HOLE) { return 1000; }\n    return word + length;\n}\n\nReturn the expression in one JSON field, for example {\"expression\":\"word ^ 15\"}.\nPrevious expression: { \"expression\": \"'(' + (u32)' ' ^ u32) * (' + ~(length < 0x7FFFFFFF)) ~ ((uint)(((s64){'+ length}) << 8 | word & uint_mask<=> 15)); }  // HOLE expects a JSON field with the expression in one of these formats. The actual implementation will depend on your specific use case and constraints, such as how you want\nReturn an expression in the requested JSON object.",
+            "options": {
+              "seed": 84273,
+              "temperature": 0,
+              "num_ctx": 4096,
+              "num_predict": 96,
+              "num_thread": 8,
+              "num_gpu": 0
+            },
+            "format": {
+              "type": "object",
+              "properties": {
+                "expression": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "expression"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "request_wall_ns": 5736531672,
+          "candidate": "'(' ^ u32) * (' ~ (length < 0x7FFFFFFF)) & ((uint)(((s64){'+ length}) << 8 | word && uint_mask<=>15));",
+          "response": {
+            "model": "deepseek-coder:1.3b",
+            "created_at": "2026-12-11T17:10:10.884681905Z",
+            "response": "{ \"expression\": \"'(' ^ u32) * (' ~ (length < 0x7FFFFFFF)) & ((uint)(((s64){'+ length}) << 8 | word && uint_mask<=>15));\" } ",
+            "done": true,
+            "done_reason": "stop",
+            "total_duration": 5717533052,
+            "load_duration": 70297200,
+            "prompt_eval_count": 383,
+            "prompt_eval_duration": 2994760320,
+            "eval_count": 54,
+            "eval_duration": 2214252626
+          },
+          "success": false,
+          "feedback": "expected one Segel expression, without statements, braces, comments, or Markdown"
+        }
+      ],
+      "success": false,
+      "elapsed_ns": 16984561565,
+      "compiler_exchange": []
+    },
+    "saturate/graph-fragment": {
+      "attempts": [
+        {
+          "attempt": 1,
+          "request": {
+            "model": "deepseek-coder:1.3b",
+            "stream": false,
+            "keep_alive": "10m",
+            "prompt": "Return the sum of word and length capped at 1000. Both arguments are arbitrary u32 values. Handle all inputs without overflow, wrapping, lossy casts, I/O or allocation.\nThis trusted Segel sketch has one missing expression. Reply with only one Segel expression for HOLE. HOLE expects u32. Local values: length: u32, word: u32.\nfn decode(word: u32, length: u32) -> u32 {\n    if (length > 1000) { return 1000; }\n    if (word > HOLE) { return 1000; }\n    return word + length;\n}\n\nReturn the expression in one JSON field, for example {\"expression\":\"word ^ 15\"}.",
+            "options": {
+              "seed": 84273,
+              "temperature": 0,
+              "num_ctx": 4096,
+              "num_predict": 96,
+              "num_thread": 8,
+              "num_gpu": 0
+            },
+            "format": {
+              "type": "object",
+              "properties": {
+                "expression": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "expression"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "request_wall_ns": 3541084801,
+          "candidate": "'(' + (u32)' ' ^ u32')'(",
+          "response": {
+            "model": "deepseek-coder:1.3b",
+            "created_at": "2026-12-11T17:10:14.436016034Z",
+            "response": "{ \"expression\": \"'(' + (u32)' ' ^ u32')'(\" }\n",
+            "done": true,
+            "done_reason": "stop",
+            "total_duration": 3528332050,
+            "load_duration": 40761536,
+            "prompt_eval_count": 268,
+            "prompt_eval_duration": 2410254406,
+            "eval_count": 23,
+            "eval_duration": 880559033
+          },
+          "success": false,
+          "feedback": "{\"code\":\"invalid_source_fragment\",\"diagnostic\":{\"code\":\"S0001\",\"message\":\"invalid source character\",\"span\":{\"end\":1,\"start\":0}},\"function\":\"decode\"}"
+        },
+        {
+          "attempt": 2,
+          "request": {
+            "model": "deepseek-coder:1.3b",
+            "stream": false,
+            "keep_alive": "10m",
+            "prompt": "Return the sum of word and length capped at 1000. Both arguments are arbitrary u32 values. Handle all inputs without overflow, wrapping, lossy casts, I/O or allocation.\nThis trusted Segel sketch has one missing expression. Reply with only one Segel expression for HOLE. HOLE expects u32. Local values: length: u32, word: u32.\nfn decode(word: u32, length: u32) -> u32 {\n    if (length > 1000) { return 1000; }\n    if (word > HOLE) { return 1000; }\n    return word + length;\n}\n\nReturn the expression in one JSON field, for example {\"expression\":\"word ^ 15\"}.\nPrevious expression: '(' + (u32)' ' ^ u32')'(\n{\"code\":\"invalid_source_fragment\",\"diagnostic\":{\"code\":\"S0001\",\"message\":\"invalid source character\",\"span\":{\"end\":1,\"start\":0}},\"function\":\"decode\"}",
+            "options": {
+              "seed": 84273,
+              "temperature": 0,
+              "num_ctx": 4096,
+              "num_predict": 96,
+              "num_thread": 8,
+              "num_gpu": 0
+            },
+            "format": {
+              "type": "object",
+              "properties": {
+                "expression": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "expression"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "request_wall_ns": 2499596652,
+          "candidate": "'(' + (u32)' ^ u32')'(",
+          "response": {
+            "model": "deepseek-coder:1.3b",
+            "created_at": "2026-12-11T17:10:16.936022022Z",
+            "response": "{ \"expression\" : \"'(' + (u32)' ^ u32')'(\" } ",
+            "done": true,
+            "done_reason": "stop",
+            "total_duration": 2488381032,
+            "load_duration": 39672804,
+            "prompt_eval_count": 337,
+            "prompt_eval_duration": 1417655756,
+            "eval_count": 23,
+            "eval_duration": 843897335
+          },
+          "success": false,
+          "feedback": "{\"code\":\"invalid_source_fragment\",\"diagnostic\":{\"code\":\"S0001\",\"message\":\"invalid source character\",\"span\":{\"end\":1,\"start\":0}},\"function\":\"decode\"}"
+        }
+      ],
+      "success": false,
+      "elapsed_ns": 6048963952,
+      "compiler_exchange": [
+        {
+          "request": {
+            "protocol": 1,
+            "op": "apply",
+            "edits": [
+              {
+                "op": "declare",
+                "interface": {
+                  "id": "decode",
+                  "parameters": [
+                    {
+                      "name": "word",
+                      "ty": "u32"
+                    },
+                    {
+                      "name": "length",
+                      "ty": "u32"
+                    }
+                  ],
+                  "result": "u32"
+                }
+              },
+              {
+                "op": "replace_body",
+                "function": "decode",
+                "body": {
+                  "op": "if",
+                  "condition": {
+                    "op": "binary",
+                    "operator": "gt",
+                    "left": {
+                      "op": "value",
+                      "name": "length"
+                    },
+                    "right": {
+                      "op": "int",
+                      "value": 1000
+                    }
+                  },
+                  "yes": {
+                    "op": "return",
+                    "value": {
+                      "op": "int",
+                      "value": 1000
+                    }
+                  },
+                  "no": {
+                    "op": "if",
+                    "condition": {
+                      "op": "binary",
+                      "operator": "gt",
+                      "left": {
+                        "op": "value",
+                        "name": "word"
+                      },
+                      "right": {
+                        "op": "hole",
+                        "id": "target",
+                        "ty": "u32"
+                      }
+                    },
+                    "yes": {
+                      "op": "return",
+                      "value": {
+                        "op": "int",
+                        "value": 1000
+                      }
+                    },
+                    "no": {
+                      "op": "return",
+                      "value": {
+                        "op": "binary",
+                        "operator": "add",
+                        "left": {
+                          "op": "value",
+                          "name": "word"
+                        },
+                        "right": {
+                          "op": "value",
+                          "name": "length"
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            ],
+            "revision": 0
+          },
+          "reply": {
+            "protocol": 1,
+            "result": {
+              "functions": 1,
+              "open_holes": 1,
+              "ready_to_build": false,
+              "revision": 1
+            },
+            "revision": 1,
+            "status": "ok"
+          },
+          "request_bytes": 752,
+          "reply_bytes": 118,
+          "wall_ns": 6513884
+        },
+        {
+          "request": {
+            "protocol": 1,
+            "op": "context",
+            "function": "decode",
+            "hole": "target",
+            "revision": 1
+          },
+          "reply": {
+            "protocol": 1,
+            "result": {
+              "after": null,
+              "calls": [
+                {
+                  "has_contract": false,
+                  "id": "decode",
+                  "parameters": [
+                    {
+                      "name": "word",
+                      "ty": "u32"
+                    },
+                    {
+                      "name": "length",
+                      "ty": "u32"
+                    }
+                  ]
+                }
+              ],
+              "dependencies": [],
+              "effects": [],
+              "heap_allocation": false,
+              "hole": {
+                "expected": "u32",
+                "id": "target",
+                "values": [
+                  {
+                    "name": "length",
+                    "ty": "u32"
+                  },
+                  {
+                    "name": "word",
+                    "ty": "u32"
+                  }
+                ]
+              },
+              "intent_operations": [
+                "extract_bits"
+              ],
+              "interface": {
+                "id": "decode",
+                "parameters": [
+                  {
+                    "name": "word",
+                    "ty": "u32"
+                  },
+                  {
+                    "name": "length",
+                    "ty": "u32"
+                  }
+                ],
+                "result": "u32"
+              },
+              "obligations": [
+                "typecheck",
+                "close_all_holes",
+                "validate_task_behavior"
+              ],
+              "ownership": "copy_scalars"
+            },
+            "revision": 1,
+            "status": "ok"
+          },
+          "request_bytes": 79,
+          "reply_bytes": 595,
+          "wall_ns": 151719
+        },
+        {
+          "request": {
+            "protocol": 1,
+            "op": "apply",
+            "edits": [
+              {
+                "op": "fill_source",
+                "function": "decode",
+                "hole": "target",
+                "source": "'(' + (u32)' ' ^ u32')'("
+              }
+            ],
+            "revision": 1
+          },
+          "reply": {
+            "error": {
+              "code": "invalid_source_fragment",
+              "diagnostic": {
+                "code": "S0001",
+                "message": "invalid source character",
+                "span": {
+                  "end": 1,
+                  "start": 0
+                }
+              },
+              "function": "decode"
+            },
+            "protocol": 1,
+            "revision": 1,
+            "status": "error"
+          },
+          "request_bytes": 144,
+          "reply_bytes": 202,
+          "wall_ns": 232018
+        },
+        {
+          "request": {
+            "protocol": 1,
+            "op": "apply",
+            "edits": [
+              {
+                "op": "fill_source",
+                "function": "decode",
+                "hole": "target",
+                "source": "'(' + (u32)' ^ u32')'("
+              }
+            ],
+            "revision": 1
+          },
+          "reply": {
+            "error": {
+              "code": "invalid_source_fragment",
+              "diagnostic": {
+                "code": "S0001",
+                "message": "invalid source character",
+                "span": {
+                  "end": 1,
+                  "start": 0
+                }
+              },
+              "function": "decode"
+            },
+            "protocol": 1,
+            "revision": 1,
+            "status": "error"
+          },
+          "request_bytes": 142,
+          "reply_bytes": 202,
+          "wall_ns": 230779
+        }
+      ]
+    }
+  },
+  "toolchains": {
+    "segel_sha256": "0c77cf9cc9d6d2c58dd8651d2aa246f7e7bdf45ce98a0c12a4329e398b7c7d7b",
+    "rust": "rustc 1.99.0 (b940084d7 2026-09-28)",
+    "goose": "goose 077df1a (runtime 7dae532b125a)",
+    "zig": "0.17.1",
+    "c": "16.2.1",
+    "cpp": "16.2.1",
+    "sandbox": "bubblewrap 0.13.1"
+  },
+  "fragment_format": "json",
+  "fragment_ir": true,
+  "case_splits": {
+    "frame": {
+      "development": [
+        [
+          269918630,
+          4,
+          65537
+        ],
+        [
+          522423483,
+          4,
+          65537
+        ],
+        [
+          662494157,
+          0,
+          65536
+        ],
+        [
+          1153063335,
+          0,
+          65536
+        ],
+        [
+          1493106855,
+          3,
+          65536
+        ],
+        [
+          1493106855,
+          4,
+          65280
+        ],
+        [
+          1790409382,
+          4,
+          65537
+        ],
+        [
+          2417402279,
+          4,
+          65538
+        ],
+        [
+          2959966730,
+          4294967295,
+          65536
+        ],
+        [
+          3135128487,
+          4,
+          65538
+        ],
+        [
+          3388234676,
+          0,
+          65536
+        ],
+        [
+          3764430759,
+          4,
+          65538
+        ],
+        [
+          3790547367,
+          4,
+          65538
+        ],
+        [
+          3792587687,
+          4,
+          3659
+        ],
+        [
+          4006713510,
+          4,
+          65537
+        ],
+        [
+          4294967295,
+          4,
+          65537
+        ]
+      ],
+      "held_out": [
+        [
+          0,
+          4,
+          65537
+        ],
+        [
+          63667795,
+          4294967295,
+          65536
+        ],
+        [
+          74666151,
+          4,
+          65538
+        ],
+        [
+          77891495,
+          4,
+          65538
+        ],
+        [
+          95765170,
+          4294967295,
+          65536
+        ],
+        [
+          104964508,
+          4,
+          65537
+        ],
+        [
+          138350759,
+          4,
+          65538
+        ],
+        [
+          142686472,
+          4294967295,
+          65536
+        ],
+        [
+          269918631,
+          0,
+          65536
+        ],
+        [
+          269918631,
+          4,
+          5793
+        ],
+        [
+          278143910,
+          4,
+          65537
+        ],
+        [
+          278143911,
+          0,
+          65536
+        ],
+        [
+          278143911,
+          4,
+          37923
+        ],
+        [
+          455796537,
+          4,
+          65537
+        ],
+        [
+          519586214,
+          4,
+          65537
+        ],
+        [
+          519586215,
+          4,
+          63553
+        ],
+        [
+          519586215,
+          4294967295,
+          65536
+        ],
+        [
+          653046583,
+          0,
+          65536
+        ],
+        [
+          654311591,
+          4,
+          65538
+        ],
+        [
+          671088551,
+          4,
+          65538
+        ],
+        [
+          716870102,
+          4,
+          65537
+        ],
+        [
+          789682598,
+          4,
+          65537
+        ],
+        [
+          789682599,
+          4,
+          4505
+        ],
+        [
+          789682599,
+          5,
+          65536
+        ],
+        [
+          790435239,
+          4,
+          65538
+        ],
+        [
+          809194970,
+          4294967295,
+          65536
+        ],
+        [
+          831556747,
+          4294967295,
+          65536
+        ],
+        [
+          845981997,
+          0,
+          65536
+        ],
+        [
+          987644838,
+          4,
+          65537
+        ],
+        [
+          987644839,
+          1,
+          65536
+        ],
+        [
+          987644839,
+          4,
+          56899
+        ],
+        [
+          1141653113,
+          4,
+          65537
+        ],
+        [
+          1149362855,
+          4,
+          65538
+        ],
+        [
+          1151549606,
+          4,
+          65537
+        ],
+        [
+          1151549607,
+          1,
+          65536
+        ],
+        [
+          1151549607,
+          4,
+          41792
+        ],
+        [
+          1153063334,
+          4,
+          65537
+        ],
+        [
+          1153063335,
+          4,
+          47705
+        ],
+        [
+          1460337318,
+          4,
+          65537
+        ],
+        [
+          1460337319,
+          2,
+          65536
+        ],
+        [
+          1460337319,
+          4,
+          2810
+        ],
+        [
+          1464747300,
+          4294967295,
+          65536
+        ],
+        [
+          1476460454,
+          4,
+          65537
+        ],
+        [
+          1476460455,
+          4,
+          255
+        ],
+        [
+          1476460455,
+          65536,
+          65536
+        ],
+        [
+          1493106854,
+          4,
+          65537
+        ],
+        [
+          1603821734,
+          4,
+          65537
+        ],
+        [
+          1603821735,
+          3,
+          65536
+        ],
+        [
+          1603821735,
+          4,
+          39008
+        ],
+        [
+          1616947110,
+          4,
+          65537
+        ],
+        [
+          1616947111,
+          4,
+          24743
+        ],
+        [
+          1616947111,
+          65536,
+          65536
+        ],
+        [
+          1642884061,
+          4,
+          65537
+        ],
+        [
+          1643063718,
+          4,
+          65537
+        ],
+        [
+          1643063719,
+          4,
+          61225
+        ],
+        [
+          1643063719,
+          4294967295,
+          65536
+        ],
+        [
+          1645104039,
+          4,
+          65538
+        ],
+        [
+          1651978465,
+          4,
+          65537
+        ],
+        [
+          1680929702,
+          4,
+          65537
+        ],
+        [
+          1680929703,
+          2,
+          65536
+        ],
+        [
+          1680929703,
+          4,
+          12531
+        ],
+        [
+          1682375847,
+          4,
+          65538
+        ],
+        [
+          1694712231,
+          4,
+          65538
+        ],
+        [
+          1764359725,
+          4,
+          65537
+        ],
+        [
+          1790409383,
+          1,
+          65536
+        ],
+        [
+          1790409383,
+          4,
+          46970
+        ],
+        [
+          1801695142,
+          4,
+          65537
+        ],
+        [
+          1801695143,
+          4,
+          25519
+        ],
+        [
+          1801695143,
+          5,
+          65536
+        ],
+        [
+          1859229863,
+          4,
+          65538
+        ],
+        [
+          1995210376,
+          0,
+          65536
+        ],
+        [
+          2111977638,
+          4,
+          65537
+        ],
+        [
+          2111977639,
+          4,
+          57912
+        ],
+        [
+          2111977639,
+          5,
+          65536
+        ],
+        [
+          2222149798,
+          4,
+          65537
+        ],
+        [
+          2222149799,
+          2,
+          65536
+        ],
+        [
+          2222149799,
+          4,
+          29520
+        ],
+        [
+          2225375142,
+          4,
+          65537
+        ],
+        [
+          2225375143,
+          2,
+          65536
+        ],
+        [
+          2225375143,
+          4,
+          42119
+        ],
+        [
+          2233413139,
+          4,
+          65537
+        ],
+        [
+          2285834406,
+          4,
+          65537
+        ],
+        [
+          2285834407,
+          4,
+          16144
+        ],
+        [
+          2285834407,
+          65536,
+          65536
+        ],
+        [
+          2425627559,
+          4,
+          65538
+        ],
+        [
+          2556704707,
+          4294967295,
+          65536
+        ],
+        [
+          2579916437,
+          0,
+          65536
+        ],
+        [
+          2606978952,
+          4,
+          65537
+        ],
+        [
+          2667069863,
+          4,
+          65538
+        ],
+        [
+          2801795238,
+          4,
+          65537
+        ],
+        [
+          2801795239,
+          3,
+          65536
+        ],
+        [
+          2801795239,
+          4,
+          0
+        ],
+        [
+          2818572198,
+          4,
+          65537
+        ],
+        [
+          2818572199,
+          4,
+          65535
+        ],
+        [
+          2818572199,
+          255,
+          65536
+        ],
+        [
+          2888905106,
+          0,
+          65536
+        ],
+        [
+          2937166247,
+          4,
+          65538
+        ],
+        [
+          2937918886,
+          4,
+          65537
+        ],
+        [
+          2937918887,
+          4,
+          7445
+        ],
+        [
+          2937918887,
+          4294967295,
+          65536
+        ],
+        [
+          3277683563,
+          4294967295,
+          65536
+        ],
+        [
+          3296846502,
+          4,
+          65537
+        ],
+        [
+          3296846503,
+          2,
+          65536
+        ],
+        [
+          3296846503,
+          4,
+          33250
+        ],
+        [
+          3299033255,
+          4,
+          65538
+        ],
+        [
+          3300546983,
+          4,
+          65538
+        ],
+        [
+          3343745416,
+          4,
+          65537
+        ],
+        [
+          3354973303,
+          0,
+          65536
+        ],
+        [
+          3358496092,
+          4294967295,
+          65536
+        ],
+        [
+          3523694914,
+          4294967295,
+          65536
+        ],
+        [
+          3541615412,
+          0,
+          65536
+        ],
+        [
+          3607820967,
+          4,
+          65538
+        ],
+        [
+          3608025197,
+          4,
+          65537
+        ],
+        [
+          3623944103,
+          4,
+          65538
+        ],
+        [
+          3632905093,
+          0,
+          65536
+        ],
+        [
+          3640590503,
+          4,
+          65538
+        ],
+        [
+          3695595527,
+          0,
+          65536
+        ],
+        [
+          3697246002,
+          4,
+          65537
+        ],
+        [
+          3735525020,
+          4,
+          65537
+        ],
+        [
+          3751305383,
+          4,
+          65538
+        ],
+        [
+          3792587686,
+          4,
+          65537
+        ],
+        [
+          3792587687,
+          2,
+          65536
+        ],
+        [
+          3816336325,
+          4294967295,
+          65536
+        ],
+        [
+          3828413351,
+          4,
+          65538
+        ],
+        [
+          3829859494,
+          4,
+          65537
+        ],
+        [
+          3829859495,
+          4,
+          18180
+        ],
+        [
+          3829859495,
+          5,
+          65536
+        ],
+        [
+          3842195878,
+          4,
+          65537
+        ],
+        [
+          3842195879,
+          1,
+          65536
+        ],
+        [
+          3842195879,
+          4,
+          833
+        ],
+        [
+          3937893031,
+          4,
+          65538
+        ],
+        [
+          3942755143,
+          0,
+          65536
+        ],
+        [
+          3949178791,
+          4,
+          65538
+        ],
+        [
+          4006713511,
+          1,
+          65536
+        ],
+        [
+          4006713511,
+          4,
+          53656
+        ],
+        [
+          4037513696,
+          4,
+          65537
+        ],
+        [
+          4066250004,
+          0,
+          65536
+        ],
+        [
+          4121040109,
+          4,
+          65537
+        ],
+        [
+          4137955392,
+          4294967295,
+          65536
+        ],
+        [
+          4155856273,
+          4,
+          65537
+        ],
+        [
+          4208713425,
+          4,
+          65537
+        ],
+        [
+          4230933842,
+          4,
+          65537
+        ],
+        [
+          4259461287,
+          4,
+          65538
+        ],
+        [
+          4294967295,
+          4294967295,
+          65536
+        ]
+      ]
+    },
+    "saturate": {
+      "development": [
+        [
+          1,
+          0,
+          1
+        ],
+        [
+          499,
+          499,
+          998
+        ],
+        [
+          499,
+          1000,
+          1000
+        ],
+        [
+          1000,
+          0,
+          1000
+        ],
+        [
+          1001,
+          499,
+          1000
+        ],
+        [
+          1001,
+          500,
+          1000
+        ],
+        [
+          972,
+          273,
+          1000
+        ],
+        [
+          1283,
+          1300,
+          1000
+        ],
+        [
+          734,
+          995,
+          1000
+        ],
+        [
+          887,
+          1249,
+          1000
+        ],
+        [
+          957,
+          154,
+          1000
+        ],
+        [
+          1062,
+          1079,
+          1000
+        ],
+        [
+          799,
+          1079,
+          1000
+        ],
+        [
+          741,
+          1153,
+          1000
+        ],
+        [
+          423,
+          580,
+          1000
+        ],
+        [
+          774,
+          138,
+          912
+        ]
+      ],
+      "held_out": [
+        [
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          1,
+          1
+        ],
+        [
+          0,
+          499,
+          499
+        ],
+        [
+          0,
+          500,
+          500
+        ],
+        [
+          0,
+          999,
+          999
+        ],
+        [
+          0,
+          1000,
+          1000
+        ],
+        [
+          0,
+          1001,
+          1000
+        ],
+        [
+          0,
+          4294967295,
+          1000
+        ],
+        [
+          1,
+          1,
+          2
+        ],
+        [
+          1,
+          499,
+          500
+        ],
+        [
+          1,
+          500,
+          501
+        ],
+        [
+          1,
+          999,
+          1000
+        ],
+        [
+          1,
+          1000,
+          1000
+        ],
+        [
+          1,
+          1001,
+          1000
+        ],
+        [
+          1,
+          4294967295,
+          1000
+        ],
+        [
+          499,
+          0,
+          499
+        ],
+        [
+          499,
+          1,
+          500
+        ],
+        [
+          499,
+          500,
+          999
+        ],
+        [
+          499,
+          999,
+          1000
+        ],
+        [
+          499,
+          1001,
+          1000
+        ],
+        [
+          499,
+          4294967295,
+          1000
+        ],
+        [
+          500,
+          0,
+          500
+        ],
+        [
+          500,
+          1,
+          501
+        ],
+        [
+          500,
+          499,
+          999
+        ],
+        [
+          500,
+          500,
+          1000
+        ],
+        [
+          500,
+          999,
+          1000
+        ],
+        [
+          500,
+          1000,
+          1000
+        ],
+        [
+          500,
+          1001,
+          1000
+        ],
+        [
+          500,
+          4294967295,
+          1000
+        ],
+        [
+          999,
+          0,
+          999
+        ],
+        [
+          999,
+          1,
+          1000
+        ],
+        [
+          999,
+          499,
+          1000
+        ],
+        [
+          999,
+          500,
+          1000
+        ],
+        [
+          999,
+          999,
+          1000
+        ],
+        [
+          999,
+          1000,
+          1000
+        ],
+        [
+          999,
+          1001,
+          1000
+        ],
+        [
+          999,
+          4294967295,
+          1000
+        ],
+        [
+          1000,
+          1,
+          1000
+        ],
+        [
+          1000,
+          499,
+          1000
+        ],
+        [
+          1000,
+          500,
+          1000
+        ],
+        [
+          1000,
+          999,
+          1000
+        ],
+        [
+          1000,
+          1000,
+          1000
+        ],
+        [
+          1000,
+          1001,
+          1000
+        ],
+        [
+          1000,
+          4294967295,
+          1000
+        ],
+        [
+          1001,
+          0,
+          1000
+        ],
+        [
+          1001,
+          1,
+          1000
+        ],
+        [
+          1001,
+          999,
+          1000
+        ],
+        [
+          1001,
+          1000,
+          1000
+        ],
+        [
+          1001,
+          1001,
+          1000
+        ],
+        [
+          1001,
+          4294967295,
+          1000
+        ],
+        [
+          4294967295,
+          0,
+          1000
+        ],
+        [
+          4294967295,
+          1,
+          1000
+        ],
+        [
+          4294967295,
+          499,
+          1000
+        ],
+        [
+          4294967295,
+          500,
+          1000
+        ],
+        [
+          4294967295,
+          999,
+          1000
+        ],
+        [
+          4294967295,
+          1000,
+          1000
+        ],
+        [
+          4294967295,
+          1001,
+          1000
+        ],
+        [
+          4294967295,
+          4294967295,
+          1000
+        ],
+        [
+          1231,
+          1473,
+          1000
+        ],
+        [
+          639,
+          1185,
+          1000
+        ],
+        [
+          1437,
+          441,
+          1000
+        ],
+        [
+          1018,
+          1164,
+          1000
+        ],
+        [
+          1235,
+          848,
+          1000
+        ],
+        [
+          182,
+          1129,
+          1000
+        ],
+        [
+          1043,
+          554,
+          1000
+        ],
+        [
+          465,
+          685,
+          1000
+        ],
+        [
+          696,
+          914,
+          1000
+        ],
+        [
+          1085,
+          409,
+          1000
+        ],
+        [
+          617,
+          1076,
+          1000
+        ],
+        [
+          1239,
+          570,
+          1000
+        ],
+        [
+          443,
+          1143,
+          1000
+        ],
+        [
+          358,
+          281,
+          639
+        ],
+        [
+          1030,
+          1110,
+          1000
+        ],
+        [
+          166,
+          661,
+          827
+        ],
+        [
+          141,
+          1397,
+          1000
+        ],
+        [
+          672,
+          1074,
+          1000
+        ],
+        [
+          471,
+          52,
+          523
+        ],
+        [
+          315,
+          967,
+          1000
+        ],
+        [
+          1074,
+          388,
+          1000
+        ],
+        [
+          583,
+          516,
+          1000
+        ],
+        [
+          324,
+          1172,
+          1000
+        ],
+        [
+          116,
+          1394,
+          1000
+        ],
+        [
+          1339,
+          1231,
+          1000
+        ],
+        [
+          479,
+          208,
+          687
+        ],
+        [
+          1019,
+          814,
+          1000
+        ],
+        [
+          426,
+          853,
+          1000
+        ],
+        [
+          1037,
+          1267,
+          1000
+        ],
+        [
+          169,
+          116,
+          285
+        ],
+        [
+          1175,
+          1428,
+          1000
+        ],
+        [
+          1076,
+          908,
+          1000
+        ],
+        [
+          780,
+          885,
+          1000
+        ],
+        [
+          989,
+          603,
+          1000
+        ],
+        [
+          1159,
+          647,
+          1000
+        ],
+        [
+          1465,
+          1188,
+          1000
+        ],
+        [
+          839,
+          409,
+          1000
+        ],
+        [
+          741,
+          896,
+          1000
+        ],
+        [
+          212,
+          170,
+          382
+        ],
+        [
+          202,
+          839,
+          1000
+        ],
+        [
+          290,
+          252,
+          542
+        ],
+        [
+          48,
+          449,
+          497
+        ],
+        [
+          966,
+          1402,
+          1000
+        ],
+        [
+          642,
+          599,
+          1000
+        ],
+        [
+          335,
+          339,
+          674
+        ],
+        [
+          915,
+          1304,
+          1000
+        ],
+        [
+          533,
+          1054,
+          1000
+        ],
+        [
+          777,
+          414,
+          1000
+        ],
+        [
+          660,
+          787,
+          1000
+        ],
+        [
+          200,
+          620,
+          820
+        ],
+        [
+          602,
+          910,
+          1000
+        ],
+        [
+          1384,
+          660,
+          1000
+        ],
+        [
+          519,
+          392,
+          911
+        ],
+        [
+          137,
+          777,
+          914
+        ],
+        [
+          1141,
+          503,
+          1000
+        ],
+        [
+          895,
+          610,
+          1000
+        ],
+        [
+          489,
+          552,
+          1000
+        ],
+        [
+          653,
+          397,
+          1000
+        ],
+        [
+          1285,
+          1175,
+          1000
+        ],
+        [
+          55,
+          1018,
+          1000
+        ],
+        [
+          1061,
+          1231,
+          1000
+        ],
+        [
+          165,
+          1384,
+          1000
+        ],
+        [
+          1399,
+          1126,
+          1000
+        ],
+        [
+          938,
+          1381,
+          1000
+        ],
+        [
+          1451,
+          681,
+          1000
+        ],
+        [
+          1255,
+          325,
+          1000
+        ],
+        [
+          559,
+          287,
+          846
+        ],
+        [
+          594,
+          923,
+          1000
+        ],
+        [
+          850,
+          304,
+          1000
+        ],
+        [
+          1381,
+          254,
+          1000
+        ],
+        [
+          637,
+          62,
+          699
+        ],
+        [
+          663,
+          792,
+          1000
+        ],
+        [
+          656,
+          1117,
+          1000
+        ],
+        [
+          525,
+          953,
+          1000
+        ],
+        [
+          34,
+          569,
+          603
+        ],
+        [
+          597,
+          953,
+          1000
+        ],
+        [
+          340,
+          635,
+          975
+        ],
+        [
+          470,
+          992,
+          1000
+        ],
+        [
+          480,
+          726,
+          1000
+        ],
+        [
+          456,
+          336,
+          792
+        ],
+        [
+          554,
+          327,
+          881
+        ],
+        [
+          139,
+          633,
+          772
+        ],
+        [
+          445,
+          360,
+          805
+        ],
+        [
+          574,
+          1373,
+          1000
+        ],
+        [
+          658,
+          1418,
+          1000
+        ],
+        [
+          1075,
+          1127,
+          1000
+        ]
+      ]
+    }
+  },
+  "model": {
+    "name": "deepseek-coder:1.3b",
+    "model": "deepseek-coder:1.3b",
+    "modified_at": "2026-12-10T19:46:13.021730203-08:00",
+    "size": 776080839,
+    "digest": "3ddd2d3fc8d2b5fe039d18f859271132fd9c7960ef0be1864984442dc2a915d3",
+    "details": {
+      "parent_model": "",
+      "format": "gguf",
+      "family": "llama",
+      "families": [
+        "llama"
+      ],
+      "parameter_size": "1B",
+      "quantization_level": "Q4_0"
+    }
+  },
+  "server": {
+    "version": "0.24.0"
+  }
+}

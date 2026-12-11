@@ -1,5 +1,42 @@
 # Segel implementation log
 
+## December 11 generation and shared IR validation
+
+The audit began at clean local and remote `98d2c2a`. All 174 baseline
+workspace tests passed with all features enabled. The expanded differential
+suite also ran the established fixtures through both shared interpreter
+modes, shared Cranelift and LLVM. All 72 native differential tests passed.
+The reference evaluator handles unpacked enum payloads. Both native routes
+refuse that layout safely. [Compiler audit](design/compiler-architecture.md#optimization-and-validation).
+
+The 40-response failure audit found transfer from Rust and JavaScript
+behind every first parse failure. The verified example and JSON Schema
+pilot each produced two checked bodies on 20 attempts. None passed its
+interpreter tests. A matched llama.cpp grammar pair improved checked
+bodies from 7 to 8 out of 12 attempts, with two timeouts and no validated
+task. Scoped typed holes let Qwen complete the frame expression on both
+source and graph routes. The corresponding saturation expression still
+failed, and DeepSeek completed neither task.
+[Failure audit](benchmarks/llm-devcost/failure-audit.md).
+[Paired local trials](benchmarks/llm-devcost/README.md).
+[Typed fragment trials](benchmarks/construction/README.md#scoped-obligations-and-integer-expression-masking).
+
+Source and project sessions accept a whole-body transaction by checked
+function name and revision. Construction sessions execute shared IR and
+refresh changed functions after a closed body edit. The 8,000-function
+synthetic graph reduced median edit-plus-IR-test latency from 8.09 to
+0.195 ms with roughly 9 MiB additional resident memory. IR batches can
+return only the first failure and skip later cases.
+[Graph refresh](benchmarks/construction/README.md#refreshing-an-interpreter-after-a-body-edit).
+[Session measurements](benchmarks/session/README.md#compact-failure-feedback).
+
+Shared native adapters now construct an immediately returned wide
+aggregate in the caller's result slot. On the packet-table fixture,
+shared Cranelift fell from 40.68 to 33.28 ms and remained slower than the
+established 19.29 ms route. The default stays on established Cranelift.
+The remaining wide-aggregate copies and cross-function optimization
+boundary are candidates for the next performance experiment.
+[Packet-table measurements](benchmarks/structs/README.md#wide-aggregate-returns-and-backend-parity).
 
 ## December 10 compiler audit
 

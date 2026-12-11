@@ -193,13 +193,13 @@ def passed(result):
     return result.get("validate", {}).get("status") == 0
 
 
-def api(base, path, payload=None):
+def api(base, path, payload=None, *, timeout=180):
     body = json.dumps(payload).encode("utf-8") if payload is not None else None
     request = urllib.request.Request(base + path, data=body,
                                      headers={"Content-Type": "application/json"})
     # Prevent proxy environment variables or HTTP redirects from changing the endpoint.
     opener = urllib.request.build_opener(urllib.request.ProxyHandler({}), NoRedirect)
-    with opener.open(request, timeout=180) as reply:
+    with opener.open(request, timeout=timeout) as reply:
         return json.load(reply)
 
 

@@ -1,6 +1,7 @@
 """Matched expression completion against identical, trusted partial implementations."""
 
 import json
+import random
 import re
 import time
 
@@ -13,6 +14,19 @@ from run import (
 EXPRESSION_FORMAT = {
     "type": "object", "properties": {"expression": {"type": "string"}},
     "required": ["expression"], "additionalProperties": False,
+}
+SCOPED_TASKS = {
+    "frame": (
+        "Return the unsigned little-endian 16-bit integer formed from the two bytes "
+        "low (bits 0 through 7) and high (bits 8 through 15).",
+        ("high", "length", "low", "tag", "word"),
+    ),
+    "saturate": (
+        "Fill the right hand side of the comparison word > HOLE. It must be true "
+        "exactly when the mathematical sum word + length is greater than 1000. "
+        "The earlier guard has established length <= 1000. All arithmetic uses checked u32.",
+        ("length", "word"),
+    ),
 }
 
 
@@ -42,18 +56,78 @@ def assert_candidate_format(expression):
         raise ValueError("expected one Segel expression, without statements, braces, comments, or Markdown")
 
 
+def split_cases(corpus):
+    unique = list(dict.fromkeys(corpus))
+    selected = set(random.Random(2212).sample(range(len(unique)), 16))
+    return ([case for i, case in enumerate(unique) if i in selected],
+            [case for i, case in enumerate(unique) if i not in selected])
+
+
+def batch_for(development):
+    return {"function": "decode", "cases": [
+        {"args": [word, length], "expect": {"status": "return", "value": {
+            "type": "u32", "value": expected}}}
+        for word, length, expected in development
+    ]}
+
+
+def integer_format(bindings):
+    # Anchored regex in the schema is compiled into the decoder grammar.
+    atom = "(" + "|".join((*bindings, "[0-9]{1,10}")) + ")"
+    operator = r"(\+|-|\*|/|%|&|\^|\||<<|>>)"
+    pattern = f"^{atom}( {operator} {atom}){{0,3}}$"
+    return {**EXPRESSION_FORMAT, "properties": {"expression": {"type": "string", "pattern": pattern}}}
+
+
+def source_ir(args, source, batch):
+    argv = pilot.sandbox() + ["--ro-bind", str(args.segel), "/segel", "--", "/segel", "session"]
+    with Session(argv, revision_key="version") as session:
+        opened = session.send("open", source=source)
+        if opened.get("valid"):
+            session.send("test_ir", **batch)
+        return session.log
+
+
+def ir_feedback(reply, development):
+    if reply.get("passed"):
+        return None
+    for (word, length, expected), case in zip(development, reply.get("cases", [])):
+        if not case.get("matched"):
+            return f"decode({word}, {length}) should return {expected}. Got {wired(case['result'])}."
+    return wired(reply.get("error", reply))
+
+
 def attempt(args, task, candidate, corpus, client):
     try:
         assert_candidate_format(candidate)
     except ValueError as error:
         return {"feedback": str(error)}
+    execution = {}
+    if args.fragment_ir:
+        development, corpus = split_cases(corpus)
+        batch = batch_for(development)
     if client is None:
-        return source_attempt(args, "segel", target_source(task).replace("HOLE", f"({candidate})"), corpus)
+        source = target_source(task).replace("HOLE", f"({candidate})")
+        if args.fragment_ir:
+            trace = source_ir(args, source, batch)
+            execution["interpreter_exchange"] = trace
+            failure = ir_feedback(trace[-1]["reply"], development)
+            if failure is not None:
+                return {**execution, "feedback": failure}
+        return {**execution, **source_attempt(args, "segel", source, corpus)}
     reply = client.send("apply", edits=[node("fill_source", function="decode", hole="target", source=candidate)])
     if reply["status"] != "ok":
         return {"feedback": wired(reply["error"])}
+    if args.fragment_ir:
+        reply = client.send("test_ir", **batch)
+        execution["interpreted"] = reply
+        failure = ir_feedback(reply.get("result", reply), development)
+        if failure is not None:
+            return {**execution, "feedback": failure}
     snapshot = client.send("snapshot")["result"]
-    return build_graph(args, {**snapshot, "functions": [*snapshot["functions"], *test_functions(corpus)]})
+    return {**execution, **build_graph(args, {
+        **snapshot, "functions": [*snapshot["functions"], *test_functions(corpus)],
+    })}
 
 
 def trial(args, task, client=None):
@@ -62,6 +136,9 @@ def trial(args, task, client=None):
     scaffold = target_source(task)
     if client is None:
         local_context = "HOLE expects u32."
+        if args.fragment_context == "scoped":
+            bindings = ", ".join(f"{name}: u32" for name in SCOPED_TASKS[task][1])
+            local_context += f" Local values: {bindings}."
     else:
         setup = [
             node("declare", interface=DECODE),
@@ -72,9 +149,15 @@ def trial(args, task, client=None):
         context = client.send("context", function="decode", hole="target")["result"]["hole"]
         names = ", ".join(f"{binding['name']}: {binding['ty']}" for binding in context["values"])
         local_context = f"HOLE expects {context['expected']}. Local values: {names}."
-    base = (TASKS[task] + "\nThis trusted Segel sketch has one missing expression. "
-            + "Reply with only one Segel expression for HOLE. " + local_context + "\n" + scaffold)
-    structured = args.fragment_format == "json"
+        if args.fragment_context == "scoped":
+            assert tuple(binding["name"] for binding in context["values"]) == SCOPED_TASKS[task][1]
+    if args.fragment_context == "scoped":
+        base = (SCOPED_TASKS[task][0] + "\nReply with one Segel expression. "
+                + "Arithmetic and bitwise operators use C syntax. " + local_context)
+    else:
+        base = (TASKS[task] + "\nThis trusted Segel sketch has one missing expression. "
+                + "Reply with only one Segel expression for HOLE. " + local_context + "\n" + scaffold)
+    structured = args.fragment_format != "plain"
     if structured:
         base += '\nReturn the expression in one JSON field, for example {"expression":"word ^ 15"}.'
     prompt = base
@@ -82,7 +165,8 @@ def trial(args, task, client=None):
     for number in (1, 2):
         request = dict(model=args.model, stream=False, keep_alive="10m", prompt=prompt, options=options(args))
         if structured:
-            request["format"] = EXPRESSION_FORMAT
+            request["format"] = (integer_format(SCOPED_TASKS[task][1]) if args.fragment_format == "json-uint"
+                                 else EXPRESSION_FORMAT)
         start = time.monotonic_ns()
         response = pilot.api(args.url, "/api/generate", request)
         elapsed = time.monotonic_ns() - start
@@ -93,6 +177,9 @@ def trial(args, task, client=None):
                 if not isinstance(expression, str):
                     raise ValueError("expression field must be a string")
                 candidate = re.sub(r"^\s*HOLE\s*=\s*(?!=)", "", expression, count=1).strip()
+                pattern = request["format"]["properties"]["expression"].get("pattern")
+                if pattern and not re.fullmatch(pattern, expression):
+                    raise ValueError("expression outside the constrained integer grammar")
             except (TypeError, ValueError, KeyError):
                 result = {"feedback": "Return an expression in the requested JSON object."}
             else:
@@ -103,10 +190,10 @@ def trial(args, task, client=None):
         attempts.append(dict(attempt=number, request=request, request_wall_ns=elapsed, candidate=candidate,
                              response={k: v for k, v in response.items() if k != "context"},
                              success=success, **result))
-        if success:
+        if success or (args.fragment_ir and "build" in result):
             break
         prompt = base + "\nPrevious expression: " + candidate + "\n" + feedback(result, corpus)
-        if client is not None and "build" in result and number == 1:
+        if client is not None and ("build" in result or "interpreted" in result) and number == 1:
             # A well-typed expression may still be wrong. Reopen its semantic slot for the next fill.
             reset = client.send("apply", edits=[node("replace_body", function="decode", body=target_body(task))])
             assert reset["result"]["open_holes"] == 1
@@ -116,6 +203,13 @@ def trial(args, task, client=None):
 
 def run(args, report, order):
     report["fragment_format"] = args.fragment_format
+    report["fragment_ir"] = args.fragment_ir
+    report["fragment_context"] = args.fragment_context
+    if args.fragment_ir:
+        report["case_splits"] = {
+            task: dict(zip(("development", "held_out"), split_cases(cases(task))))
+            for task in args.tasks
+        }
     for task in args.tasks:
         expression = "(word >> 8) & 65535" if task == "frame" else "1000 - length"
         actual = attempt(args, task, expression, cases(task), None)

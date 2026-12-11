@@ -22,6 +22,20 @@ PILOT.loader.exec_module(pilot)
 
 HEADER = "fn solve(x: i32, y: i32) -> i32 "
 WORKFLOWS = ("segel-source", "segel-session", "rust", "c", "cpp", "zig", "goose")
+PILOT_WORKFLOWS = ("segel-examples", "segel-envelope", "segel-schema")
+LLAMA_WORKFLOWS = ("segel-llama", "segel-grammar")
+BODY_SCHEMA = {
+    "type": "object",
+    "properties": {"body": {"type": "string"}},
+    "required": ["body"],
+    "additionalProperties": False,
+}
+EXAMPLE_BODY = """{
+    var n = x;
+    for (i in 0..y) { n += 2; }
+    if (n > 100) { return 100; }
+    return n;
+}"""
 
 
 def corpus(seed):
@@ -44,7 +58,22 @@ def corpus(seed):
 
 
 def prompt_for(workflow, spec, prior, context="full"):
-    if workflow.startswith("segel"):
+    if workflow in PILOT_WORKFLOWS + LLAMA_WORKFLOWS:
+        reference = (
+            "Only x and y are provided. Use integer arithmetic and comparisons, "
+            "local bindings, and the control forms in the example. Use == and !=. "
+            "Use var for mutable locals and let for immutable locals. There are no "
+            "integer methods or library functions in scope. End each assignment, "
+            "binding and return with a semicolon.\n"
+            "Example for a different task (increase x by 2, y times, with a ceiling of 100):\n"
+            + EXAMPLE_BODY
+        )
+        output = "Return the Segel block for `fn solve(x: i32, y: i32) -> i32`."
+        if workflow in ("segel-examples", *LLAMA_WORKFLOWS):
+            output += " Output only the block, including braces."
+        else:
+            output += ' Output only a JSON object {"body":"{ ... }"} with the block as the string.'
+    elif workflow.startswith("segel"):
         if context == "focused":
             example = """{
     if (x < y) { return x; }
@@ -84,6 +113,43 @@ def prompt_for(workflow, spec, prior, context="full"):
     if prior is not None:
         prompt += f"\nPrevious code\n{prior['output']}\n\nValidation failure\n{prior['diagnostic']}\nRepair the previous code.\n"
     return prompt
+
+
+def generated_body(workflow, response):
+    if workflow not in ("segel-envelope", "segel-schema"):
+        return extract_code(response).strip()
+    try:
+        envelope = json.loads(response)
+    except (ValueError, RecursionError) as error:
+        raise ValueError("Return a valid JSON object containing a body string.") from error
+    if isinstance(envelope, dict) and envelope.keys() == {"body"} and isinstance(envelope["body"], str):
+        return envelope["body"].strip()
+    raise ValueError('Return exactly {"body":"{ ... }"} without other keys.')
+
+
+def generate(args, workflow, prompt, seed):
+    if workflow not in LLAMA_WORKFLOWS:
+        return ollama_generate(args.base_url, args.model, prompt, {
+            "temperature": args.temperature, "seed": seed, "num_predict": args.max_output,
+            "num_thread": args.threads, "num_gpu": 0,
+        }, args.timeout, response_format=BODY_SCHEMA if workflow == "segel-schema" else None)
+    start = time.perf_counter_ns()
+    try:
+        messages = [{"role": "user", "content": prompt}]
+        formatted = pilot.api(args.llama_url, "/apply-template", {"messages": messages},
+                              timeout=args.timeout)["prompt"]
+        payload = {"prompt": formatted, "temperature": args.temperature, "seed": seed,
+                   "n_predict": args.max_output, "cache_prompt": False, "stream": False}
+        if workflow == "segel-grammar":
+            payload["grammar"] = args.grammar
+        response = pilot.api(args.llama_url, "/completion", payload, timeout=args.timeout)
+    except (OSError, ValueError, KeyError) as error:
+        return {"ok": False, "error": str(error), "wall_ms": (time.perf_counter_ns() - start) / 1e6}
+    return {"ok": True, "text": response["content"], "wall_ms": (time.perf_counter_ns() - start) / 1e6,
+            "formatted_prompt": formatted, "timings": response.get("timings"),
+            "observed": {"prompt_eval_count": response["tokens_evaluated"],
+                         "eval_count": response["tokens_predicted"]},
+            "stop_type": response.get("stop_type"), "truncated": response.get("truncated")}
 
 
 def request(session, payload):
@@ -132,7 +198,7 @@ def trial(args, workflow, spec, cases, trial_seed):
     development, held_out = cases[:16], cases[16:]
     session = None
     initial = None
-    if workflow == "segel-session":
+    if workflow == "segel-session" or workflow in PILOT_WORKFLOWS + LLAMA_WORKFLOWS:
         session = subprocess.Popen([args.segel, "session"], stdin=subprocess.PIPE,
                                    stdout=subprocess.PIPE, text=True)
         initial = request(session, {"op": "open", "source": template})
@@ -140,24 +206,30 @@ def trial(args, workflow, spec, cases, trial_seed):
     try:
         for attempt in range(1, args.attempts + 1):
             prompt = prompt_for(workflow, spec, previous, args.context)
-            result = ollama_generate(args.base_url, args.model, prompt, {
-                "temperature": args.temperature, "seed": trial_seed, "num_predict": 384,
-                "num_thread": args.threads, "num_gpu": 0,
-            }, args.timeout)
+            result = generate(args, workflow, prompt, trial_seed)
             record = {"attempt": attempt, "prompt": prompt, "generation": result}
             records.append(record)
             if not result["ok"]:
                 record["diagnostic"] = result["error"]
                 continue
-            output = extract_code(result["text"]).strip()
+            try:
+                output = generated_body(workflow, result["text"])
+            except ValueError as error:
+                record.update(output=result["text"], diagnostic=str(error), rejected_at="envelope")
+                previous = record
+                continue
             record["output"] = output
             source = output
             if session is not None:
                 source = HEADER + output
-                edit = request(session, {"op": "edit", "version": revision, "edits": [{
-                    "start": len(HEADER), "end": len(current.encode()),
-                    "expected": current[len(HEADER):], "replacement": output,
-                }]})
+                if args.named_body:
+                    edit = request(session, {"op": "replace_body", "version": revision,
+                                             "function": "solve", "body": output})
+                else:
+                    edit = request(session, {"op": "edit", "version": revision, "edits": [{
+                        "start": len(HEADER), "end": len(current.encode()),
+                        "expected": current[len(HEADER):], "replacement": output,
+                    }]})
                 record["edit"] = edit
                 reply = edit["reply"]
                 if reply["status"] != "ok" or not reply["valid"]:
@@ -221,7 +293,9 @@ def main():
     parser.add_argument("--model", default="qwen2.5-coder:3b")
     parser.add_argument("--base-url", default="http://127.0.0.1:11434")
     parser.add_argument("--out", type=Path, required=True)
-    parser.add_argument("--workflow", nargs="+", choices=WORKFLOWS, default=WORKFLOWS[:5])
+    parser.add_argument("--workflow", nargs="+", choices=WORKFLOWS + PILOT_WORKFLOWS + LLAMA_WORKFLOWS,
+                        default=WORKFLOWS[:5])
+    parser.add_argument("--llama-url")
     parser.add_argument("--context", choices=("full", "focused"), default="full")
     parser.add_argument("--tasks", type=int, default=5)
     parser.add_argument("--trials", type=int, default=2)
@@ -229,15 +303,23 @@ def main():
     parser.add_argument("--seed", type=int, default=1729)
     parser.add_argument("--temperature", type=float, default=0.15)
     parser.add_argument("--timeout", type=int, default=120)
+    parser.add_argument("--max-output", type=int, default=384)
+    parser.add_argument("--named-body", action="store_true",
+                        help="send revisioned whole-body edits by function name")
     parser.add_argument("--threads", type=int, default=8)
     parser.add_argument("--compiler-revision")
     parser.add_argument("--controls-only", action="store_true")
     args = parser.parse_args()
-    url = urlparse(args.base_url)
-    if url.scheme != "http" or url.hostname not in ("127.0.0.1", "::1", "localhost"):
-        parser.error("use an HTTP endpoint on the local Ollama server")
-    if min(args.tasks, args.trials, args.attempts, args.timeout, args.threads) < 1:
-        parser.error("task, trial, attempt and timeout limits must be positive")
+    for endpoint in (args.base_url, args.llama_url):
+        if endpoint is not None:
+            url = urlparse(endpoint)
+            if url.scheme != "http" or url.hostname not in ("127.0.0.1", "::1", "localhost"):
+                parser.error("use HTTP endpoints on local inference servers")
+    if any(lane in LLAMA_WORKFLOWS for lane in args.workflow) and args.llama_url is None:
+        parser.error("llama.cpp workflows require --llama-url")
+    args.grammar = Path(__file__).with_name("scalar-body.gbnf").read_text()
+    if min(args.tasks, args.trials, args.attempts, args.timeout, args.threads, args.max_output) < 1:
+        parser.error("task, trial, attempt, timeout, thread and output limits must be positive")
     if "rust" in args.workflow:
         rustc = Path(subprocess.check_output(["rustup", "which", "rustc"], text=True).strip())
         args.rust = rustc.resolve(strict=True).parent.parent
@@ -261,6 +343,10 @@ def main():
         "context": args.context,
         "trial_limit": args.trials, "timeout_seconds": args.timeout,
         "inference_threads": args.threads, "gpu_layers": 0,
+        "max_output_tokens": args.max_output, "named_body": args.named_body,
+        "schema": BODY_SCHEMA if "segel-schema" in args.workflow else None,
+        "cpu": next((line.split(":", 1)[1].strip() for line in Path("/proc/cpuinfo").read_text().splitlines()
+                     if line.startswith("model name")), None),
         "toolchains": {name: subprocess.check_output(command, text=True).splitlines()[0]
                        for name, command in toolchains.items()},
     }
@@ -275,6 +361,12 @@ def main():
     controls = {}
     results = []
     report = {"metadata": metadata, "controls": controls, "results": results}
+    if any(lane in PILOT_WORKFLOWS + LLAMA_WORKFLOWS for lane in args.workflow):
+        report["example_control"] = native(args, "segel-source", HEADER + EXAMPLE_BODY,
+                                           [(2, 3, 8), (99, 2, 100), (3, 0, 3)])
+        save_report(args.out, report)
+        if not pilot.passed(report["example_control"]):
+            raise SystemExit(f"example control failed: {report['example_control']}")
     for workflow in args.workflow:
         lane = "segel" if workflow.startswith("segel") else workflow
         controls[workflow] = native(args, workflow, control_sources[lane], [(-3, 10, 7), (4, -10, -6)])
@@ -283,9 +375,14 @@ def main():
             raise SystemExit(f"control failed: {workflow}: {controls[workflow]}")
     if args.controls_only:
         return
-    models = pilot.api(args.base_url, "/api/tags")["models"]
-    metadata["model_details"] = next(item for item in models if item["name"] == args.model)
-    metadata["server"] = pilot.api(args.base_url, "/api/version")
+    if any(lane not in LLAMA_WORKFLOWS for lane in args.workflow):
+        models = pilot.api(args.base_url, "/api/tags")["models"]
+        metadata["model_details"] = next(item for item in models if item["name"] == args.model)
+        metadata["server"] = pilot.api(args.base_url, "/api/version")
+    if args.llama_url:
+        metadata["llama_models"] = pilot.api(args.llama_url, "/v1/models")
+        metadata["llama_url"] = args.llama_url
+        metadata["grammar"] = args.grammar if "segel-grammar" in args.workflow else None
     order = random.Random(args.seed)
     for name, spec, cases in list(corpus(args.seed))[:args.tasks]:
         for repetition in range(args.trials):

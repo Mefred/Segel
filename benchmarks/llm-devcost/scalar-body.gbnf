@@ -1,0 +1,18 @@
+# Experimental scalar statement subset. The Segel compiler still checks
+# names, types, arithmetic, and complete return paths.
+root ::= ws block
+block ::= "{" ws statement+ "}" ws
+statement ::= binding | assignment | return | branch | loop
+binding ::= ("let" | "var") space ident "=" ws expr ";" ws
+assignment ::= ident ("=" | "+=" | "-=" | "*=" | "/=" | "%=") ws expr ";" ws
+return ::= "return" space expr ";" ws
+branch ::= "if" ws condition block ("else" ws (block | branch))?
+loop ::= "while" ws condition block | "for" ws "(" ws ident "in" space expr ".." ws expr ")" ws block
+condition ::= "(" ws expr ")" ws
+expr ::= atom (operator ws atom)*
+atom ::= ("-" | "!") ws atom | "(" ws expr ")" ws | integer | ident
+operator ::= "+" | "-" | "*" | "/" | "%" | "<" | "<=" | ">" | ">=" | "==" | "!=" | "&&" | "||"
+ident ::= [a-zA-Z_] [a-zA-Z_0-9]* ws
+integer ::= ("0" | [1-9] [0-9]{0,9}) ws
+ws ::= [ \t\r\n]*
+space ::= [ \t\r\n]+

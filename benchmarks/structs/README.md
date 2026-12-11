@@ -75,3 +75,38 @@ checks. LLVM offers general aggregate scalar replacement and copy
 optimization. The shared field operations have a narrower scope and
 depend only on verified place types and layouts.
 [Raw paired samples](direct-fields-cefe407.json), [LLVM pass reference](https://llvm.org/docs/Passes.html#sroa-scalar-replacement-of-aggregates).
+## Wide aggregate returns and backend parity
+
+All native builds reproduced the independent packet-table oracle. On
+compiler `7a46dfd`, the two-million-record fixture exposed a shared
+Cranelift runtime regression even though the language differential suite
+passed. The LLVM-only build benefited from optimizing across the call into
+the packet loop. Selecting LLVM for the loop and decoder retained a
+cross-object call from the driver and did not recover that runtime. At
+these medians the LLVM-only build repaid its extra build time after about
+six executions versus established Cranelift.
+
+| Route | Build (ms) | Run (ms) |
+| --- | ---: | ---: |
+| Established Cranelift | 29.58 | 19.06 |
+| Shared Cranelift | 30.56 | 42.54 |
+| LLVM | 107.08 | 5.34 |
+| LLVM loop and decoder | 106.94 | 48.75 |
+| Rust with checked overflow | 201.50 | 7.18 |
+
+Disassembly showed two copies in the decoder's shared Cranelift code.
+The top-level constructor zeroed and initialized a local snapshot and
+then copied it to the caller's result slot. In `a77f75c`, both adapters
+use the shared IR's trailing constructor pattern to write the top-level
+value directly to that slot after field expressions finish. The inner
+constructor still materializes a snapshot. Shared Cranelift's median run
+in an 18-block paired experiment fell from 40.68 to 33.28 ms while
+the single retired-instruction capture fell from 114.0 to 100.0 million.
+Build medians were 30.36 and 29.84 ms. LLVM run medians were 5.28 and
+5.17 ms. Counter snapshots are individual samples, and other work ran
+on the host. Shared Cranelift still ran 1.73× slower than the established
+route in that paired experiment. The measurements support retaining the
+established default while investigating the remaining difference.
+
+[Backend audit](packet-backend-audit-7a46dfd.json).
+[Paired direct-return samples](direct-aggregate-return-a77f75c.json).
