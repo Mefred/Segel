@@ -49,6 +49,17 @@ on one 8 MiB stream compared with shared Cranelift. Rust still processes
 more bytes per cycle on this workload.
 [Full samples, process RSS, and counters](results-909e752.json).
 
+## Verified bounds follow-up
+
+Compiler `6444ce3` proved the byte accesses against the existing loop
+guard. Every build again passed the output digest and short-write checks.
+Shared Cranelift retired 105.4 M instructions, down from 123.9 M across
+the two runs. Its executable stayed at 9,296 bytes. The shared Cranelift
+wall median was 37.56 ms compared with 36.29 ms in the earlier run, so
+this measurement establishes an instruction reduction only. The LLVM
+and mixed instruction counts were effectively unchanged.
+[Follow-up raw samples and counters](results-6444ce3.json).
+
 ```sh
 python3 benchmarks/streams/run.py --segel target/release/segel \
   --baseline /path/to/pre-loop-proof-segel --samples 25 --output /tmp/segel-loop-pairs.json
