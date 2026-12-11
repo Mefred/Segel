@@ -1,15 +1,19 @@
 use std::{
+    collections::BTreeSet,
     ffi::OsString,
     fmt::Write as _,
     io::{self, Read},
     path::Path,
 };
 
-use segel_core::{Parameter, Type, Value as CoreValue};
-use segel_ir::{Instruction as Inst, IrFunction, MemoryBase, StructBase, Terminator, ValueType};
+use segel_core::{Host, Parameter, Type, Value as CoreValue};
+use segel_ir::{
+    Instruction as Inst, IrFunction, MemoryBase, Module as IrModule, StructBase, Terminator,
+    ValueType,
+};
 use segel_native::interpreter::{
-    EnumPayload, EnumValue, ExecResult, FieldValue, Fields, Input as Argument, Interpreter,
-    Invocation, Mutation, ObservationOptions, Observations, RuntimeValue, SliceValue,
+    EnumPayload, EnumValue, ExecResult, ExecutionLimits, FieldValue, Fields, Input as Argument,
+    Interpreter, Invocation, Mutation, ObservationOptions, Observations, RuntimeValue, SliceValue,
 };
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -48,7 +52,9 @@ pub fn emit(arguments: &[OsString]) -> Result<(), u8> {
         eprintln!("{}: {error}", path.display());
         1
     })?;
-    let diagnostics = optimize.then(|| segel_ir::optimize::functions(&mut ir, |_| true));
+    let diagnostics = optimize.then(|| {
+        segel_ir::optimize::functions(&mut ir, |name| selected.is_none_or(|target| name == target))
+    });
     let functions: Vec<_> = ir
         .functions
         .iter()
@@ -65,11 +71,27 @@ pub fn emit(arguments: &[OsString]) -> Result<(), u8> {
         let entries: Vec<_> = functions.iter().map(|(index, function)| {
             json!({"id": index, "function": function, "optimization": diagnostics.as_ref().map(|reports| reports[*index])})
         }).collect();
-        println!(
-            "{}",
-            json!({"version": 2, "entry": ir.entry, "structs": ir.structs, "enums": ir.enums,
-                   "streams": ir.streams, "functions": entries})
-        );
+        let mut output = json!({"version": 2, "entry": ir.entry, "structs": ir.structs, "enums": ir.enums,
+                                "streams": ir.streams, "heap_limit": ir.heap_limit(), "functions": entries});
+        if selected.is_some() {
+            let (target, function) = functions[0];
+            let callees: BTreeSet<_> = function
+                .blocks
+                .iter()
+                .flat_map(|block| &block.instructions)
+                .filter_map(|instruction| match instruction {
+                    Inst::Call { function, .. } if function.0 as usize != target => {
+                        Some(function.0)
+                    }
+                    _ => None,
+                })
+                .collect();
+            output["callees"] = Value::Array(callees.into_iter().map(|id| {
+                let function = &ir.functions[id as usize];
+                json!({"id": id, "name": function.name, "parameters": function.parameters, "result": function.result})
+            }).collect());
+        }
+        println!("{output}");
     } else {
         let mut output = String::new();
         if let Some(entry) = ir.entry {
@@ -109,14 +131,14 @@ pub fn emit(arguments: &[OsString]) -> Result<(), u8> {
                 )
                 .unwrap();
             }
-            write_function(&mut output, index, function);
+            write_function(&mut output, &ir, index, function);
         }
         print!("{output}");
     }
     Ok(())
 }
 
-fn write_function(out: &mut String, index: usize, function: &IrFunction) {
+fn write_function(out: &mut String, ir: &IrModule, index: usize, function: &IrFunction) {
     let parameters = function
         .parameters
         .iter()
@@ -236,7 +258,8 @@ fn write_function(out: &mut String, index: usize, function: &IrFunction) {
                         .map(|arg| format!("%{}", arg.0))
                         .collect::<Vec<_>>()
                         .join(", ");
-                    writeln!(out, "call @{}({args})", function.0)
+                    let name = &ir.functions[function.0 as usize].name;
+                    writeln!(out, "call @{} {name}({args})", function.0)
                 }
                 Inst::StreamIo {
                     capability, buffer, ..
@@ -359,6 +382,7 @@ pub(crate) struct Batch {
     #[serde(default)]
     optimized: bool,
     observe: Option<ObservationOptions>,
+    limits: Option<ExecutionLimits>,
 }
 
 #[derive(Deserialize)]
@@ -414,7 +438,7 @@ pub(crate) struct Engines {
 impl Engines {
     pub(crate) fn new(module: &segel_frontend::Module) -> Result<Self, String> {
         let ir = segel_native::lower_to_ir(module).map_err(|error| error.to_string())?;
-        let plain = Interpreter::new(ir, 1_000_000, 256);
+        let plain = Interpreter::with_limits(ir, ExecutionLimits::default());
         Ok(Self {
             plain,
             optimized: std::cell::OnceCell::new(),
@@ -454,6 +478,17 @@ impl Engines {
         if let Some(options) = batch.observe {
             options.validate()?;
         }
+        let limits = batch.limits.unwrap_or_default();
+        let ceiling = ExecutionLimits::default();
+        if limits.fuel > ceiling.fuel
+            || limits.max_depth > ceiling.max_depth
+            || limits.memory_bytes > ceiling.memory_bytes
+        {
+            return Err(format!(
+                "execution limits may use at most {} fuel, {} call frames, and {} bytes",
+                ceiling.fuel, ceiling.max_depth, ceiling.memory_bytes
+            ));
+        }
         let (index, function) = self
             .plain
             .module()
@@ -466,7 +501,7 @@ impl Engines {
             self.optimized.get_or_init(|| {
                 let mut ir = self.plain.module().clone();
                 segel_ir::optimize::functions(&mut ir, |_| true);
-                Interpreter::new(ir, 1_000_000, 256)
+                Interpreter::with_limits(ir, ExecutionLimits::default())
             })
         } else {
             &self.plain
@@ -496,19 +531,18 @@ impl Engines {
                 };
                 let host = case.host.as_ref().map(HostSpec::provider).transpose();
                 let (Invocation { result, mutated }, observations, host) =
-                    match (args.and_then(|args| Ok((args, host?))), batch.observe) {
-                        (Ok((args, Some(mut host))), options) => {
-                            let (invocation, observations) =
-                                engine.invoke_hosted(index, args, &mut host, options);
-                            (invocation, observations, Some(host))
+                    match args.and_then(|args| Ok((args, host?))) {
+                        Ok((args, mut host)) => {
+                            let (invocation, observations) = engine.invoke_bounded(
+                                index,
+                                args,
+                                limits,
+                                host.as_mut().map(|host| host as &mut dyn Host),
+                                batch.observe,
+                            );
+                            (invocation, observations, host)
                         }
-                        (Ok((args, None)), Some(options)) => {
-                            let (invocation, observations) =
-                                engine.invoke_observed(index, args, options);
-                            (invocation, Some(observations), None)
-                        }
-                        (Ok((args, None)), None) => (engine.invoke(index, args), None, None),
-                        (Err(error), _) => (
+                        Err(error) => (
                             Invocation {
                                 result: ExecResult::InvalidInvocation(error),
                                 mutated: Vec::new(),
@@ -546,7 +580,11 @@ impl Engines {
         let passed = results
             .iter()
             .all(|case| case.matched.unwrap_or_else(|| case.result.is_return()));
-        Ok((passed, json!({"passed": passed, "cases": results})))
+        let mut report = json!({"passed": passed, "cases": results});
+        if batch.limits.is_some() {
+            report["limits"] = json!(limits);
+        }
+        Ok((passed, report))
     }
 }
 

@@ -249,6 +249,7 @@ Inspect a checked scalar function with
 counts folded constants, redundant guards and proven bounds checks removed.
 `address.proven` marks an access the IR verifier can independently prove
 is in range, using a fixed allocation or a matching view-length guard.
+The focused JSON view includes the names and signatures of direct callees.
 
 Run a JSON batch with `segel test-ir file.sg`. Each case has positional
 `args` in declaration order. Use JSON integers, booleans, and `null` for
@@ -275,6 +276,11 @@ with the actual byte offsets of the failing operator. Out-of-fuel,
 call-depth, memory-limit, and invalid-invocation results have distinct status
 codes. Each call gets a fresh execution budget.
 
+Use `"limits":{"fuel":1000,"max_depth":16,"memory_bytes":65536}`
+to set per-call budgets for a batch. Omitted fields keep the defaults of
+1,000,000 fuel, 256 call frames, and 64 MiB of memory. A CLI request can
+lower those defaults. The reply includes the applied limits when requested.
+
 Add `"observe":{"trace_limit":16,"coverage":true,"locals_on_failure":true}`
 to the batch to request observations per case. The trace retains the last
 16 block-entry, call, return and failure events, with function, block and
@@ -286,10 +292,10 @@ bounded and mark truncated output when they reach their limits.
 
 For a persistent session, add `"protocol":1,"op":"test_ir","version":N` to
 the batch object. The session reuses the interpreter while the checked revision
-stays current. Scalar body edits, including changes in byte length, preserve
+stays current. Body edits, including changes in byte length, preserve
 function identities and refresh only changed interpreter functions. Source
 positions in moved bodies are adjusted for the new revision. Interface edits
-and nominal or hosted projects use the full checker. The shared profile supports
+and new type layouts use the full checker. The shared profile supports
 scalar and struct parameters and results, fixed arrays and slices of those
 types, and endian word access. Supply structs as JSON objects keyed by field
 name, for example `{"value":-42,"flag":false}`. Use another object for a

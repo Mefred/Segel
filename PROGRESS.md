@@ -115,7 +115,8 @@ that crosses the end of a byte buffer.
 Interpreter batches now optionally report a bounded trace, per-case
 block coverage, and initialized IR locals in the failing frame. The CLI
 and persistent sessions return the same observations for the same checked
-revision and optimization mode.
+revision and optimization mode. Batches can lower fuel, frame-depth,
+and memory ceilings per call while reusing the validated interpreter.
 
 Division, remainder and shifts now use checked IR operations. The verifier
 rejects partial operations in the total binary opcode and requires a full

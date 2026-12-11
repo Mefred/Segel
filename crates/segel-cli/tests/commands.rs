@@ -241,6 +241,10 @@ fn ir_inspection_and_session_tests_follow_the_checked_revision() {
     assert_eq!(ir["functions"].as_array().unwrap().len(), 1);
     assert_eq!(ir["functions"][0]["function"]["name"], "main");
     assert!(ir["functions"][0]["optimization"]["constants_folded"].is_number());
+    assert_eq!(ir["callees"].as_array().unwrap().len(), 1);
+    assert_eq!(ir["callees"][0]["id"], 0);
+    assert_eq!(ir["callees"][0]["name"], "square");
+    assert_eq!(ir["heap_limit"], 1 << 20);
 }
 
 #[test]
@@ -427,6 +431,79 @@ fn hosted_nominal_body_edits_preserve_warmed_interpreters() {
     assert_eq!(replies[5]["candidate_diagnostic"]["module"], "data");
     assert_eq!(replies[7]["rechecked_functions"], 3);
     assert_eq!(replies[7]["status"], "ok");
+}
+
+#[test]
+fn ir_batch_limits_apply_to_each_invocation_and_leave_the_session_budget_intact() {
+    use serde_json::{Value, json};
+    use std::{io::Write, process::Stdio};
+
+    let source = r#"
+        fn recurse(n: i32) -> i32 {
+            if (n == 0) return 42;
+            return recurse(n - 1);
+        }
+        fn allocate() -> i32 {
+            with core::alloc(4096) as bytes {
+                return bytes[0] as i32;
+            }
+        }
+    "#;
+    let test = |name, args: Value, limits: Value, expect: Value| {
+        json!({"protocol":1,"version":1,"op":"test_ir","function":name,"optimized":true,
+               "limits":limits,"cases":[{"args":args,"expect":expect},{"args":args,"expect":expect}]})
+    };
+    let returned = json!({"status":"return","value":{"type":"i32","value":42}});
+    let mut child = Command::new(env!("CARGO_BIN_EXE_segel"))
+        .arg("session")
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .spawn()
+        .unwrap();
+    let mut input = child.stdin.take().unwrap();
+    for request in [
+        json!({"protocol":1,"op":"open","source":source}),
+        test(
+            "recurse",
+            json!([2]),
+            json!({"fuel":1}),
+            json!({"status":"out_of_fuel"}),
+        ),
+        test(
+            "recurse",
+            json!([2]),
+            json!({"max_depth":1}),
+            json!({"status":"max_depth_exceeded"}),
+        ),
+        test(
+            "allocate",
+            json!([]),
+            json!({"memory_bytes":1024}),
+            json!({"status":"memory_limit_exceeded"}),
+        ),
+        test(
+            "recurse",
+            json!([2]),
+            json!({"fuel":1000001}),
+            returned.clone(),
+        ),
+        test("recurse", json!([2]), json!(null), returned),
+    ] {
+        writeln!(input, "{request}").unwrap();
+    }
+    drop(input);
+    let output = child.wait_with_output().unwrap();
+    assert!(output.status.success(), "{output:?}");
+    let replies: Vec<Value> = String::from_utf8(output.stdout)
+        .unwrap()
+        .lines()
+        .map(|line| serde_json::from_str(line).unwrap())
+        .collect();
+    for index in [1, 2, 3, 5] {
+        assert_eq!(replies[index]["passed"], true, "{replies:?}");
+    }
+    assert_eq!(replies[1]["limits"]["fuel"], 1);
+    assert_eq!(replies[4]["code"], "invalid_ir_test");
 }
 
 #[test]

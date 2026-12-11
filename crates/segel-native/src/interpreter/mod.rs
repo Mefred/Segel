@@ -199,9 +199,25 @@ impl Invocation {
 pub struct Interpreter {
     module: Module,
     layouts: Result<Vec<FrameLayout>, String>,
-    fuel: u64,
-    max_depth: u64,
-    max_memory: usize,
+    limits: ExecutionLimits,
+}
+
+#[derive(Clone, Copy, Debug, Deserialize, Serialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct ExecutionLimits {
+    pub fuel: u64,
+    pub max_depth: u64,
+    pub memory_bytes: usize,
+}
+
+impl Default for ExecutionLimits {
+    fn default() -> Self {
+        Self {
+            fuel: 1_000_000,
+            max_depth: 256,
+            memory_bytes: 64 << 20,
+        }
+    }
 }
 
 struct FrameLayout {
@@ -377,6 +393,17 @@ impl Frame {
 
 impl Interpreter {
     pub fn new(module: Module, fuel: u64, max_depth: u64) -> Self {
+        Self::with_limits(
+            module,
+            ExecutionLimits {
+                fuel,
+                max_depth,
+                ..ExecutionLimits::default()
+            },
+        )
+    }
+
+    pub fn with_limits(module: Module, limits: ExecutionLimits) -> Self {
         let layouts = module
             .verify()
             .map_err(|error| error.to_string())
@@ -390,9 +417,7 @@ impl Interpreter {
         Self {
             module,
             layouts,
-            fuel,
-            max_depth,
-            max_memory: 64 << 20,
+            limits,
         }
     }
 
@@ -419,7 +444,7 @@ impl Interpreter {
     }
 
     pub fn with_memory_limit(mut self, bytes: usize) -> Self {
-        self.max_memory = bytes;
+        self.limits.memory_bytes = bytes;
         self
     }
 
@@ -430,7 +455,13 @@ impl Interpreter {
     }
 
     pub fn invoke(&self, function: usize, arguments: Vec<Input>) -> Invocation {
-        self.invoke_inner::<false>(function, arguments, &mut Observer::default(), None)
+        self.invoke_inner::<false>(
+            function,
+            arguments,
+            &mut Observer::default(),
+            None,
+            self.limits,
+        )
     }
 
     pub fn invoke_observed(
@@ -439,7 +470,7 @@ impl Interpreter {
         arguments: Vec<Input>,
         options: ObservationOptions,
     ) -> (Invocation, Observations) {
-        self.observe(function, arguments, options, None)
+        self.observe(function, arguments, options, None, self.limits)
     }
 
     pub fn invoke_hosted(
@@ -449,8 +480,21 @@ impl Interpreter {
         host: &mut dyn Host,
         options: Option<ObservationOptions>,
     ) -> (Invocation, Option<Observations>) {
+        self.invoke_bounded(function, arguments, self.limits, Some(host), options)
+    }
+
+    /// Apply invocation-specific budgets without rebuilding verified IR or frames.
+    pub fn invoke_bounded(
+        &self,
+        function: usize,
+        arguments: Vec<Input>,
+        limits: ExecutionLimits,
+        host: Option<&mut dyn Host>,
+        options: Option<ObservationOptions>,
+    ) -> (Invocation, Option<Observations>) {
         if let Some(options) = options {
-            let (invocation, observations) = self.observe(function, arguments, options, Some(host));
+            let (invocation, observations) =
+                self.observe(function, arguments, options, host, limits);
             (invocation, Some(observations))
         } else {
             (
@@ -458,7 +502,8 @@ impl Interpreter {
                     function,
                     arguments,
                     &mut Observer::default(),
-                    Some(host),
+                    host,
+                    limits,
                 ),
                 None,
             )
@@ -471,6 +516,7 @@ impl Interpreter {
         arguments: Vec<Input>,
         options: ObservationOptions,
         host: Option<&mut dyn Host>,
+        limits: ExecutionLimits,
     ) -> (Invocation, Observations) {
         if let Err(error) = options.validate() {
             return (
@@ -479,7 +525,8 @@ impl Interpreter {
             );
         }
         let mut observer = Observer::new(options);
-        let invocation = self.invoke_inner::<true>(function, arguments, &mut observer, host);
+        let invocation =
+            self.invoke_inner::<true>(function, arguments, &mut observer, host, limits);
         (invocation, observer.finish(&self.module))
     }
 
@@ -489,6 +536,7 @@ impl Interpreter {
         arguments: Vec<Input>,
         observer: &mut Observer,
         host: Option<&mut dyn Host>,
+        limits: ExecutionLimits,
     ) -> Invocation {
         let layouts = match &self.layouts {
             Ok(layouts) => layouts,
@@ -506,11 +554,11 @@ impl Interpreter {
                 arguments.len()
             )));
         }
-        if self.max_depth == 0 {
+        if limits.max_depth == 0 {
             return Invocation::failed(ExecResult::MaxDepthExceeded);
         }
         let initial_bytes = layouts[function].total_bytes;
-        if initial_bytes > self.max_memory {
+        if initial_bytes > limits.memory_bytes {
             return Invocation::failed(ExecResult::MemoryLimitExceeded);
         }
         let mut memory = Vec::new();
@@ -535,7 +583,7 @@ impl Interpreter {
                     let size = self.module.storage_size(ty) as usize;
                     let offset = memory.len();
                     let target = if indirect {
-                        if size > self.max_memory - initial_bytes - offset {
+                        if size > limits.memory_bytes - initial_bytes - offset {
                             return Invocation::failed(ExecResult::MemoryLimitExceeded);
                         }
                         memory.resize(offset + size, 0);
@@ -565,7 +613,8 @@ impl Interpreter {
                 }
                 (Parameter::View(view), Input::Slice(values)) => {
                     let stride = self.module.storage_size(view.element) as usize;
-                    if values.len() > (self.max_memory - initial_bytes - memory.len()) / stride {
+                    if values.len() > (limits.memory_bytes - initial_bytes - memory.len()) / stride
+                    {
                         return Invocation::failed(ExecResult::MemoryLimitExceeded);
                     }
                     let start = memory.len();
@@ -611,8 +660,7 @@ impl Interpreter {
             }
         }
 
-        let result =
-            self.execute::<OBSERVE>(initial, layouts, &mut memory, initial_bytes, observer, host);
+        let result = self.execute::<OBSERVE>(initial, layouts, &mut memory, observer, host, limits);
         let mutated = mutable
             .into_iter()
             .map(|(argument, range, ty, stride)| {
@@ -638,16 +686,16 @@ impl Interpreter {
         initial: Frame,
         layouts: &[FrameLayout],
         memory: &mut Vec<u8>,
-        frame_bytes: usize,
         observer: &mut Observer,
         mut host: Option<&mut dyn Host>,
+        limits: ExecutionLimits,
     ) -> ExecResult {
-        let mut used = frame_bytes + initial.memory_base;
+        let mut used = layouts[initial.function].total_bytes + initial.memory_base;
         if OBSERVE {
             observer.push(initial.locals.len());
         }
         let mut stack = vec![initial];
-        let mut fuel = self.fuel;
+        let mut fuel = limits.fuel;
         let mut heap = Heap::default();
         loop {
             let depth = stack.len() as u64;
@@ -673,7 +721,7 @@ impl Interpreter {
                     arguments,
                 } = inst
                 {
-                    if depth >= self.max_depth {
+                    if depth >= limits.max_depth {
                         if OBSERVE {
                             observer.failure(frame, &self.module, pc, memory);
                         }
@@ -681,7 +729,7 @@ impl Interpreter {
                     }
                     let callee = function.0 as usize;
                     let layout = &layouts[callee];
-                    if layout.total_bytes > self.max_memory - used {
+                    if layout.total_bytes > limits.memory_bytes - used {
                         if OBSERVE {
                             observer.failure(frame, &self.module, pc, memory);
                         }
@@ -744,7 +792,7 @@ impl Interpreter {
                                     kind: ALLOCATION_FAILURE,
                                     span,
                                 })
-                            } else if size > (self.max_memory - used) as u64
+                            } else if size > (limits.memory_bytes - used) as u64
                                 || size > u64::from(u32::MAX)
                             {
                                 Err(ExecResult::MemoryLimitExceeded)
