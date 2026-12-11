@@ -13,6 +13,7 @@ import time
 from urllib.parse import urlparse
 
 from run import SEGEL_SYNTAX_REF, extract_code, ollama_generate
+import vm_maintenance
 
 PILOT = importlib.util.spec_from_file_location(
     "generation_pilot", Path(__file__).resolve().parents[1] / "generation/pilot.py"
@@ -169,8 +170,7 @@ def save_report(path, report):
     pending.replace(path)
 
 
-def native(args, workflow, source, cases):
-    lane = "segel" if workflow.startswith("segel") else workflow
+def scalar_driver(lane, source, cases):
     header, check, end = {
         "segel": ("pub fn main() -> i32 {", "if ({call} != {want}) return {index};", "return 0; }"),
         "rust": ("fn main() {", "if {call} != {want} {{ std::process::exit({index}); }}", "}"),
@@ -184,7 +184,13 @@ def native(args, workflow, source, cases):
         check.format(call=f"solve({x}, {y})", want=want, index=index)
         for index, (x, y, want) in enumerate(cases, 1)
     ]
-    driver = "\n".join([include + source, header, *checks, end, ""])
+    return "\n".join([include + source, header, *checks, end, ""])
+
+
+def native(args, workflow, source, cases):
+    lane = "segel" if workflow.startswith("segel") else workflow
+    driver = (vm_maintenance.driver(lane, source, cases) if args.corpus == "vm"
+              else scalar_driver(lane, source, cases))
     return pilot.build_and_test(args, lane, driver, timeout=30, cpu_seconds=20)
 
 
@@ -238,7 +244,8 @@ def trial(args, workflow, spec, cases, trial_seed):
                     continue
                 revision = reply["version"]
                 current = source
-                tests = request(session, {"op": "test_ir", "version": revision,
+                feedback_options = {"first_failure": True} if args.compact_feedback else {}
+                tests = request(session, {"op": "test_ir", "version": revision, **feedback_options,
                     "function": "solve", "cases": [{
                         "args": [x, y],
                         "expect": {"status": "return", "value": {"type": "i32", "value": want}},
@@ -246,8 +253,10 @@ def trial(args, workflow, spec, cases, trial_seed):
                 record["interpreted"] = tests
                 if not tests["reply"].get("passed"):
                     outcomes = tests["reply"].get("cases", [])
-                    failure = next(((idx, outcome) for idx, outcome in enumerate(outcomes)
-                                    if not outcome.get("matched")), None)
+                    witness = tests["reply"].get("failure")
+                    failure = ((witness["index"], witness["case"]) if witness else
+                               next(((idx, outcome) for idx, outcome in enumerate(outcomes)
+                                     if not outcome.get("matched")), None))
                     if failure:
                         idx, outcome = failure
                         x, y, want = development[idx]
@@ -297,6 +306,9 @@ def main():
                         default=WORKFLOWS[:5])
     parser.add_argument("--llama-url")
     parser.add_argument("--context", choices=("full", "focused"), default="full")
+    parser.add_argument("--corpus", choices=("scalar", "vm"), default="scalar")
+    parser.add_argument("--vm-example", action="store_true",
+                        help="give a disjoint input/output example of the guest instruction")
     parser.add_argument("--tasks", type=int, default=5)
     parser.add_argument("--trials", type=int, default=2)
     parser.add_argument("--attempts", type=int, default=3)
@@ -306,6 +318,8 @@ def main():
     parser.add_argument("--max-output", type=int, default=384)
     parser.add_argument("--named-body", action="store_true",
                         help="send revisioned whole-body edits by function name")
+    parser.add_argument("--compact-feedback", action="store_true",
+                        help="stop interpreted development tests at the first mismatch")
     parser.add_argument("--threads", type=int, default=8)
     parser.add_argument("--compiler-revision")
     parser.add_argument("--controls-only", action="store_true")
@@ -317,6 +331,10 @@ def main():
                 parser.error("use HTTP endpoints on local inference servers")
     if any(lane in LLAMA_WORKFLOWS for lane in args.workflow) and args.llama_url is None:
         parser.error("llama.cpp workflows require --llama-url")
+    if args.corpus == "vm" and any(lane != "rust" and not lane.startswith("segel") for lane in args.workflow):
+        parser.error("the VM comparison has Segel and Rust drivers")
+    if args.vm_example and args.corpus != "vm":
+        parser.error("--vm-example requires the VM corpus")
     args.grammar = Path(__file__).with_name("scalar-body.gbnf").read_text()
     if min(args.tasks, args.trials, args.attempts, args.timeout, args.threads, args.max_output) < 1:
         parser.error("task, trial, attempt, timeout, thread and output limits must be positive")
@@ -344,6 +362,8 @@ def main():
         "trial_limit": args.trials, "timeout_seconds": args.timeout,
         "inference_threads": args.threads, "gpu_layers": 0,
         "max_output_tokens": args.max_output, "named_body": args.named_body,
+        "compact_feedback": args.compact_feedback,
+        "corpus": args.corpus, "vm_example": args.vm_example,
         "schema": BODY_SCHEMA if "segel-schema" in args.workflow else None,
         "cpu": next((line.split(":", 1)[1].strip() for line in Path("/proc/cpuinfo").read_text().splitlines()
                      if line.startswith("model name")), None),
@@ -362,14 +382,20 @@ def main():
     results = []
     report = {"metadata": metadata, "controls": controls, "results": results}
     if any(lane in PILOT_WORKFLOWS + LLAMA_WORKFLOWS for lane in args.workflow):
-        report["example_control"] = native(args, "segel-source", HEADER + EXAMPLE_BODY,
-                                           [(2, 3, 8), (99, 2, 100), (3, 0, 3)])
+        example = scalar_driver("segel", HEADER + EXAMPLE_BODY, [(2, 3, 8), (99, 2, 100), (3, 0, 3)])
+        report["example_control"] = pilot.build_and_test(args, "segel", example, timeout=30, cpu_seconds=20)
         save_report(args.out, report)
         if not pilot.passed(report["example_control"]):
             raise SystemExit(f"example control failed: {report['example_control']}")
     for workflow in args.workflow:
         lane = "segel" if workflow.startswith("segel") else workflow
-        controls[workflow] = native(args, workflow, control_sources[lane], [(-3, 10, 7), (4, -10, -6)])
+        source = control_sources[lane]
+        control_cases = [(-3, 10, 7), (4, -10, -6)]
+        if args.corpus == "vm":
+            source = (HEADER + "= (x & 255) | ((y & 255) << 8);" if lane == "segel"
+                      else HEADER + "{ (x & 255) | ((y & 255) << 8) }")
+            _, _, control_cases = next(vm_maintenance.corpus(args.seed))
+        controls[workflow] = native(args, workflow, source, control_cases)
         save_report(args.out, report)
         if not pilot.passed(controls[workflow]):
             raise SystemExit(f"control failed: {workflow}: {controls[workflow]}")
@@ -384,7 +410,12 @@ def main():
         metadata["llama_url"] = args.llama_url
         metadata["grammar"] = args.grammar if "segel-grammar" in args.workflow else None
     order = random.Random(args.seed)
-    for name, spec, cases in list(corpus(args.seed))[:args.tasks]:
+    tasks = vm_maintenance.corpus(args.seed) if args.corpus == "vm" else corpus(args.seed)
+    for name, spec, cases in list(tasks)[:args.tasks]:
+        if args.vm_example:
+            x, y, value = vm_maintenance.DEMONSTRATION
+            assert all((a, b) != (x, y) for a, b, _ in cases)
+            spec += f" Example: x = {x:#06x}, y = {y:#06x}, expected result = {value:#06x}."
         for repetition in range(args.trials):
             workflows = list(args.workflow)
             order.shuffle(workflows)

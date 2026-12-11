@@ -18,3 +18,4 @@ These records identify selected v0 decisions, staged alternatives, evidence and 
 | [012](012-semantic-construction.md) | Semantic construction as a gated authoring experiment |
 | [013](013-copyable-structs.md) | Finite inline copyable structs |
 | [014](014-local-projects.md) | Explicit local projects and module imports |
+| [015](015-scoped-generation-and-validation.md) | Scope generation to checked obligations and retain independent validation |

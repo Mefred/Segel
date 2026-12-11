@@ -1,0 +1,2966 @@
+{
+  "metadata": {
+    "model": "qwen2.5-coder:3b",
+    "base_url": "http://127.0.0.1:11434",
+    "platform": "Linux-7.2.11-arch1-1-x86_64-with-glibc2.44",
+    "compiler_sha256": "bd5777ece839ca8f57570d2ac0cdd028118380daafbfe55fce64029e1742dae1",
+    "compiler_revision": "2810909",
+    "seed": 1729,
+    "temperature": 0.15,
+    "attempt_limit": 2,
+    "context": "focused",
+    "trial_limit": 2,
+    "timeout_seconds": 45,
+    "inference_threads": 8,
+    "gpu_layers": 0,
+    "max_output_tokens": 128,
+    "named_body": true,
+    "corpus": "vm",
+    "schema": null,
+    "cpu": "Intel(R) Core(TM) Ultra 5 125H",
+    "toolchains": {
+      "rustc": "rustc 1.99.0 (b940084d7 2026-09-28)",
+      "gcc": "gcc (GCC) 16.2.1 20260810",
+      "g++": "g++ (GCC) 16.2.1 20260810",
+      "ollama": "ollama version is 0.24.0",
+      "bwrap": "bubblewrap 0.13.1"
+    },
+    "model_details": {
+      "name": "qwen2.5-coder:3b",
+      "model": "qwen2.5-coder:3b",
+      "modified_at": "2026-12-08T22:34:27.132798305-08:00",
+      "size": 1929912626,
+      "digest": "f72c60cabf6237b07f6e632b2c48d533cef25eda2efbd34bed21c5e9c01e6225",
+      "details": {
+        "parent_model": "",
+        "format": "gguf",
+        "family": "qwen2",
+        "families": [
+          "qwen2"
+        ],
+        "parameter_size": "3.1B",
+        "quantization_level": "Q4_K_M"
+      }
+    },
+    "server": {
+      "version": "0.24.0"
+    }
+  },
+  "controls": {
+    "segel-source": {
+      "command": [
+        "/toolchain/segel",
+        "build",
+        "candidate.sg",
+        "-o",
+        "program"
+      ],
+      "build": {
+        "status": 0,
+        "timed_out": false,
+        "wall_ns": 36010605,
+        "cpu_seconds": 0.002729,
+        "max_rss_kib": 17096,
+        "output": ""
+      },
+      "executable_bytes": 16520,
+      "validate": {
+        "status": 0,
+        "timed_out": false,
+        "wall_ns": 8146081,
+        "cpu_seconds": 0.002735,
+        "max_rss_kib": 17096,
+        "output": ""
+      }
+    },
+    "segel-session": {
+      "command": [
+        "/toolchain/segel",
+        "build",
+        "candidate.sg",
+        "-o",
+        "program"
+      ],
+      "build": {
+        "status": 0,
+        "timed_out": false,
+        "wall_ns": 38122662,
+        "cpu_seconds": 0.003359,
+        "max_rss_kib": 17096,
+        "output": ""
+      },
+      "executable_bytes": 16520,
+      "validate": {
+        "status": 0,
+        "timed_out": false,
+        "wall_ns": 8719923,
+        "cpu_seconds": 0.003026,
+        "max_rss_kib": 17096,
+        "output": ""
+      }
+    },
+    "rust": {
+      "command": [
+        "/toolchain/rust/bin/rustc",
+        "--edition=2024",
+        "-O",
+        "-C",
+        "overflow-checks=yes",
+        "candidate.rs",
+        "-o",
+        "program"
+      ],
+      "build": {
+        "status": 0,
+        "timed_out": false,
+        "wall_ns": 128648307,
+        "cpu_seconds": 0.0032489999999999997,
+        "max_rss_kib": 17096,
+        "output": ""
+      },
+      "executable_bytes": 4533224,
+      "validate": {
+        "status": 0,
+        "timed_out": false,
+        "wall_ns": 10320192,
+        "cpu_seconds": 0.004196999999999999,
+        "max_rss_kib": 17096,
+        "output": ""
+      }
+    }
+  },
+  "results": [
+    {
+      "task": "vm_splice_byte",
+      "spec": "Add the value computation for opcode 12 in a word-addressed VM. x is the old destination register and y is the source register. Both are in [0, 65535]. Replace the high byte of x with the low byte of y while retaining the low byte of x. Return the new register value. The driver supplies instruction dispatch, register updates, and memory handling. Do not perform I/O.",
+      "cases": [
+        [
+          43605,
+          4779,
+          43861
+        ],
+        [
+          4660,
+          65280,
+          52
+        ],
+        [
+          0,
+          65535,
+          65280
+        ],
+        [
+          65535,
+          0,
+          255
+        ],
+        [
+          0,
+          0,
+          0
+        ],
+        [
+          65535,
+          65535,
+          65535
+        ],
+        [
+          5894,
+          53844,
+          21510
+        ],
+        [
+          59994,
+          22237,
+          56666
+        ],
+        [
+          7625,
+          23923,
+          29641
+        ],
+        [
+          38296,
+          47591,
+          59288
+        ],
+        [
+          37515,
+          27217,
+          20875
+        ],
+        [
+          20451,
+          65500,
+          56547
+        ],
+        [
+          753,
+          59902,
+          65265
+        ],
+        [
+          48547,
+          51920,
+          53411
+        ],
+        [
+          46497,
+          53817,
+          14753
+        ],
+        [
+          46162,
+          29229,
+          11602
+        ],
+        [
+          52695,
+          7389,
+          56791
+        ],
+        [
+          6875,
+          12785,
+          61915
+        ],
+        [
+          49449,
+          39079,
+          42793
+        ],
+        [
+          46019,
+          648,
+          35011
+        ],
+        [
+          37951,
+          60095,
+          48959
+        ],
+        [
+          62896,
+          54197,
+          46512
+        ],
+        [
+          58950,
+          56953,
+          31046
+        ],
+        [
+          30454,
+          819,
+          13302
+        ],
+        [
+          36198,
+          51549,
+          23910
+        ],
+        [
+          14653,
+          27750,
+          26173
+        ],
+        [
+          22716,
+          59964,
+          15548
+        ],
+        [
+          38009,
+          60987,
+          15225
+        ],
+        [
+          13886,
+          57414,
+          17982
+        ],
+        [
+          18759,
+          48170,
+          10823
+        ],
+        [
+          35866,
+          57611,
+          2842
+        ],
+        [
+          58759,
+          28547,
+          33671
+        ],
+        [
+          42955,
+          15948,
+          19659
+        ],
+        [
+          7648,
+          64422,
+          42720
+        ],
+        [
+          6276,
+          37235,
+          29572
+        ],
+        [
+          48473,
+          55198,
+          40537
+        ],
+        [
+          22818,
+          20894,
+          40482
+        ],
+        [
+          60979,
+          59227,
+          23347
+        ],
+        [
+          22972,
+          58336,
+          57532
+        ],
+        [
+          33905,
+          61242,
+          14961
+        ],
+        [
+          15525,
+          34459,
+          39845
+        ],
+        [
+          55941,
+          12999,
+          51077
+        ],
+        [
+          8744,
+          62267,
+          15144
+        ],
+        [
+          36787,
+          2546,
+          62131
+        ],
+        [
+          35138,
+          37934,
+          11842
+        ],
+        [
+          4112,
+          23843,
+          8976
+        ],
+        [
+          61608,
+          35908,
+          17576
+        ],
+        [
+          29907,
+          24900,
+          17619
+        ],
+        [
+          11664,
+          40348,
+          40080
+        ],
+        [
+          61900,
+          37481,
+          27084
+        ],
+        [
+          33056,
+          56823,
+          63264
+        ]
+      ],
+      "workflow": "segel-session",
+      "repetition": 0,
+      "wall_ms": 17657.162951,
+      "solved": false,
+      "attempts": [
+        {
+          "attempt": 1,
+          "prompt": "Return a Segel block beginning with { and ending with }. Omit the function header and Markdown.\n\nTask\nAdd the value computation for opcode 12 in a word-addressed VM. x is the old destination register and y is the source register. Both are in [0, 65535]. Replace the high byte of x with the low byte of y while retaining the low byte of x. Return the new register value. The driver supplies instruction dispatch, register updates, and memory handling. Do not perform I/O.\n\nReference\nSegel uses explicit return statements with semicolons, and parentheses around conditions. Use let for immutable locals and var for mutable locals. Operators +, -, *, /, %, < and > use their ordinary signed-integer meaning. Follow this exact shape for the answer (this is an unrelated example):\n{\n    if (x < y) { return x; }\n    return y;\n}\n",
+          "generation": {
+            "ok": true,
+            "wall_ms": 9830.59556,
+            "error": null,
+            "observed": {
+              "model": "qwen2.5-coder:3b",
+              "created_at": "2026-12-11T17:20:31.777721412Z",
+              "done": true,
+              "done_reason": "stop",
+              "total_duration": 9818341341,
+              "load_duration": 175724321,
+              "prompt_eval_count": 219,
+              "prompt_eval_duration": 5858589829,
+              "eval_count": 47,
+              "eval_duration": 3696217255
+            },
+            "text": "{\n    let newLowByte = y & 0xFF;\n    let oldHighByte = x >> 8;\n    let newX = (oldHighByte << 8) | newLowByte;\n    return newX;\n}",
+            "thinking_chars": 0
+          },
+          "output": "{\n    let newLowByte = y & 0xFF;\n    let oldHighByte = x >> 8;\n    let newX = (oldHighByte << 8) | newLowByte;\n    return newX;\n}",
+          "edit": {
+            "wall_ms": 0.309947,
+            "input_bytes": 210,
+            "output_bytes": 78,
+            "reply": {
+              "protocol": 1,
+              "rechecked_functions": 1,
+              "status": "ok",
+              "valid": true,
+              "version": 2
+            }
+          },
+          "interpreted": {
+            "wall_ms": 0.381994,
+            "input_bytes": 1464,
+            "output_bytes": 1397,
+            "reply": {
+              "cases": [
+                {
+                  "matched": false,
+                  "result": {
+                    "status": "return",
+                    "value": {
+                      "type": "i32",
+                      "value": 43691
+                    }
+                  }
+                },
+                {
+                  "matched": false,
+                  "result": {
+                    "status": "return",
+                    "value": {
+                      "type": "i32",
+                      "value": 4608
+                    }
+                  }
+                },
+                {
+                  "matched": false,
+                  "result": {
+                    "status": "return",
+                    "value": {
+                      "type": "i32",
+                      "value": 255
+                    }
+                  }
+                },
+                {
+                  "matched": false,
+                  "result": {
+                    "status": "return",
+                    "value": {
+                      "type": "i32",
+                      "value": 65280
+                    }
+                  }
+                },
+                {
+                  "matched": true,
+                  "result": {
+                    "status": "return",
+                    "value": {
+                      "type": "i32",
+                      "value": 0
+                    }
+                  }
+                },
+                {
+                  "matched": true,
+                  "result": {
+                    "status": "return",
+                    "value": {
+                      "type": "i32",
+                      "value": 65535
+                    }
+                  }
+                },
+                {
+                  "matched": false,
+                  "result": {
+                    "status": "return",
+                    "value": {
+                      "type": "i32",
+                      "value": 5972
+                    }
+                  }
+                },
+                {
+                  "matched": false,
+                  "result": {
+                    "status": "return",
+                    "value": {
+                      "type": "i32",
+                      "value": 60125
+                    }
+                  }
+                },
+                {
+                  "matched": false,
+                  "result": {
+                    "status": "return",
+                    "value": {
+                      "type": "i32",
+                      "value": 7539
+                    }
+                  }
+                },
+                {
+                  "matched": false,
+                  "result": {
+                    "status": "return",
+                    "value": {
+                      "type": "i32",
+                      "value": 38375
+                    }
+                  }
+                },
+                {
+                  "matched": false,
+                  "result": {
+                    "status": "return",
+                    "value": {
+                      "type": "i32",
+                      "value": 37457
+                    }
+                  }
+                },
+                {
+                  "matched": false,
+                  "result": {
+                    "status": "return",
+                    "value": {
+                      "type": "i32",
+                      "value": 20444
+                    }
+                  }
+                },
+                {
+                  "matched": false,
+                  "result": {
+                    "status": "return",
+                    "value": {
+                      "type": "i32",
+                      "value": 766
+                    }
+                  }
+                },
+                {
+                  "matched": false,
+                  "result": {
+                    "status": "return",
+                    "value": {
+                      "type": "i32",
+                      "value": 48592
+                    }
+                  }
+                },
+                {
+                  "matched": false,
+                  "result": {
+                    "status": "return",
+                    "value": {
+                      "type": "i32",
+                      "value": 46393
+                    }
+                  }
+                },
+                {
+                  "matched": false,
+                  "result": {
+                    "status": "return",
+                    "value": {
+                      "type": "i32",
+                      "value": 46125
+                    }
+                  }
+                }
+              ],
+              "passed": false,
+              "protocol": 1,
+              "status": "ok",
+              "version": 2
+            }
+          },
+          "diagnostic": "solve(43605, 4779) should return 43861. Got {'status': 'return', 'value': {'type': 'i32', 'value': 43691}}."
+        },
+        {
+          "attempt": 2,
+          "prompt": "Return a Segel block beginning with { and ending with }. Omit the function header and Markdown.\n\nTask\nAdd the value computation for opcode 12 in a word-addressed VM. x is the old destination register and y is the source register. Both are in [0, 65535]. Replace the high byte of x with the low byte of y while retaining the low byte of x. Return the new register value. The driver supplies instruction dispatch, register updates, and memory handling. Do not perform I/O.\n\nReference\nSegel uses explicit return statements with semicolons, and parentheses around conditions. Use let for immutable locals and var for mutable locals. Operators +, -, *, /, %, < and > use their ordinary signed-integer meaning. Follow this exact shape for the answer (this is an unrelated example):\n{\n    if (x < y) { return x; }\n    return y;\n}\n\nPrevious code\n{\n    let newLowByte = y & 0xFF;\n    let oldHighByte = x >> 8;\n    let newX = (oldHighByte << 8) | newLowByte;\n    return newX;\n}\n\nValidation failure\nsolve(43605, 4779) should return 43861. Got {'status': 'return', 'value': {'type': 'i32', 'value': 43691}}.\nRepair the previous code.\n",
+          "generation": {
+            "ok": true,
+            "wall_ms": 7820.983622,
+            "error": null,
+            "observed": {
+              "model": "qwen2.5-coder:3b",
+              "created_at": "2026-12-11T17:20:39.599510967Z",
+              "done": true,
+              "done_reason": "stop",
+              "total_duration": 7809061065,
+              "load_duration": 149909525,
+              "prompt_eval_count": 328,
+              "prompt_eval_duration": 3665861645,
+              "eval_count": 47,
+              "eval_duration": 3897388578
+            },
+            "text": "{\n    let newLowByte = y & 0xFF;\n    let oldHighByte = x >> 8;\n    let newX = (oldHighByte << 8) | newLowByte;\n    return newX;\n}",
+            "thinking_chars": 0
+          },
+          "output": "{\n    let newLowByte = y & 0xFF;\n    let oldHighByte = x >> 8;\n    let newX = (oldHighByte << 8) | newLowByte;\n    return newX;\n}",
+          "edit": {
+            "wall_ms": 0.213926,
+            "input_bytes": 210,
+            "output_bytes": 54,
+            "reply": {
+              "protocol": 1,
+              "status": "ok",
+              "valid": true,
+              "version": 2
+            }
+          },
+          "interpreted": {
+            "wall_ms": 0.405414,
+            "input_bytes": 1464,
+            "output_bytes": 1397,
+            "reply": {
+              "cases": [
+                {
+                  "matched": false,
+                  "result": {
+                    "status": "return",
+                    "value": {
+                      "type": "i32",
+                      "value": 43691
+                    }
+                  }
+                },
+                {
+                  "matched": false,
+                  "result": {
+                    "status": "return",
+                    "value": {
+                      "type": "i32",
+                      "value": 4608
+                    }
+                  }
+                },
+                {
+                  "matched": false,
+                  "result": {
+                    "status": "return",
+                    "value": {
+                      "type": "i32",
+                      "value": 255
+                    }
+                  }
+                },
+                {
+                  "matched": false,
+                  "result": {
+                    "status": "return",
+                    "value": {
+                      "type": "i32",
+                      "value": 65280
+                    }
+                  }
+                },
+                {
+                  "matched": true,
+                  "result": {
+                    "status": "return",
+                    "value": {
+                      "type": "i32",
+                      "value": 0
+                    }
+                  }
+                },
+                {
+                  "matched": true,
+                  "result": {
+                    "status": "return",
+                    "value": {
+                      "type": "i32",
+                      "value": 65535
+                    }
+                  }
+                },
+                {
+                  "matched": false,
+                  "result": {
+                    "status": "return",
+                    "value": {
+                      "type": "i32",
+                      "value": 5972
+                    }
+                  }
+                },
+                {
+                  "matched": false,
+                  "result": {
+                    "status": "return",
+                    "value": {
+                      "type": "i32",
+                      "value": 60125
+                    }
+                  }
+                },
+                {
+                  "matched": false,
+                  "result": {
+                    "status": "return",
+                    "value": {
+                      "type": "i32",
+                      "value": 7539
+                    }
+                  }
+                },
+                {
+                  "matched": false,
+                  "result": {
+                    "status": "return",
+                    "value": {
+                      "type": "i32",
+                      "value": 38375
+                    }
+                  }
+                },
+                {
+                  "matched": false,
+                  "result": {
+                    "status": "return",
+                    "value": {
+                      "type": "i32",
+                      "value": 37457
+                    }
+                  }
+                },
+                {
+                  "matched": false,
+                  "result": {
+                    "status": "return",
+                    "value": {
+                      "type": "i32",
+                      "value": 20444
+                    }
+                  }
+                },
+                {
+                  "matched": false,
+                  "result": {
+                    "status": "return",
+                    "value": {
+                      "type": "i32",
+                      "value": 766
+                    }
+                  }
+                },
+                {
+                  "matched": false,
+                  "result": {
+                    "status": "return",
+                    "value": {
+                      "type": "i32",
+                      "value": 48592
+                    }
+                  }
+                },
+                {
+                  "matched": false,
+                  "result": {
+                    "status": "return",
+                    "value": {
+                      "type": "i32",
+                      "value": 46393
+                    }
+                  }
+                },
+                {
+                  "matched": false,
+                  "result": {
+                    "status": "return",
+                    "value": {
+                      "type": "i32",
+                      "value": 46125
+                    }
+                  }
+                }
+              ],
+              "passed": false,
+              "protocol": 1,
+              "status": "ok",
+              "version": 2
+            }
+          },
+          "diagnostic": "solve(43605, 4779) should return 43861. Got {'status': 'return', 'value': {'type': 'i32', 'value': 43691}}."
+        }
+      ],
+      "session_open": {
+        "wall_ms": 1.332624,
+        "input_bytes": 75,
+        "output_bytes": 54,
+        "reply": {
+          "protocol": 1,
+          "status": "ok",
+          "valid": true,
+          "version": 1
+        }
+      }
+    },
+    {
+      "task": "vm_splice_byte",
+      "spec": "Add the value computation for opcode 12 in a word-addressed VM. x is the old destination register and y is the source register. Both are in [0, 65535]. Replace the high byte of x with the low byte of y while retaining the low byte of x. Return the new register value. The driver supplies instruction dispatch, register updates, and memory handling. Do not perform I/O.",
+      "cases": [
+        [
+          43605,
+          4779,
+          43861
+        ],
+        [
+          4660,
+          65280,
+          52
+        ],
+        [
+          0,
+          65535,
+          65280
+        ],
+        [
+          65535,
+          0,
+          255
+        ],
+        [
+          0,
+          0,
+          0
+        ],
+        [
+          65535,
+          65535,
+          65535
+        ],
+        [
+          5894,
+          53844,
+          21510
+        ],
+        [
+          59994,
+          22237,
+          56666
+        ],
+        [
+          7625,
+          23923,
+          29641
+        ],
+        [
+          38296,
+          47591,
+          59288
+        ],
+        [
+          37515,
+          27217,
+          20875
+        ],
+        [
+          20451,
+          65500,
+          56547
+        ],
+        [
+          753,
+          59902,
+          65265
+        ],
+        [
+          48547,
+          51920,
+          53411
+        ],
+        [
+          46497,
+          53817,
+          14753
+        ],
+        [
+          46162,
+          29229,
+          11602
+        ],
+        [
+          52695,
+          7389,
+          56791
+        ],
+        [
+          6875,
+          12785,
+          61915
+        ],
+        [
+          49449,
+          39079,
+          42793
+        ],
+        [
+          46019,
+          648,
+          35011
+        ],
+        [
+          37951,
+          60095,
+          48959
+        ],
+        [
+          62896,
+          54197,
+          46512
+        ],
+        [
+          58950,
+          56953,
+          31046
+        ],
+        [
+          30454,
+          819,
+          13302
+        ],
+        [
+          36198,
+          51549,
+          23910
+        ],
+        [
+          14653,
+          27750,
+          26173
+        ],
+        [
+          22716,
+          59964,
+          15548
+        ],
+        [
+          38009,
+          60987,
+          15225
+        ],
+        [
+          13886,
+          57414,
+          17982
+        ],
+        [
+          18759,
+          48170,
+          10823
+        ],
+        [
+          35866,
+          57611,
+          2842
+        ],
+        [
+          58759,
+          28547,
+          33671
+        ],
+        [
+          42955,
+          15948,
+          19659
+        ],
+        [
+          7648,
+          64422,
+          42720
+        ],
+        [
+          6276,
+          37235,
+          29572
+        ],
+        [
+          48473,
+          55198,
+          40537
+        ],
+        [
+          22818,
+          20894,
+          40482
+        ],
+        [
+          60979,
+          59227,
+          23347
+        ],
+        [
+          22972,
+          58336,
+          57532
+        ],
+        [
+          33905,
+          61242,
+          14961
+        ],
+        [
+          15525,
+          34459,
+          39845
+        ],
+        [
+          55941,
+          12999,
+          51077
+        ],
+        [
+          8744,
+          62267,
+          15144
+        ],
+        [
+          36787,
+          2546,
+          62131
+        ],
+        [
+          35138,
+          37934,
+          11842
+        ],
+        [
+          4112,
+          23843,
+          8976
+        ],
+        [
+          61608,
+          35908,
+          17576
+        ],
+        [
+          29907,
+          24900,
+          17619
+        ],
+        [
+          11664,
+          40348,
+          40080
+        ],
+        [
+          61900,
+          37481,
+          27084
+        ],
+        [
+          33056,
+          56823,
+          63264
+        ]
+      ],
+      "workflow": "segel-source",
+      "repetition": 0,
+      "wall_ms": 23903.959116,
+      "solved": false,
+      "attempts": [
+        {
+          "attempt": 1,
+          "prompt": "Return only a Segel function beginning with `fn solve(x: i32, y: i32) -> i32 {` and ending with `}`. Use a block body, omit main and Markdown.\n\nTask\nAdd the value computation for opcode 12 in a word-addressed VM. x is the old destination register and y is the source register. Both are in [0, 65535]. Replace the high byte of x with the low byte of y while retaining the low byte of x. Return the new register value. The driver supplies instruction dispatch, register updates, and memory handling. Do not perform I/O.\n\nReference\nSegel uses explicit return statements with semicolons, and parentheses around conditions. Use let for immutable locals and var for mutable locals. Operators +, -, *, /, %, < and > use their ordinary signed-integer meaning. Follow this exact shape for the answer (this is an unrelated example):\nfn smaller(x: i32, y: i32) -> i32 {\n    if (x < y) { return x; }\n    return y;\n}\n",
+          "generation": {
+            "ok": true,
+            "wall_ms": 14181.44938,
+            "error": null,
+            "observed": {
+              "model": "qwen2.5-coder:3b",
+              "created_at": "2026-12-11T17:20:53.783008673Z",
+              "done": true,
+              "done_reason": "stop",
+              "total_duration": 14168357891,
+              "load_duration": 146855882,
+              "prompt_eval_count": 262,
+              "prompt_eval_duration": 7893937519,
+              "eval_count": 72,
+              "eval_duration": 5987859007
+            },
+            "text": "```rust\nfn solve(x: i32, y: i32) -> i32 {\n    let low_x = x & 0xFF;\n    let high_y = y & 0xFF;\n    let new_high_x = (x >> 8) | (high_y << 8);\n    new_high_x\n}\n```",
+            "thinking_chars": 0
+          },
+          "output": "fn solve(x: i32, y: i32) -> i32 {\n    let low_x = x & 0xFF;\n    let high_y = y & 0xFF;\n    let new_high_x = (x >> 8) | (high_y << 8);\n    new_high_x\n}",
+          "development_native": {
+            "command": [
+              "/toolchain/segel",
+              "build",
+              "candidate.sg",
+              "-o",
+              "program"
+            ],
+            "build": {
+              "status": 1,
+              "timed_out": false,
+              "wall_ns": 11246897,
+              "cpu_seconds": 0.003774,
+              "max_rss_kib": 20888,
+              "output": "candidate.sg:6:1: [S0002] expected `;`\n"
+            }
+          },
+          "diagnostic": "candidate.sg:6:1: [S0002] expected `;`\n"
+        },
+        {
+          "attempt": 2,
+          "prompt": "Return only a Segel function beginning with `fn solve(x: i32, y: i32) -> i32 {` and ending with `}`. Use a block body, omit main and Markdown.\n\nTask\nAdd the value computation for opcode 12 in a word-addressed VM. x is the old destination register and y is the source register. Both are in [0, 65535]. Replace the high byte of x with the low byte of y while retaining the low byte of x. Return the new register value. The driver supplies instruction dispatch, register updates, and memory handling. Do not perform I/O.\n\nReference\nSegel uses explicit return statements with semicolons, and parentheses around conditions. Use let for immutable locals and var for mutable locals. Operators +, -, *, /, %, < and > use their ordinary signed-integer meaning. Follow this exact shape for the answer (this is an unrelated example):\nfn smaller(x: i32, y: i32) -> i32 {\n    if (x < y) { return x; }\n    return y;\n}\n\nPrevious code\nfn solve(x: i32, y: i32) -> i32 {\n    let low_x = x & 0xFF;\n    let high_y = y & 0xFF;\n    let new_high_x = (x >> 8) | (high_y << 8);\n    new_high_x\n}\n\nValidation failure\ncandidate.sg:6:1: [S0002] expected `;`\n\nRepair the previous code.\n",
+          "generation": {
+            "ok": true,
+            "wall_ms": 9659.649341,
+            "error": null,
+            "observed": {
+              "model": "qwen2.5-coder:3b",
+              "created_at": "2026-12-11T17:21:03.453800569Z",
+              "done": true,
+              "done_reason": "stop",
+              "total_duration": 9646429211,
+              "load_duration": 153557476,
+              "prompt_eval_count": 358,
+              "prompt_eval_duration": 3496816516,
+              "eval_count": 69,
+              "eval_duration": 5857175906
+            },
+            "text": "fn solve(x: i32, y: i32) -> i32 {\n    let low_x = x & 0xFF;\n    let high_y = y & 0xFF;\n    let new_high_x = (x >> 8) | (high_y << 8);\n    return new_high_x;\n}",
+            "thinking_chars": 0
+          },
+          "output": "fn solve(x: i32, y: i32) -> i32 {\n    let low_x = x & 0xFF;\n    let high_y = y & 0xFF;\n    let new_high_x = (x >> 8) | (high_y << 8);\n    return new_high_x;\n}",
+          "development_native": {
+            "command": [
+              "/toolchain/segel",
+              "build",
+              "candidate.sg",
+              "-o",
+              "program"
+            ],
+            "build": {
+              "status": 0,
+              "timed_out": false,
+              "wall_ns": 39434539,
+              "cpu_seconds": 0.004471999999999999,
+              "max_rss_kib": 21592,
+              "output": ""
+            },
+            "executable_bytes": 10640,
+            "validate": {
+              "status": 1,
+              "timed_out": false,
+              "wall_ns": 9520767,
+              "cpu_seconds": 0.0034869999999999996,
+              "max_rss_kib": 21580,
+              "output": ""
+            }
+          },
+          "diagnostic": "solve(43605, 4779) should return 43861."
+        }
+      ],
+      "session_open": null
+    },
+    {
+      "task": "vm_splice_byte",
+      "spec": "Add the value computation for opcode 12 in a word-addressed VM. x is the old destination register and y is the source register. Both are in [0, 65535]. Replace the high byte of x with the low byte of y while retaining the low byte of x. Return the new register value. The driver supplies instruction dispatch, register updates, and memory handling. Do not perform I/O.",
+      "cases": [
+        [
+          43605,
+          4779,
+          43861
+        ],
+        [
+          4660,
+          65280,
+          52
+        ],
+        [
+          0,
+          65535,
+          65280
+        ],
+        [
+          65535,
+          0,
+          255
+        ],
+        [
+          0,
+          0,
+          0
+        ],
+        [
+          65535,
+          65535,
+          65535
+        ],
+        [
+          5894,
+          53844,
+          21510
+        ],
+        [
+          59994,
+          22237,
+          56666
+        ],
+        [
+          7625,
+          23923,
+          29641
+        ],
+        [
+          38296,
+          47591,
+          59288
+        ],
+        [
+          37515,
+          27217,
+          20875
+        ],
+        [
+          20451,
+          65500,
+          56547
+        ],
+        [
+          753,
+          59902,
+          65265
+        ],
+        [
+          48547,
+          51920,
+          53411
+        ],
+        [
+          46497,
+          53817,
+          14753
+        ],
+        [
+          46162,
+          29229,
+          11602
+        ],
+        [
+          52695,
+          7389,
+          56791
+        ],
+        [
+          6875,
+          12785,
+          61915
+        ],
+        [
+          49449,
+          39079,
+          42793
+        ],
+        [
+          46019,
+          648,
+          35011
+        ],
+        [
+          37951,
+          60095,
+          48959
+        ],
+        [
+          62896,
+          54197,
+          46512
+        ],
+        [
+          58950,
+          56953,
+          31046
+        ],
+        [
+          30454,
+          819,
+          13302
+        ],
+        [
+          36198,
+          51549,
+          23910
+        ],
+        [
+          14653,
+          27750,
+          26173
+        ],
+        [
+          22716,
+          59964,
+          15548
+        ],
+        [
+          38009,
+          60987,
+          15225
+        ],
+        [
+          13886,
+          57414,
+          17982
+        ],
+        [
+          18759,
+          48170,
+          10823
+        ],
+        [
+          35866,
+          57611,
+          2842
+        ],
+        [
+          58759,
+          28547,
+          33671
+        ],
+        [
+          42955,
+          15948,
+          19659
+        ],
+        [
+          7648,
+          64422,
+          42720
+        ],
+        [
+          6276,
+          37235,
+          29572
+        ],
+        [
+          48473,
+          55198,
+          40537
+        ],
+        [
+          22818,
+          20894,
+          40482
+        ],
+        [
+          60979,
+          59227,
+          23347
+        ],
+        [
+          22972,
+          58336,
+          57532
+        ],
+        [
+          33905,
+          61242,
+          14961
+        ],
+        [
+          15525,
+          34459,
+          39845
+        ],
+        [
+          55941,
+          12999,
+          51077
+        ],
+        [
+          8744,
+          62267,
+          15144
+        ],
+        [
+          36787,
+          2546,
+          62131
+        ],
+        [
+          35138,
+          37934,
+          11842
+        ],
+        [
+          4112,
+          23843,
+          8976
+        ],
+        [
+          61608,
+          35908,
+          17576
+        ],
+        [
+          29907,
+          24900,
+          17619
+        ],
+        [
+          11664,
+          40348,
+          40080
+        ],
+        [
+          61900,
+          37481,
+          27084
+        ],
+        [
+          33056,
+          56823,
+          63264
+        ]
+      ],
+      "workflow": "rust",
+      "repetition": 0,
+      "wall_ms": 25204.468036,
+      "solved": false,
+      "attempts": [
+        {
+          "attempt": 1,
+          "prompt": "Return only Rust code defining `fn solve(x: i32, y: i32) -> i32`. Omit main.\n\nTask\nAdd the value computation for opcode 12 in a word-addressed VM. x is the old destination register and y is the source register. Both are in [0, 65535]. Replace the high byte of x with the low byte of y while retaining the low byte of x. Return the new register value. The driver supplies instruction dispatch, register updates, and memory handling. Do not perform I/O.\n\nReference\nStable Rust, edition 2024. Signed integers use i32. Overflow checks are enabled.\n",
+          "generation": {
+            "ok": true,
+            "wall_ms": 12857.716625,
+            "error": null,
+            "observed": {
+              "model": "qwen2.5-coder:3b",
+              "created_at": "2026-12-11T17:21:16.36360851Z",
+              "done": true,
+              "done_reason": "stop",
+              "total_duration": 12844039305,
+              "load_duration": 154798954,
+              "prompt_eval_count": 172,
+              "prompt_eval_duration": 4880648034,
+              "eval_count": 95,
+              "eval_duration": 7618481846
+            },
+            "text": "```rust\nfn solve(x: i32, y: i32) -> i32 {\n    let low_byte_x = x & 0xFF;\n    let high_byte_y = (y >> 8) & 0xFF;\n\n    // Combine the new high byte of x with the old low byte of x\n    let new_register_value = (high_byte_y << 8) | low_byte_x;\n\n    new_register_value\n}\n```",
+            "thinking_chars": 0
+          },
+          "output": "fn solve(x: i32, y: i32) -> i32 {\n    let low_byte_x = x & 0xFF;\n    let high_byte_y = (y >> 8) & 0xFF;\n\n    // Combine the new high byte of x with the old low byte of x\n    let new_register_value = (high_byte_y << 8) | low_byte_x;\n\n    new_register_value\n}",
+          "development_native": {
+            "command": [
+              "/toolchain/rust/bin/rustc",
+              "--edition=2024",
+              "-O",
+              "-C",
+              "overflow-checks=yes",
+              "candidate.rs",
+              "-o",
+              "program"
+            ],
+            "build": {
+              "status": 0,
+              "timed_out": false,
+              "wall_ns": 125714064,
+              "cpu_seconds": 0.0046099999999999995,
+              "max_rss_kib": 22276,
+              "output": ""
+            },
+            "executable_bytes": 4531128,
+            "validate": {
+              "status": 1,
+              "timed_out": false,
+              "wall_ns": 9918550,
+              "cpu_seconds": 0.004111999999999999,
+              "max_rss_kib": 22284,
+              "output": ""
+            }
+          },
+          "diagnostic": "solve(43605, 4779) should return 43861."
+        },
+        {
+          "attempt": 2,
+          "prompt": "Return only Rust code defining `fn solve(x: i32, y: i32) -> i32`. Omit main.\n\nTask\nAdd the value computation for opcode 12 in a word-addressed VM. x is the old destination register and y is the source register. Both are in [0, 65535]. Replace the high byte of x with the low byte of y while retaining the low byte of x. Return the new register value. The driver supplies instruction dispatch, register updates, and memory handling. Do not perform I/O.\n\nReference\nStable Rust, edition 2024. Signed integers use i32. Overflow checks are enabled.\n\nPrevious code\nfn solve(x: i32, y: i32) -> i32 {\n    let low_byte_x = x & 0xFF;\n    let high_byte_y = (y >> 8) & 0xFF;\n\n    // Combine the new high byte of x with the old low byte of x\n    let new_register_value = (high_byte_y << 8) | low_byte_x;\n\n    new_register_value\n}\n\nValidation failure\nsolve(43605, 4779) should return 43861.\nRepair the previous code.\n",
+          "generation": {
+            "ok": true,
+            "wall_ms": 12179.23975,
+            "error": null,
+            "observed": {
+              "model": "qwen2.5-coder:3b",
+              "created_at": "2026-12-11T17:21:28.681690027Z",
+              "done": true,
+              "done_reason": "length",
+              "total_duration": 12166414326,
+              "load_duration": 156574337,
+              "prompt_eval_count": 296,
+              "prompt_eval_duration": 3680604584,
+              "eval_count": 128,
+              "eval_duration": 8099707715
+            },
+            "text": "To repair the previous code and ensure it correctly implements the operation for opcode 12 in a word-addressed VM, we need to address the following issues:\n\n1. The high byte of `x` is being replaced with the low byte of `y`, but the low byte of `x` should remain unchanged.\n2. The function should return the new register value.\n\nHere's the corrected Rust code:\n\n```rust\nfn solve(x: i32, y: i32) -> i32 {\n    // Extract the low byte of x and high byte of y\n    let low_byte_x = x & 0",
+            "thinking_chars": 0
+          },
+          "output": "fn solve(x: i32, y: i32) -> i32 {\n    // Extract the low byte of x and high byte of y\n    let low_byte_x = x & 0",
+          "development_native": {
+            "command": [
+              "/toolchain/rust/bin/rustc",
+              "--edition=2024",
+              "-O",
+              "-C",
+              "overflow-checks=yes",
+              "candidate.rs",
+              "-o",
+              "program"
+            ],
+            "build": {
+              "status": 1,
+              "timed_out": false,
+              "wall_ns": 28618699,
+              "cpu_seconds": 0.0037529999999999994,
+              "max_rss_kib": 22984,
+              "output": "error: this file contains an unclosed delimiter\n  --> candidate.rs:46:3\n   |\n 1 | fn solve(x: i32, y: i32) -> i32 {\n   |                                 - unclosed delimiter\n...\n46 | }\n   |  ^\n\nerror: aborting due to 1 previous error\n\n"
+            }
+          },
+          "diagnostic": "error: this file contains an unclosed delimiter\n  --> candidate.rs:46:3\n   |\n 1 | fn solve(x: i32, y: i32) -> i32 {\n   |                                 - unclosed delimiter\n...\n46 | }\n   |  ^\n\nerror: aborting due to 1 previous error\n\n"
+        }
+      ],
+      "session_open": null
+    },
+    {
+      "task": "vm_splice_byte",
+      "spec": "Add the value computation for opcode 12 in a word-addressed VM. x is the old destination register and y is the source register. Both are in [0, 65535]. Replace the high byte of x with the low byte of y while retaining the low byte of x. Return the new register value. The driver supplies instruction dispatch, register updates, and memory handling. Do not perform I/O.",
+      "cases": [
+        [
+          43605,
+          4779,
+          43861
+        ],
+        [
+          4660,
+          65280,
+          52
+        ],
+        [
+          0,
+          65535,
+          65280
+        ],
+        [
+          65535,
+          0,
+          255
+        ],
+        [
+          0,
+          0,
+          0
+        ],
+        [
+          65535,
+          65535,
+          65535
+        ],
+        [
+          5894,
+          53844,
+          21510
+        ],
+        [
+          59994,
+          22237,
+          56666
+        ],
+        [
+          7625,
+          23923,
+          29641
+        ],
+        [
+          38296,
+          47591,
+          59288
+        ],
+        [
+          37515,
+          27217,
+          20875
+        ],
+        [
+          20451,
+          65500,
+          56547
+        ],
+        [
+          753,
+          59902,
+          65265
+        ],
+        [
+          48547,
+          51920,
+          53411
+        ],
+        [
+          46497,
+          53817,
+          14753
+        ],
+        [
+          46162,
+          29229,
+          11602
+        ],
+        [
+          52695,
+          7389,
+          56791
+        ],
+        [
+          6875,
+          12785,
+          61915
+        ],
+        [
+          49449,
+          39079,
+          42793
+        ],
+        [
+          46019,
+          648,
+          35011
+        ],
+        [
+          37951,
+          60095,
+          48959
+        ],
+        [
+          62896,
+          54197,
+          46512
+        ],
+        [
+          58950,
+          56953,
+          31046
+        ],
+        [
+          30454,
+          819,
+          13302
+        ],
+        [
+          36198,
+          51549,
+          23910
+        ],
+        [
+          14653,
+          27750,
+          26173
+        ],
+        [
+          22716,
+          59964,
+          15548
+        ],
+        [
+          38009,
+          60987,
+          15225
+        ],
+        [
+          13886,
+          57414,
+          17982
+        ],
+        [
+          18759,
+          48170,
+          10823
+        ],
+        [
+          35866,
+          57611,
+          2842
+        ],
+        [
+          58759,
+          28547,
+          33671
+        ],
+        [
+          42955,
+          15948,
+          19659
+        ],
+        [
+          7648,
+          64422,
+          42720
+        ],
+        [
+          6276,
+          37235,
+          29572
+        ],
+        [
+          48473,
+          55198,
+          40537
+        ],
+        [
+          22818,
+          20894,
+          40482
+        ],
+        [
+          60979,
+          59227,
+          23347
+        ],
+        [
+          22972,
+          58336,
+          57532
+        ],
+        [
+          33905,
+          61242,
+          14961
+        ],
+        [
+          15525,
+          34459,
+          39845
+        ],
+        [
+          55941,
+          12999,
+          51077
+        ],
+        [
+          8744,
+          62267,
+          15144
+        ],
+        [
+          36787,
+          2546,
+          62131
+        ],
+        [
+          35138,
+          37934,
+          11842
+        ],
+        [
+          4112,
+          23843,
+          8976
+        ],
+        [
+          61608,
+          35908,
+          17576
+        ],
+        [
+          29907,
+          24900,
+          17619
+        ],
+        [
+          11664,
+          40348,
+          40080
+        ],
+        [
+          61900,
+          37481,
+          27084
+        ],
+        [
+          33056,
+          56823,
+          63264
+        ]
+      ],
+      "workflow": "segel-source",
+      "repetition": 1,
+      "wall_ms": 18270.873548,
+      "solved": false,
+      "attempts": [
+        {
+          "attempt": 1,
+          "prompt": "Return only a Segel function beginning with `fn solve(x: i32, y: i32) -> i32 {` and ending with `}`. Use a block body, omit main and Markdown.\n\nTask\nAdd the value computation for opcode 12 in a word-addressed VM. x is the old destination register and y is the source register. Both are in [0, 65535]. Replace the high byte of x with the low byte of y while retaining the low byte of x. Return the new register value. The driver supplies instruction dispatch, register updates, and memory handling. Do not perform I/O.\n\nReference\nSegel uses explicit return statements with semicolons, and parentheses around conditions. Use let for immutable locals and var for mutable locals. Operators +, -, *, /, %, < and > use their ordinary signed-integer meaning. Follow this exact shape for the answer (this is an unrelated example):\nfn smaller(x: i32, y: i32) -> i32 {\n    if (x < y) { return x; }\n    return y;\n}\n",
+          "generation": {
+            "ok": true,
+            "wall_ms": 10584.33771,
+            "error": null,
+            "observed": {
+              "model": "qwen2.5-coder:3b",
+              "created_at": "2026-12-11T17:21:39.296492447Z",
+              "done": true,
+              "done_reason": "stop",
+              "total_duration": 10572294872,
+              "load_duration": 154635913,
+              "prompt_eval_count": 262,
+              "prompt_eval_duration": 6019437288,
+              "eval_count": 72,
+              "eval_duration": 4282997344
+            },
+            "text": "```rust\nfn solve(x: i32, y: i32) -> i32 {\n    let low_x = x & 0xFF;\n    let high_y = y & 0xFF;\n    let new_high_x = (x >> 8) | (high_y << 8);\n    new_high_x\n}\n```",
+            "thinking_chars": 0
+          },
+          "output": "fn solve(x: i32, y: i32) -> i32 {\n    let low_x = x & 0xFF;\n    let high_y = y & 0xFF;\n    let new_high_x = (x >> 8) | (high_y << 8);\n    new_high_x\n}",
+          "development_native": {
+            "command": [
+              "/toolchain/segel",
+              "build",
+              "candidate.sg",
+              "-o",
+              "program"
+            ],
+            "build": {
+              "status": 1,
+              "timed_out": false,
+              "wall_ns": 10332452,
+              "cpu_seconds": 0.004239,
+              "max_rss_kib": 23692,
+              "output": "candidate.sg:6:1: [S0002] expected `;`\n"
+            }
+          },
+          "diagnostic": "candidate.sg:6:1: [S0002] expected `;`\n"
+        },
+        {
+          "attempt": 2,
+          "prompt": "Return only a Segel function beginning with `fn solve(x: i32, y: i32) -> i32 {` and ending with `}`. Use a block body, omit main and Markdown.\n\nTask\nAdd the value computation for opcode 12 in a word-addressed VM. x is the old destination register and y is the source register. Both are in [0, 65535]. Replace the high byte of x with the low byte of y while retaining the low byte of x. Return the new register value. The driver supplies instruction dispatch, register updates, and memory handling. Do not perform I/O.\n\nReference\nSegel uses explicit return statements with semicolons, and parentheses around conditions. Use let for immutable locals and var for mutable locals. Operators +, -, *, /, %, < and > use their ordinary signed-integer meaning. Follow this exact shape for the answer (this is an unrelated example):\nfn smaller(x: i32, y: i32) -> i32 {\n    if (x < y) { return x; }\n    return y;\n}\n\nPrevious code\nfn solve(x: i32, y: i32) -> i32 {\n    let low_x = x & 0xFF;\n    let high_y = y & 0xFF;\n    let new_high_x = (x >> 8) | (high_y << 8);\n    new_high_x\n}\n\nValidation failure\ncandidate.sg:6:1: [S0002] expected `;`\n\nRepair the previous code.\n",
+          "generation": {
+            "ok": true,
+            "wall_ms": 7665.130021,
+            "error": null,
+            "observed": {
+              "model": "qwen2.5-coder:3b",
+              "created_at": "2026-12-11T17:21:46.973428359Z",
+              "done": true,
+              "done_reason": "stop",
+              "total_duration": 7653926281,
+              "load_duration": 149754356,
+              "prompt_eval_count": 358,
+              "prompt_eval_duration": 2784961904,
+              "eval_count": 72,
+              "eval_duration": 4592201470
+            },
+            "text": "```rust\nfn solve(x: i32, y: i32) -> i32 {\n    let low_x = x & 0xFF;\n    let high_y = y & 0xFF;\n    let new_high_x = (x >> 8) | (high_y << 8);\n    new_high_x\n}\n```",
+            "thinking_chars": 0
+          },
+          "output": "fn solve(x: i32, y: i32) -> i32 {\n    let low_x = x & 0xFF;\n    let high_y = y & 0xFF;\n    let new_high_x = (x >> 8) | (high_y << 8);\n    new_high_x\n}",
+          "development_native": {
+            "command": [
+              "/toolchain/segel",
+              "build",
+              "candidate.sg",
+              "-o",
+              "program"
+            ],
+            "build": {
+              "status": 1,
+              "timed_out": false,
+              "wall_ns": 9013193,
+              "cpu_seconds": 0.003508,
+              "max_rss_kib": 24388,
+              "output": "candidate.sg:6:1: [S0002] expected `;`\n"
+            }
+          },
+          "diagnostic": "candidate.sg:6:1: [S0002] expected `;`\n"
+        }
+      ],
+      "session_open": null
+    },
+    {
+      "task": "vm_splice_byte",
+      "spec": "Add the value computation for opcode 12 in a word-addressed VM. x is the old destination register and y is the source register. Both are in [0, 65535]. Replace the high byte of x with the low byte of y while retaining the low byte of x. Return the new register value. The driver supplies instruction dispatch, register updates, and memory handling. Do not perform I/O.",
+      "cases": [
+        [
+          43605,
+          4779,
+          43861
+        ],
+        [
+          4660,
+          65280,
+          52
+        ],
+        [
+          0,
+          65535,
+          65280
+        ],
+        [
+          65535,
+          0,
+          255
+        ],
+        [
+          0,
+          0,
+          0
+        ],
+        [
+          65535,
+          65535,
+          65535
+        ],
+        [
+          5894,
+          53844,
+          21510
+        ],
+        [
+          59994,
+          22237,
+          56666
+        ],
+        [
+          7625,
+          23923,
+          29641
+        ],
+        [
+          38296,
+          47591,
+          59288
+        ],
+        [
+          37515,
+          27217,
+          20875
+        ],
+        [
+          20451,
+          65500,
+          56547
+        ],
+        [
+          753,
+          59902,
+          65265
+        ],
+        [
+          48547,
+          51920,
+          53411
+        ],
+        [
+          46497,
+          53817,
+          14753
+        ],
+        [
+          46162,
+          29229,
+          11602
+        ],
+        [
+          52695,
+          7389,
+          56791
+        ],
+        [
+          6875,
+          12785,
+          61915
+        ],
+        [
+          49449,
+          39079,
+          42793
+        ],
+        [
+          46019,
+          648,
+          35011
+        ],
+        [
+          37951,
+          60095,
+          48959
+        ],
+        [
+          62896,
+          54197,
+          46512
+        ],
+        [
+          58950,
+          56953,
+          31046
+        ],
+        [
+          30454,
+          819,
+          13302
+        ],
+        [
+          36198,
+          51549,
+          23910
+        ],
+        [
+          14653,
+          27750,
+          26173
+        ],
+        [
+          22716,
+          59964,
+          15548
+        ],
+        [
+          38009,
+          60987,
+          15225
+        ],
+        [
+          13886,
+          57414,
+          17982
+        ],
+        [
+          18759,
+          48170,
+          10823
+        ],
+        [
+          35866,
+          57611,
+          2842
+        ],
+        [
+          58759,
+          28547,
+          33671
+        ],
+        [
+          42955,
+          15948,
+          19659
+        ],
+        [
+          7648,
+          64422,
+          42720
+        ],
+        [
+          6276,
+          37235,
+          29572
+        ],
+        [
+          48473,
+          55198,
+          40537
+        ],
+        [
+          22818,
+          20894,
+          40482
+        ],
+        [
+          60979,
+          59227,
+          23347
+        ],
+        [
+          22972,
+          58336,
+          57532
+        ],
+        [
+          33905,
+          61242,
+          14961
+        ],
+        [
+          15525,
+          34459,
+          39845
+        ],
+        [
+          55941,
+          12999,
+          51077
+        ],
+        [
+          8744,
+          62267,
+          15144
+        ],
+        [
+          36787,
+          2546,
+          62131
+        ],
+        [
+          35138,
+          37934,
+          11842
+        ],
+        [
+          4112,
+          23843,
+          8976
+        ],
+        [
+          61608,
+          35908,
+          17576
+        ],
+        [
+          29907,
+          24900,
+          17619
+        ],
+        [
+          11664,
+          40348,
+          40080
+        ],
+        [
+          61900,
+          37481,
+          27084
+        ],
+        [
+          33056,
+          56823,
+          63264
+        ]
+      ],
+      "workflow": "rust",
+      "repetition": 1,
+      "wall_ms": 32306.021453,
+      "solved": false,
+      "attempts": [
+        {
+          "attempt": 1,
+          "prompt": "Return only Rust code defining `fn solve(x: i32, y: i32) -> i32`. Omit main.\n\nTask\nAdd the value computation for opcode 12 in a word-addressed VM. x is the old destination register and y is the source register. Both are in [0, 65535]. Replace the high byte of x with the low byte of y while retaining the low byte of x. Return the new register value. The driver supplies instruction dispatch, register updates, and memory handling. Do not perform I/O.\n\nReference\nStable Rust, edition 2024. Signed integers use i32. Overflow checks are enabled.\n",
+          "generation": {
+            "ok": true,
+            "wall_ms": 10717.419151,
+            "error": null,
+            "observed": {
+              "model": "qwen2.5-coder:3b",
+              "created_at": "2026-12-11T17:21:57.702000834Z",
+              "done": true,
+              "done_reason": "stop",
+              "total_duration": 10707173316,
+              "load_duration": 141716704,
+              "prompt_eval_count": 172,
+              "prompt_eval_duration": 3813058389,
+              "eval_count": 108,
+              "eval_duration": 6571935607
+            },
+            "text": "```rust\nfn solve(x: i32, y: i32) -> i32 {\n    let low_x = x & 0xFF; // Extract the low byte of x\n    let high_y = (y >> 8) as u8; // Extract the high byte of y\n\n    // Combine the low byte of x with the high byte of y\n    ((x & 0xFFFF_00FF) | (high_y as i32)) as i32\n}\n```",
+            "thinking_chars": 0
+          },
+          "output": "fn solve(x: i32, y: i32) -> i32 {\n    let low_x = x & 0xFF; // Extract the low byte of x\n    let high_y = (y >> 8) as u8; // Extract the high byte of y\n\n    // Combine the low byte of x with the high byte of y\n    ((x & 0xFFFF_00FF) | (high_y as i32)) as i32\n}",
+          "development_native": {
+            "command": [
+              "/toolchain/rust/bin/rustc",
+              "--edition=2024",
+              "-O",
+              "-C",
+              "overflow-checks=yes",
+              "candidate.rs",
+              "-o",
+              "program"
+            ],
+            "build": {
+              "status": 1,
+              "timed_out": false,
+              "wall_ns": 56254327,
+              "cpu_seconds": 0.004368,
+              "max_rss_kib": 25052,
+              "output": "warning: unused variable: `low_x`\n --> candidate.rs:2:9\n  |\n2 |     let low_x = x & 0xFF; // Extract the low byte of x\n  |         ^^^^^ help: if this is intentional, prefix it with an underscore: `_low_x`\n  |\n  = note: `#[warn(unused_variables)]` (part of `#[warn(unused)]`) on by default\n\nerror: literal out of range for `i32`\n --> candidate.rs:6:11\n  |\n6 |     ((x & 0xFFFF_00FF) | (high_y as i32)) as i32\n  |           ^^^^^^^^^^^\n  |\n  = note: the literal `0xFFFF_00FF` (decimal `4294902015`) does not fit into the type `i32` and will become `-65281i32`\n  = help: consider using the type `u32` instead\n  = note: `#[deny(overflowing_literals)]` on by default\nhelp: to use as a negative number (decimal `-65281`), consider using the type `u32` for the literal and cast it to `i32`\n  |\n6 |     ((x & 0xFFFF_00FFu32.cast_signed()) | (high_y as i32)) as i32\n  |                      +++++++++++++++++\n\nerror: aborting due to 1 previous error; 1 warning emitted\n\n"
+            }
+          },
+          "diagnostic": "warning: unused variable: `low_x`\n --> candidate.rs:2:9\n  |\n2 |     let low_x = x & 0xFF; // Extract the low byte of x\n  |         ^^^^^ help: if this is intentional, prefix it with an underscore: `_low_x`\n  |\n  = note: `#[warn(unused_variables)]` (part of `#[warn(unused)]`) on by default\n\nerror: literal out of range for `i32`\n --> candidate.rs:6:11\n  |\n6 |     ((x & 0xFFFF_00FF) | (high_y as i32)) as i32\n  |           ^^^^^^^^^^^\n  |\n  = note: the literal `0xFFFF_00FF` (decimal `4294902015`) does not fit into the type `i32` and will become `-65281i32`\n  = help: consider using the type `u32` instead\n  = note: `#[deny(overflowing_literals)]` on by default\nhelp: to use as a negative number (decimal `-65281`), consider using the type `u32` for the literal and cast it to `i32`\n  |\n6 |     ((x & 0xFFFF_00FFu32.cast_signed()) | (high_y as i32)) as i32\n  |                      +++++++++++++++++\n\nerror: aborting due to 1 previous error; 1 warning emitted\n\n"
+        },
+        {
+          "attempt": 2,
+          "prompt": "Return only Rust code defining `fn solve(x: i32, y: i32) -> i32`. Omit main.\n\nTask\nAdd the value computation for opcode 12 in a word-addressed VM. x is the old destination register and y is the source register. Both are in [0, 65535]. Replace the high byte of x with the low byte of y while retaining the low byte of x. Return the new register value. The driver supplies instruction dispatch, register updates, and memory handling. Do not perform I/O.\n\nReference\nStable Rust, edition 2024. Signed integers use i32. Overflow checks are enabled.\n\nPrevious code\nfn solve(x: i32, y: i32) -> i32 {\n    let low_x = x & 0xFF; // Extract the low byte of x\n    let high_y = (y >> 8) as u8; // Extract the high byte of y\n\n    // Combine the low byte of x with the high byte of y\n    ((x & 0xFFFF_00FF) | (high_y as i32)) as i32\n}\n\nValidation failure\nwarning: unused variable: `low_x`\n --> candidate.rs:2:9\n  |\n2 |     let low_x = x & 0xFF; // Extract the low byte of x\n  |         ^^^^^ help: if this is intentional, prefix it with an underscore: `_low_x`\n  |\n  = note: `#[warn(unused_variables)]` (part of `#[warn(unused)]`) on by default\n\nerror: literal out of range for `i32`\n --> candidate.rs:6:11\n  |\n6 |     ((x & 0xFFFF_00FF) | (high_y as i32)) as i32\n  |           ^^^^^^^^^^^\n  |\n  = note: the literal `0xFFFF_00FF` (decimal `4294902015`) does not fit into the type `i32` and will become `-65281i32`\n  = help: consider using the type `u32` instead\n  = note: `#[deny(overflowing_literals)]` on by default\nhelp: to use as a negative number (decimal `-65281`), consider using the type `u32` for the literal and cast it to `i32`\n  |\n6 |     ((x & 0xFFFF_00FFu32.cast_signed()) | (high_y as i32)) as i32\n  |                      +++++++++++++++++\n\nerror: aborting due to 1 previous error; 1 warning emitted\n\n\nRepair the previous code.\n",
+          "generation": {
+            "ok": true,
+            "wall_ms": 21497.356811,
+            "error": null,
+            "observed": {
+              "model": "qwen2.5-coder:3b",
+              "created_at": "2026-12-11T17:22:19.255221364Z",
+              "done": true,
+              "done_reason": "length",
+              "total_duration": 21484287724,
+              "load_duration": 152758076,
+              "prompt_eval_count": 617,
+              "prompt_eval_duration": 12740499294,
+              "eval_count": 128,
+              "eval_duration": 8362334284
+            },
+            "text": "To address the issues in the provided Rust code, we need to make a few adjustments:\n\n1. **Remove Unused Variable**: The `low_x` variable is not used and can be removed.\n\n2. **Correct Overflow Handling**: The literal `0xFFFF_00FF` should be cast to `u32` before performing bitwise operations to avoid overflow.\n\nHere's the corrected code:\n\n```rust\nfn solve(x: i32, y: i32) -> i32 {\n    // Extract the high byte of y and convert it to an i32\n    let high_y = (y >> 8",
+            "thinking_chars": 0
+          },
+          "output": "fn solve(x: i32, y: i32) -> i32 {\n    // Extract the high byte of y and convert it to an i32\n    let high_y = (y >> 8",
+          "development_native": {
+            "command": [
+              "/toolchain/rust/bin/rustc",
+              "--edition=2024",
+              "-O",
+              "-C",
+              "overflow-checks=yes",
+              "candidate.rs",
+              "-o",
+              "program"
+            ],
+            "build": {
+              "status": 1,
+              "timed_out": false,
+              "wall_ns": 32318669,
+              "cpu_seconds": 0.005077999999999999,
+              "max_rss_kib": 25796,
+              "output": "error: this file contains an unclosed delimiter\n  --> candidate.rs:46:3\n   |\n 1 | fn solve(x: i32, y: i32) -> i32 {\n   |                                 - unclosed delimiter\n 2 |     // Extract the high byte of y and convert it to an i32\n 3 |     let high_y = (y >> 8\n   |                  - unclosed delimiter\n...\n46 | }\n   |  ^\n\nerror: aborting due to 1 previous error\n\n"
+            }
+          },
+          "diagnostic": "error: this file contains an unclosed delimiter\n  --> candidate.rs:46:3\n   |\n 1 | fn solve(x: i32, y: i32) -> i32 {\n   |                                 - unclosed delimiter\n 2 |     // Extract the high byte of y and convert it to an i32\n 3 |     let high_y = (y >> 8\n   |                  - unclosed delimiter\n...\n46 | }\n   |  ^\n\nerror: aborting due to 1 previous error\n\n"
+        }
+      ],
+      "session_open": null
+    },
+    {
+      "task": "vm_splice_byte",
+      "spec": "Add the value computation for opcode 12 in a word-addressed VM. x is the old destination register and y is the source register. Both are in [0, 65535]. Replace the high byte of x with the low byte of y while retaining the low byte of x. Return the new register value. The driver supplies instruction dispatch, register updates, and memory handling. Do not perform I/O.",
+      "cases": [
+        [
+          43605,
+          4779,
+          43861
+        ],
+        [
+          4660,
+          65280,
+          52
+        ],
+        [
+          0,
+          65535,
+          65280
+        ],
+        [
+          65535,
+          0,
+          255
+        ],
+        [
+          0,
+          0,
+          0
+        ],
+        [
+          65535,
+          65535,
+          65535
+        ],
+        [
+          5894,
+          53844,
+          21510
+        ],
+        [
+          59994,
+          22237,
+          56666
+        ],
+        [
+          7625,
+          23923,
+          29641
+        ],
+        [
+          38296,
+          47591,
+          59288
+        ],
+        [
+          37515,
+          27217,
+          20875
+        ],
+        [
+          20451,
+          65500,
+          56547
+        ],
+        [
+          753,
+          59902,
+          65265
+        ],
+        [
+          48547,
+          51920,
+          53411
+        ],
+        [
+          46497,
+          53817,
+          14753
+        ],
+        [
+          46162,
+          29229,
+          11602
+        ],
+        [
+          52695,
+          7389,
+          56791
+        ],
+        [
+          6875,
+          12785,
+          61915
+        ],
+        [
+          49449,
+          39079,
+          42793
+        ],
+        [
+          46019,
+          648,
+          35011
+        ],
+        [
+          37951,
+          60095,
+          48959
+        ],
+        [
+          62896,
+          54197,
+          46512
+        ],
+        [
+          58950,
+          56953,
+          31046
+        ],
+        [
+          30454,
+          819,
+          13302
+        ],
+        [
+          36198,
+          51549,
+          23910
+        ],
+        [
+          14653,
+          27750,
+          26173
+        ],
+        [
+          22716,
+          59964,
+          15548
+        ],
+        [
+          38009,
+          60987,
+          15225
+        ],
+        [
+          13886,
+          57414,
+          17982
+        ],
+        [
+          18759,
+          48170,
+          10823
+        ],
+        [
+          35866,
+          57611,
+          2842
+        ],
+        [
+          58759,
+          28547,
+          33671
+        ],
+        [
+          42955,
+          15948,
+          19659
+        ],
+        [
+          7648,
+          64422,
+          42720
+        ],
+        [
+          6276,
+          37235,
+          29572
+        ],
+        [
+          48473,
+          55198,
+          40537
+        ],
+        [
+          22818,
+          20894,
+          40482
+        ],
+        [
+          60979,
+          59227,
+          23347
+        ],
+        [
+          22972,
+          58336,
+          57532
+        ],
+        [
+          33905,
+          61242,
+          14961
+        ],
+        [
+          15525,
+          34459,
+          39845
+        ],
+        [
+          55941,
+          12999,
+          51077
+        ],
+        [
+          8744,
+          62267,
+          15144
+        ],
+        [
+          36787,
+          2546,
+          62131
+        ],
+        [
+          35138,
+          37934,
+          11842
+        ],
+        [
+          4112,
+          23843,
+          8976
+        ],
+        [
+          61608,
+          35908,
+          17576
+        ],
+        [
+          29907,
+          24900,
+          17619
+        ],
+        [
+          11664,
+          40348,
+          40080
+        ],
+        [
+          61900,
+          37481,
+          27084
+        ],
+        [
+          33056,
+          56823,
+          63264
+        ]
+      ],
+      "workflow": "segel-session",
+      "repetition": 1,
+      "wall_ms": 31743.183417,
+      "solved": false,
+      "attempts": [
+        {
+          "attempt": 1,
+          "prompt": "Return a Segel block beginning with { and ending with }. Omit the function header and Markdown.\n\nTask\nAdd the value computation for opcode 12 in a word-addressed VM. x is the old destination register and y is the source register. Both are in [0, 65535]. Replace the high byte of x with the low byte of y while retaining the low byte of x. Return the new register value. The driver supplies instruction dispatch, register updates, and memory handling. Do not perform I/O.\n\nReference\nSegel uses explicit return statements with semicolons, and parentheses around conditions. Use let for immutable locals and var for mutable locals. Operators +, -, *, /, %, < and > use their ordinary signed-integer meaning. Follow this exact shape for the answer (this is an unrelated example):\n{\n    if (x < y) { return x; }\n    return y;\n}\n",
+          "generation": {
+            "ok": true,
+            "wall_ms": 14400.917188,
+            "error": null,
+            "observed": {
+              "model": "qwen2.5-coder:3b",
+              "created_at": "2026-12-11T17:22:33.693886228Z",
+              "done": true,
+              "done_reason": "stop",
+              "total_duration": 14390260949,
+              "load_duration": 177094653,
+              "prompt_eval_count": 219,
+              "prompt_eval_duration": 2349955601,
+              "eval_count": 47,
+              "eval_duration": 2719929492
+            },
+            "text": "{\n    let newLowByte = y & 0xFF;\n    let oldHighByte = x >> 8;\n    let newX = (newLowByte << 8) | oldHighByte;\n    return newX;\n}",
+            "thinking_chars": 0
+          },
+          "output": "{\n    let newLowByte = y & 0xFF;\n    let oldHighByte = x >> 8;\n    let newX = (newLowByte << 8) | oldHighByte;\n    return newX;\n}",
+          "edit": {
+            "wall_ms": 0.340325,
+            "input_bytes": 210,
+            "output_bytes": 78,
+            "reply": {
+              "protocol": 1,
+              "rechecked_functions": 1,
+              "status": "ok",
+              "valid": true,
+              "version": 2
+            }
+          },
+          "interpreted": {
+            "wall_ms": 0.32348,
+            "input_bytes": 1464,
+            "output_bytes": 1397,
+            "reply": {
+              "cases": [
+                {
+                  "matched": false,
+                  "result": {
+                    "status": "return",
+                    "value": {
+                      "type": "i32",
+                      "value": 43946
+                    }
+                  }
+                },
+                {
+                  "matched": false,
+                  "result": {
+                    "status": "return",
+                    "value": {
+                      "type": "i32",
+                      "value": 18
+                    }
+                  }
+                },
+                {
+                  "matched": true,
+                  "result": {
+                    "status": "return",
+                    "value": {
+                      "type": "i32",
+                      "value": 65280
+                    }
+                  }
+                },
+                {
+                  "matched": true,
+                  "result": {
+                    "status": "return",
+                    "value": {
+                      "type": "i32",
+                      "value": 255
+                    }
+                  }
+                },
+                {
+                  "matched": true,
+                  "result": {
+                    "status": "return",
+                    "value": {
+                      "type": "i32",
+                      "value": 0
+                    }
+                  }
+                },
+                {
+                  "matched": true,
+                  "result": {
+                    "status": "return",
+                    "value": {
+                      "type": "i32",
+                      "value": 65535
+                    }
+                  }
+                },
+                {
+                  "matched": false,
+                  "result": {
+                    "status": "return",
+                    "value": {
+                      "type": "i32",
+                      "value": 21527
+                    }
+                  }
+                },
+                {
+                  "matched": false,
+                  "result": {
+                    "status": "return",
+                    "value": {
+                      "type": "i32",
+                      "value": 56810
+                    }
+                  }
+                },
+                {
+                  "matched": false,
+                  "result": {
+                    "status": "return",
+                    "value": {
+                      "type": "i32",
+                      "value": 29469
+                    }
+                  }
+                },
+                {
+                  "matched": false,
+                  "result": {
+                    "status": "return",
+                    "value": {
+                      "type": "i32",
+                      "value": 59285
+                    }
+                  }
+                },
+                {
+                  "matched": false,
+                  "result": {
+                    "status": "return",
+                    "value": {
+                      "type": "i32",
+                      "value": 20882
+                    }
+                  }
+                },
+                {
+                  "matched": false,
+                  "result": {
+                    "status": "return",
+                    "value": {
+                      "type": "i32",
+                      "value": 56399
+                    }
+                  }
+                },
+                {
+                  "matched": false,
+                  "result": {
+                    "status": "return",
+                    "value": {
+                      "type": "i32",
+                      "value": 65026
+                    }
+                  }
+                },
+                {
+                  "matched": false,
+                  "result": {
+                    "status": "return",
+                    "value": {
+                      "type": "i32",
+                      "value": 53437
+                    }
+                  }
+                },
+                {
+                  "matched": false,
+                  "result": {
+                    "status": "return",
+                    "value": {
+                      "type": "i32",
+                      "value": 14773
+                    }
+                  }
+                },
+                {
+                  "matched": false,
+                  "result": {
+                    "status": "return",
+                    "value": {
+                      "type": "i32",
+                      "value": 11700
+                    }
+                  }
+                }
+              ],
+              "passed": false,
+              "protocol": 1,
+              "status": "ok",
+              "version": 2
+            }
+          },
+          "diagnostic": "solve(43605, 4779) should return 43861. Got {'status': 'return', 'value': {'type': 'i32', 'value': 43946}}."
+        },
+        {
+          "attempt": 2,
+          "prompt": "Return a Segel block beginning with { and ending with }. Omit the function header and Markdown.\n\nTask\nAdd the value computation for opcode 12 in a word-addressed VM. x is the old destination register and y is the source register. Both are in [0, 65535]. Replace the high byte of x with the low byte of y while retaining the low byte of x. Return the new register value. The driver supplies instruction dispatch, register updates, and memory handling. Do not perform I/O.\n\nReference\nSegel uses explicit return statements with semicolons, and parentheses around conditions. Use let for immutable locals and var for mutable locals. Operators +, -, *, /, %, < and > use their ordinary signed-integer meaning. Follow this exact shape for the answer (this is an unrelated example):\n{\n    if (x < y) { return x; }\n    return y;\n}\n\nPrevious code\n{\n    let newLowByte = y & 0xFF;\n    let oldHighByte = x >> 8;\n    let newX = (newLowByte << 8) | oldHighByte;\n    return newX;\n}\n\nValidation failure\nsolve(43605, 4779) should return 43861. Got {'status': 'return', 'value': {'type': 'i32', 'value': 43946}}.\nRepair the previous code.\n",
+          "generation": {
+            "ok": true,
+            "wall_ms": 17337.521337,
+            "error": null,
+            "observed": {
+              "model": "qwen2.5-coder:3b",
+              "created_at": "2026-12-11T17:22:51.03253806Z",
+              "done": true,
+              "done_reason": "stop",
+              "total_duration": 17326197227,
+              "load_duration": 147967279,
+              "prompt_eval_count": 328,
+              "prompt_eval_duration": 5181188384,
+              "eval_count": 47,
+              "eval_duration": 2621113915
+            },
+            "text": "{\n    let newLowByte = y & 0xFF;\n    let oldHighByte = x >> 8;\n    let newX = (newLowByte << 8) | oldHighByte;\n    return newX;\n}",
+            "thinking_chars": 0
+          },
+          "output": "{\n    let newLowByte = y & 0xFF;\n    let oldHighByte = x >> 8;\n    let newX = (newLowByte << 8) | oldHighByte;\n    return newX;\n}",
+          "edit": {
+            "wall_ms": 0.178139,
+            "input_bytes": 210,
+            "output_bytes": 54,
+            "reply": {
+              "protocol": 1,
+              "status": "ok",
+              "valid": true,
+              "version": 2
+            }
+          },
+          "interpreted": {
+            "wall_ms": 0.227351,
+            "input_bytes": 1464,
+            "output_bytes": 1397,
+            "reply": {
+              "cases": [
+                {
+                  "matched": false,
+                  "result": {
+                    "status": "return",
+                    "value": {
+                      "type": "i32",
+                      "value": 43946
+                    }
+                  }
+                },
+                {
+                  "matched": false,
+                  "result": {
+                    "status": "return",
+                    "value": {
+                      "type": "i32",
+                      "value": 18
+                    }
+                  }
+                },
+                {
+                  "matched": true,
+                  "result": {
+                    "status": "return",
+                    "value": {
+                      "type": "i32",
+                      "value": 65280
+                    }
+                  }
+                },
+                {
+                  "matched": true,
+                  "result": {
+                    "status": "return",
+                    "value": {
+                      "type": "i32",
+                      "value": 255
+                    }
+                  }
+                },
+                {
+                  "matched": true,
+                  "result": {
+                    "status": "return",
+                    "value": {
+                      "type": "i32",
+                      "value": 0
+                    }
+                  }
+                },
+                {
+                  "matched": true,
+                  "result": {
+                    "status": "return",
+                    "value": {
+                      "type": "i32",
+                      "value": 65535
+                    }
+                  }
+                },
+                {
+                  "matched": false,
+                  "result": {
+                    "status": "return",
+                    "value": {
+                      "type": "i32",
+                      "value": 21527
+                    }
+                  }
+                },
+                {
+                  "matched": false,
+                  "result": {
+                    "status": "return",
+                    "value": {
+                      "type": "i32",
+                      "value": 56810
+                    }
+                  }
+                },
+                {
+                  "matched": false,
+                  "result": {
+                    "status": "return",
+                    "value": {
+                      "type": "i32",
+                      "value": 29469
+                    }
+                  }
+                },
+                {
+                  "matched": false,
+                  "result": {
+                    "status": "return",
+                    "value": {
+                      "type": "i32",
+                      "value": 59285
+                    }
+                  }
+                },
+                {
+                  "matched": false,
+                  "result": {
+                    "status": "return",
+                    "value": {
+                      "type": "i32",
+                      "value": 20882
+                    }
+                  }
+                },
+                {
+                  "matched": false,
+                  "result": {
+                    "status": "return",
+                    "value": {
+                      "type": "i32",
+                      "value": 56399
+                    }
+                  }
+                },
+                {
+                  "matched": false,
+                  "result": {
+                    "status": "return",
+                    "value": {
+                      "type": "i32",
+                      "value": 65026
+                    }
+                  }
+                },
+                {
+                  "matched": false,
+                  "result": {
+                    "status": "return",
+                    "value": {
+                      "type": "i32",
+                      "value": 53437
+                    }
+                  }
+                },
+                {
+                  "matched": false,
+                  "result": {
+                    "status": "return",
+                    "value": {
+                      "type": "i32",
+                      "value": 14773
+                    }
+                  }
+                },
+                {
+                  "matched": false,
+                  "result": {
+                    "status": "return",
+                    "value": {
+                      "type": "i32",
+                      "value": 11700
+                    }
+                  }
+                }
+              ],
+              "passed": false,
+              "protocol": 1,
+              "status": "ok",
+              "version": 2
+            }
+          },
+          "diagnostic": "solve(43605, 4779) should return 43861. Got {'status': 'return', 'value': {'type': 'i32', 'value': 43946}}."
+        }
+      ],
+      "session_open": {
+        "wall_ms": 0.920584,
+        "input_bytes": 75,
+        "output_bytes": 54,
+        "reply": {
+          "protocol": 1,
+          "status": "ok",
+          "valid": true,
+          "version": 1
+        }
+      }
+    }
+  ]
+}

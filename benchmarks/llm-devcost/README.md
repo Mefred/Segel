@@ -182,3 +182,49 @@ Start `llama-server` on a loopback port with the local model file,
 Use `matched.py` with `--workflow segel-llama segel-grammar --llama-url
 http://127.0.0.1:11441 --tasks 3 --trials 2 --attempts 2 --threads 6 --timeout 90`.
 The exact grammar and formatted prompts are stored in the report.
+
+## VM instruction maintenance
+
+The maintenance task supplies the wordcode VM's dispatch and register update.
+The model writes only the value computation for an added opcode that
+replaces one byte of the destination register. Each candidate faces 16
+development cases and 35 held-out native cases. The driver assembles and
+executes complete guest programs and checks the result, the memory write,
+and two neighboring sentinels. The Rust driver implements the same guest
+instructions exercised by these tests. Segel uses the existing VM.
+The trusted implementation passed every case in Rust and in all tested
+Segel native profiles, including mixing LLVM for the new computation.
+
+The compared lanes are whole-function source with native feedback,
+revisioned Segel body edits with interpreter feedback, and whole-function
+Rust with native feedback. Both Qwen2.5-Coder 3B experiments used two
+seeds and two attempts, with a 128-token cap. The second run added one
+input/output example excluded from both test partitions. The scalar IR
+development checks in the Segel session validate the helper. Its native
+holdout also validates instruction decoding and memory behavior.
+
+| Model workflow | Original passed / 2 | Original input / output tokens | Example passed / 2 | Example input / output tokens |
+| --- | ---: | ---: | ---: | ---: |
+| Segel source | 0 | 1,240 / 285 | 0 | 1,386 / 312 |
+| Segel session | 0 | 1,094 / 188 | 0 | 1,211 / 188 |
+| Rust | 0 | 1,257 / 459 | 0 | 1,394 / 512 |
+
+Session candidates repeatedly replaced the low byte instead of the high
+byte. Rust also selected the wrong byte and sometimes exhausted the
+output budget. The example did not move a candidate through development
+validation. Cost per success is undefined. Both runs retain all outcomes,
+including time and the isolated native controls.
+[Original trials](results/qwen25-coder-3b-vm.json).
+[Example trials](results/qwen25-coder-3b-vm-example.json).
+
+```sh
+python3 benchmarks/llm-devcost/matched.py --corpus vm \
+  --segel target/release/segel --compiler-revision "$(git rev-parse HEAD)" \
+  --workflow segel-source segel-session rust --context focused --named-body \
+  --model qwen2.5-coder:3b --trials 2 --attempts 2 --threads 8 \
+  --max-output 128 --timeout 45 --out /tmp/segel-vm-task.json
+```
+
+Add `--vm-example` to reproduce the second prompt. This is one maintenance
+task with a trusted integration scaffold. It tests the edited code in a
+VM but supplies the rest of the implementation.

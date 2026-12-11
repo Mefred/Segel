@@ -1,0 +1,14 @@
+{
+  "compiler_revision": "2810909",
+  "compiler_sha256": "bd5777ece839ca8f57570d2ac0cdd028118380daafbfe55fce64029e1742dae1",
+  "splits": {
+    "train": {
+      "count": 10,
+      "sha256": "7d34a2758899d410bd8e9d286c77791752af4d09073d6022cbb05276e9332996"
+    },
+    "evaluation": {
+      "count": 3,
+      "sha256": "7191eaa4f7853712cb2d3f8422d56fcd2f24cb1c7199091e0c1d5a8719ba9b93"
+    }
+  }
+}

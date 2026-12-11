@@ -38,6 +38,15 @@ The remaining wide-aggregate copies and cross-function optimization
 boundary are candidates for the next performance experiment.
 [Packet-table measurements](benchmarks/structs/README.md#wide-aggregate-returns-and-backend-parity).
 
+The first original-VM maintenance task adds a byte-splice instruction.
+Trusted Segel and Rust implementations passed the guest program and
+memory-state oracle. Qwen completed none of the 12 paired trials,
+including an ablation with a disjoint I/O example. A 13-record corpus seed
+separates training and evaluation records and verifies accepted programs,
+corrected diagnostics, and construction traces against executable oracles.
+[VM trials](benchmarks/llm-devcost/README.md#vm-instruction-maintenance).
+[Verified corpus](benchmarks/llm-devcost/corpus/README.md).
+
 ## December 10 compiler audit
 
 The active baseline was `3545cc2`. Its default workspace tests passed.

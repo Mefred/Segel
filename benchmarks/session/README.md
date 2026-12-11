@@ -192,3 +192,9 @@ and run fresh or 1.51 ms to execute the prebuilt artifact. The independent
 reference run exhausted fuel at the heavy size.
 Reproduce with `interpreter.py --repair-feedback`.
 [Raw samples](results/repair-feedback-2810909.json).
+
+At these medians a native executable would repay its build cost on the
+fourth execution of the unchanged heavy batch. The shorter batches
+favor the persistent interpreter even compared with running a fresh
+process for an already-built native executable. This estimates a
+strategy for local tests on this fixture, including native process startup.
