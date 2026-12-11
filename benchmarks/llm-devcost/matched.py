@@ -2,19 +2,26 @@
 
 import argparse
 import hashlib
+import importlib.util
 import json
 from pathlib import Path
 import platform
 import random
+import shutil
 import subprocess
-import tempfile
 import time
 from urllib.parse import urlparse
 
-from run import SEGEL_SYNTAX_REF, extract_code, ollama_generate, run
+from run import SEGEL_SYNTAX_REF, extract_code, ollama_generate
+
+PILOT = importlib.util.spec_from_file_location(
+    "generation_pilot", Path(__file__).resolve().parents[1] / "generation/pilot.py"
+)
+pilot = importlib.util.module_from_spec(PILOT)
+PILOT.loader.exec_module(pilot)
 
 HEADER = "fn solve(x: i32, y: i32) -> i32 "
-WORKFLOWS = ("segel-source", "segel-session", "rust", "c", "cpp")
+WORKFLOWS = ("segel-source", "segel-session", "rust", "c", "cpp", "zig", "goose")
 
 
 def corpus(seed):
@@ -64,6 +71,12 @@ def prompt_for(workflow, spec, prior, context="full"):
     elif workflow == "rust":
         reference = "Stable Rust, edition 2024. Signed integers use i32. Overflow checks are enabled."
         output = "Return only Rust code defining `fn solve(x: i32, y: i32) -> i32`. Omit main."
+    elif workflow == "zig":
+        reference = "Zig ReleaseSafe mode. Integer expressions use i32."
+        output = "Return only Zig code defining `fn solve(x: i32, y: i32) i32`. Omit main."
+    elif workflow == "goose":
+        reference = "Goose uses braces, semicolons, let bindings and -> return types."
+        output = "Return only Goose code defining `fn solve(x: i32, y: i32) -> i32`. Omit main."
     else:
         reference = "Two signed 32-bit integers. Undefined behaviour checks are enabled."
         output = "Return only code defining `int32_t solve(int32_t x, int32_t y)`. The harness supplies <stdint.h> and main."
@@ -84,28 +97,29 @@ def request(session, payload):
             "reply": json.loads(reply)}
 
 
-def native(workflow, segel, directory, source, cases):
-    executable = directory / "program"
-    file = directory / ("candidate.sg" if workflow.startswith("segel") else {
-        "rust": "candidate.rs", "c": "candidate.c", "cpp": "candidate.cpp",
-    }[workflow])
-    if workflow.startswith("segel"):
-        assertions = "".join(f"assert(solve({x}, {y}) == {expect});\n" for x, y, expect in cases)
-        file.write_text(f"{source}\npub fn main() -> i32 {{\n{assertions} return 0;\n}}\n")
-        command = [segel, "build", str(file), "-o", str(executable)]
-    elif workflow == "rust":
-        assertions = "".join(f"assert_eq!(solve({x}, {y}), {expect});\n" for x, y, expect in cases)
-        file.write_text(f"{source}\nfn main() {{\n{assertions}}}\n")
-        command = ["rustc", "--edition=2024", "-C", "overflow-checks=yes", "-O", str(file), "-o", str(executable)]
-    else:
-        assertions = "".join(f"assert(solve({x}, {y}) == {expect});\n" for x, y, expect in cases)
-        file.write_text(f"#include <stdint.h>\n#include <assert.h>\n{source}\nint main(void) {{\n{assertions} return 0;\n}}\n")
-        command = ["gcc" if workflow == "c" else "g++", "-O2", "-fsanitize=undefined",
-                   "-fno-sanitize-recover=all", str(file), "-o", str(executable)]
-    build = run(command, directory, timeout=10)
-    execution = run([str(executable)], directory, timeout=5) if build["rc"] == 0 else None
-    size = executable.stat().st_size if execution is not None else None
-    return {"build": build, "run": execution, "executable_bytes": size}
+def save_report(path, report):
+    pending = path.with_suffix(path.suffix + ".tmp")
+    pilot.write_json(pending, report)
+    pending.replace(path)
+
+
+def native(args, workflow, source, cases):
+    lane = "segel" if workflow.startswith("segel") else workflow
+    header, check, end = {
+        "segel": ("pub fn main() -> i32 {", "if ({call} != {want}) return {index};", "return 0; }"),
+        "rust": ("fn main() {", "if {call} != {want} {{ std::process::exit({index}); }}", "}"),
+        "goose": ("fn main() {", "if {call} != {want} {{ exit({index}); }}", "}"),
+        "zig": ("pub fn main() u8 {", "if ({call} != {want}) return {index};", "return 0; }"),
+        "c": ("int main(void) {", "if ({call} != {want}) return {index};", "return 0; }"),
+        "cpp": ("int main() {", "if ({call} != {want}) return {index};", "return 0; }"),
+    }[lane]
+    include = "#include <stdint.h>\n" if lane in ("c", "cpp") else ""
+    checks = [
+        check.format(call=f"solve({x}, {y})", want=want, index=index)
+        for index, (x, y, want) in enumerate(cases, 1)
+    ]
+    driver = "\n".join([include + source, header, *checks, end, ""])
+    return pilot.build_and_test(args, lane, driver, timeout=30, cpu_seconds=20)
 
 
 def trial(args, workflow, spec, cases, trial_seed):
@@ -116,83 +130,84 @@ def trial(args, workflow, spec, cases, trial_seed):
     current = template
     revision = 0
     development, held_out = cases[:16], cases[16:]
-    with tempfile.TemporaryDirectory(prefix="segel-matched-") as work:
-        directory = Path(work)
-        session = None
-        initial = None
-        if workflow == "segel-session":
-            session = subprocess.Popen([args.segel, "session"], stdin=subprocess.PIPE,
-                                       stdout=subprocess.PIPE, text=True)
-            initial = request(session, {"op": "open", "source": template})
-            revision = initial["reply"]["version"]
-        try:
-            for attempt in range(1, args.attempts + 1):
-                prompt = prompt_for(workflow, spec, previous, args.context)
-                result = ollama_generate(args.base_url, args.model, prompt, {
-                    "temperature": args.temperature, "seed": trial_seed, "num_predict": 384,
-                }, args.timeout)
-                record = {"attempt": attempt, "prompt": prompt, "generation": result}
-                records.append(record)
-                if not result["ok"]:
-                    record["diagnostic"] = result["error"]
-                    continue
-                output = extract_code(result["text"]).strip()
-                record["output"] = output
-                source = output
-                if session is not None:
-                    source = HEADER + output
-                    edit = request(session, {"op": "edit", "version": revision, "edits": [{
-                        "start": len(HEADER), "end": len(current.encode()),
-                        "expected": current[len(HEADER):], "replacement": output,
-                    }]})
-                    record["edit"] = edit
-                    reply = edit["reply"]
-                    if reply["status"] != "ok" or not reply["valid"]:
-                        record["diagnostic"] = str(reply.get("candidate_diagnostic", reply))
-                        previous = record
-                        continue
-                    revision = reply["version"]
-                    current = source
-                    tests = request(session, {"op": "test_ir", "version": revision,
-                        "function": "solve", "cases": [{
-                            "args": [x, y],
-                            "expect": {"status": "return", "value": {"type": "i32", "value": want}},
-                        } for x, y, want in development]})
-                    record["interpreted"] = tests
-                    if not tests["reply"].get("passed"):
-                        outcomes = tests["reply"].get("cases", [])
-                        failure = next(((idx, outcome) for idx, outcome in enumerate(outcomes)
-                                        if not outcome.get("matched")), None)
-                        if failure:
-                            idx, outcome = failure
-                            x, y, want = development[idx]
-                            record["diagnostic"] = f"solve({x}, {y}) should return {want}. Got {outcome['result']}."
-                        else:
-                            record["diagnostic"] = str(tests["reply"])
-                        previous = record
-                        continue
-                if session is None:
-                    validated = native(workflow, args.segel, directory, source, development)
-                    record["development_native"] = validated
-                    stage = validated["run"] or validated["build"]
-                else:
-                    stage = {"rc": 0}
-                if stage["rc"] == 0:
-                    final = native(workflow, args.segel, directory, source, held_out)
-                    record["held_out_native"] = final
-                    record["passed"] = (final["run"] or final["build"])["rc"] == 0
-                    break
-                diagnostic = stage["stderr"]
-                if validated["run"] and workflow.startswith("segel") and "SGL1" in diagnostic:
-                    # The driver stops at the first failed assertion.
-                    diagnostic = "A held-out execution check trapped."
-                record["diagnostic"] = diagnostic or f"exit status {stage['rc']}"
-                previous = record
-        finally:
+    session = None
+    initial = None
+    if workflow == "segel-session":
+        session = subprocess.Popen([args.segel, "session"], stdin=subprocess.PIPE,
+                                   stdout=subprocess.PIPE, text=True)
+        initial = request(session, {"op": "open", "source": template})
+        revision = initial["reply"]["version"]
+    try:
+        for attempt in range(1, args.attempts + 1):
+            prompt = prompt_for(workflow, spec, previous, args.context)
+            result = ollama_generate(args.base_url, args.model, prompt, {
+                "temperature": args.temperature, "seed": trial_seed, "num_predict": 384,
+                "num_thread": args.threads, "num_gpu": 0,
+            }, args.timeout)
+            record = {"attempt": attempt, "prompt": prompt, "generation": result}
+            records.append(record)
+            if not result["ok"]:
+                record["diagnostic"] = result["error"]
+                continue
+            output = extract_code(result["text"]).strip()
+            record["output"] = output
+            source = output
             if session is not None:
-                session.stdin.close()
-                session.stdout.close()
-                session.wait(timeout=10)
+                source = HEADER + output
+                edit = request(session, {"op": "edit", "version": revision, "edits": [{
+                    "start": len(HEADER), "end": len(current.encode()),
+                    "expected": current[len(HEADER):], "replacement": output,
+                }]})
+                record["edit"] = edit
+                reply = edit["reply"]
+                if reply["status"] != "ok" or not reply["valid"]:
+                    record["diagnostic"] = str(reply.get("candidate_diagnostic", reply))
+                    previous = record
+                    continue
+                revision = reply["version"]
+                current = source
+                tests = request(session, {"op": "test_ir", "version": revision,
+                    "function": "solve", "cases": [{
+                        "args": [x, y],
+                        "expect": {"status": "return", "value": {"type": "i32", "value": want}},
+                    } for x, y, want in development]})
+                record["interpreted"] = tests
+                if not tests["reply"].get("passed"):
+                    outcomes = tests["reply"].get("cases", [])
+                    failure = next(((idx, outcome) for idx, outcome in enumerate(outcomes)
+                                    if not outcome.get("matched")), None)
+                    if failure:
+                        idx, outcome = failure
+                        x, y, want = development[idx]
+                        record["diagnostic"] = f"solve({x}, {y}) should return {want}. Got {outcome['result']}."
+                    else:
+                        record["diagnostic"] = str(tests["reply"])
+                    previous = record
+                    continue
+            if session is None:
+                validated = native(args, workflow, source, development)
+                record["development_native"] = validated
+                stage = validated.get("validate", validated["build"])
+            else:
+                stage = {"status": 0}
+            if stage["status"] == 0:
+                final = native(args, workflow, source, held_out)
+                record["held_out_native"] = final
+                record["passed"] = pilot.passed(final)
+                break
+            diagnostic = stage["output"]
+            if "validate" in validated and not diagnostic and 1 <= stage["status"] <= len(development):
+                x, y, want = development[stage["status"] - 1]
+                diagnostic = f"solve({x}, {y}) should return {want}."
+            elif "SGL1" in diagnostic:
+                diagnostic = "A development execution check trapped."
+            record["diagnostic"] = diagnostic or f"exit status {stage['status']}"
+            previous = record
+    finally:
+        if session is not None:
+            session.stdin.close()
+            session.stdout.close()
+            session.wait(timeout=10)
     return {
         "wall_ms": (time.perf_counter_ns() - started) / 1e6,
         "solved": bool(records and records[-1].get("passed")),
@@ -202,11 +217,11 @@ def trial(args, workflow, spec, cases, trial_seed):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--segel", type=lambda p: str(Path(p).resolve(strict=True)), required=True)
+    parser.add_argument("--segel", type=lambda p: Path(p).resolve(strict=True), required=True)
     parser.add_argument("--model", default="qwen2.5-coder:3b")
     parser.add_argument("--base-url", default="http://127.0.0.1:11434")
     parser.add_argument("--out", type=Path, required=True)
-    parser.add_argument("--workflow", nargs="+", choices=WORKFLOWS, default=WORKFLOWS)
+    parser.add_argument("--workflow", nargs="+", choices=WORKFLOWS, default=WORKFLOWS[:5])
     parser.add_argument("--context", choices=("full", "focused"), default="full")
     parser.add_argument("--tasks", type=int, default=5)
     parser.add_argument("--trials", type=int, default=2)
@@ -214,22 +229,63 @@ def main():
     parser.add_argument("--seed", type=int, default=1729)
     parser.add_argument("--temperature", type=float, default=0.15)
     parser.add_argument("--timeout", type=int, default=120)
+    parser.add_argument("--threads", type=int, default=8)
+    parser.add_argument("--compiler-revision")
+    parser.add_argument("--controls-only", action="store_true")
     args = parser.parse_args()
     url = urlparse(args.base_url)
     if url.scheme != "http" or url.hostname not in ("127.0.0.1", "::1", "localhost"):
         parser.error("use an HTTP endpoint on the local Ollama server")
-    if min(args.tasks, args.trials, args.attempts, args.timeout) < 1:
+    if min(args.tasks, args.trials, args.attempts, args.timeout, args.threads) < 1:
         parser.error("task, trial, attempt and timeout limits must be positive")
+    if "rust" in args.workflow:
+        rustc = Path(subprocess.check_output(["rustup", "which", "rustc"], text=True).strip())
+        args.rust = rustc.resolve(strict=True).parent.parent
+    else:
+        args.rust = None
+    for tool in ("goose", "zig"):
+        executable = shutil.which(tool) if tool in args.workflow else None
+        if tool in args.workflow and executable is None:
+            parser.error(f"{tool} must be available on PATH")
+        setattr(args, tool, Path(executable).resolve().parent if executable else None)
+    toolchains = {name: [name, "--version"] for name in ("rustc", "gcc", "g++", "ollama", "bwrap")}
+    if args.goose:
+        toolchains["goose"] = [args.goose / "goose", "--version"]
+    if args.zig:
+        toolchains["zig"] = [args.zig / "zig", "version"]
     metadata = {
         "model": args.model, "base_url": args.base_url, "platform": platform.platform(),
-        "compiler_sha256": hashlib.sha256(Path(args.segel).read_bytes()).hexdigest(),
+        "compiler_sha256": hashlib.sha256(args.segel.read_bytes()).hexdigest(),
+        "compiler_revision": args.compiler_revision,
         "seed": args.seed, "temperature": args.temperature, "attempt_limit": args.attempts,
         "context": args.context,
         "trial_limit": args.trials, "timeout_seconds": args.timeout,
-        "toolchains": {name: subprocess.check_output([name, "--version"], text=True).splitlines()[0]
-                       for name in ("rustc", "gcc", "g++", "ollama")},
+        "inference_threads": args.threads, "gpu_layers": 0,
+        "toolchains": {name: subprocess.check_output(command, text=True).splitlines()[0]
+                       for name, command in toolchains.items()},
     }
+    control_sources = {
+        "segel": HEADER + "= x + y;",
+        "rust": "fn solve(x: i32, y: i32) -> i32 { x + y }",
+        "c": "int32_t solve(int32_t x, int32_t y) { return x + y; }",
+        "cpp": "int32_t solve(int32_t x, int32_t y) { return x + y; }",
+        "goose": HEADER + "{ return x + y; }",
+        "zig": "fn solve(x: i32, y: i32) i32 { return x + y; }",
+    }
+    controls = {}
     results = []
+    report = {"metadata": metadata, "controls": controls, "results": results}
+    for workflow in args.workflow:
+        lane = "segel" if workflow.startswith("segel") else workflow
+        controls[workflow] = native(args, workflow, control_sources[lane], [(-3, 10, 7), (4, -10, -6)])
+        save_report(args.out, report)
+        if not pilot.passed(controls[workflow]):
+            raise SystemExit(f"control failed: {workflow}: {controls[workflow]}")
+    if args.controls_only:
+        return
+    models = pilot.api(args.base_url, "/api/tags")["models"]
+    metadata["model_details"] = next(item for item in models if item["name"] == args.model)
+    metadata["server"] = pilot.api(args.base_url, "/api/version")
     order = random.Random(args.seed)
     for name, spec, cases in list(corpus(args.seed))[:args.tasks]:
         for repetition in range(args.trials):
@@ -240,7 +296,7 @@ def main():
                 results.append({"task": name, "spec": spec, "cases": cases, "workflow": workflow,
                                 "repetition": repetition, **measured})
                 print(f"{name}/{workflow}/{repetition}: {measured['solved']} in {len(measured['attempts'])} attempts", flush=True)
-                args.out.write_text(json.dumps({"metadata": metadata, "results": results}, indent=2) + "\n")
+                save_report(args.out, report)
 
 
 if __name__ == "__main__":

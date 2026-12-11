@@ -30,12 +30,24 @@ before/after comparisons (same model, options, tasks, machine).
 
 `matched.py` pairs the same specification and deterministic test inputs
 across Segel source editing, Segel revisioned body edits with interpreted
-checks, Rust, C, and C++. The model repairs against 16 development cases.
+checks, Rust, C, C++, Zig, and Goose. The model repairs against 16 development cases.
 Successful candidates then build and run a native executable against a
 different held-out set. A held-out failure is recorded without feeding it
 back into the repair loop. Rust enables overflow checks. The C-family lanes
 use UBSan, so their compiler and executable costs include that runtime.
-The initial pilot did not run the C-family lanes.
+Zig uses `ReleaseSafe`. Native candidates build and run in Bubblewrap with
+local toolchains and fresh caches. Each selected lane first passes a trusted
+control using the same driver. The runner checkpoints each completed trial
+with the prompt, response, observed token counts, compiler and run timings,
+and held-out result. The initial pilot ran the two Segel lanes and Rust.
+
+```sh
+python3 benchmarks/llm-devcost/matched.py --segel target/release/segel \
+  --compiler-revision "$(git rev-parse HEAD)" --model qwen2.5-coder:3b \
+  --workflow segel-source segel-session rust c cpp zig goose --context focused \
+  --tasks 5 --trials 2 --attempts 2 --threads 8 --timeout 90 \
+  --out /tmp/segel-matched.json
+```
 
 The initial full-reference run used Qwen2.5-Coder 3B on clamped addition
 and Euclidean remainder, with two repetitions per workflow and a limit of

@@ -71,6 +71,11 @@ def run(cmd: list[str], cwd: Path, timeout: int = 120) -> dict:
         }
 
 
+class NoRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        return None
+
+
 def ollama_generate(base_url: str, model: str, prompt: str, options: dict, timeout: int) -> dict:
     payload = {
         "model": model,
@@ -87,7 +92,8 @@ def ollama_generate(base_url: str, model: str, prompt: str, options: dict, timeo
     )
     t0 = now_ns()
     try:
-        with urllib.request.urlopen(req, timeout=timeout) as resp:
+        opener = urllib.request.build_opener(urllib.request.ProxyHandler({}), NoRedirect)
+        with opener.open(req, timeout=timeout) as resp:
             body = resp.read()
         err = None
     except Exception as e:
