@@ -104,3 +104,23 @@ for both source trees and measured duplicate binaries. The reported run
 used an isolated target directory for the second revision and records
 both executable hashes. The frontend and Cranelift still compile the
 whole module in this profile. [Raw island measurements](islands-dec5e91.json).
+
+## Private functions within an island
+
+The private-helper fixture adds an LLVM function called only from the
+selected LLVM kernel. The resulting executable still crosses the
+Cranelift–LLVM boundary in both directions. After the object link plan
+lands, just the entry, LLVM kernel, and Cranelift seed function are global.
+In the four-function control, `nm` found no remaining definition of the
+private helper. All timed executables passed the checksum assertion.
+
+| Checked functions | Global Segel functions before / after | Median build before / after (ms) | ELF bytes before / after |
+| ---: | ---: | ---: | ---: |
+| 1,000 | 1,000 / 3 | 44.41 / 43.63 | 62,424 / 62,376 |
+| 10,000 | 10,000 / 3 | 204.50 / 199.69 | 564,168 / 564,120 |
+
+There were 12 paired blocks for `05e4766` and `258c28c` with Clang
+23.1.3 pinned to CPU 0. A local model experiment was active during this
+run. The measurements establish symbol visibility and a small size
+reduction. The build timing difference needs a quieter replicate.
+[Raw private-helper measurements](private-islands-258c28c.json).
