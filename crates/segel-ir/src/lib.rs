@@ -345,6 +345,21 @@ pub struct BasicBlock {
     pub terminator: Terminator,
 }
 
+impl BasicBlock {
+    /// Recognize a constructor whose value is used immediately by the return.
+    /// Earlier instructions have already evaluated all field expressions.
+    pub fn returned_struct(&self) -> Option<(Value, &[Value])> {
+        match (self.instructions.last(), self.terminator) {
+            (Some(Instruction::PackStruct { dest, fields }), Terminator::Return { value })
+                if *dest == value =>
+            {
+                Some((value, fields))
+            }
+            _ => None,
+        }
+    }
+}
+
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct IrFunction {
     pub name: String,

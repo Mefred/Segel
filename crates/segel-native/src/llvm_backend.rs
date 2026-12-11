@@ -456,6 +456,16 @@ impl Emitter<'_> {
                     }
                 }
             }
+            if self.ir.indirect_struct(self.function.result).is_some()
+                && let Some((dest, fields)) = block.returned_struct()
+            {
+                for instruction in &block.instructions[..block.instructions.len() - 1] {
+                    self.instruction(instruction);
+                }
+                self.pack_struct_at(dest, fields, "%result");
+                emit!(self, "  ret void");
+                continue;
+            }
             for instruction in &block.instructions {
                 self.instruction(instruction);
             }
@@ -549,6 +559,27 @@ impl Emitter<'_> {
             }
         }
         test
+    }
+
+    fn pack_struct_at(&mut self, dest: Value, fields: &[Value], destination: &str) {
+        let layout = self.ir.storage_layout(self.ty(dest));
+        emit!(
+            self,
+            "  store [{} x i8] zeroinitializer, ptr {destination}, align {}",
+            layout.size,
+            layout.align
+        );
+        for (index, &value) in fields.iter().enumerate() {
+            let field = &self.fields(dest).fields[index];
+            let ty = field.ty;
+            let offset = field.offset;
+            let address = format!("%field{}_{index}", dest.0);
+            emit!(
+                self,
+                "  {address} = getelementptr i8, ptr {destination}, i64 {offset}"
+            );
+            self.store_at(ty, value, &address, ByteOrder::Little);
+        }
     }
 
     fn instruction(&mut self, instruction: &Inst) {
@@ -694,26 +725,8 @@ impl Emitter<'_> {
                 );
             }
             Inst::PackStruct { dest, ref fields } => {
-                if let Some(layout) = self.ir.indirect_struct(self.ty(dest)) {
-                    emit!(
-                        self,
-                        "  store [{} x i8] zeroinitializer, ptr %v{}, align {}",
-                        layout.size,
-                        dest.0,
-                        layout.align
-                    );
-                    for (index, &value) in fields.iter().enumerate() {
-                        let field = &self.fields(dest).fields[index];
-                        let ty = field.ty;
-                        let offset = field.offset;
-                        let address = format!("%field{}_{}", dest.0, index);
-                        emit!(
-                            self,
-                            "  {address} = getelementptr i8, ptr %v{}, i64 {offset}",
-                            dest.0
-                        );
-                        self.store_at(ty, value, &address, ByteOrder::Little);
-                    }
+                if self.ir.indirect_struct(self.ty(dest)).is_some() {
+                    self.pack_struct_at(dest, fields, &format!("%v{}", dest.0));
                     return;
                 }
                 let mut packed = String::from("0");

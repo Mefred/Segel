@@ -145,6 +145,16 @@ pub(crate) fn lower(
         if index != 0 {
             emitter.builder.switch_to_block(emitter.blocks[index]);
         }
+        if let Some(destination) = return_ptr
+            && let Some((dest, fields)) = block.returned_struct()
+        {
+            for instruction in &block.instructions[..block.instructions.len() - 1] {
+                emitter.instruction(instruction);
+            }
+            emitter.pack_struct_at(dest, fields, destination);
+            emitter.builder.ins().return_(&[]);
+            continue;
+        }
         for instruction in &block.instructions {
             emitter.instruction(instruction);
         }
@@ -209,6 +219,24 @@ impl Emitter<'_, '_> {
     fn allocate_struct(&mut self, ty: Type) -> Value {
         let slot = stack_slot(&mut self.builder, self.ir.storage_layout(ty));
         self.builder.ins().stack_addr(types::I64, slot, 0)
+    }
+
+    fn pack_struct_at(&mut self, dest: Register, fields: &[Register], destination: Value) {
+        let layout = self.ir.storage_layout(self.ty(dest));
+        self.builder.emit_small_memset(
+            self.module.target_config(),
+            destination,
+            0,
+            layout.size.into(),
+            layout.align as u8,
+            MemFlagsData::new(),
+        );
+        for (index, &value) in fields.iter().enumerate() {
+            let field = &self.fields(dest).fields[index];
+            let ty = field.ty;
+            let address = self.field_address(destination, field.offset);
+            self.store_at(ty, self.get(value), address, ByteOrder::Little);
+        }
     }
 
     fn copy_struct(&mut self, ty: Type, destination: Value, source: Value) {
@@ -530,21 +558,7 @@ impl Emitter<'_, '_> {
                 let ty = self.ty(dest);
                 if self.ir.indirect_struct(ty).is_some() {
                     let destination = self.allocate_struct(ty);
-                    let layout = self.ir.storage_layout(ty);
-                    self.builder.emit_small_memset(
-                        self.module.target_config(),
-                        destination,
-                        0,
-                        layout.size.into(),
-                        layout.align as u8,
-                        MemFlagsData::new(),
-                    );
-                    for (index, &value) in fields.iter().enumerate() {
-                        let field = &self.fields(dest).fields[index];
-                        let ty = field.ty;
-                        let address = self.field_address(destination, field.offset);
-                        self.store_at(ty, self.get(value), address, ByteOrder::Little);
-                    }
+                    self.pack_struct_at(dest, fields, destination);
                     (dest, destination)
                 } else {
                     let mut packed = self.builder.ins().iconst(types::I64, 0);
