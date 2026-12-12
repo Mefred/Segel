@@ -1,0 +1,276 @@
+{
+  "trace": "glm-53-flash-project-application-numeric-low.json",
+  "trace_sha256": "b309496b81df6781ce88e9618f9f54402625ea16719a4c38b8836bd6a47ae356",
+  "compilers": {
+    "before": "ef373b286fc7a118714777d4d62c9356570ca61573bb245c050fd99875b226c1",
+    "widening": "2f127f0f8d3734ec2a5d6c1aa66b25bb7f94b443ef8bddc76bc52e093d3a749e"
+  },
+  "results": [
+    {
+      "edit": 1,
+      "before": {
+        "build": {
+          "status": 1,
+          "timed_out": false,
+          "wall_ns": 12996228,
+          "cpu_seconds": 0.005329,
+          "max_rss_kib": 30668,
+          "output": "/work/root.sg:18:21: [S0101] `dist` is already declared in this scope\n"
+        }
+      },
+      "widening": {
+        "build": {
+          "status": 1,
+          "timed_out": false,
+          "wall_ns": 11956608,
+          "cpu_seconds": 0.004364,
+          "max_rss_kib": 30516,
+          "output": "/work/root.sg:18:21: [S0101] `dist` is already declared in this scope\n"
+        }
+      }
+    },
+    {
+      "edit": 2,
+      "before": {
+        "build": {
+          "status": 1,
+          "timed_out": false,
+          "wall_ns": 9806515,
+          "cpu_seconds": 0.0036169999999999996,
+          "max_rss_kib": 30516,
+          "output": "/work/root.sg:16:32: [S0102] expected i32, found i16 (convert with `as i32`)\n"
+        }
+      },
+      "widening": {
+        "build": {
+          "status": 1,
+          "timed_out": false,
+          "wall_ns": 9388516,
+          "cpu_seconds": 0.003762,
+          "max_rss_kib": 30516,
+          "output": "/work/root.sg:18:21: [S0101] `dist` is already declared in this scope\n"
+        }
+      }
+    },
+    {
+      "edit": 3,
+      "before": {
+        "build": {
+          "status": 1,
+          "timed_out": false,
+          "wall_ns": 9352517,
+          "cpu_seconds": 0.003991,
+          "max_rss_kib": 30516,
+          "output": "/work/root.sg:17:32: [S0102] expected i32, found i16 (convert with `as i32`)\n"
+        }
+      },
+      "widening": {
+        "build": {
+          "status": 1,
+          "timed_out": false,
+          "wall_ns": 11302388,
+          "cpu_seconds": 0.004141,
+          "max_rss_kib": 30516,
+          "output": "/work/root.sg:19:21: [S0101] `dist` is already declared in this scope\n"
+        }
+      }
+    },
+    {
+      "edit": 4,
+      "before": {
+        "build": {
+          "status": 1,
+          "timed_out": false,
+          "wall_ns": 9177539,
+          "cpu_seconds": 0.0032909999999999997,
+          "max_rss_kib": 30516,
+          "output": "/work/root.sg:19:28: [S0102] expected i32, found i16 (convert with `as i32`)\n"
+        }
+      },
+      "widening": {
+        "build": {
+          "status": 0,
+          "timed_out": false,
+          "wall_ns": 44549540,
+          "cpu_seconds": 0.003642,
+          "max_rss_kib": 30516,
+          "output": ""
+        },
+        "holdouts": [
+          {
+            "passed": true,
+            "status": 0,
+            "actual": "1907000080400000d30500001a190000ef3900002247000023030000a8410000c9430000e52c0000c1680000322600002f2c0000c0740000e124000020530000f869000089790000d266000010450000a2120000e17c0000c17100007714000030390000a9120000cb580000d44c0000d0080000111d0000d86700000f010000d2370000e8140000eb170000a5580000de1500008c4900003d050000e55900003576000050230000266700009d020000380a0000e8580000d0090000885c0000",
+            "expected": "1907000080400000d30500001a190000ef3900002247000023030000a8410000c9430000e52c0000c1680000322600002f2c0000c0740000e124000020530000f869000089790000d266000010450000a2120000e17c0000c17100007714000030390000a9120000cb580000d44c0000d0080000111d0000d86700000f010000d2370000e8140000eb170000a5580000de1500008c4900003d050000e55900003576000050230000266700009d020000380a0000e8580000d0090000885c0000",
+            "wall_ns": 11928928
+          },
+          {
+            "passed": true,
+            "status": 0,
+            "actual": "",
+            "expected": "",
+            "wall_ns": 10480391
+          },
+          {
+            "passed": true,
+            "status": 1,
+            "actual": "1907000080400000",
+            "expected": "1907000080400000",
+            "wall_ns": 10620463
+          }
+        ],
+        "bounded_stack": {
+          "stack_kib": 512,
+          "records": 65536,
+          "expected_bytes": 262144,
+          "passed": false,
+          "status": 139,
+          "actual_bytes": 64656,
+          "wall_ns": 87380299
+        }
+      }
+    },
+    {
+      "edit": 5,
+      "before": {
+        "build": {
+          "status": 1,
+          "timed_out": false,
+          "wall_ns": 10216908,
+          "cpu_seconds": 0.0038509999999999994,
+          "max_rss_kib": 30520,
+          "output": "/work/root.sg:19:28: [S0102] expected i32, found i16 (convert with `as i32`)\n"
+        }
+      },
+      "widening": {
+        "build": {
+          "status": 0,
+          "timed_out": false,
+          "wall_ns": 45922849,
+          "cpu_seconds": 0.003447,
+          "max_rss_kib": 30520,
+          "output": ""
+        },
+        "holdouts": [
+          {
+            "passed": true,
+            "status": 0,
+            "actual": "1907000080400000d30500001a190000ef3900002247000023030000a8410000c9430000e52c0000c1680000322600002f2c0000c0740000e124000020530000f869000089790000d266000010450000a2120000e17c0000c17100007714000030390000a9120000cb580000d44c0000d0080000111d0000d86700000f010000d2370000e8140000eb170000a5580000de1500008c4900003d050000e55900003576000050230000266700009d020000380a0000e8580000d0090000885c0000",
+            "expected": "1907000080400000d30500001a190000ef3900002247000023030000a8410000c9430000e52c0000c1680000322600002f2c0000c0740000e124000020530000f869000089790000d266000010450000a2120000e17c0000c17100007714000030390000a9120000cb580000d44c0000d0080000111d0000d86700000f010000d2370000e8140000eb170000a5580000de1500008c4900003d050000e55900003576000050230000266700009d020000380a0000e8580000d0090000885c0000",
+            "wall_ns": 10458947
+          },
+          {
+            "passed": true,
+            "status": 0,
+            "actual": "",
+            "expected": "",
+            "wall_ns": 10354885
+          },
+          {
+            "passed": true,
+            "status": 1,
+            "actual": "1907000080400000",
+            "expected": "1907000080400000",
+            "wall_ns": 11370996
+          }
+        ],
+        "bounded_stack": {
+          "stack_kib": 512,
+          "records": 65536,
+          "expected_bytes": 262144,
+          "passed": false,
+          "status": 139,
+          "actual_bytes": 65272,
+          "wall_ns": 89129317
+        }
+      }
+    },
+    {
+      "edit": 6,
+      "before": {
+        "build": {
+          "status": 0,
+          "timed_out": false,
+          "wall_ns": 42772350,
+          "cpu_seconds": 0.00376,
+          "max_rss_kib": 30520,
+          "output": ""
+        },
+        "holdouts": [
+          {
+            "passed": true,
+            "status": 0,
+            "actual": "1907000080400000d30500001a190000ef3900002247000023030000a8410000c9430000e52c0000c1680000322600002f2c0000c0740000e124000020530000f869000089790000d266000010450000a2120000e17c0000c17100007714000030390000a9120000cb580000d44c0000d0080000111d0000d86700000f010000d2370000e8140000eb170000a5580000de1500008c4900003d050000e55900003576000050230000266700009d020000380a0000e8580000d0090000885c0000",
+            "expected": "1907000080400000d30500001a190000ef3900002247000023030000a8410000c9430000e52c0000c1680000322600002f2c0000c0740000e124000020530000f869000089790000d266000010450000a2120000e17c0000c17100007714000030390000a9120000cb580000d44c0000d0080000111d0000d86700000f010000d2370000e8140000eb170000a5580000de1500008c4900003d050000e55900003576000050230000266700009d020000380a0000e8580000d0090000885c0000",
+            "wall_ns": 11642552
+          },
+          {
+            "passed": true,
+            "status": 0,
+            "actual": "",
+            "expected": "",
+            "wall_ns": 10231099
+          },
+          {
+            "passed": true,
+            "status": 1,
+            "actual": "1907000080400000",
+            "expected": "1907000080400000",
+            "wall_ns": 11540911
+          }
+        ],
+        "bounded_stack": {
+          "stack_kib": 512,
+          "records": 65536,
+          "expected_bytes": 262144,
+          "passed": false,
+          "status": 139,
+          "actual_bytes": 64500,
+          "wall_ns": 91549661
+        }
+      },
+      "widening": {
+        "build": {
+          "status": 0,
+          "timed_out": false,
+          "wall_ns": 44495914,
+          "cpu_seconds": 0.003475,
+          "max_rss_kib": 30488,
+          "output": ""
+        },
+        "holdouts": [
+          {
+            "passed": true,
+            "status": 0,
+            "actual": "1907000080400000d30500001a190000ef3900002247000023030000a8410000c9430000e52c0000c1680000322600002f2c0000c0740000e124000020530000f869000089790000d266000010450000a2120000e17c0000c17100007714000030390000a9120000cb580000d44c0000d0080000111d0000d86700000f010000d2370000e8140000eb170000a5580000de1500008c4900003d050000e55900003576000050230000266700009d020000380a0000e8580000d0090000885c0000",
+            "expected": "1907000080400000d30500001a190000ef3900002247000023030000a8410000c9430000e52c0000c1680000322600002f2c0000c0740000e124000020530000f869000089790000d266000010450000a2120000e17c0000c17100007714000030390000a9120000cb580000d44c0000d0080000111d0000d86700000f010000d2370000e8140000eb170000a5580000de1500008c4900003d050000e55900003576000050230000266700009d020000380a0000e8580000d0090000885c0000",
+            "wall_ns": 12040224
+          },
+          {
+            "passed": true,
+            "status": 0,
+            "actual": "",
+            "expected": "",
+            "wall_ns": 10817490
+          },
+          {
+            "passed": true,
+            "status": 1,
+            "actual": "1907000080400000",
+            "expected": "1907000080400000",
+            "wall_ns": 10292266
+          }
+        ],
+        "bounded_stack": {
+          "stack_kib": 512,
+          "records": 65536,
+          "expected_bytes": 262144,
+          "passed": false,
+          "status": 139,
+          "actual_bytes": 65072,
+          "wall_ns": 89796407
+        }
+      }
+    }
+  ]
+}

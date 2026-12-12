@@ -62,16 +62,17 @@ hosted alias and run, with only one repetition per task so far.
 
 ### Resumed controlled checkpoint
 
-The archived ninth block contains two further timeouts. All 36 trials
-are included in the matched totals below.
-[Nine-block checkpoint](results/glm-53-flash-project-maintenance-third-pause.json)
+The frozen comparison has 15 of 20 balanced blocks. These totals include all
+60 matched trials. The checkpoint also retains three trials in the next
+block, excluded from this table because their block is incomplete.
+[Resumed checkpoint](results/glm-53-flash-project-maintenance-15-blocks.json)
 
 | Workflow | Validated | Total elapsed | Elapsed per validated task |
 | --- | ---: | ---: | ---: |
-| Rust source | 8 / 9 | 338.17 s | 42.27 s |
-| Rust bodies | 5 / 9 | 487.04 s | 97.41 s |
-| Segel source | 8 / 9 | 506.53 s | 63.32 s |
-| Segel statements and persistent IR | 5 / 9 | 562.96 s | 112.59 s |
+| Rust source | 12 / 15 | 644.12 s | 53.68 s |
+| Rust bodies | 10 / 15 | 713.28 s | 71.33 s |
+| Segel source | 13 / 15 | 731.91 s | 56.30 s |
+| Segel statements and persistent IR | 10 / 15 | 870.32 s | 87.03 s |
 
 The added network-bias block exposed a specific repair failure.
 Structured Rust used signed `i32::saturating_sub(500)` to implement
@@ -246,9 +247,84 @@ module from 150 to 107 source bytes. Clamping before the subtraction
 also avoids overflow across the full input integer range. All original
 holdouts and the sustained check passed. The change offers an
 equivalent to Rust's integer methods. This replay measures source
-size and correctness. For the repeated widening error the compiler
-now provides a specific lossless cast in the type diagnostic.
+size and correctness.
 [Selection replay](results/project-network-bias-max-replay.json)
+
+### Typed boundaries and iterative applications
+
+The compiler now infers lossless widening at typed scalar declarations,
+assignments, arguments, and returns. An immutable primitive declaration
+can reuse the previous binding name, and a primitive-valued conditional
+can select the result of its two arms. Original operator typing and
+checked arithmetic apply inside these expressions.
+
+Replaying the six original signed-center submissions recovered two after
+widening. Both passed the ordinary holdouts and ran out of stack on
+65,536 records. Immutable shadowing recovered three earlier iterative
+submissions. All three passed the ordinary and sustained checks. The
+minimal-context network-bias trace contained three edits using
+`let val = if raw < 0 { 0 } else { raw };`. The new compiler accepted
+the first two unchanged, and they passed all checks. The third retained
+a separate parser error at the semicolon after its loop. These replays
+measure compatibility, correctness, and stack behavior.
+[Widening](results/project-widening-replay.json) ·
+[Shadowing](results/project-immutable-shadowing-replay.json) ·
+[Conditional values](results/project-if-value-replay.json)
+
+The source library's `read_records` exposes the complete record prefix,
+trailing byte count, and stop reason using caller-owned scratch space.
+The signed-center library example batches output with `write_all`. It
+reuses the same decoder and keeps the complete prefix available even
+when a later read returns an error. All variants passed empty input,
+truncation, the original holdout, and 65,536 records with a 512 KiB
+stack limit. Median elapsed time includes the sandbox. The benchmark
+used one warm-up per candidate and eight randomized rounds on CPU 0.
+
+| Application | Origin | Median sustained wall time |
+| --- | --- | ---: |
+| Rust | Model submission | 7.51 ms |
+| Segel, per-record I/O | Model submission | 29.82 ms |
+| Segel, manual batching | Engineering prototype | 7.42 ms |
+| Segel, `read_records` and `write_all` | Engineering example | 6.85 ms |
+
+The paired control is the exact max-effort Rust submission. The Segel
+record-library example is hand-written. The measurements show the
+effect of explicit batching on this workload. The timing difference
+between the batched variants is small relative to the cost of per-record
+I/O. The scripted host tests also verify partial transfers, interruption,
+and a terminal error after progress.
+[Library example](results/signed-center-record-library.sg) ·
+[Pinned measurements](results/project-application-record-library.json) ·
+[Unpinned screen](results/project-application-record-library-unpinned.json)
+
+### Fresh low-effort application trajectories
+
+Both languages completed the minimal-context network-bias application.
+Segel used five edits and reported 4,004 reasoning tokens. Rust used two
+edits and reported 214. The extra min/max documentation was tested in a
+second block. Rust completed in three edits. Segel fetched context and
+timed out before an edit. Usage on that lane reflects only its completed
+step. The compiler in these blocks predates primitive-valued conditionals.
+[Minimal context](results/glm-53-flash-application-network-context-minimal.json) ·
+[Focused context](results/glm-53-flash-application-network-context-focused.json)
+
+The first independent low-effort seven-bit-groups block also passed in
+both languages, including the 512 KiB stack run. Rust used two edits,
+149 reported reasoning tokens, and 74.91 seconds. Segel used six edits,
+3,545 reported reasoning tokens, and 130.15 seconds. Three Segel
+submissions used numeric payload patterns such as `.Ok(0)`. Two further
+submissions used `while (true)` without a return after the loop. This
+block was run on the widening compiler before the subsequent surface
+changes.
+[Seven-bit trace](results/glm-53-flash-application-seven-bit-widening-low.json) ·
+[Independent bounded-stack replay](results/project-seven-bit-widening-bounded-stack.json)
+
+For the tagged-counter longitudinal step, both accepted max-effort
+projects rebuilt and passed the 512 KiB stack precheck. Both low-effort
+agents retrieved the starting files and timed out at the 160-second
+deadline without submitting an edit. This block provides no validated
+follow-up and no complete reasoning counts.
+[Tagged-counter trace](results/glm-53-flash-application-tagged-followup-low.json)
 
 In the first recorded autonomous maintenance block, both lanes timed out
 at 160 seconds. Both generated correct code for network bias, but the
@@ -443,6 +519,22 @@ The `wait4` values are subprocess observations with wrapper effects.
 The autonomous executable oracle records elapsed time and output, and
 [separate sustained measurements](maintenance.md#native-execution)
 profile the trusted repaired implementations.
+
+Use the current model-facing compiler for the exact network-bias replay.
+The reference binary is the earlier loop- and tail-expression-capable
+compiler. The archive records its hash. Omit `--reference` and switch
+to the signed-center max-effort trace to profile all four executables.
+
+```sh
+python3 benchmarks/llm-devcost/project_language_replay.py \
+  --segel target/release/segel --reference /tmp/segel-tails \
+  --trace benchmarks/llm-devcost/results/glm-53-flash-application-network-context-minimal.json \
+  --out /tmp/segel-network-replay.json
+taskset -c 0 python3 benchmarks/llm-devcost/project_language_replay.py \
+  --segel target/release/segel \
+  --trace benchmarks/llm-devcost/results/glm-53-flash-application-loop-max.json \
+  --out /tmp/segel-record-profile.json
+```
 
 ## Generated native executable audit
 

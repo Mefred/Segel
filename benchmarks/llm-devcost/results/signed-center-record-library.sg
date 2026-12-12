@@ -1,0 +1,26 @@
+use records::read_records;
+use records::record_stop;
+use stream::write_all;
+
+fn main(input: &mut host::Reader, output: &mut host::Writer) -> i32 effects(io) {
+    var incoming = [0u8; 4096];
+    var outgoing = [0u8; 8192];
+    loop {
+        let batch = read_records(input, &mut incoming, 2);
+        for (index in 0..batch.records) {
+            let word: i16 = core::load_le(incoming, index * 2);
+            let value: i32 = word;
+            let distance = core::abs(value + 120);
+            core::store_le(outgoing, index * 4, distance);
+        }
+        match (write_all(output, &outgoing[0..batch.records * 4])) {
+            .Ok(_) => {},
+            .Err(_) => { return 1; },
+        }
+        match (record_stop(batch)) {
+            .Filled => {},
+            .Eof => { if batch.trailing != 0 return 1; return 0; },
+            .Error(_) => { return 1; },
+        }
+    }
+}

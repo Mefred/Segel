@@ -1,0 +1,515 @@
+{
+  "seed": 7,
+  "stack_kib": 512,
+  "warmups": 1,
+  "rounds": [
+    {
+      "record-library": {
+        "stack_kib": 512,
+        "records": 65536,
+        "expected_bytes": 262144,
+        "passed": true,
+        "status": 0,
+        "actual_bytes": 262144,
+        "wall_ns": 9758065
+      },
+      "original-segel": {
+        "stack_kib": 512,
+        "records": 65536,
+        "expected_bytes": 262144,
+        "passed": true,
+        "status": 0,
+        "actual_bytes": 262144,
+        "wall_ns": 36085092
+      },
+      "rust": {
+        "stack_kib": 512,
+        "records": 65536,
+        "expected_bytes": 262144,
+        "passed": true,
+        "status": 0,
+        "actual_bytes": 262144,
+        "wall_ns": 11683327
+      },
+      "hand-batched": {
+        "stack_kib": 512,
+        "records": 65536,
+        "expected_bytes": 262144,
+        "passed": true,
+        "status": 0,
+        "actual_bytes": 262144,
+        "wall_ns": 7105199
+      }
+    },
+    {
+      "original-segel": {
+        "stack_kib": 512,
+        "records": 65536,
+        "expected_bytes": 262144,
+        "passed": true,
+        "status": 0,
+        "actual_bytes": 262144,
+        "wall_ns": 34521558
+      },
+      "hand-batched": {
+        "stack_kib": 512,
+        "records": 65536,
+        "expected_bytes": 262144,
+        "passed": true,
+        "status": 0,
+        "actual_bytes": 262144,
+        "wall_ns": 7497557
+      },
+      "record-library": {
+        "stack_kib": 512,
+        "records": 65536,
+        "expected_bytes": 262144,
+        "passed": true,
+        "status": 0,
+        "actual_bytes": 262144,
+        "wall_ns": 7166388
+      },
+      "rust": {
+        "stack_kib": 512,
+        "records": 65536,
+        "expected_bytes": 262144,
+        "passed": true,
+        "status": 0,
+        "actual_bytes": 262144,
+        "wall_ns": 7569684
+      }
+    },
+    {
+      "original-segel": {
+        "stack_kib": 512,
+        "records": 65536,
+        "expected_bytes": 262144,
+        "passed": true,
+        "status": 0,
+        "actual_bytes": 262144,
+        "wall_ns": 36116264
+      },
+      "rust": {
+        "stack_kib": 512,
+        "records": 65536,
+        "expected_bytes": 262144,
+        "passed": true,
+        "status": 0,
+        "actual_bytes": 262144,
+        "wall_ns": 7270663
+      },
+      "record-library": {
+        "stack_kib": 512,
+        "records": 65536,
+        "expected_bytes": 262144,
+        "passed": true,
+        "status": 0,
+        "actual_bytes": 262144,
+        "wall_ns": 7357328
+      },
+      "hand-batched": {
+        "stack_kib": 512,
+        "records": 65536,
+        "expected_bytes": 262144,
+        "passed": true,
+        "status": 0,
+        "actual_bytes": 262144,
+        "wall_ns": 7347622
+      }
+    },
+    {
+      "record-library": {
+        "stack_kib": 512,
+        "records": 65536,
+        "expected_bytes": 262144,
+        "passed": true,
+        "status": 0,
+        "actual_bytes": 262144,
+        "wall_ns": 6242417
+      },
+      "hand-batched": {
+        "stack_kib": 512,
+        "records": 65536,
+        "expected_bytes": 262144,
+        "passed": true,
+        "status": 0,
+        "actual_bytes": 262144,
+        "wall_ns": 6296726
+      },
+      "rust": {
+        "stack_kib": 512,
+        "records": 65536,
+        "expected_bytes": 262144,
+        "passed": true,
+        "status": 0,
+        "actual_bytes": 262144,
+        "wall_ns": 7301414
+      },
+      "original-segel": {
+        "stack_kib": 512,
+        "records": 65536,
+        "expected_bytes": 262144,
+        "passed": true,
+        "status": 0,
+        "actual_bytes": 262144,
+        "wall_ns": 29330019
+      }
+    },
+    {
+      "hand-batched": {
+        "stack_kib": 512,
+        "records": 65536,
+        "expected_bytes": 262144,
+        "passed": true,
+        "status": 0,
+        "actual_bytes": 262144,
+        "wall_ns": 8163808
+      },
+      "rust": {
+        "stack_kib": 512,
+        "records": 65536,
+        "expected_bytes": 262144,
+        "passed": true,
+        "status": 0,
+        "actual_bytes": 262144,
+        "wall_ns": 7456992
+      },
+      "original-segel": {
+        "stack_kib": 512,
+        "records": 65536,
+        "expected_bytes": 262144,
+        "passed": true,
+        "status": 0,
+        "actual_bytes": 262144,
+        "wall_ns": 29521403
+      },
+      "record-library": {
+        "stack_kib": 512,
+        "records": 65536,
+        "expected_bytes": 262144,
+        "passed": true,
+        "status": 0,
+        "actual_bytes": 262144,
+        "wall_ns": 5367401
+      }
+    },
+    {
+      "hand-batched": {
+        "stack_kib": 512,
+        "records": 65536,
+        "expected_bytes": 262144,
+        "passed": true,
+        "status": 0,
+        "actual_bytes": 262144,
+        "wall_ns": 8058934
+      },
+      "record-library": {
+        "stack_kib": 512,
+        "records": 65536,
+        "expected_bytes": 262144,
+        "passed": true,
+        "status": 0,
+        "actual_bytes": 262144,
+        "wall_ns": 7302309
+      },
+      "rust": {
+        "stack_kib": 512,
+        "records": 65536,
+        "expected_bytes": 262144,
+        "passed": true,
+        "status": 0,
+        "actual_bytes": 262144,
+        "wall_ns": 7602787
+      },
+      "original-segel": {
+        "stack_kib": 512,
+        "records": 65536,
+        "expected_bytes": 262144,
+        "passed": true,
+        "status": 0,
+        "actual_bytes": 262144,
+        "wall_ns": 30117574
+      }
+    },
+    {
+      "original-segel": {
+        "stack_kib": 512,
+        "records": 65536,
+        "expected_bytes": 262144,
+        "passed": true,
+        "status": 0,
+        "actual_bytes": 262144,
+        "wall_ns": 28443592
+      },
+      "record-library": {
+        "stack_kib": 512,
+        "records": 65536,
+        "expected_bytes": 262144,
+        "passed": true,
+        "status": 0,
+        "actual_bytes": 262144,
+        "wall_ns": 6524116
+      },
+      "hand-batched": {
+        "stack_kib": 512,
+        "records": 65536,
+        "expected_bytes": 262144,
+        "passed": true,
+        "status": 0,
+        "actual_bytes": 262144,
+        "wall_ns": 7102765
+      },
+      "rust": {
+        "stack_kib": 512,
+        "records": 65536,
+        "expected_bytes": 262144,
+        "passed": true,
+        "status": 0,
+        "actual_bytes": 262144,
+        "wall_ns": 6803573
+      }
+    },
+    {
+      "record-library": {
+        "stack_kib": 512,
+        "records": 65536,
+        "expected_bytes": 262144,
+        "passed": true,
+        "status": 0,
+        "actual_bytes": 262144,
+        "wall_ns": 5376919
+      },
+      "rust": {
+        "stack_kib": 512,
+        "records": 65536,
+        "expected_bytes": 262144,
+        "passed": true,
+        "status": 0,
+        "actual_bytes": 262144,
+        "wall_ns": 8072634
+      },
+      "hand-batched": {
+        "stack_kib": 512,
+        "records": 65536,
+        "expected_bytes": 262144,
+        "passed": true,
+        "status": 0,
+        "actual_bytes": 262144,
+        "wall_ns": 7510587
+      },
+      "original-segel": {
+        "stack_kib": 512,
+        "records": 65536,
+        "expected_bytes": 262144,
+        "passed": true,
+        "status": 0,
+        "actual_bytes": 262144,
+        "wall_ns": 29279433
+      }
+    }
+  ],
+  "variants": {
+    "rust": {
+      "build": {
+        "status": 0,
+        "timed_out": false,
+        "wall_ns": 117109422,
+        "cpu_seconds": 0.002691,
+        "max_rss_kib": 21032,
+        "output": ""
+      },
+      "root_bytes": 1336,
+      "holdouts": [
+        {
+          "passed": true,
+          "status": 0,
+          "actual": "1907000080400000d30500001a190000ef3900002247000023030000a8410000c9430000e52c0000c1680000322600002f2c0000c0740000e124000020530000f869000089790000d266000010450000a2120000e17c0000c17100007714000030390000a9120000cb580000d44c0000d0080000111d0000d86700000f010000d2370000e8140000eb170000a5580000de1500008c4900003d050000e55900003576000050230000266700009d020000380a0000e8580000d0090000885c0000",
+          "expected": "1907000080400000d30500001a190000ef3900002247000023030000a8410000c9430000e52c0000c1680000322600002f2c0000c0740000e124000020530000f869000089790000d266000010450000a2120000e17c0000c17100007714000030390000a9120000cb580000d44c0000d0080000111d0000d86700000f010000d2370000e8140000eb170000a5580000de1500008c4900003d050000e55900003576000050230000266700009d020000380a0000e8580000d0090000885c0000",
+          "wall_ns": 6081055
+        },
+        {
+          "passed": true,
+          "status": 0,
+          "actual": "",
+          "expected": "",
+          "wall_ns": 5604169
+        },
+        {
+          "passed": true,
+          "status": 1,
+          "actual": "1907000080400000",
+          "expected": "1907000080400000",
+          "wall_ns": 5530482
+        }
+      ],
+      "executable_sha256": "c57ae2c7c58007a84df3449a1b4d4178343b051d566ca02ac77d10a1e871eef2",
+      "executable_bytes": 4539288,
+      "warmup": {
+        "stack_kib": 512,
+        "records": 65536,
+        "expected_bytes": 262144,
+        "passed": true,
+        "status": 0,
+        "actual_bytes": 262144,
+        "wall_ns": 11348884
+      },
+      "median_wall_ns": 7513338.0,
+      "all_passed": true
+    },
+    "original-segel": {
+      "build": {
+        "status": 0,
+        "timed_out": false,
+        "wall_ns": 28916756,
+        "cpu_seconds": 0.002114,
+        "max_rss_kib": 23608,
+        "output": ""
+      },
+      "root_bytes": 885,
+      "holdouts": [
+        {
+          "passed": true,
+          "status": 0,
+          "actual": "1907000080400000d30500001a190000ef3900002247000023030000a8410000c9430000e52c0000c1680000322600002f2c0000c0740000e124000020530000f869000089790000d266000010450000a2120000e17c0000c17100007714000030390000a9120000cb580000d44c0000d0080000111d0000d86700000f010000d2370000e8140000eb170000a5580000de1500008c4900003d050000e55900003576000050230000266700009d020000380a0000e8580000d0090000885c0000",
+          "expected": "1907000080400000d30500001a190000ef3900002247000023030000a8410000c9430000e52c0000c1680000322600002f2c0000c0740000e124000020530000f869000089790000d266000010450000a2120000e17c0000c17100007714000030390000a9120000cb580000d44c0000d0080000111d0000d86700000f010000d2370000e8140000eb170000a5580000de1500008c4900003d050000e55900003576000050230000266700009d020000380a0000e8580000d0090000885c0000",
+          "wall_ns": 10283443
+        },
+        {
+          "passed": true,
+          "status": 0,
+          "actual": "",
+          "expected": "",
+          "wall_ns": 5681614
+        },
+        {
+          "passed": true,
+          "status": 1,
+          "actual": "1907000080400000",
+          "expected": "1907000080400000",
+          "wall_ns": 6065742
+        }
+      ],
+      "executable_sha256": "8afb70aa6195dbe3dbf63702d9ff4a4b4cafc98844f358576e954ce2b62f7a49",
+      "executable_bytes": 9296,
+      "warmup": {
+        "stack_kib": 512,
+        "records": 65536,
+        "expected_bytes": 262144,
+        "passed": true,
+        "status": 0,
+        "actual_bytes": 262144,
+        "wall_ns": 53647004
+      },
+      "median_wall_ns": 29819488.5,
+      "all_passed": true
+    },
+    "hand-batched": {
+      "build": {
+        "status": 0,
+        "timed_out": false,
+        "wall_ns": 34252859,
+        "cpu_seconds": 0.003208,
+        "max_rss_kib": 28732,
+        "output": ""
+      },
+      "root_bytes": 920,
+      "holdouts": [
+        {
+          "passed": true,
+          "status": 0,
+          "actual": "1907000080400000d30500001a190000ef3900002247000023030000a8410000c9430000e52c0000c1680000322600002f2c0000c0740000e124000020530000f869000089790000d266000010450000a2120000e17c0000c17100007714000030390000a9120000cb580000d44c0000d0080000111d0000d86700000f010000d2370000e8140000eb170000a5580000de1500008c4900003d050000e55900003576000050230000266700009d020000380a0000e8580000d0090000885c0000",
+          "expected": "1907000080400000d30500001a190000ef3900002247000023030000a8410000c9430000e52c0000c1680000322600002f2c0000c0740000e124000020530000f869000089790000d266000010450000a2120000e17c0000c17100007714000030390000a9120000cb580000d44c0000d0080000111d0000d86700000f010000d2370000e8140000eb170000a5580000de1500008c4900003d050000e55900003576000050230000266700009d020000380a0000e8580000d0090000885c0000",
+          "wall_ns": 8142734
+        },
+        {
+          "passed": true,
+          "status": 0,
+          "actual": "",
+          "expected": "",
+          "wall_ns": 6062382
+        },
+        {
+          "passed": true,
+          "status": 1,
+          "actual": "1907000080400000",
+          "expected": "1907000080400000",
+          "wall_ns": 5704895
+        }
+      ],
+      "executable_sha256": "fa34745ebccc595d589ceb096aa71ded55d905f20524c2e2933a14f16d3cf659",
+      "executable_bytes": 9296,
+      "warmup": {
+        "stack_kib": 512,
+        "records": 65536,
+        "expected_bytes": 262144,
+        "passed": true,
+        "status": 0,
+        "actual_bytes": 262144,
+        "wall_ns": 8298996
+      },
+      "median_wall_ns": 7422589.5,
+      "all_passed": true
+    },
+    "record-library": {
+      "build": {
+        "status": 0,
+        "timed_out": false,
+        "wall_ns": 31455194,
+        "cpu_seconds": 0.002128,
+        "max_rss_kib": 28736,
+        "output": ""
+      },
+      "root_bytes": 887,
+      "holdouts": [
+        {
+          "passed": true,
+          "status": 0,
+          "actual": "1907000080400000d30500001a190000ef3900002247000023030000a8410000c9430000e52c0000c1680000322600002f2c0000c0740000e124000020530000f869000089790000d266000010450000a2120000e17c0000c17100007714000030390000a9120000cb580000d44c0000d0080000111d0000d86700000f010000d2370000e8140000eb170000a5580000de1500008c4900003d050000e55900003576000050230000266700009d020000380a0000e8580000d0090000885c0000",
+          "expected": "1907000080400000d30500001a190000ef3900002247000023030000a8410000c9430000e52c0000c1680000322600002f2c0000c0740000e124000020530000f869000089790000d266000010450000a2120000e17c0000c17100007714000030390000a9120000cb580000d44c0000d0080000111d0000d86700000f010000d2370000e8140000eb170000a5580000de1500008c4900003d050000e55900003576000050230000266700009d020000380a0000e8580000d0090000885c0000",
+          "wall_ns": 7230604
+        },
+        {
+          "passed": true,
+          "status": 0,
+          "actual": "",
+          "expected": "",
+          "wall_ns": 6438768
+        },
+        {
+          "passed": true,
+          "status": 1,
+          "actual": "1907000080400000",
+          "expected": "1907000080400000",
+          "wall_ns": 5503638
+        }
+      ],
+      "executable_sha256": "429b462094908eb893860a46c9f7762b30f6a0627a3ef29c58e231b301d55cf6",
+      "executable_bytes": 9368,
+      "warmup": {
+        "stack_kib": 512,
+        "records": 65536,
+        "expected_bytes": 262144,
+        "passed": true,
+        "status": 0,
+        "actual_bytes": 262144,
+        "wall_ns": 8757246
+      },
+      "median_wall_ns": 6845252.0,
+      "all_passed": true
+    }
+  },
+  "cpu_affinity": [
+    0
+  ],
+  "platform": "Linux-7.2.11-arch1-1-x86_64-with-glibc2.44",
+  "sources": {
+    "signed-center-batched-prototype.sg": "a22a9c2da4ad127c40c04137e7e47d4c6c577ea8107b8545dcdb0e534cee5d65",
+    "signed-center-record-library.sg": "13da2bda389273fe71676edf29d9303c49de4763c4e898499841d524245b9854",
+    "records.sg": "a9ae6a24eae60063e81712a8c9f57b2e4ceb918e0b3ffe59e0c428053d25325c",
+    "stream.sg": "379a7ede6c096352f9c05dfbbe3e85fd2f0c1640cc87c34381a61429e5ee18bf"
+  },
+  "rustc": "rustc 1.99.0 (b940084d7 2026-09-28)",
+  "trace": "glm-53-flash-application-loop-max.json",
+  "trace_sha256": "b61b0f9f0654ef273083d39979bf3605ccf5c7bed690ef5165559473c17da6d3",
+  "compiler_sha256": "78ffdfad52f6020cddd3da7b2881d4c90f8e64e9e98fab704968bf27d9c669ab"
+}

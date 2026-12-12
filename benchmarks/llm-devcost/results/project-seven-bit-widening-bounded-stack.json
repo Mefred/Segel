@@ -1,0 +1,102 @@
+{
+  "trace_sha256": "e1573b66a259e89cf25f7a23532294b224614de44075e5f35e0a8c000a095314",
+  "compiler_sha256": "2f127f0f8d3734ec2a5d6c1aa66b25bb7f94b443ef8bddc76bc52e093d3a749e",
+  "results": [
+    {
+      "lane": "rust-tools",
+      "task": "seven_bit_groups",
+      "original_solved": true,
+      "build": {
+        "status": 0,
+        "timed_out": false,
+        "wall_ns": 145138146,
+        "cpu_seconds": 0.003839,
+        "max_rss_kib": 31600,
+        "output": "warning: function `read_up_to` is never used\n --> stream.rs:2:8\n  |\n2 | pub fn read_up_to(input: &mut impl Read, bytes: &mut [u8]) -> io::Result<usize> {\n  |        ^^^^^^^^^^\n  |\n  = note: `#[warn(dead_code)]` (part of `#[warn(unused)]`) on by default\n\nwarning: 1 warning emitted\n\n"
+      },
+      "holdouts": [
+        {
+          "passed": true,
+          "status": 0,
+          "actual": "ffffffff6f000000ffffffffffffffff71300000ffffffffffffffffffffffff4d620000ffffffff53620000ffffffffffffffff2b180000ffffffffffffffffcb610000ffffffffffffffff2d010000ffffffffffffffff2f21000047780000ffffffff31790000ffffffffffffffffffffffffffffffffffffffff2772000015130000ffffffff71500000ffffffffffffffff4d150000fb480000ffffffffffffffffbd390000ffffffffc3560000f1690000ffffffffffffffffffffffff",
+          "expected": "ffffffff6f000000ffffffffffffffff71300000ffffffffffffffffffffffff4d620000ffffffff53620000ffffffffffffffff2b180000ffffffffffffffffcb610000ffffffffffffffff2d010000ffffffffffffffff2f21000047780000ffffffff31790000ffffffffffffffffffffffffffffffffffffffff2772000015130000ffffffff71500000ffffffffffffffff4d150000fb480000ffffffffffffffffbd390000ffffffffc3560000f1690000ffffffffffffffffffffffff",
+          "wall_ns": 10710676
+        },
+        {
+          "passed": true,
+          "status": 0,
+          "actual": "",
+          "expected": "",
+          "wall_ns": 10225431
+        },
+        {
+          "passed": true,
+          "status": 1,
+          "actual": "ffffffff6f000000",
+          "expected": "ffffffff6f000000",
+          "wall_ns": 11533780
+        }
+      ],
+      "executable_sha256": "faccb726f0b70350650d6ff151d235cbfc7d35e1b27aa373322738a5e9ae972c",
+      "executable_bytes": 4539016,
+      "bounded_stack": {
+        "stack_kib": 512,
+        "records": 65536,
+        "expected_bytes": 262144,
+        "passed": true,
+        "status": 0,
+        "actual_bytes": 262144,
+        "wall_ns": 15441759
+      },
+      "solved": true
+    },
+    {
+      "lane": "segel-mcp",
+      "task": "seven_bit_groups",
+      "original_solved": true,
+      "build": {
+        "status": 0,
+        "timed_out": false,
+        "wall_ns": 44904713,
+        "cpu_seconds": 0.003701,
+        "max_rss_kib": 33572,
+        "output": ""
+      },
+      "holdouts": [
+        {
+          "passed": true,
+          "status": 0,
+          "actual": "ffffffff6f000000ffffffffffffffff71300000ffffffffffffffffffffffff4d620000ffffffff53620000ffffffffffffffff2b180000ffffffffffffffffcb610000ffffffffffffffff2d010000ffffffffffffffff2f21000047780000ffffffff31790000ffffffffffffffffffffffffffffffffffffffff2772000015130000ffffffff71500000ffffffffffffffff4d150000fb480000ffffffffffffffffbd390000ffffffffc3560000f1690000ffffffffffffffffffffffff",
+          "expected": "ffffffff6f000000ffffffffffffffff71300000ffffffffffffffffffffffff4d620000ffffffff53620000ffffffffffffffff2b180000ffffffffffffffffcb610000ffffffffffffffff2d010000ffffffffffffffff2f21000047780000ffffffff31790000ffffffffffffffffffffffffffffffffffffffff2772000015130000ffffffff71500000ffffffffffffffff4d150000fb480000ffffffffffffffffbd390000ffffffffc3560000f1690000ffffffffffffffffffffffff",
+          "wall_ns": 11558212
+        },
+        {
+          "passed": true,
+          "status": 0,
+          "actual": "",
+          "expected": "",
+          "wall_ns": 11250984
+        },
+        {
+          "passed": true,
+          "status": 1,
+          "actual": "ffffffff6f000000",
+          "expected": "ffffffff6f000000",
+          "wall_ns": 11514436
+        }
+      ],
+      "executable_sha256": "3e62528207be144b3a7325e4d5eeddc244a3300e2228630e7d6d8a9550e878ae",
+      "executable_bytes": 9368,
+      "bounded_stack": {
+        "stack_kib": 512,
+        "records": 65536,
+        "expected_bytes": 262144,
+        "passed": true,
+        "status": 0,
+        "actual_bytes": 262144,
+        "wall_ns": 59451625
+      },
+      "solved": true
+    }
+  ]
+}
