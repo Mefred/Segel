@@ -1869,11 +1869,12 @@ impl<'f, 's> Body<'f, 's> {
             }
         };
         let array = self.array(name, span)?;
-        if matches!(array.base, ArrayBase::View { .. }) != reborrow {
+        let is_view = matches!(array.base, ArrayBase::View { .. });
+        if is_view != reborrow && (!is_view || range.is_none()) {
             let message = if reborrow {
                 "borrow an owned array explicitly with `&` or `&mut`"
             } else {
-                "forward a slice reference by name or borrow through `*`"
+                "forward a slice reference by name or specify a reborrow range"
             };
             return Err(error("S0111", span, message));
         }

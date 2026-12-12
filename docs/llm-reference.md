@@ -119,7 +119,7 @@ data.len                    // static length
 &data                       // explicit borrow of named local array
 &mut data
 consume(&data[0..2]);       // checked half-open range at a slice argument
-consume(&*view[0..used]);    // reborrow a slice parameter within these bounds
+consume(&view[0..used]);     // reborrow a slice parameter within these bounds
 counts[sample] += 1;        // compound element assignment
 counts == expected          // structural equality (same shape, scalars)
 ```
@@ -193,7 +193,12 @@ returned count. For a nonempty read, zero means EOF. The trusted error
 variants are `.Denied`, `.Interrupted`, `.WouldBlock`, `.Closed` and `.Other`.
 Any function that performs I/O or calls an effectful helper needs
 `effects(io)`. Use `segel build` to run with inherited OS streams.
- [Stream example](../examples/stream-project/main.sg)
+
+For fixed-size records, add [the stream module](../stdlib/stream.sg) to
+the manifest. `read_up_to(input, &mut bytes)` returns the count at EOF
+or when the buffer is full. `write_all(output, &bytes)` completes
+partial writes. Both retry interruptions.
+[Stream example](../examples/stream-project/main.sg)
 
 If a program needs any of these, document the limitation instead of forcing
 the example.

@@ -923,6 +923,22 @@ fn checked_absolute_value_preserves_signed_range_and_operand_order() {
 #[test]
 fn ranged_borrows_preserve_window_boundaries_and_check_order() {
     compare(include_str!("../../../examples/buffer-window.sg"));
+    for bound in ["1", "3"] {
+        compare(&format!(
+            r#"
+            fn write(bytes: &mut [u8]) -> () {{ bytes[0] = 42; }}
+            fn read(bytes: &[u8]) -> i32 = bytes[0] as i32;
+            fn subview(bytes: &mut [u8]) -> i32 {{
+                write(&mut bytes[{bound}..2]);
+                return read(&bytes[{bound}..2]);
+            }}
+            fn main() -> i32 {{
+                var buffer = [0u8; 4];
+                return subview(&mut buffer[1..3]);
+            }}
+            "#
+        ));
+    }
     compare(
         r#"
         struct Slot { count: u32, ready: bool }

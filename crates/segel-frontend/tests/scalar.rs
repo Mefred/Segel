@@ -749,6 +749,13 @@ fn ranged_borrows_check_bounds_types_permissions_and_root_loans() {
     }
     let source = format!("{functions} fn check(a: &[u8]) -> usize = len_mut(&mut *a[0..1]);");
     assert_eq!(segel_frontend::check(&source).err().unwrap().code, "S0111");
+    for (signature, expression, code) in [
+        ("a: &[u8]", "len_mut(&mut a[0..1])", "S0111"),
+        ("a: &mut [u8]", "two(&mut a[0..1], &a[1..2])", "S0112"),
+    ] {
+        let source = format!("{functions} fn check({signature}) -> usize = {expression};");
+        assert_eq!(check(&source).err().unwrap().code, code);
+    }
 }
 
 #[test]
