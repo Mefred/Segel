@@ -428,9 +428,47 @@ finished inside the shorter deadline.
 The application replay now recognizes literal payloads such as `.Ok(0)`.
 All three historical edits using only `.Ok(0)`, `.Ok(1)`, and
 `.Ok(2)` still leave the other `.Ok` values uncovered. The diagnostic
-points to the missing fallback. The compiler does not assume the
-buffer length restricts the range of a callee's integer result.
-[Application replay](results/project-seven-bit-literal-pattern-replay.json)
+points to the missing fallback. The compiler does not assume the buffer
+length restricts the range of a callee's integer result. A one-arm manual
+repair to the first submission passed the independent application oracle
+and all 65,536 records under a 512 KiB stack limit.
+[Application replay](results/project-seven-bit-literal-pattern-replay.json) ·
+[Manual fallback verification](results/project-seven-bit-literal-fallback.json)
+
+The fresh two-task loop and binding comparison used the same prompts and
+seed. On decimal digit, the new Segel compiler accepted the first
+submission, which was byte-for-byte identical across both Segel
+compilers. The earlier compiler rejected both attempts. New Segel used
+219 evaluated input tokens and 71 output tokens in 8.87 seconds. Rust
+also passed on its first attempt, using 129 input tokens and 88 output
+tokens in 7.82 seconds. Normalized remainder still failed on both Segel
+compilers. Rust passed.
+[Fresh comparison](results/qwen-3b-familiar-bindings-and-loops.json)
+
+### Source-first named editing
+
+A named edit can now accept the complete function a model would write
+for the source workflow. The compiler retains the checked declaration
+and applies only the body. The Segel source and source-first lanes had
+identical prompts and produced byte-for-byte identical candidates for
+VM byte splice and segment window. Both passed on the first attempt.
+Source-first reused the checked revision for visible IR tests and built
+the accepted source for independent native holdouts.
+
+| Qwen 3B workflow | Validated | Requests | Evaluated input | Output | Total elapsed |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Rust source | 0 / 2 | 4 | 1,028 | 577 | 51.21 s |
+| Segel source | 2 / 2 | 2 | 537 | 149 | 20.71 s |
+| Segel named body | 1 / 2 | 3 | 812 | 146 | 21.39 s |
+| Segel source-first | 2 / 2 | 2 | 537 | 149 | 14.59 s |
+
+Source-first used about 66 ms outside inference across both trials.
+Ordinary Segel source used about 119 ms. Request latency accounts
+for nearly all of the observed wall-time difference. Equal prompts,
+outputs, and token totals show that the persistent interface can
+retain source behavior on these tasks.
+[VM trace](results/qwen-3b-source-first-vm.json) ·
+[Segment-window trace](results/qwen-3b-source-first-record.json)
 
 ### Hosted authoring and maintenance
 

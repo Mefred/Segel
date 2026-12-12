@@ -85,6 +85,13 @@ SYSTEM_REPAIRS = [
      "{ return if n % 2 != 0 { 9 } else { false }; } } }",
      "fn main() -> i32 { var n = 0; while true { n += 1; if n == 3 "
      "{ return if n % 2 != 0 { 9 } else { 4 }; } } }"),
+    ("literal_payload_exhaustiveness", "S0122", 6,
+     "enum Meter { Reading(i8), Lost } "
+     "fn classify(input: Meter) -> i32 = match (input) { .Reading(-128) => 1, .Lost => 3 }; "
+     "fn main() -> i32 = classify(.Reading(-128)) + classify(.Reading(7)) + classify(.Lost);",
+     "enum Meter { Reading(i8), Lost } "
+     "fn classify(input: Meter) -> i32 = match (input) { .Reading(-128) => 1, .Reading(_) => 2, .Lost => 3 }; "
+     "fn main() -> i32 = classify(.Reading(-128)) + classify(.Reading(7)) + classify(.Lost);"),
 ]
 
 

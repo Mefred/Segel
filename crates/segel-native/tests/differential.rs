@@ -269,8 +269,7 @@ fn integer_min_and_max_preserve_types_order_and_operand_traps() {
 
 #[test]
 fn literal_enum_patterns_match_active_payloads_and_preserve_branch_order() {
-    compare(
-        "enum Count { Read(i8), Flag(bool), End }
+    let source = "enum Count { Read(i8), Flag(bool), End }
          fn choose(input: Count) -> i32 {
              match (input) {
                  .Read(-128) => { return 2; },
@@ -286,8 +285,17 @@ fn literal_enum_patterns_match_active_payloads_and_preserve_branch_order() {
          fn main() -> i32 =
              choose(.Read(-128)) + choose(.Flag(false)) + choose(.Flag(true))
              + choose(.Read(9)) + choose(.End) + other(.Read(-128)) + other(.End)
-             + flag(.Set(false)) + flag(.Set(true));",
-    );
+             + flag(.Set(false)) + flag(.Set(true));";
+    compare(source);
+    if cfg!(feature = "llvm") {
+        let mut mode = BuildOptions {
+            use_ir_lowering: true,
+            ..BuildOptions::new(Optimization::Speed)
+        };
+        mode.function_backend
+            .insert("choose".into(), segel_native::Backend::Llvm);
+        compare_shared(source, vec![mode]);
+    }
 }
 
 #[test]

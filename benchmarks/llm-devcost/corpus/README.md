@@ -1,6 +1,6 @@
 # Verified Segel corpus
 
-This dataset contains 23 training records and three separate evaluation
+This dataset contains 24 training records and three separate evaluation
 records. Training includes source programs, rejected programs paired with
 repairs, and a typed construction trace. The evaluation files originate in
 the public repository. Their exposure during model pretraining is unknown.
@@ -9,7 +9,7 @@ the public repository. Their exposure during model pretraining is unknown.
 | --- | ---: | --- |
 | [`train.jsonl`](train.jsonl) | 10 | Verified programs, diagnostics, corrections, and a typed hole transaction |
 | [`train-glm-systems.jsonl`](train-glm-systems.jsonl) | 3 | Independently checked model examples for allocation, disjoint views, and contextual enums |
-| [`train-systems-repairs.jsonl`](train-systems-repairs.jsonl) | 10 | Diagnostic and repair pairs for integer conversions, shadowing, conditional values, borrowing, moves, contracts, enum construction, release, and endian access |
+| [`train-systems-repairs.jsonl`](train-systems-repairs.jsonl) | 11 | Diagnostic and repair pairs for integer conversions, shadowing, conditional values, borrowing, moves, contracts, enum construction and matching, release, and endian access |
 | [`evaluation.jsonl`](evaluation.jsonl) | 3 | Separate reference programs and an array-length repair |
 
 The trusted exporter checks stable diagnostic codes and verifies repaired

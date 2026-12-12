@@ -1,0 +1,53 @@
+{
+  "trace": "glm-53-flash-application-seven-bit-widening-low.json",
+  "trace_sha256": "e1573b66a259e89cf25f7a23532294b224614de44075e5f35e0a8c000a095314",
+  "edit": 1,
+  "compiler_sha256": "9c22330229662fbffce6f3d9c7e00fc4f2a3142805a191dff41ad859ab86b0e3",
+  "insert_before": "            .Err(_) => { return 1; },\n        }",
+  "insertion": "            .Ok(_) => { return 1; },\n",
+  "verification": {
+    "build": {
+      "status": 0,
+      "timed_out": false,
+      "wall_ns": 36423012,
+      "cpu_seconds": 0.003993,
+      "max_rss_kib": 20556,
+      "output": ""
+    },
+    "root_bytes": 981,
+    "holdouts": [
+      {
+        "passed": true,
+        "status": 0,
+        "actual": "ffffffff6f000000ffffffffffffffff71300000ffffffffffffffffffffffff4d620000ffffffff53620000ffffffffffffffff2b180000ffffffffffffffffcb610000ffffffffffffffff2d010000ffffffffffffffff2f21000047780000ffffffff31790000ffffffffffffffffffffffffffffffffffffffff2772000015130000ffffffff71500000ffffffffffffffff4d150000fb480000ffffffffffffffffbd390000ffffffffc3560000f1690000ffffffffffffffffffffffff",
+        "expected": "ffffffff6f000000ffffffffffffffff71300000ffffffffffffffffffffffff4d620000ffffffff53620000ffffffffffffffff2b180000ffffffffffffffffcb610000ffffffffffffffff2d010000ffffffffffffffff2f21000047780000ffffffff31790000ffffffffffffffffffffffffffffffffffffffff2772000015130000ffffffff71500000ffffffffffffffff4d150000fb480000ffffffffffffffffbd390000ffffffffc3560000f1690000ffffffffffffffffffffffff",
+        "wall_ns": 11699348
+      },
+      {
+        "passed": true,
+        "status": 0,
+        "actual": "",
+        "expected": "",
+        "wall_ns": 5709179
+      },
+      {
+        "passed": true,
+        "status": 1,
+        "actual": "ffffffff6f000000",
+        "expected": "ffffffff6f000000",
+        "wall_ns": 10436050
+      }
+    ],
+    "executable_sha256": "daa20928013a765bd56b1b07ff25e6a98483befb53e400f2b3a6683b80364924",
+    "executable_bytes": 9368,
+    "bounded_stack": {
+      "stack_kib": 512,
+      "records": 65536,
+      "expected_bytes": 262144,
+      "passed": true,
+      "status": 0,
+      "actual_bytes": 262144,
+      "wall_ns": 55867224
+    }
+  }
+}
