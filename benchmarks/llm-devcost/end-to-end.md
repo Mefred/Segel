@@ -338,7 +338,7 @@ deadline without submitting an edit. This block provides no validated
 follow-up and no complete reasoning counts.
 [Tagged-counter trace](results/glm-53-flash-application-tagged-followup-low.json)
 
-### Local small-model VM maintenance
+### Local small-model maintenance and record generation
 
 Qwen2.5-Coder 3B repeated the existing byte-splice maintenance task with
 the same model digest, first prompts, example, two-attempt limit, and
@@ -363,6 +363,17 @@ development-cost improvement on this task. The sample cannot support
 a general comparison with Rust or with the hosted experiments.
 [Historical VM screen](results/qwen25-coder-3b-vm-example.json) ·
 [Current VM screen](results/qwen25-coder-3b-vm-current-surface.json)
+
+On two independent packed-record tasks, the same local model validated
+Segel's segment-window implementation on its first attempt. Rust validated neither
+task. Both languages exhausted the 128-token output allowance on their
+polynomial-update submissions. That task leaves language learnability
+and the generation budget confounded. DeepSeek-Coder 1.3B validated neither
+language in one matched segment-window block.
+[Packed-record Qwen screen](results/qwen25-coder-3b-records-current-surface.json) ·
+[DeepSeek screen](results/deepseek-coder-1-3b-records-current-surface.json)
+
+### Hosted authoring and maintenance
 
 In the first recorded autonomous maintenance block, both lanes timed out
 at 160 seconds. Both generated correct code for network bias, but the
