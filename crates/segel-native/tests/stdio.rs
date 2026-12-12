@@ -30,6 +30,102 @@ fn example() -> Module {
     check_project_with_streams(&units, "app", &STREAMS).unwrap()
 }
 
+#[test]
+fn stream_helpers_preserve_partial_transfers_and_no_progress() {
+    let source = r#"
+        use stream::read_up_to;
+        use stream::write_all;
+        fn main(input: &mut host::Reader, output: &mut host::Writer) -> i32 effects(io) {
+            var bytes = [0u8; 3];
+            match (read_up_to(input, &mut bytes[0..0])) {
+                .Ok(count) => { assert(count == 0); },
+                .Err(_) => { return 1; },
+            }
+            match (read_up_to(input, &mut bytes)) {
+                .Ok(count) => { assert(count == 2); },
+                .Err(_) => { return 2; },
+            }
+            assert(bytes[2] == 0);
+            match (write_all(output, &bytes[0..0])) {
+                .Ok(_) => {},
+                .Err(_) => { return 3; },
+            }
+            return match (write_all(output, &bytes[0..2])) {
+                .Ok(_) => 0,
+                .Err(error) => write_error(error),
+            };
+        }
+        fn write_error(error: host::IoError) -> i32 {
+            if (error == .WouldBlock) return 4;
+            return 5;
+        }
+    "#;
+    let units = [
+        ProjectSource {
+            module: "app",
+            source,
+        },
+        ProjectSource {
+            module: "stream",
+            source: include_str!("../../../stdlib/stream.sg"),
+        },
+    ];
+    let module = check_project_with_streams(&units, "app", &STREAMS).unwrap();
+    let entry = module.entry().unwrap();
+    for stops in [false, true] {
+        let script = || {
+            let mut events = VecDeque::from([
+                Event::Read(3, Err(IoError::Interrupted)),
+                Event::Read(3, Ok(vec![b'a'])),
+                Event::Read(2, Ok(vec![b'b'])),
+                Event::Read(1, Ok(Vec::new())),
+                Event::Write(b"ab", Err(IoError::Interrupted)),
+                Event::Write(b"ab", Ok(1)),
+            ]);
+            events.push_back(Event::Write(b"b", Ok(usize::from(!stops))));
+            Script(events)
+        };
+        let expected = if stops { 4 } else { 0 };
+        let mut host = script();
+        assert_eq!(
+            evaluate_hosted(
+                module.program(),
+                entry,
+                &STREAMS,
+                &mut host,
+                Limits::default()
+            ),
+            Ok(Value::Int(Type::I32, expected as u64))
+        );
+        assert!(host.0.is_empty());
+        let ir = segel_native::lower_to_ir(&module).unwrap();
+        let interpreter = Interpreter::new(ir, 2_000_000, 256);
+        let mut host = script();
+        let (run, _) = interpreter.invoke_hosted(
+            entry,
+            STREAMS.into_iter().map(Input::Capability).collect(),
+            &mut host,
+            None,
+        );
+        assert_eq!(run.result, ExecResult::Return(RuntimeValue::I32(expected)));
+        assert!(host.0.is_empty());
+    }
+    let directory = tempfile::tempdir().unwrap();
+    let binary = directory.path().join("stream");
+    for profile in profiles(Some("stream::write_all")) {
+        executable_with_options(&module, profile, &binary).unwrap();
+        let mut child = Command::new(&binary)
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .spawn()
+            .unwrap();
+        child.stdin.take().unwrap().write_all(b"ab").unwrap();
+        let output = child.wait_with_output().unwrap();
+        assert!(output.status.success());
+        assert_eq!(output.stdout, b"ab");
+    }
+}
+
 fn profiles(island: Option<&str>) -> Vec<BuildOptions> {
     let mut modes = Vec::new();
     for optimization in [Optimization::None, Optimization::Speed] {

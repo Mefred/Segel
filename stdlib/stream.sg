@@ -1,0 +1,36 @@
+// Fill a buffer or reach EOF. The returned count includes all bytes read.
+pub fn read_up_to(input: &mut host::Reader, bytes: &mut [u8])
+    -> Result<usize, host::IoError> effects(io) {
+    var used: usize = 0;
+    let limit = bytes.len;
+    while (used < limit) {
+        match (host::read(input, &mut *bytes[used..limit])) {
+            .Ok(count) => {
+                if (count == 0) return .Ok(used);
+                used += count;
+            },
+            .Err(error) => {
+                if (error == .Interrupted) continue;
+                return .Err(error);
+            },
+        }
+    }
+    return .Ok(used);
+}
+
+// Write the full slice. The host reports a non-empty zero-byte write as WouldBlock.
+pub fn write_all(output: &mut host::Writer, bytes: &[u8])
+    -> Result<(), host::IoError> effects(io) {
+    var sent: usize = 0;
+    let limit = bytes.len;
+    while (sent < limit) {
+        match (host::write(output, &*bytes[sent..limit])) {
+            .Ok(count) => { sent += count; },
+            .Err(error) => {
+                if (error == .Interrupted) continue;
+                return .Err(error);
+            },
+        }
+    }
+    return .Ok(());
+}

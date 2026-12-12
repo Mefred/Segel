@@ -15,6 +15,21 @@ Zig documents a convention of passing allocator functionality explicitly. Rust s
 
 ## Components and dependencies
 
+The [stream module](../stdlib/stream.sg) is a source library for hosted
+projects. Add it to the project manifest as `stream`. Its
+`read_up_to(input, &mut buffer)` fills caller storage or returns the
+number of bytes read at EOF. The count distinguishes clean EOF from a
+truncated fixed-size record. `write_all(output, &buffer)` completes
+partial writes. Both retry interruptions, propagate other errors, and
+skip empty buffers. Buffer contents and transferred output reflect any
+completed progress on error. These helpers take explicit stream
+capabilities, declare `effects(io)`, and allocate no heap storage.
+Rust's `Read::read_exact` reports a short read as `UnexpectedEof`,
+and `Write::write_all` reports a non-empty zero-byte write as
+`WriteZero`. Segel's host maps the latter to `WouldBlock`.
+[Rust Read](https://doc.rust-lang.org/std/io/trait.Read.html#method.read_exact) ·
+[Rust Write](https://doc.rust-lang.org/std/io/trait.Write.html#method.write_all)
+
 - **Core.** Fixed-size layout values, arrays, bounded views, checked integer operations and explicit wrapping intrinsics, tagged results, pure parsing and byte algorithms, and operations that write into caller-provided storage. Provide a tiny reviewed target ABI for traps and compiler-required low-level helpers. Inspect linked imports and relocations for unexpected dependencies, math helpers, initialization code, or allocator or scheduler symbols.
 - **Hosted adapter.** Trusted startup handles process entry and supplies only the resources configured for that program. Thin target-specific wrappers implement operations on explicit authority handles, translate partial I/O and stable error classes, and prevent raw handles from crossing into safe code. Ordinary core code stays independent of process environment, clocks, filesystem, randomness and networking. Expose those services selectively in future milestones. A trap terminates without unwinding. Recoverable failures return tagged results. Final I/O such as delivering buffered output or recording a close error belongs to an explicit fallible operation.
 - **Storage extension.** Start with caller buffers, then add fixed-capacity containers and fallible owned buffers with visible capacity, allocation, and growth. Choose trustworthy deallocation metadata that lives with owned storage and cannot grant general allocation authority. Require checks for allocation size, alignment, initialization, and overflow before calling the provider. A failed reserve leaves the original buffer intact. Calls that can reallocate take exclusive access to the owner. Preserve visible failures and budget charges when optimizing a reserve. Delay arenas requiring reference storage or returned borrows until type-system support or safe bounded-handle APIs exist. See [memory design](memory-efficiency.md).
