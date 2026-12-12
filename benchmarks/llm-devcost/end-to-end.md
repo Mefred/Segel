@@ -138,6 +138,37 @@ provider latency from reasoning or language difficulty.
 [Hosted profile](project_hosted.py) ·
 [Raw default-effort pair](results/glm-53-flash-project-application-stream-default.json)
 
+### Model-written signed-center applications
+
+The low-effort pair produced complete Rust and Segel implementations.
+Both programs passed the visible cases and, on an independent rebuild of
+the exact accepted source, the 48 held-out records, empty input, and a
+truncated record. The original runner marked both unsolved because
+its parent process looked for an executable at the wrong path. The
+raw trace retains those statuses. The corrected parent path is
+tested through the same tool subprocess transport.
+
+| Language | Elapsed | Input | Output | Reasoning | Full-file edits |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Rust | 131.40 s | 4,229 | 183 | 736 | 2 |
+| Segel | 129.84 s | 14,984 | 703 | 4,268 | 6 |
+
+Segel's accepted code used type-inferred signed endian loads and
+stores, checked `core::abs`, and the reusable stream helpers. Its
+first edits tried `loop` and bare `if` conditions. The final edit
+used recursion to process the stream. Both exact candidates processed
+all 65,536 possible records across eight separate runs. On one stream
+with a 512 KiB stack, Rust wrote all 262,144 expected bytes. The
+recursive Segel program terminated after writing 64,956 bytes.
+The original application oracle therefore validates record behavior
+and truncation, with the more demanding stack case remaining a
+failure for the model's Segel implementation. This pair changed both
+the record format and the reasoning setting relative to the
+default-effort application pair.
+[Raw low-effort pair](results/glm-53-flash-project-application-numeric-low.json) ·
+[Independent replay](results/project-application-numeric-low-replay.json) ·
+[Exhaustive and bounded-stack probes](results/project-application-numeric-low-stress.json)
+
 In the first recorded autonomous maintenance block, both lanes timed out
 at 160 seconds. Both generated correct code for network bias, but the
 edit tools wrapped the returned declarations in a second function body.

@@ -1,0 +1,135 @@
+{
+  "trace_sha256": "b309496b81df6781ce88e9618f9f54402625ea16719a4c38b8836bd6a47ae356",
+  "compiler": {
+    "segel-compressed-native": "96017c582d6157bf3c1dd23117cf9d9da9a79bc2f2c00813433b17354e6f0705",
+    "stream.sg": "379a7ede6c096352f9c05dfbbe3e85fd2f0c1640cc87c34381a61429e5ee18bf",
+    "project_hosted.py": "6200bdde9b8a7366b86c1431886c91ffe66cadb6cf55d075100b1cf46a6880c6",
+    "project_agent.py": "508db2325680731fae4acf41eaf128cb7e54cb3b5d85fccd150fa03347701323",
+    "project_maintenance.py": "09ef9f713ef67e008a32439602f4d2d05ab536fceadea185eb7514d0247a61a3",
+    "opencode_provider.py": "6f141e4f50e2c089f88e4415b3efbfbd615d92937a0a65642bdba933b8c41293"
+  },
+  "records": 65536,
+  "stack_bytes": 524288,
+  "lanes": {
+    "rust-tools": {
+      "binary_sha256": "d727cbb6dc1535be6e4914731ab02d9132aea72fb41cb6b7104006f2fc67f8fc",
+      "build": {
+        "status": 0,
+        "timed_out": false,
+        "wall_ns": 99102150,
+        "cpu_seconds": 0.002604,
+        "max_rss_kib": 31636,
+        "output": ""
+      },
+      "exhaustive_batches": [
+        {
+          "passed": true,
+          "status": 0,
+          "wall_ns": 5482311
+        },
+        {
+          "passed": true,
+          "status": 0,
+          "wall_ns": 4802737
+        },
+        {
+          "passed": true,
+          "status": 0,
+          "wall_ns": 9980146
+        },
+        {
+          "passed": true,
+          "status": 0,
+          "wall_ns": 9464090
+        },
+        {
+          "passed": true,
+          "status": 0,
+          "wall_ns": 5006944
+        },
+        {
+          "passed": true,
+          "status": 0,
+          "wall_ns": 4849698
+        },
+        {
+          "passed": true,
+          "status": 0,
+          "wall_ns": 4916258
+        },
+        {
+          "passed": true,
+          "status": 0,
+          "wall_ns": 4763617
+        }
+      ],
+      "one_stream_with_bounded_stack": {
+        "passed": true,
+        "status": 0,
+        "actual_bytes": 262144,
+        "expected_bytes": 262144,
+        "wall_ns": 6482427
+      }
+    },
+    "segel-mcp": {
+      "binary_sha256": "e51eba0126ffa3e47ba0d93d914c6255532ea484f298efa753676c2aa11c833e",
+      "build": {
+        "status": 0,
+        "timed_out": false,
+        "wall_ns": 22589183,
+        "cpu_seconds": 0.0025659999999999997,
+        "max_rss_kib": 36636,
+        "output": ""
+      },
+      "exhaustive_batches": [
+        {
+          "passed": true,
+          "status": 0,
+          "wall_ns": 10017583
+        },
+        {
+          "passed": true,
+          "status": 0,
+          "wall_ns": 9022950
+        },
+        {
+          "passed": true,
+          "status": 0,
+          "wall_ns": 8991435
+        },
+        {
+          "passed": true,
+          "status": 0,
+          "wall_ns": 9948293
+        },
+        {
+          "passed": true,
+          "status": 0,
+          "wall_ns": 9010012
+        },
+        {
+          "passed": true,
+          "status": 0,
+          "wall_ns": 9532473
+        },
+        {
+          "passed": true,
+          "status": 0,
+          "wall_ns": 9377989
+        },
+        {
+          "passed": true,
+          "status": 0,
+          "wall_ns": 9068960
+        }
+      ],
+      "one_stream_with_bounded_stack": {
+        "passed": false,
+        "status": 139,
+        "actual_bytes": 64956,
+        "expected_bytes": 262144,
+        "wall_ns": 59412606
+      }
+    }
+  }
+}
