@@ -154,6 +154,24 @@ observed result for a scalar mismatch. The Rust lane captures the
 observed value with a bounded native probe. Segel uses its IR test
 result. Hosted measurements are needed to quantify the effect on cost.
 
+One interleaved hosted network-bias block validated all four variants.
+Both bundled lanes completed with one edit and one context call.
+
+| Workflow | Elapsed | Reported input | Reported output | Reported reasoning | Tool calls |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Rust named | 46.69 s | 9,020 | 758 | 1,776 | 8 |
+| Rust bundled | 17.38 s | 2,429 | 354 | 620 | 2 |
+| Segel named | 26.64 s | 4,932 | 462 | 947 | 4 |
+| Segel bundled | 19.78 s | 2,525 | 453 | 629 | 2 |
+
+Segel's bundled run used 34% fewer reported reasoning tokens and took
+26% less time than its named run. Bundled Rust finished faster. The
+named Rust agent first used signed saturation and repaired the edit
+after receiving the observed `-500`. This is a single repetition on the
+task that exposed the original failures. Variant effects and model
+sampling variation remain confounded.
+[Raw authoring block](results/glm-53-flash-project-bundled-first.json)
+
 OpenCode's Agent Client Protocol supports separate sessions inside a
 persistent process. The existing offline probe measured median cold
 initialization and session setup of 287 ms and 409 ms, respectively, and
@@ -165,11 +183,14 @@ unfinished final step are unavailable in the captured CLI events.
 [OpenCode ACP documentation](https://opencode.ai/docs/cli/acp/) ·
 [Offline startup samples](results/opencode-2.5.1-acp-startup.json)
 
-The current harness runs independent changes starting at the same
-initial project state. A longitudinal comparison should keep the
-accepted native artifact and development state across changes, record
-carried context separately, and continue from comparable validated
-revisions in both languages.
+The follow-up runner reopens the accepted two-module Rust and Segel
+projects from the bundled maintenance block, rebuilds them, and
+rechecks the original native holdouts before starting a signed-center
+change. Each lane starts a fresh model session and a fresh compiler
+process from the previous accepted sources. The hosted driver is
+provided in both stages. The follow-up measures continuity of
+project state with fresh compiler state and model conversation.
+[Follow-up runner](project_followup.py)
 
 ## Reproduce and resume
 
@@ -211,6 +232,17 @@ python3 benchmarks/llm-devcost/project_authoring.py \
 Use `--bundled` and a fresh checkpoint to compare named and bundled
 authoring. Both variants use the same compiler binary and failure witness
 format in that comparison.
+
+Use the original candidate compiler to continue from the accepted
+maintenance projects. Omitting `--opencode` prepares and independently
+validates the restored projects without running a model.
+
+```sh
+python3 benchmarks/llm-devcost/project_followup.py \
+  --segel /tmp/segel-contextual-result --opencode "$(command -v opencode)" \
+  --trace benchmarks/llm-devcost/results/glm-53-flash-project-bundled-first.json \
+  --out /tmp/segel-project-followup.json
+```
 
 Use `maintenance_summary.py REPORT.json` for balanced and all-recorded
 totals, observed token usage, tool actions, and local timings. Hosted
