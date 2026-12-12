@@ -483,6 +483,15 @@ wire layout, producing 513 where input `[1, 2]` required 257.
 [Local maintenance trace](results/qwen-3b-multi-module-seven-bit.json) ·
 [Named transaction replay](results/qwen-3b-multi-module-source-replay.json)
 
+Applying the same JSON schema to each lane produced decodable envelopes
+on all six requests. None validated. Rust reached a failed visible case
+and then an invalid numeric conversion. Segel source reached two failed
+visible cases. The statement lane still supplied declarations where the
+workflow expected statements. Constraining the outer representation
+removed one failure category while leaving the implementation problems
+observable.
+[Constrained envelope comparison](results/qwen-3b-multi-module-seven-bit-schema.json)
+
 ### Hosted authoring and maintenance
 
 In the first recorded autonomous maintenance block, both lanes timed out
