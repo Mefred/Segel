@@ -766,6 +766,10 @@
           {
             "type": "identifier",
             "named": true
+          },
+          {
+            "type": "wildcard_pattern",
+            "named": true
           }
         ]
       },
@@ -1383,7 +1387,23 @@
       "required": false,
       "types": [
         {
+          "type": "boolean_literal",
+          "named": true
+        },
+        {
+          "type": "byte_literal",
+          "named": true
+        },
+        {
           "type": "identifier",
+          "named": true
+        },
+        {
+          "type": "integer_literal",
+          "named": true
+        },
+        {
+          "type": "typed_integer_literal",
           "named": true
         },
         {
