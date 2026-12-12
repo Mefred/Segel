@@ -5,6 +5,7 @@ from collections import defaultdict
 import json
 from pathlib import Path
 import random
+import statistics
 
 
 def costs(row):
@@ -62,11 +63,30 @@ def compare(results, baseline, lane, metric):
     return answer
 
 
+def replay_summary(report):
+    totals = {}
+    for lane in report["metadata"]["lanes"]:
+        rows = [block["lanes"][lane] for block in report["results"]]
+        local = [sum(stage["wall_ns"] for stage in row["stages"]) for row in rows]
+        total = [work + row["native_holdout_ns"] for work, row in zip(local, rows)]
+        totals[lane] = total
+        print(f"{lane}: {len(rows)} correct holdouts, median {statistics.median(local) / 1e6:.3f} ms "
+              f"for edit and feedback, {statistics.median(total) / 1e6:.2f} ms through native holdout")
+    rust, segel = totals["rust-incremental"], totals["segel-session"]
+    deltas = [(a - b) / 1e6 for a, b in zip(rust, segel)]
+    print(f"Segel faster in {sum(delta > 0 for delta in deltas)}/{len(deltas)} pairs. "
+          f"Paired median saving {statistics.median(deltas):.2f} ms "
+          f"(range {min(deltas):.2f}–{max(deltas):.2f} ms).")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("report", type=Path)
     args = parser.parse_args()
     report = json.loads(args.report.read_text())
+    if report["results"] and "lanes" in report["results"][0]:
+        replay_summary(report)
+        return
     metadata = report["metadata"]
     interruptions = defaultdict(float)
     for row in report.get("interruptions", ()):

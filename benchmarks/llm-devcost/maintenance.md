@@ -34,7 +34,8 @@ Every lane caught the failed edit and passed every corrected holdout.
 Columns are medians over blocks. The total column is the median of
 per-block totals. After setup, the persistent Segel session was faster
 in all 30 pairs against incremental Rust and reduced the median time
-for the scripted repair and native validation by 87%. The result
+for the scripted repair and native validation by 87%. The paired
+median saving was 196.39 ms, with a range of 183.39–220.27 ms. The result
 includes context queries, edits, error feedback, and native validation.
 It measures local development work under fixed edits. The fixture is
 small, and it supplies no estimate of model inference or sustained
@@ -47,6 +48,7 @@ stages inside Bubblewrap and shows the same ordering.
 cargo build --release --locked -p segel
 python3 benchmarks/llm-devcost/maintenance_replay.py --segel target/release/segel \
   --repeats 6 --cpu 8 --direct-trusted --out /tmp/segel-maintenance-replay.json
+python3 benchmarks/llm-devcost/maintenance_summary.py /tmp/segel-maintenance-replay.json
 ```
 
 ## Hosted comparison
@@ -88,6 +90,23 @@ reductions with incomplete usage remain descriptive. The isolated
 model settings and prompts are part of the measurement. The hosted
 comparison and the scripted validation comparison measure different
 costs.
+
+### First hosted pairs
+
+The first two paired tasks produced these results, including one recorded
+85-second timeout in the Segel statement lane.
+
+| Workflow | Validated | Total development time |
+| --- | ---: | ---: |
+| Rust source | 2 / 2 | 114.89 s |
+| Structured Rust bodies | 2 / 2 | 71.95 s |
+| Segel source | 2 / 2 | 126.39 s |
+| Segel statements and persistent IR | 1 / 2 | 141.81 s |
+
+These two pairs leave the total hosted development advantage unproven.
+The model reported no usage for the timed-out request. The same schedule
+continues from the live checkpoint.
+[First two pairs and provider logs](results/glm-53-flash-project-maintenance-first-pairs.json)
 
 ## Native execution
 
