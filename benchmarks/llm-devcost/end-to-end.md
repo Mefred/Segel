@@ -60,29 +60,27 @@ hosted alias and run, with only one repetition per task so far.
    traces give little basis for a compiler optimization aimed at
    hosted elapsed time.
 
-### Latest balanced checkpoint
+### Resumed controlled checkpoint
 
-The next pause left six balanced blocks and one incomplete block.
-The incomplete signed-center block contains a recorded Rust-body
-timeout. It stays in the raw report and is counted in all-recorded
-totals. The table uses the same six balanced blocks in all four lanes.
+The archived resume contains 33 trials. The table uses the eight
+balanced blocks. The raw report also retains the lone completed trial
+in the ninth block. The earlier signed-center Rust-body timeout remains
+in the balanced totals. [Resumed checkpoint](results/glm-53-flash-project-maintenance-resumed.json)
 
 | Workflow | Validated | Total elapsed | Elapsed per validated task |
 | --- | ---: | ---: | ---: |
-| Rust source | 5 / 6 | 287.11 s | 57.42 s |
-| Rust bodies | 4 / 6 | 305.31 s | 76.33 s |
-| Segel source | 5 / 6 | 410.29 s | 82.06 s |
-| Segel statements and persistent IR | 3 / 6 | 376.71 s | 125.57 s |
+| Rust source | 7 / 8 | 317.98 s | 45.43 s |
+| Rust bodies | 5 / 8 | 402.04 s | 80.41 s |
+| Segel source | 7 / 8 | 465.63 s | 66.52 s |
+| Segel statements and persistent IR | 5 / 8 | 477.96 s | 95.59 s |
 
 The added network-bias block exposed a specific repair failure.
 Structured Rust used signed `i32::saturating_sub(500)` to implement
 a floor at zero. The visible check reported that `decode(0, 0)`
 should return zero. The second answer kept the same subtraction and
 failed that check again. The Segel source lane also used a repair
-request in that block and eventually validated. A matched feedback
-ablation could test whether including the observed negative value
-helps the model repair this mistake. The frozen prompts and
-feedback stay the same for this baseline.
+request in that block and eventually validated. The frozen baseline
+uses its original feedback in every repetition.
 
 The first Segel source response in that block used a local named
 `result`. Its algorithm passed after a model repair that changed the
@@ -124,6 +122,10 @@ Rust and 320.01 seconds for Segel, including all three timeouts. The
 successful Rust trial reported 7,681 reasoning tokens. Usage from
 unfinished steps is unavailable. Segel had no validated application
 to carry forward into a matched longitudinal run.
+The Rust tool server spent 233 ms in recorded calls. OpenCode emitted
+the accepted edit roughly 142 seconds after starting the step that
+followed context retrieval. The step interval includes inference
+and provider or framework delays.
 [Raw application results](results/glm-53-flash-project-application-frozen.json)
 
 In the first recorded autonomous maintenance block, both lanes timed out
