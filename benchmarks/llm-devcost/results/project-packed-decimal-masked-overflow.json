@@ -1,0 +1,981 @@
+{
+  "platform": "Linux-7.2.11-arch1-1-x86_64-with-glibc2.44",
+  "cpu": 0,
+  "iterations": 1000000,
+  "trace_sha256": "fc14acd09922b0aa9875b6e237f032dfad393772b603261379fe6a46f1911b2b",
+  "compiler_sha256": {
+    "shared-before": "621ad8cff9242830481420d26b0b8fc7d3d61d503ccbd0d5314dbfd1c69a7ffc",
+    "shared-after": "12467e74f387efff88628d50218df333141af81474abd19060913ccf09ae7b95",
+    "llvm-island": "12467e74f387efff88628d50218df333141af81474abd19060913ccf09ae7b95"
+  },
+  "rustc": "rustc 1.99.0 (b940084d7 2026-09-28)",
+  "checksum": 1214873471,
+  "candidates": {
+    "shared-after": {
+      "warmup": {
+        "passed": true,
+        "status": 0,
+        "wall_ns": 3647976,
+        "sandbox_wall_ns": 30746330
+      },
+      "peak_rss_kib": 8,
+      "overflow_branches": 1,
+      "stripped_bytes": 4984
+    },
+    "rust-source": {
+      "warmup": {
+        "passed": true,
+        "status": 0,
+        "wall_ns": 1734991,
+        "sandbox_wall_ns": 29543846
+      },
+      "peak_rss_kib": 2160,
+      "stripped_bytes": 332792
+    },
+    "llvm-island": {
+      "warmup": {
+        "passed": true,
+        "status": 0,
+        "wall_ns": 1880041,
+        "sandbox_wall_ns": 29077865
+      },
+      "peak_rss_kib": 8,
+      "overflow_branches": 0,
+      "stripped_bytes": 8528
+    },
+    "shared-before": {
+      "warmup": {
+        "passed": true,
+        "status": 0,
+        "wall_ns": 3525053,
+        "sandbox_wall_ns": 31665686
+      },
+      "peak_rss_kib": 16,
+      "overflow_branches": 7,
+      "stripped_bytes": 5248
+    }
+  },
+  "build_samples": [
+    {
+      "llvm-island": {
+        "build": {
+          "status": 0,
+          "timed_out": false,
+          "wall_ns": 31957971,
+          "cpu_seconds": 0.001215,
+          "max_rss_kib": 26272,
+          "output": ""
+        },
+        "bytes": 9120,
+        "sha256": "ff81fa1b07de5e7dbfea36e0fcc686b9c59a15395a4496d56f2851791ea59ef8"
+      },
+      "shared-after": {
+        "build": {
+          "status": 0,
+          "timed_out": false,
+          "wall_ns": 12999557,
+          "cpu_seconds": 0.001326,
+          "max_rss_kib": 26272,
+          "output": ""
+        },
+        "bytes": 5656,
+        "sha256": "7e68449cc54de0b139ab3909a09275fd61b320680a9566f9038d26eddf57650b"
+      },
+      "shared-before": {
+        "build": {
+          "status": 0,
+          "timed_out": false,
+          "wall_ns": 13017877,
+          "cpu_seconds": 0.001339,
+          "max_rss_kib": 26272,
+          "output": ""
+        },
+        "bytes": 5920,
+        "sha256": "5c24d76b3593bd19b604e2692ad81c9a1fdebbab5ca00a640c7781f705029b1c"
+      },
+      "rust-source": {
+        "build": {
+          "status": 0,
+          "timed_out": false,
+          "wall_ns": 53374624,
+          "cpu_seconds": 0.00139,
+          "max_rss_kib": 26272,
+          "output": ""
+        },
+        "bytes": 4530200,
+        "sha256": "f703f94bf261c11d930719fa2667ec83ec43a4f5275d15109a0d99c261e25ab3"
+      }
+    },
+    {
+      "rust-source": {
+        "build": {
+          "status": 0,
+          "timed_out": false,
+          "wall_ns": 51460966,
+          "cpu_seconds": 0.0014119999999999998,
+          "max_rss_kib": 26272,
+          "output": ""
+        },
+        "bytes": 4530200,
+        "sha256": "f703f94bf261c11d930719fa2667ec83ec43a4f5275d15109a0d99c261e25ab3"
+      },
+      "shared-after": {
+        "build": {
+          "status": 0,
+          "timed_out": false,
+          "wall_ns": 13011547,
+          "cpu_seconds": 0.0013989999999999999,
+          "max_rss_kib": 26272,
+          "output": ""
+        },
+        "bytes": 5656,
+        "sha256": "7e68449cc54de0b139ab3909a09275fd61b320680a9566f9038d26eddf57650b"
+      },
+      "shared-before": {
+        "build": {
+          "status": 0,
+          "timed_out": false,
+          "wall_ns": 12838197,
+          "cpu_seconds": 0.001281,
+          "max_rss_kib": 26272,
+          "output": ""
+        },
+        "bytes": 5920,
+        "sha256": "5c24d76b3593bd19b604e2692ad81c9a1fdebbab5ca00a640c7781f705029b1c"
+      },
+      "llvm-island": {
+        "build": {
+          "status": 0,
+          "timed_out": false,
+          "wall_ns": 31933851,
+          "cpu_seconds": 0.001331,
+          "max_rss_kib": 26272,
+          "output": ""
+        },
+        "bytes": 9120,
+        "sha256": "ff81fa1b07de5e7dbfea36e0fcc686b9c59a15395a4496d56f2851791ea59ef8"
+      }
+    },
+    {
+      "rust-source": {
+        "build": {
+          "status": 0,
+          "timed_out": false,
+          "wall_ns": 52038975,
+          "cpu_seconds": 0.0013369999999999999,
+          "max_rss_kib": 26272,
+          "output": ""
+        },
+        "bytes": 4530200,
+        "sha256": "f703f94bf261c11d930719fa2667ec83ec43a4f5275d15109a0d99c261e25ab3"
+      },
+      "shared-after": {
+        "build": {
+          "status": 0,
+          "timed_out": false,
+          "wall_ns": 13422591,
+          "cpu_seconds": 0.0013989999999999999,
+          "max_rss_kib": 26272,
+          "output": ""
+        },
+        "bytes": 5656,
+        "sha256": "7e68449cc54de0b139ab3909a09275fd61b320680a9566f9038d26eddf57650b"
+      },
+      "shared-before": {
+        "build": {
+          "status": 0,
+          "timed_out": false,
+          "wall_ns": 13596501,
+          "cpu_seconds": 0.0016129999999999999,
+          "max_rss_kib": 26272,
+          "output": ""
+        },
+        "bytes": 5920,
+        "sha256": "5c24d76b3593bd19b604e2692ad81c9a1fdebbab5ca00a640c7781f705029b1c"
+      },
+      "llvm-island": {
+        "build": {
+          "status": 0,
+          "timed_out": false,
+          "wall_ns": 31545840,
+          "cpu_seconds": 0.001414,
+          "max_rss_kib": 26272,
+          "output": ""
+        },
+        "bytes": 9120,
+        "sha256": "ff81fa1b07de5e7dbfea36e0fcc686b9c59a15395a4496d56f2851791ea59ef8"
+      }
+    },
+    {
+      "shared-before": {
+        "build": {
+          "status": 0,
+          "timed_out": false,
+          "wall_ns": 12950232,
+          "cpu_seconds": 0.0013809999999999998,
+          "max_rss_kib": 26272,
+          "output": ""
+        },
+        "bytes": 5920,
+        "sha256": "5c24d76b3593bd19b604e2692ad81c9a1fdebbab5ca00a640c7781f705029b1c"
+      },
+      "shared-after": {
+        "build": {
+          "status": 0,
+          "timed_out": false,
+          "wall_ns": 12983754,
+          "cpu_seconds": 0.0013289999999999999,
+          "max_rss_kib": 26272,
+          "output": ""
+        },
+        "bytes": 5656,
+        "sha256": "7e68449cc54de0b139ab3909a09275fd61b320680a9566f9038d26eddf57650b"
+      },
+      "rust-source": {
+        "build": {
+          "status": 0,
+          "timed_out": false,
+          "wall_ns": 52369907,
+          "cpu_seconds": 0.0012879999999999999,
+          "max_rss_kib": 26272,
+          "output": ""
+        },
+        "bytes": 4530200,
+        "sha256": "f703f94bf261c11d930719fa2667ec83ec43a4f5275d15109a0d99c261e25ab3"
+      },
+      "llvm-island": {
+        "build": {
+          "status": 0,
+          "timed_out": false,
+          "wall_ns": 32111799,
+          "cpu_seconds": 0.001436,
+          "max_rss_kib": 26272,
+          "output": ""
+        },
+        "bytes": 9120,
+        "sha256": "ff81fa1b07de5e7dbfea36e0fcc686b9c59a15395a4496d56f2851791ea59ef8"
+      }
+    },
+    {
+      "llvm-island": {
+        "build": {
+          "status": 0,
+          "timed_out": false,
+          "wall_ns": 32759843,
+          "cpu_seconds": 0.001326,
+          "max_rss_kib": 26272,
+          "output": ""
+        },
+        "bytes": 9120,
+        "sha256": "ff81fa1b07de5e7dbfea36e0fcc686b9c59a15395a4496d56f2851791ea59ef8"
+      },
+      "rust-source": {
+        "build": {
+          "status": 0,
+          "timed_out": false,
+          "wall_ns": 52367729,
+          "cpu_seconds": 0.001455,
+          "max_rss_kib": 26272,
+          "output": ""
+        },
+        "bytes": 4530200,
+        "sha256": "f703f94bf261c11d930719fa2667ec83ec43a4f5275d15109a0d99c261e25ab3"
+      },
+      "shared-before": {
+        "build": {
+          "status": 0,
+          "timed_out": false,
+          "wall_ns": 13079032,
+          "cpu_seconds": 0.0014429999999999998,
+          "max_rss_kib": 26272,
+          "output": ""
+        },
+        "bytes": 5920,
+        "sha256": "5c24d76b3593bd19b604e2692ad81c9a1fdebbab5ca00a640c7781f705029b1c"
+      },
+      "shared-after": {
+        "build": {
+          "status": 0,
+          "timed_out": false,
+          "wall_ns": 12767572,
+          "cpu_seconds": 0.001282,
+          "max_rss_kib": 26276,
+          "output": ""
+        },
+        "bytes": 5656,
+        "sha256": "7e68449cc54de0b139ab3909a09275fd61b320680a9566f9038d26eddf57650b"
+      }
+    },
+    {
+      "shared-before": {
+        "build": {
+          "status": 0,
+          "timed_out": false,
+          "wall_ns": 12803891,
+          "cpu_seconds": 0.001291,
+          "max_rss_kib": 26276,
+          "output": ""
+        },
+        "bytes": 5920,
+        "sha256": "5c24d76b3593bd19b604e2692ad81c9a1fdebbab5ca00a640c7781f705029b1c"
+      },
+      "shared-after": {
+        "build": {
+          "status": 0,
+          "timed_out": false,
+          "wall_ns": 12602555,
+          "cpu_seconds": 0.001457,
+          "max_rss_kib": 26276,
+          "output": ""
+        },
+        "bytes": 5656,
+        "sha256": "7e68449cc54de0b139ab3909a09275fd61b320680a9566f9038d26eddf57650b"
+      },
+      "llvm-island": {
+        "build": {
+          "status": 0,
+          "timed_out": false,
+          "wall_ns": 33886161,
+          "cpu_seconds": 0.001431,
+          "max_rss_kib": 26276,
+          "output": ""
+        },
+        "bytes": 9120,
+        "sha256": "ff81fa1b07de5e7dbfea36e0fcc686b9c59a15395a4496d56f2851791ea59ef8"
+      },
+      "rust-source": {
+        "build": {
+          "status": 0,
+          "timed_out": false,
+          "wall_ns": 50436515,
+          "cpu_seconds": 0.0013319999999999999,
+          "max_rss_kib": 26276,
+          "output": ""
+        },
+        "bytes": 4530200,
+        "sha256": "f703f94bf261c11d930719fa2667ec83ec43a4f5275d15109a0d99c261e25ab3"
+      }
+    },
+    {
+      "shared-after": {
+        "build": {
+          "status": 0,
+          "timed_out": false,
+          "wall_ns": 13404651,
+          "cpu_seconds": 0.001423,
+          "max_rss_kib": 26276,
+          "output": ""
+        },
+        "bytes": 5656,
+        "sha256": "7e68449cc54de0b139ab3909a09275fd61b320680a9566f9038d26eddf57650b"
+      },
+      "shared-before": {
+        "build": {
+          "status": 0,
+          "timed_out": false,
+          "wall_ns": 13078442,
+          "cpu_seconds": 0.001359,
+          "max_rss_kib": 26276,
+          "output": ""
+        },
+        "bytes": 5920,
+        "sha256": "5c24d76b3593bd19b604e2692ad81c9a1fdebbab5ca00a640c7781f705029b1c"
+      },
+      "llvm-island": {
+        "build": {
+          "status": 0,
+          "timed_out": false,
+          "wall_ns": 32108496,
+          "cpu_seconds": 0.00129,
+          "max_rss_kib": 26276,
+          "output": ""
+        },
+        "bytes": 9120,
+        "sha256": "ff81fa1b07de5e7dbfea36e0fcc686b9c59a15395a4496d56f2851791ea59ef8"
+      },
+      "rust-source": {
+        "build": {
+          "status": 0,
+          "timed_out": false,
+          "wall_ns": 52912706,
+          "cpu_seconds": 0.001418,
+          "max_rss_kib": 26276,
+          "output": ""
+        },
+        "bytes": 4530200,
+        "sha256": "f703f94bf261c11d930719fa2667ec83ec43a4f5275d15109a0d99c261e25ab3"
+      }
+    },
+    {
+      "llvm-island": {
+        "build": {
+          "status": 0,
+          "timed_out": false,
+          "wall_ns": 32032089,
+          "cpu_seconds": 0.0014349999999999999,
+          "max_rss_kib": 26276,
+          "output": ""
+        },
+        "bytes": 9120,
+        "sha256": "ff81fa1b07de5e7dbfea36e0fcc686b9c59a15395a4496d56f2851791ea59ef8"
+      },
+      "shared-after": {
+        "build": {
+          "status": 0,
+          "timed_out": false,
+          "wall_ns": 12927107,
+          "cpu_seconds": 0.001335,
+          "max_rss_kib": 26276,
+          "output": ""
+        },
+        "bytes": 5656,
+        "sha256": "7e68449cc54de0b139ab3909a09275fd61b320680a9566f9038d26eddf57650b"
+      },
+      "rust-source": {
+        "build": {
+          "status": 0,
+          "timed_out": false,
+          "wall_ns": 53590685,
+          "cpu_seconds": 0.001314,
+          "max_rss_kib": 26276,
+          "output": ""
+        },
+        "bytes": 4530200,
+        "sha256": "f703f94bf261c11d930719fa2667ec83ec43a4f5275d15109a0d99c261e25ab3"
+      },
+      "shared-before": {
+        "build": {
+          "status": 0,
+          "timed_out": false,
+          "wall_ns": 12231838,
+          "cpu_seconds": 0.001418,
+          "max_rss_kib": 26276,
+          "output": ""
+        },
+        "bytes": 5920,
+        "sha256": "5c24d76b3593bd19b604e2692ad81c9a1fdebbab5ca00a640c7781f705029b1c"
+      }
+    }
+  ],
+  "runtime_samples": [
+    {
+      "shared-before": {
+        "passed": true,
+        "status": 0,
+        "wall_ns": 3301177,
+        "sandbox_wall_ns": 30554915
+      },
+      "rust-source": {
+        "passed": true,
+        "status": 0,
+        "wall_ns": 1745015,
+        "sandbox_wall_ns": 28740998
+      },
+      "llvm-island": {
+        "passed": true,
+        "status": 0,
+        "wall_ns": 1841476,
+        "sandbox_wall_ns": 28613174
+      },
+      "shared-after": {
+        "passed": true,
+        "status": 0,
+        "wall_ns": 3142162,
+        "sandbox_wall_ns": 30015875
+      }
+    },
+    {
+      "llvm-island": {
+        "passed": true,
+        "status": 0,
+        "wall_ns": 1857215,
+        "sandbox_wall_ns": 28744189
+      },
+      "shared-after": {
+        "passed": true,
+        "status": 0,
+        "wall_ns": 3181388,
+        "sandbox_wall_ns": 30022475
+      },
+      "shared-before": {
+        "passed": true,
+        "status": 0,
+        "wall_ns": 3162549,
+        "sandbox_wall_ns": 30103398
+      },
+      "rust-source": {
+        "passed": true,
+        "status": 0,
+        "wall_ns": 1801543,
+        "sandbox_wall_ns": 29191000
+      }
+    },
+    {
+      "llvm-island": {
+        "passed": true,
+        "status": 0,
+        "wall_ns": 1884718,
+        "sandbox_wall_ns": 28631726
+      },
+      "rust-source": {
+        "passed": true,
+        "status": 0,
+        "wall_ns": 1722398,
+        "sandbox_wall_ns": 28617024
+      },
+      "shared-after": {
+        "passed": true,
+        "status": 0,
+        "wall_ns": 2962042,
+        "sandbox_wall_ns": 29602821
+      },
+      "shared-before": {
+        "passed": true,
+        "status": 0,
+        "wall_ns": 3261830,
+        "sandbox_wall_ns": 31468468
+      }
+    },
+    {
+      "shared-before": {
+        "passed": true,
+        "status": 0,
+        "wall_ns": 3128609,
+        "sandbox_wall_ns": 30175607
+      },
+      "shared-after": {
+        "passed": true,
+        "status": 0,
+        "wall_ns": 3120653,
+        "sandbox_wall_ns": 29830346
+      },
+      "llvm-island": {
+        "passed": true,
+        "status": 0,
+        "wall_ns": 1840392,
+        "sandbox_wall_ns": 28504266
+      },
+      "rust-source": {
+        "passed": true,
+        "status": 0,
+        "wall_ns": 1712768,
+        "sandbox_wall_ns": 30106337
+      }
+    },
+    {
+      "rust-source": {
+        "passed": true,
+        "status": 0,
+        "wall_ns": 1733594,
+        "sandbox_wall_ns": 28639313
+      },
+      "llvm-island": {
+        "passed": true,
+        "status": 0,
+        "wall_ns": 1876061,
+        "sandbox_wall_ns": 29028173
+      },
+      "shared-before": {
+        "passed": true,
+        "status": 0,
+        "wall_ns": 3408712,
+        "sandbox_wall_ns": 30389256
+      },
+      "shared-after": {
+        "passed": true,
+        "status": 0,
+        "wall_ns": 3565999,
+        "sandbox_wall_ns": 30636987
+      }
+    },
+    {
+      "llvm-island": {
+        "passed": true,
+        "status": 0,
+        "wall_ns": 1851674,
+        "sandbox_wall_ns": 28864076
+      },
+      "rust-source": {
+        "passed": true,
+        "status": 0,
+        "wall_ns": 1750191,
+        "sandbox_wall_ns": 29257744
+      },
+      "shared-after": {
+        "passed": true,
+        "status": 0,
+        "wall_ns": 3745560,
+        "sandbox_wall_ns": 30879314
+      },
+      "shared-before": {
+        "passed": true,
+        "status": 0,
+        "wall_ns": 3619413,
+        "sandbox_wall_ns": 31765542
+      }
+    },
+    {
+      "llvm-island": {
+        "passed": true,
+        "status": 0,
+        "wall_ns": 1932902,
+        "sandbox_wall_ns": 29194875
+      },
+      "rust-source": {
+        "passed": true,
+        "status": 0,
+        "wall_ns": 1756529,
+        "sandbox_wall_ns": 29328964
+      },
+      "shared-after": {
+        "passed": true,
+        "status": 0,
+        "wall_ns": 3535392,
+        "sandbox_wall_ns": 30456135
+      },
+      "shared-before": {
+        "passed": true,
+        "status": 0,
+        "wall_ns": 3268533,
+        "sandbox_wall_ns": 30321667
+      }
+    },
+    {
+      "rust-source": {
+        "passed": true,
+        "status": 0,
+        "wall_ns": 1761551,
+        "sandbox_wall_ns": 29550128
+      },
+      "llvm-island": {
+        "passed": true,
+        "status": 0,
+        "wall_ns": 1867125,
+        "sandbox_wall_ns": 29715893
+      },
+      "shared-after": {
+        "passed": true,
+        "status": 0,
+        "wall_ns": 3265874,
+        "sandbox_wall_ns": 30237156
+      },
+      "shared-before": {
+        "passed": true,
+        "status": 0,
+        "wall_ns": 3764020,
+        "sandbox_wall_ns": 30514815
+      }
+    },
+    {
+      "rust-source": {
+        "passed": true,
+        "status": 0,
+        "wall_ns": 1867109,
+        "sandbox_wall_ns": 30590955
+      },
+      "shared-before": {
+        "passed": true,
+        "status": 0,
+        "wall_ns": 3554408,
+        "sandbox_wall_ns": 31364249
+      },
+      "shared-after": {
+        "passed": true,
+        "status": 0,
+        "wall_ns": 3542068,
+        "sandbox_wall_ns": 30917815
+      },
+      "llvm-island": {
+        "passed": true,
+        "status": 0,
+        "wall_ns": 1854513,
+        "sandbox_wall_ns": 29014234
+      }
+    },
+    {
+      "llvm-island": {
+        "passed": true,
+        "status": 0,
+        "wall_ns": 1875432,
+        "sandbox_wall_ns": 29856816
+      },
+      "shared-before": {
+        "passed": true,
+        "status": 0,
+        "wall_ns": 3517553,
+        "sandbox_wall_ns": 30713401
+      },
+      "rust-source": {
+        "passed": true,
+        "status": 0,
+        "wall_ns": 1699155,
+        "sandbox_wall_ns": 28355483
+      },
+      "shared-after": {
+        "passed": true,
+        "status": 0,
+        "wall_ns": 3951879,
+        "sandbox_wall_ns": 30888336
+      }
+    },
+    {
+      "llvm-island": {
+        "passed": true,
+        "status": 0,
+        "wall_ns": 1859916,
+        "sandbox_wall_ns": 28902933
+      },
+      "shared-before": {
+        "passed": true,
+        "status": 0,
+        "wall_ns": 3496976,
+        "sandbox_wall_ns": 31121122
+      },
+      "shared-after": {
+        "passed": true,
+        "status": 0,
+        "wall_ns": 3371643,
+        "sandbox_wall_ns": 30601715
+      },
+      "rust-source": {
+        "passed": true,
+        "status": 0,
+        "wall_ns": 1724748,
+        "sandbox_wall_ns": 28587199
+      }
+    },
+    {
+      "llvm-island": {
+        "passed": true,
+        "status": 0,
+        "wall_ns": 1851268,
+        "sandbox_wall_ns": 28620826
+      },
+      "shared-after": {
+        "passed": true,
+        "status": 0,
+        "wall_ns": 3331145,
+        "sandbox_wall_ns": 30630753
+      },
+      "shared-before": {
+        "passed": true,
+        "status": 0,
+        "wall_ns": 3611809,
+        "sandbox_wall_ns": 30212687
+      },
+      "rust-source": {
+        "passed": true,
+        "status": 0,
+        "wall_ns": 1724754,
+        "sandbox_wall_ns": 28391526
+      }
+    },
+    {
+      "rust-source": {
+        "passed": true,
+        "status": 0,
+        "wall_ns": 1776876,
+        "sandbox_wall_ns": 28468604
+      },
+      "shared-before": {
+        "passed": true,
+        "status": 0,
+        "wall_ns": 3527239,
+        "sandbox_wall_ns": 30720439
+      },
+      "shared-after": {
+        "passed": true,
+        "status": 0,
+        "wall_ns": 3566674,
+        "sandbox_wall_ns": 30363525
+      },
+      "llvm-island": {
+        "passed": true,
+        "status": 0,
+        "wall_ns": 1853906,
+        "sandbox_wall_ns": 28886885
+      }
+    },
+    {
+      "shared-before": {
+        "passed": true,
+        "status": 0,
+        "wall_ns": 3650913,
+        "sandbox_wall_ns": 31336315
+      },
+      "rust-source": {
+        "passed": true,
+        "status": 0,
+        "wall_ns": 1694984,
+        "sandbox_wall_ns": 28609560
+      },
+      "llvm-island": {
+        "passed": true,
+        "status": 0,
+        "wall_ns": 1844734,
+        "sandbox_wall_ns": 28575660
+      },
+      "shared-after": {
+        "passed": true,
+        "status": 0,
+        "wall_ns": 3592286,
+        "sandbox_wall_ns": 30329260
+      }
+    },
+    {
+      "rust-source": {
+        "passed": true,
+        "status": 0,
+        "wall_ns": 1743062,
+        "sandbox_wall_ns": 28708862
+      },
+      "llvm-island": {
+        "passed": true,
+        "status": 0,
+        "wall_ns": 1843164,
+        "sandbox_wall_ns": 28888720
+      },
+      "shared-after": {
+        "passed": true,
+        "status": 0,
+        "wall_ns": 3763307,
+        "sandbox_wall_ns": 31076801
+      },
+      "shared-before": {
+        "passed": true,
+        "status": 0,
+        "wall_ns": 4039226,
+        "sandbox_wall_ns": 31976812
+      }
+    },
+    {
+      "shared-after": {
+        "passed": true,
+        "status": 0,
+        "wall_ns": 3683165,
+        "sandbox_wall_ns": 30614708
+      },
+      "llvm-island": {
+        "passed": true,
+        "status": 0,
+        "wall_ns": 1836369,
+        "sandbox_wall_ns": 28540146
+      },
+      "rust-source": {
+        "passed": true,
+        "status": 0,
+        "wall_ns": 1760984,
+        "sandbox_wall_ns": 29131715
+      },
+      "shared-before": {
+        "passed": true,
+        "status": 0,
+        "wall_ns": 3751756,
+        "sandbox_wall_ns": 31634177
+      }
+    },
+    {
+      "shared-after": {
+        "passed": true,
+        "status": 0,
+        "wall_ns": 3728359,
+        "sandbox_wall_ns": 30387460
+      },
+      "llvm-island": {
+        "passed": true,
+        "status": 0,
+        "wall_ns": 1879150,
+        "sandbox_wall_ns": 29022009
+      },
+      "shared-before": {
+        "passed": true,
+        "status": 0,
+        "wall_ns": 3636784,
+        "sandbox_wall_ns": 31309277
+      },
+      "rust-source": {
+        "passed": true,
+        "status": 0,
+        "wall_ns": 1755795,
+        "sandbox_wall_ns": 29431926
+      }
+    },
+    {
+      "llvm-island": {
+        "passed": true,
+        "status": 0,
+        "wall_ns": 1854854,
+        "sandbox_wall_ns": 29122051
+      },
+      "shared-after": {
+        "passed": true,
+        "status": 0,
+        "wall_ns": 3657756,
+        "sandbox_wall_ns": 30535607
+      },
+      "shared-before": {
+        "passed": true,
+        "status": 0,
+        "wall_ns": 3470119,
+        "sandbox_wall_ns": 30596885
+      },
+      "rust-source": {
+        "passed": true,
+        "status": 0,
+        "wall_ns": 1736084,
+        "sandbox_wall_ns": 28588974
+      }
+    }
+  ],
+  "warmup_build": {
+    "shared-after": {
+      "build": {
+        "status": 0,
+        "timed_out": false,
+        "wall_ns": 12744529,
+        "cpu_seconds": 0.0014069999999999998,
+        "max_rss_kib": 26272,
+        "output": ""
+      },
+      "bytes": 5656,
+      "sha256": "7e68449cc54de0b139ab3909a09275fd61b320680a9566f9038d26eddf57650b"
+    },
+    "rust-source": {
+      "build": {
+        "status": 0,
+        "timed_out": false,
+        "wall_ns": 52940613,
+        "cpu_seconds": 0.0012799999999999999,
+        "max_rss_kib": 26272,
+        "output": ""
+      },
+      "bytes": 4530200,
+      "sha256": "f703f94bf261c11d930719fa2667ec83ec43a4f5275d15109a0d99c261e25ab3"
+    },
+    "llvm-island": {
+      "build": {
+        "status": 0,
+        "timed_out": false,
+        "wall_ns": 31722911,
+        "cpu_seconds": 0.001207,
+        "max_rss_kib": 26272,
+        "output": ""
+      },
+      "bytes": 9120,
+      "sha256": "ff81fa1b07de5e7dbfea36e0fcc686b9c59a15395a4496d56f2851791ea59ef8"
+    },
+    "shared-before": {
+      "build": {
+        "status": 0,
+        "timed_out": false,
+        "wall_ns": 12875837,
+        "cpu_seconds": 0.001326,
+        "max_rss_kib": 26272,
+        "output": ""
+      },
+      "bytes": 5920,
+      "sha256": "5c24d76b3593bd19b604e2692ad81c9a1fdebbab5ca00a640c7781f705029b1c"
+    }
+  },
+  "strip_version": "GNU strip (GNU Binutils) 2.47"
+}

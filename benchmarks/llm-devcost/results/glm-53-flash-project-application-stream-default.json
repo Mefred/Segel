@@ -1,0 +1,1509 @@
+{
+  "metadata": {
+    "task": "seven_bit_groups",
+    "seed": 48157,
+    "timeout": 160,
+    "model": "nvidia/z-ai/glm-5.3-flash",
+    "numeric_reference": false,
+    "digests": {
+      "segel-hosted-words": "621ad8cff9242830481420d26b0b8fc7d3d61d503ccbd0d5314dbfd1c69a7ffc",
+      "stream.sg": "379a7ede6c096352f9c05dfbbe3e85fd2f0c1640cc87c34381a61429e5ee18bf",
+      "project_hosted.py": "cddd8ba6f5533887b6f95e055e0f082862e49109727086b0c5d962b9f3560621",
+      "project_agent.py": "508db2325680731fae4acf41eaf128cb7e54cb3b5d85fccd150fa03347701323",
+      "project_maintenance.py": "09ef9f713ef67e008a32439602f4d2d05ab536fceadea185eb7514d0247a61a3",
+      "opencode_provider.py": "6f141e4f50e2c089f88e4415b3efbfbd615d92937a0a65642bdba933b8c41293"
+    },
+    "rustc": "rustc 1.99.0 (b940084d7 2026-09-28)"
+  },
+  "controls": {
+    "seven_bit_groups/rust-tools": {
+      "tools": {
+        "check": {
+          "status": 0,
+          "timed_out": false,
+          "wall_ns": 26626957,
+          "cpu_seconds": 0.002486,
+          "max_rss_kib": 20260,
+          "output": "warning: unnecessary parentheses around `if` condition\n --> app.rs:3:37\n  |\n3 | let value = word(first, second); if (value < 0) { return -1; } return 2 * value + 1;\n  |                                     ^         ^\n  |\n  = note: `#[warn(unused_parens)]` (part of `#[warn(unused)]`) on by default\nhelp: remove these parentheses\n  |\n3 - let value = word(first, second); if (value < 0) { return -1; } return 2 * value + 1;\n3 + let value = word(first, second); if value < 0 { return -1; } return 2 * value + 1;\n  |\n\nwarning: unnecessary parentheses around `if` condition\n --> wire.rs:2:4\n  |\n2 | if (first >= 128 || second >= 128) { return -1; } return first | (second << 7);\n  |    ^                             ^\n  |\nhelp: remove these parentheses\n  |\n2 - if (first >= 128 || second >= 128) { return -1; } return first | (second << 7);\n2 + if first >= 128 || second >= 128 { return -1; } return first | (second << 7);\n  |\n\nwarning: 2 warnings emitted\n\n"
+        },
+        "build": {
+          "status": 0,
+          "timed_out": false,
+          "wall_ns": 74353013,
+          "cpu_seconds": 0.0018239999999999999,
+          "max_rss_kib": 20292,
+          "output": "warning: unnecessary parentheses around `if` condition\n --> app.rs:3:37\n  |\n3 | let value = word(first, second); if (value < 0) { return -1; } return 2 * value + 1;\n  |                                     ^         ^\n  |\n  = note: `#[warn(unused_parens)]` (part of `#[warn(unused)]`) on by default\nhelp: remove these parentheses\n  |\n3 - let value = word(first, second); if (value < 0) { return -1; } return 2 * value + 1;\n3 + let value = word(first, second); if value < 0 { return -1; } return 2 * value + 1;\n  |\n\nwarning: unnecessary parentheses around `if` condition\n --> wire.rs:2:4\n  |\n2 | if (first >= 128 || second >= 128) { return -1; } return first | (second << 7);\n  |    ^                             ^\n  |\nhelp: remove these parentheses\n  |\n2 - if (first >= 128 || second >= 128) { return -1; } return first | (second << 7);\n2 + if first >= 128 || second >= 128 { return -1; } return first | (second << 7);\n  |\n\nwarning: 2 warnings emitted\n\n"
+        },
+        "tests": {
+          "passed": true,
+          "status": 0,
+          "actual": "0100000003020000ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff691c0000",
+          "expected": "0100000003020000ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff691c0000",
+          "wall_ns": 9184895
+        }
+      },
+      "native": [
+        {
+          "passed": true,
+          "status": 0,
+          "actual": "ffffffffb1220000ffffffffffffffff0f600000ffffffffffffffff65330000ffffffffffffffffffffffffffffffffffffffff2b4700005b750000ffffffff53370000ffffffffffffffff27060000ffffffffffffffff31120000ffffffffffffffffaf790000ffffffffffffffff11010000ffffffffffffffff0f160000ffffffffffffffff2f59000081280000ffffffff6f770000ffffffffffffffff31730000ffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+          "expected": "ffffffffb1220000ffffffffffffffff0f600000ffffffffffffffff65330000ffffffffffffffffffffffffffffffffffffffff2b4700005b750000ffffffff53370000ffffffffffffffff27060000ffffffffffffffff31120000ffffffffffffffffaf790000ffffffffffffffff11010000ffffffffffffffff0f160000ffffffffffffffff2f59000081280000ffffffff6f770000ffffffffffffffff31730000ffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+          "wall_ns": 8886144
+        },
+        {
+          "passed": true,
+          "status": 0,
+          "actual": "",
+          "expected": "",
+          "wall_ns": 8769441
+        },
+        {
+          "passed": true,
+          "status": 1,
+          "actual": "0100000003020000",
+          "expected": "0100000003020000",
+          "wall_ns": 8889608
+        }
+      ]
+    },
+    "seven_bit_groups/segel-mcp": {
+      "tools": {
+        "check": {
+          "status": 0,
+          "timed_out": false,
+          "wall_ns": 5517135,
+          "cpu_seconds": 0.0016049999999999999,
+          "max_rss_kib": 20480,
+          "output": ""
+        },
+        "build": {
+          "status": 0,
+          "timed_out": false,
+          "wall_ns": 24154900,
+          "cpu_seconds": 0.0017,
+          "max_rss_kib": 20324,
+          "output": ""
+        },
+        "tests": {
+          "passed": true,
+          "status": 0,
+          "actual": "0100000003020000ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff691c0000",
+          "expected": "0100000003020000ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff691c0000",
+          "wall_ns": 4969959
+        }
+      },
+      "native": [
+        {
+          "passed": true,
+          "status": 0,
+          "actual": "ffffffffb1220000ffffffffffffffff0f600000ffffffffffffffff65330000ffffffffffffffffffffffffffffffffffffffff2b4700005b750000ffffffff53370000ffffffffffffffff27060000ffffffffffffffff31120000ffffffffffffffffaf790000ffffffffffffffff11010000ffffffffffffffff0f160000ffffffffffffffff2f59000081280000ffffffff6f770000ffffffffffffffff31730000ffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+          "expected": "ffffffffb1220000ffffffffffffffff0f600000ffffffffffffffff65330000ffffffffffffffffffffffffffffffffffffffff2b4700005b750000ffffffff53370000ffffffffffffffff27060000ffffffffffffffff31120000ffffffffffffffffaf790000ffffffffffffffff11010000ffffffffffffffff0f160000ffffffffffffffff2f59000081280000ffffffff6f770000ffffffffffffffff31730000ffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+          "wall_ns": 5680596
+        },
+        {
+          "passed": true,
+          "status": 0,
+          "actual": "",
+          "expected": "",
+          "wall_ns": 4568071
+        },
+        {
+          "passed": true,
+          "status": 1,
+          "actual": "0100000003020000",
+          "expected": "0100000003020000",
+          "wall_ns": 4611209
+        }
+      ]
+    }
+  },
+  "results": [
+    {
+      "lane": "segel-mcp",
+      "task": "seven_bit_groups",
+      "cases": [
+        [
+          0,
+          0,
+          0,
+          1
+        ],
+        [
+          1,
+          2,
+          257,
+          515
+        ],
+        [
+          255,
+          0,
+          -1,
+          -1
+        ],
+        [
+          0,
+          255,
+          -1,
+          -1
+        ],
+        [
+          127,
+          128,
+          -1,
+          -1
+        ],
+        [
+          128,
+          127,
+          -1,
+          -1
+        ],
+        [
+          160,
+          0,
+          -1,
+          -1
+        ],
+        [
+          191,
+          255,
+          -1,
+          -1
+        ],
+        [
+          18,
+          153,
+          -1,
+          -1
+        ],
+        [
+          153,
+          153,
+          -1,
+          -1
+        ],
+        [
+          127,
+          255,
+          -1,
+          -1
+        ],
+        [
+          255,
+          255,
+          -1,
+          -1
+        ],
+        [
+          60,
+          192,
+          -1,
+          -1
+        ],
+        [
+          166,
+          45,
+          -1,
+          -1
+        ],
+        [
+          32,
+          149,
+          -1,
+          -1
+        ],
+        [
+          52,
+          28,
+          3636,
+          7273
+        ],
+        [
+          171,
+          22,
+          -1,
+          -1
+        ],
+        [
+          88,
+          34,
+          4440,
+          8881
+        ],
+        [
+          235,
+          233,
+          -1,
+          -1
+        ],
+        [
+          178,
+          91,
+          -1,
+          -1
+        ],
+        [
+          7,
+          96,
+          12295,
+          24591
+        ],
+        [
+          9,
+          188,
+          -1,
+          -1
+        ],
+        [
+          168,
+          70,
+          -1,
+          -1
+        ],
+        [
+          50,
+          51,
+          6578,
+          13157
+        ],
+        [
+          201,
+          3,
+          -1,
+          -1
+        ],
+        [
+          187,
+          72,
+          -1,
+          -1
+        ],
+        [
+          149,
+          152,
+          -1,
+          -1
+        ],
+        [
+          247,
+          41,
+          -1,
+          -1
+        ],
+        [
+          172,
+          193,
+          -1,
+          -1
+        ],
+        [
+          21,
+          71,
+          9109,
+          18219
+        ],
+        [
+          45,
+          117,
+          15021,
+          30043
+        ],
+        [
+          191,
+          95,
+          -1,
+          -1
+        ],
+        [
+          41,
+          55,
+          7081,
+          14163
+        ],
+        [
+          193,
+          38,
+          -1,
+          -1
+        ],
+        [
+          166,
+          119,
+          -1,
+          -1
+        ],
+        [
+          19,
+          6,
+          787,
+          1575
+        ],
+        [
+          82,
+          199,
+          -1,
+          -1
+        ],
+        [
+          191,
+          6,
+          -1,
+          -1
+        ],
+        [
+          24,
+          18,
+          2328,
+          4657
+        ],
+        [
+          74,
+          198,
+          -1,
+          -1
+        ],
+        [
+          181,
+          132,
+          -1,
+          -1
+        ],
+        [
+          87,
+          121,
+          15575,
+          31151
+        ],
+        [
+          1,
+          136,
+          -1,
+          -1
+        ],
+        [
+          160,
+          124,
+          -1,
+          -1
+        ],
+        [
+          8,
+          1,
+          136,
+          273
+        ],
+        [
+          97,
+          130,
+          -1,
+          -1
+        ],
+        [
+          189,
+          93,
+          -1,
+          -1
+        ],
+        [
+          7,
+          22,
+          2823,
+          5647
+        ],
+        [
+          134,
+          200,
+          -1,
+          -1
+        ],
+        [
+          172,
+          209,
+          -1,
+          -1
+        ],
+        [
+          23,
+          89,
+          11415,
+          22831
+        ],
+        [
+          64,
+          40,
+          5184,
+          10369
+        ],
+        [
+          184,
+          221,
+          -1,
+          -1
+        ],
+        [
+          55,
+          119,
+          15287,
+          30575
+        ],
+        [
+          121,
+          147,
+          -1,
+          -1
+        ],
+        [
+          187,
+          109,
+          -1,
+          -1
+        ],
+        [
+          24,
+          115,
+          14744,
+          29489
+        ],
+        [
+          63,
+          183,
+          -1,
+          -1
+        ],
+        [
+          182,
+          20,
+          -1,
+          -1
+        ],
+        [
+          146,
+          116,
+          -1,
+          -1
+        ],
+        [
+          233,
+          208,
+          -1,
+          -1
+        ],
+        [
+          172,
+          55,
+          -1,
+          -1
+        ],
+        [
+          153,
+          137,
+          -1,
+          -1
+        ],
+        [
+          80,
+          224,
+          -1,
+          -1
+        ]
+      ],
+      "prompt": "Implement a complete binary utility. Read two-byte records from stdin and write each decoded value as a signed little-endian i32 to stdout. Exit 0 at clean EOF and 1 at a truncated record. Keep output for all complete records before truncation. Record format: Decode an unsigned base-128 word, first byte least significant. Both bytes must be below 128. Return -1 from both functions for an invalid input. Otherwise return the decoded word from word and twice the word plus one from decode. The provided read_up_to fills the given buffer or returns how many bytes it read before EOF. Segel entry signature: fn main(input: &mut host::Reader, output: &mut host::Writer) -> i32 effects(io). Import use stream::read_up_to; and use stream::write_all;. read_up_to(input, &mut bytes) returns Result<usize, host::IoError>. write_all(output, &bytes) returns Result<(), host::IoError>. Use var for mutable arrays, e.g. var bytes = [0u8; 4];. With val: i32, core::store_le(bytes, 0, val); writes its four little-endian bytes. Use match (call) { .Ok(n) => { ... }, .Err(_) => { ... }, }. Return explicitly. To call another module, import its pub function, then call by short name. The project starts at revision 1 with empty root, wire and app files. Submit complete files with edit. Modules wire and app can be empty if unused. The tool checks the change and runs visible cases. Repair failures using its latest revision.",
+      "generation": {
+        "ok": false,
+        "text": "",
+        "events": [
+          {
+            "type": "step_start",
+            "timestamp": 1797048980428,
+            "sessionID": "ses_d9788b205ffe30DyCv8PWP2JCN",
+            "part": {
+              "id": "prt_2687753cc001T2wBrmcVBd6PGC",
+              "sessionID": "ses_d9788b205ffe30DyCv8PWP2JCN",
+              "messageID": "msg_268774f54001F5GG3Z10T2sYn3",
+              "type": "step-start"
+            }
+          },
+          {
+            "type": "tool_use",
+            "timestamp": 1797048980545,
+            "sessionID": "ses_d9788b205ffe30DyCv8PWP2JCN",
+            "part": {
+              "partID": "prt_268775417002pBHgB5ukpZnI0R",
+              "sessionID": "ses_d9788b205ffe30DyCv8PWP2JCN",
+              "messageID": "msg_268774f54001F5GG3Z10T2sYn3",
+              "type": "tool",
+              "id": "call-4695620f-104c-4ac8-b615-57a6a949fe1f",
+              "tool": "decoder_context",
+              "state": {
+                "status": "completed",
+                "input": {},
+                "output": "{\"revision\":1,\"modules\":{\"wire\":\"\",\"app\":\"\",\"root\":\"\"}}",
+                "title": "decoder_context",
+                "metadata": {
+                  "metadata": {
+                    "truncated": false
+                  },
+                  "content": [
+                    {
+                      "type": "text",
+                      "text": "{\"revision\":1,\"modules\":{\"wire\":\"\",\"app\":\"\",\"root\":\"\"}}"
+                    }
+                  ],
+                  "providerCall": {
+                    "executed": false
+                  },
+                  "providerResult": {
+                    "executed": false
+                  },
+                  "rawInput": "{}"
+                },
+                "time": {
+                  "start": 1797048980503,
+                  "end": 1797048980545
+                }
+              }
+            }
+          },
+          {
+            "type": "step_finish",
+            "timestamp": 1797048980549,
+            "sessionID": "ses_d9788b205ffe30DyCv8PWP2JCN",
+            "part": {
+              "id": "prt_268775445001xEA1EU3crCJdeP",
+              "sessionID": "ses_d9788b205ffe30DyCv8PWP2JCN",
+              "messageID": "msg_268774f54001F5GG3Z10T2sYn3",
+              "type": "step-finish",
+              "reason": "tool-calls",
+              "cost": 0,
+              "tokens": {
+                "input": 742,
+                "output": 6,
+                "reasoning": 15,
+                "cache": {
+                  "read": 0,
+                  "write": 0
+                }
+              }
+            }
+          },
+          {
+            "type": "step_start",
+            "timestamp": 1797048981768,
+            "sessionID": "ses_d9788b205ffe30DyCv8PWP2JCN",
+            "part": {
+              "id": "prt_268775908001yuNE8vcUo4SDRK",
+              "sessionID": "ses_d9788b205ffe30DyCv8PWP2JCN",
+              "messageID": "msg_26877544f001hsMrWuoUm680H4",
+              "type": "step-start"
+            }
+          }
+        ],
+        "usage": [
+          {
+            "tokens": {
+              "input": 742,
+              "output": 6,
+              "reasoning": 15,
+              "cache": {
+                "read": 0,
+                "write": 0
+              }
+            },
+            "cost": 0,
+            "reason": "tool-calls"
+          }
+        ],
+        "session_id": "ses_d9788b205ffe30DyCv8PWP2JCN",
+        "status": -9,
+        "timed_out": true,
+        "malformed_events": 0,
+        "failure": "timeout",
+        "error": "timeout",
+        "provider_error": {},
+        "stderr": "",
+        "wall_ms": 160002.323009,
+        "transmissions": [
+          {
+            "ok": false,
+            "text": "",
+            "events": [
+              {
+                "type": "step_start",
+                "timestamp": 1797048980428,
+                "sessionID": "ses_d9788b205ffe30DyCv8PWP2JCN",
+                "part": {
+                  "id": "prt_2687753cc001T2wBrmcVBd6PGC",
+                  "sessionID": "ses_d9788b205ffe30DyCv8PWP2JCN",
+                  "messageID": "msg_268774f54001F5GG3Z10T2sYn3",
+                  "type": "step-start"
+                }
+              },
+              {
+                "type": "tool_use",
+                "timestamp": 1797048980545,
+                "sessionID": "ses_d9788b205ffe30DyCv8PWP2JCN",
+                "part": {
+                  "partID": "prt_268775417002pBHgB5ukpZnI0R",
+                  "sessionID": "ses_d9788b205ffe30DyCv8PWP2JCN",
+                  "messageID": "msg_268774f54001F5GG3Z10T2sYn3",
+                  "type": "tool",
+                  "id": "call-4695620f-104c-4ac8-b615-57a6a949fe1f",
+                  "tool": "decoder_context",
+                  "state": {
+                    "status": "completed",
+                    "input": {},
+                    "output": "{\"revision\":1,\"modules\":{\"wire\":\"\",\"app\":\"\",\"root\":\"\"}}",
+                    "title": "decoder_context",
+                    "metadata": {
+                      "metadata": {
+                        "truncated": false
+                      },
+                      "content": [
+                        {
+                          "type": "text",
+                          "text": "{\"revision\":1,\"modules\":{\"wire\":\"\",\"app\":\"\",\"root\":\"\"}}"
+                        }
+                      ],
+                      "providerCall": {
+                        "executed": false
+                      },
+                      "providerResult": {
+                        "executed": false
+                      },
+                      "rawInput": "{}"
+                    },
+                    "time": {
+                      "start": 1797048980503,
+                      "end": 1797048980545
+                    }
+                  }
+                }
+              },
+              {
+                "type": "step_finish",
+                "timestamp": 1797048980549,
+                "sessionID": "ses_d9788b205ffe30DyCv8PWP2JCN",
+                "part": {
+                  "id": "prt_268775445001xEA1EU3crCJdeP",
+                  "sessionID": "ses_d9788b205ffe30DyCv8PWP2JCN",
+                  "messageID": "msg_268774f54001F5GG3Z10T2sYn3",
+                  "type": "step-finish",
+                  "reason": "tool-calls",
+                  "cost": 0,
+                  "tokens": {
+                    "input": 742,
+                    "output": 6,
+                    "reasoning": 15,
+                    "cache": {
+                      "read": 0,
+                      "write": 0
+                    }
+                  }
+                }
+              },
+              {
+                "type": "step_start",
+                "timestamp": 1797048981768,
+                "sessionID": "ses_d9788b205ffe30DyCv8PWP2JCN",
+                "part": {
+                  "id": "prt_268775908001yuNE8vcUo4SDRK",
+                  "sessionID": "ses_d9788b205ffe30DyCv8PWP2JCN",
+                  "messageID": "msg_26877544f001hsMrWuoUm680H4",
+                  "type": "step-start"
+                }
+              }
+            ],
+            "usage": [
+              {
+                "tokens": {
+                  "input": 742,
+                  "output": 6,
+                  "reasoning": 15,
+                  "cache": {
+                    "read": 0,
+                    "write": 0
+                  }
+                },
+                "cost": 0,
+                "reason": "tool-calls"
+              }
+            ],
+            "session_id": "ses_d9788b205ffe30DyCv8PWP2JCN",
+            "status": -9,
+            "timed_out": true,
+            "malformed_events": 0,
+            "failure": "timeout",
+            "error": "timeout",
+            "provider_error": {},
+            "stderr": "",
+            "wall_ms": 160002.245929
+          }
+        ]
+      },
+      "tools": [
+        {
+          "request_bytes": 254,
+          "method": "initialize",
+          "reply_bytes": 155,
+          "wall_ns": 114484
+        },
+        {
+          "request_bytes": 47,
+          "method": "tools/list",
+          "reply_bytes": 671,
+          "wall_ns": 120018
+        },
+        {
+          "request_bytes": 175,
+          "method": "tools/call",
+          "tool": "context",
+          "reply_bytes": 154,
+          "wall_ns": 107930
+        }
+      ],
+      "config": {
+        "update": "disable",
+        "warming": false,
+        "default_agent": "segel",
+        "permissions": [
+          {
+            "action": "*",
+            "resource": "*",
+            "effect": "deny"
+          },
+          {
+            "action": "decoder_context",
+            "resource": "*",
+            "effect": "allow"
+          },
+          {
+            "action": "decoder_edit",
+            "resource": "*",
+            "effect": "allow"
+          }
+        ],
+        "agents": {
+          "segel": {
+            "mode": "primary",
+            "system": "Use the decoder tools for the assigned project.",
+            "model": "nvidia/z-ai/glm-5.3-flash",
+            "steps": 8
+          }
+        },
+        "model": "nvidia/z-ai/glm-5.3-flash",
+        "small_model": "nvidia/z-ai/glm-5.3-flash",
+        "mcp": {
+          "servers": {
+            "decoder": {
+              "type": "local",
+              "protocol": "legacy",
+              "codemode": false,
+              "command": [
+                "/usr/bin/python3",
+                "-c",
+                "import socket, sys\nwith socket.socket(socket.AF_UNIX) as s:\n    s.connect('/validation/tool.sock')\n    answer = s.makefile('rb')\n    for request in sys.stdin.buffer:\n        s.sendall(request)\n        if 'id' not in __import__('json').loads(request):\n            continue\n        reply = answer.readline()\n        if not reply:\n            break\n        sys.stdout.buffer.write(reply)\n        sys.stdout.buffer.flush()\n"
+              ]
+            }
+          }
+        }
+      },
+      "native": [],
+      "solved": false,
+      "wall_ms": 160006.139581
+    },
+    {
+      "lane": "rust-tools",
+      "task": "seven_bit_groups",
+      "cases": [
+        [
+          0,
+          0,
+          0,
+          1
+        ],
+        [
+          1,
+          2,
+          257,
+          515
+        ],
+        [
+          255,
+          0,
+          -1,
+          -1
+        ],
+        [
+          0,
+          255,
+          -1,
+          -1
+        ],
+        [
+          127,
+          128,
+          -1,
+          -1
+        ],
+        [
+          128,
+          127,
+          -1,
+          -1
+        ],
+        [
+          160,
+          0,
+          -1,
+          -1
+        ],
+        [
+          191,
+          255,
+          -1,
+          -1
+        ],
+        [
+          18,
+          153,
+          -1,
+          -1
+        ],
+        [
+          153,
+          153,
+          -1,
+          -1
+        ],
+        [
+          127,
+          255,
+          -1,
+          -1
+        ],
+        [
+          255,
+          255,
+          -1,
+          -1
+        ],
+        [
+          60,
+          192,
+          -1,
+          -1
+        ],
+        [
+          166,
+          45,
+          -1,
+          -1
+        ],
+        [
+          32,
+          149,
+          -1,
+          -1
+        ],
+        [
+          52,
+          28,
+          3636,
+          7273
+        ],
+        [
+          171,
+          22,
+          -1,
+          -1
+        ],
+        [
+          88,
+          34,
+          4440,
+          8881
+        ],
+        [
+          235,
+          233,
+          -1,
+          -1
+        ],
+        [
+          178,
+          91,
+          -1,
+          -1
+        ],
+        [
+          7,
+          96,
+          12295,
+          24591
+        ],
+        [
+          9,
+          188,
+          -1,
+          -1
+        ],
+        [
+          168,
+          70,
+          -1,
+          -1
+        ],
+        [
+          50,
+          51,
+          6578,
+          13157
+        ],
+        [
+          201,
+          3,
+          -1,
+          -1
+        ],
+        [
+          187,
+          72,
+          -1,
+          -1
+        ],
+        [
+          149,
+          152,
+          -1,
+          -1
+        ],
+        [
+          247,
+          41,
+          -1,
+          -1
+        ],
+        [
+          172,
+          193,
+          -1,
+          -1
+        ],
+        [
+          21,
+          71,
+          9109,
+          18219
+        ],
+        [
+          45,
+          117,
+          15021,
+          30043
+        ],
+        [
+          191,
+          95,
+          -1,
+          -1
+        ],
+        [
+          41,
+          55,
+          7081,
+          14163
+        ],
+        [
+          193,
+          38,
+          -1,
+          -1
+        ],
+        [
+          166,
+          119,
+          -1,
+          -1
+        ],
+        [
+          19,
+          6,
+          787,
+          1575
+        ],
+        [
+          82,
+          199,
+          -1,
+          -1
+        ],
+        [
+          191,
+          6,
+          -1,
+          -1
+        ],
+        [
+          24,
+          18,
+          2328,
+          4657
+        ],
+        [
+          74,
+          198,
+          -1,
+          -1
+        ],
+        [
+          181,
+          132,
+          -1,
+          -1
+        ],
+        [
+          87,
+          121,
+          15575,
+          31151
+        ],
+        [
+          1,
+          136,
+          -1,
+          -1
+        ],
+        [
+          160,
+          124,
+          -1,
+          -1
+        ],
+        [
+          8,
+          1,
+          136,
+          273
+        ],
+        [
+          97,
+          130,
+          -1,
+          -1
+        ],
+        [
+          189,
+          93,
+          -1,
+          -1
+        ],
+        [
+          7,
+          22,
+          2823,
+          5647
+        ],
+        [
+          134,
+          200,
+          -1,
+          -1
+        ],
+        [
+          172,
+          209,
+          -1,
+          -1
+        ],
+        [
+          23,
+          89,
+          11415,
+          22831
+        ],
+        [
+          64,
+          40,
+          5184,
+          10369
+        ],
+        [
+          184,
+          221,
+          -1,
+          -1
+        ],
+        [
+          55,
+          119,
+          15287,
+          30575
+        ],
+        [
+          121,
+          147,
+          -1,
+          -1
+        ],
+        [
+          187,
+          109,
+          -1,
+          -1
+        ],
+        [
+          24,
+          115,
+          14744,
+          29489
+        ],
+        [
+          63,
+          183,
+          -1,
+          -1
+        ],
+        [
+          182,
+          20,
+          -1,
+          -1
+        ],
+        [
+          146,
+          116,
+          -1,
+          -1
+        ],
+        [
+          233,
+          208,
+          -1,
+          -1
+        ],
+        [
+          172,
+          55,
+          -1,
+          -1
+        ],
+        [
+          153,
+          137,
+          -1,
+          -1
+        ],
+        [
+          80,
+          224,
+          -1,
+          -1
+        ]
+      ],
+      "prompt": "Implement a complete binary utility. Read two-byte records from stdin and write each decoded value as a signed little-endian i32 to stdout. Exit 0 at clean EOF and 1 at a truncated record. Keep output for all complete records before truncation. Record format: Decode an unsigned base-128 word, first byte least significant. Both bytes must be below 128. Return -1 from both functions for an invalid input. Otherwise return the decoded word from word and twice the word plus one from decode. The provided read_up_to fills the given buffer or returns how many bytes it read before EOF. Rust edition 2024. In root.rs, declare mod stream to use stream::read_up_to(&mut reader, &mut bytes) -> std::io::Result<usize>. Use std::io::Write::write_all and i32::to_le_bytes. Use mod app or mod wire if they contain code. The project starts at revision 1 with empty root, wire and app files. Submit complete files with edit. Modules wire and app can be empty if unused. The tool checks the change and runs visible cases. Repair failures using its latest revision.",
+      "generation": {
+        "ok": false,
+        "text": "",
+        "events": [
+          {
+            "type": "step_start",
+            "timestamp": 1797049140472,
+            "sessionID": "ses_d978640ecffeqm02JHs2fdk7SO",
+            "part": {
+              "id": "prt_26879c4f8001pcdK83OUGnR00g",
+              "sessionID": "ses_d978640ecffeqm02JHs2fdk7SO",
+              "messageID": "msg_26879c0600013jFBJiZrfMY8Li",
+              "type": "step-start"
+            }
+          },
+          {
+            "type": "tool_use",
+            "timestamp": 1797049151375,
+            "sessionID": "ses_d978640ecffeqm02JHs2fdk7SO",
+            "part": {
+              "partID": "prt_26879ef82001ha6dy5b7XzGs0U",
+              "sessionID": "ses_d978640ecffeqm02JHs2fdk7SO",
+              "messageID": "msg_26879c0600013jFBJiZrfMY8Li",
+              "type": "tool",
+              "id": "call-d892daca-1b7d-456a-a18b-d9b795978cca",
+              "tool": "decoder_context",
+              "state": {
+                "status": "completed",
+                "input": {},
+                "output": "{\"revision\":1,\"modules\":{\"wire\":\"\",\"app\":\"\",\"root\":\"\"}}",
+                "title": "decoder_context",
+                "metadata": {
+                  "metadata": {
+                    "truncated": false
+                  },
+                  "content": [
+                    {
+                      "type": "text",
+                      "text": "{\"revision\":1,\"modules\":{\"wire\":\"\",\"app\":\"\",\"root\":\"\"}}"
+                    }
+                  ],
+                  "providerCall": {
+                    "executed": false
+                  },
+                  "providerResult": {
+                    "executed": false
+                  },
+                  "rawInput": "{}"
+                },
+                "time": {
+                  "start": 1797049151362,
+                  "end": 1797049151375
+                }
+              }
+            }
+          },
+          {
+            "type": "step_finish",
+            "timestamp": 1797049151377,
+            "sessionID": "ses_d978640ecffeqm02JHs2fdk7SO",
+            "part": {
+              "id": "prt_26879ef91001wJFtpRoBNUR5rC",
+              "sessionID": "ses_d978640ecffeqm02JHs2fdk7SO",
+              "messageID": "msg_26879c0600013jFBJiZrfMY8Li",
+              "type": "step-finish",
+              "reason": "tool-calls",
+              "cost": 0,
+              "tokens": {
+                "input": 642,
+                "output": 6,
+                "reasoning": 17,
+                "cache": {
+                  "read": 0,
+                  "write": 0
+                }
+              }
+            }
+          },
+          {
+            "type": "step_start",
+            "timestamp": 1797049154270,
+            "sessionID": "ses_d978640ecffeqm02JHs2fdk7SO",
+            "part": {
+              "id": "prt_26879fade001NwYYDAToL6Zrs0",
+              "sessionID": "ses_d978640ecffeqm02JHs2fdk7SO",
+              "messageID": "msg_26879ef98001d5NS6Mj6mq6CBv",
+              "type": "step-start"
+            }
+          }
+        ],
+        "usage": [
+          {
+            "tokens": {
+              "input": 642,
+              "output": 6,
+              "reasoning": 17,
+              "cache": {
+                "read": 0,
+                "write": 0
+              }
+            },
+            "cost": 0,
+            "reason": "tool-calls"
+          }
+        ],
+        "session_id": "ses_d978640ecffeqm02JHs2fdk7SO",
+        "status": -9,
+        "timed_out": true,
+        "malformed_events": 0,
+        "failure": "timeout",
+        "error": "timeout",
+        "provider_error": {},
+        "stderr": "",
+        "wall_ms": 160003.290161,
+        "transmissions": [
+          {
+            "ok": false,
+            "text": "",
+            "events": [
+              {
+                "type": "step_start",
+                "timestamp": 1797049140472,
+                "sessionID": "ses_d978640ecffeqm02JHs2fdk7SO",
+                "part": {
+                  "id": "prt_26879c4f8001pcdK83OUGnR00g",
+                  "sessionID": "ses_d978640ecffeqm02JHs2fdk7SO",
+                  "messageID": "msg_26879c0600013jFBJiZrfMY8Li",
+                  "type": "step-start"
+                }
+              },
+              {
+                "type": "tool_use",
+                "timestamp": 1797049151375,
+                "sessionID": "ses_d978640ecffeqm02JHs2fdk7SO",
+                "part": {
+                  "partID": "prt_26879ef82001ha6dy5b7XzGs0U",
+                  "sessionID": "ses_d978640ecffeqm02JHs2fdk7SO",
+                  "messageID": "msg_26879c0600013jFBJiZrfMY8Li",
+                  "type": "tool",
+                  "id": "call-d892daca-1b7d-456a-a18b-d9b795978cca",
+                  "tool": "decoder_context",
+                  "state": {
+                    "status": "completed",
+                    "input": {},
+                    "output": "{\"revision\":1,\"modules\":{\"wire\":\"\",\"app\":\"\",\"root\":\"\"}}",
+                    "title": "decoder_context",
+                    "metadata": {
+                      "metadata": {
+                        "truncated": false
+                      },
+                      "content": [
+                        {
+                          "type": "text",
+                          "text": "{\"revision\":1,\"modules\":{\"wire\":\"\",\"app\":\"\",\"root\":\"\"}}"
+                        }
+                      ],
+                      "providerCall": {
+                        "executed": false
+                      },
+                      "providerResult": {
+                        "executed": false
+                      },
+                      "rawInput": "{}"
+                    },
+                    "time": {
+                      "start": 1797049151362,
+                      "end": 1797049151375
+                    }
+                  }
+                }
+              },
+              {
+                "type": "step_finish",
+                "timestamp": 1797049151377,
+                "sessionID": "ses_d978640ecffeqm02JHs2fdk7SO",
+                "part": {
+                  "id": "prt_26879ef91001wJFtpRoBNUR5rC",
+                  "sessionID": "ses_d978640ecffeqm02JHs2fdk7SO",
+                  "messageID": "msg_26879c0600013jFBJiZrfMY8Li",
+                  "type": "step-finish",
+                  "reason": "tool-calls",
+                  "cost": 0,
+                  "tokens": {
+                    "input": 642,
+                    "output": 6,
+                    "reasoning": 17,
+                    "cache": {
+                      "read": 0,
+                      "write": 0
+                    }
+                  }
+                }
+              },
+              {
+                "type": "step_start",
+                "timestamp": 1797049154270,
+                "sessionID": "ses_d978640ecffeqm02JHs2fdk7SO",
+                "part": {
+                  "id": "prt_26879fade001NwYYDAToL6Zrs0",
+                  "sessionID": "ses_d978640ecffeqm02JHs2fdk7SO",
+                  "messageID": "msg_26879ef98001d5NS6Mj6mq6CBv",
+                  "type": "step-start"
+                }
+              }
+            ],
+            "usage": [
+              {
+                "tokens": {
+                  "input": 642,
+                  "output": 6,
+                  "reasoning": 17,
+                  "cache": {
+                    "read": 0,
+                    "write": 0
+                  }
+                },
+                "cost": 0,
+                "reason": "tool-calls"
+              }
+            ],
+            "session_id": "ses_d978640ecffeqm02JHs2fdk7SO",
+            "status": -9,
+            "timed_out": true,
+            "malformed_events": 0,
+            "failure": "timeout",
+            "error": "timeout",
+            "provider_error": {},
+            "stderr": "",
+            "wall_ms": 160003.206864
+          }
+        ]
+      },
+      "tools": [
+        {
+          "request_bytes": 254,
+          "method": "initialize",
+          "reply_bytes": 155,
+          "wall_ns": 83009
+        },
+        {
+          "request_bytes": 47,
+          "method": "tools/list",
+          "reply_bytes": 671,
+          "wall_ns": 65787
+        },
+        {
+          "request_bytes": 175,
+          "method": "tools/call",
+          "tool": "context",
+          "reply_bytes": 154,
+          "wall_ns": 131885
+        }
+      ],
+      "config": {
+        "update": "disable",
+        "warming": false,
+        "default_agent": "segel",
+        "permissions": [
+          {
+            "action": "*",
+            "resource": "*",
+            "effect": "deny"
+          },
+          {
+            "action": "decoder_context",
+            "resource": "*",
+            "effect": "allow"
+          },
+          {
+            "action": "decoder_edit",
+            "resource": "*",
+            "effect": "allow"
+          }
+        ],
+        "agents": {
+          "segel": {
+            "mode": "primary",
+            "system": "Use the decoder tools for the assigned project.",
+            "model": "nvidia/z-ai/glm-5.3-flash",
+            "steps": 8
+          }
+        },
+        "model": "nvidia/z-ai/glm-5.3-flash",
+        "small_model": "nvidia/z-ai/glm-5.3-flash",
+        "mcp": {
+          "servers": {
+            "decoder": {
+              "type": "local",
+              "protocol": "legacy",
+              "codemode": false,
+              "command": [
+                "/usr/bin/python3",
+                "-c",
+                "import socket, sys\nwith socket.socket(socket.AF_UNIX) as s:\n    s.connect('/validation/tool.sock')\n    answer = s.makefile('rb')\n    for request in sys.stdin.buffer:\n        s.sendall(request)\n        if 'id' not in __import__('json').loads(request):\n            continue\n        reply = answer.readline()\n        if not reply:\n            break\n        sys.stdout.buffer.write(reply)\n        sys.stdout.buffer.flush()\n"
+              ]
+            }
+          }
+        }
+      },
+      "native": [],
+      "solved": false,
+      "wall_ms": 160005.336271
+    }
+  ],
+  "opencode": "opencode v2.5.1"
+}

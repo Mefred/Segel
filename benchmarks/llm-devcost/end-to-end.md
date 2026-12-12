@@ -62,17 +62,16 @@ hosted alias and run, with only one repetition per task so far.
 
 ### Resumed controlled checkpoint
 
-The archived resume contains 33 trials. The table uses the eight
-balanced blocks. The raw report also retains the lone completed trial
-in the ninth block. The earlier signed-center Rust-body timeout remains
-in the balanced totals. [Resumed checkpoint](results/glm-53-flash-project-maintenance-resumed.json)
+The archived ninth block contains two further timeouts. All 36 trials
+are included in the matched totals below.
+[Nine-block checkpoint](results/glm-53-flash-project-maintenance-third-pause.json)
 
 | Workflow | Validated | Total elapsed | Elapsed per validated task |
 | --- | ---: | ---: | ---: |
-| Rust source | 7 / 8 | 317.98 s | 45.43 s |
-| Rust bodies | 5 / 8 | 402.04 s | 80.41 s |
-| Segel source | 7 / 8 | 465.63 s | 66.52 s |
-| Segel statements and persistent IR | 5 / 8 | 477.96 s | 95.59 s |
+| Rust source | 8 / 9 | 338.17 s | 42.27 s |
+| Rust bodies | 5 / 9 | 487.04 s | 97.41 s |
+| Segel source | 8 / 9 | 506.53 s | 63.32 s |
+| Segel statements and persistent IR | 5 / 9 | 562.96 s | 112.59 s |
 
 The added network-bias block exposed a specific repair failure.
 Structured Rust used signed `i32::saturating_sub(500)` to implement
@@ -128,6 +127,17 @@ followed context retrieval. The step interval includes inference
 and provider or framework delays.
 [Raw application results](results/glm-53-flash-project-application-frozen.json)
 
+A separate hosted profile supplies a reusable fill-or-EOF helper to
+both languages and bundles validation into the edit call. Segel also
+uses its source library's `write_all` and a type-inferred signed
+endian store. The project starts with three empty application files.
+Two trusted controls passed. The model pair on seven-bit groups
+timed out in both languages after reading the empty workspace,
+without submitting candidates. Those responses cannot distinguish
+provider latency from reasoning or language difficulty.
+[Hosted profile](project_hosted.py) ·
+[Raw default-effort pair](results/glm-53-flash-project-application-stream-default.json)
+
 In the first recorded autonomous maintenance block, both lanes timed out
 at 160 seconds. Both generated correct code for network bias, but the
 edit tools wrapped the returned declarations in a second function body.
@@ -174,6 +184,28 @@ task that exposed the original failures. Variant effects and model
 sampling variation remain confounded.
 [Raw authoring block](results/glm-53-flash-project-bundled-first.json)
 
+The two replication tasks, tagged counter and packed decimal, also
+validated in every lane. Across all three balanced tasks, bundled
+Segel used half as many tool calls and fewer reported input tokens
+than named Segel. Its elapsed time and reasoning counts rose. Most of
+the reversal came from a 141.09-second tagged-counter trial that
+reported 9,449 reasoning tokens and passed its first edit. It spent
+part of the submitted code rechecking byte bounds already given in
+the task.
+
+| Workflow | Validated | Total elapsed | Reported input | Cache reads | Output | Reasoning | Tool calls |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Rust named | 3 / 3 | 151.45 s | 20,681 | 11,520 | 1,869 | 5,716 | 16 |
+| Rust bundled | 3 / 3 | 87.68 s | 8,974 | 0 | 1,387 | 3,139 | 6 |
+| Segel named | 3 / 3 | 153.32 s | 19,783 | 8,064 | 1,650 | 8,932 | 12 |
+| Segel bundled | 3 / 3 | 195.93 s | 17,116 | 0 | 1,274 | 11,287 | 6 |
+
+Measured local tool work totaled 90 ms for bundled Segel and 516 ms
+for bundled Rust. All executable holdouts passed. Bundled Rust took
+less elapsed time and used fewer reported reasoning tokens on every
+task in this small comparison.
+[Raw replication](results/glm-53-flash-project-bundled-replication.json)
+
 OpenCode's Agent Client Protocol supports separate sessions inside a
 persistent process. The existing offline probe measured median cold
 initialization and session setup of 287 ms and 409 ms, respectively, and
@@ -193,6 +225,20 @@ process from the previous accepted sources. The hosted driver is
 provided in both stages. The follow-up measures continuity of
 project state with fresh compiler state and model conversation.
 [Follow-up runner](project_followup.py)
+
+Both agents validated the signed-center follow-up in one edit. Rust
+took 23.04 seconds and reported 678 reasoning tokens. Segel took
+38.03 seconds and reported 1,849. Including the first bundled task,
+the two-stage totals were 40.41 seconds and 1,298 reasoning tokens for
+Rust, compared with 57.81 seconds and 2,478 for Segel. Seed rebuild and
+validation are recorded separately. The Segel agent wrote a branch
+for a signed magnitude that the Rust agent expressed with `.abs()`.
+The checked `core::abs` operation reduced the replayed Segel module
+from 162 to 102 source bytes with passing native holdouts. The replay
+measures source size and correctness. Fresh trials measure inference
+and reasoning.
+[Raw follow-up](results/glm-53-flash-project-followup.json) ·
+[Magnitude replay](results/project-signed-center-abs-replay.json)
 
 ## Reproduce and resume
 
@@ -234,6 +280,20 @@ python3 benchmarks/llm-devcost/project_authoring.py \
 Use `--bundled` and a fresh checkpoint to compare named and bundled
 authoring. Both variants use the same compiler binary and failure witness
 format in that comparison.
+
+The hosted profile accepts a separate `--reasoning-effort` setting
+for both lanes. The program records the setting in the checkpoint
+and the OpenCode configuration in each trial. The default-effort
+application pair was recorded at `7baa163`.
+[NVIDIA model card](https://build.nvidia.com/z-ai/glm-5-3-flash/modelcard) ·
+[OpenCode model body settings](https://opencode.ai/docs/models/#options)
+
+```sh
+python3 benchmarks/llm-devcost/project_hosted.py \
+  --segel /tmp/segel-compressed-native --opencode "$(command -v opencode)" \
+  --task signed_center --seed 49231 --numeric-reference --reasoning-effort low \
+  --out /tmp/segel-hosted-numeric.json
+```
 
 Use the original candidate compiler to continue from the accepted
 maintenance projects. Omitting `--opencode` prepares and independently
@@ -304,6 +364,20 @@ and emitted a conditional move for the floor at zero. The experiment
 does not isolate the cost of each change. Each profile has only one
 build and RSS sample.
 [Raw results](results/project-packed-decimal-backends.json)
+
+A masked-integer prototype proved the products and sums safe in the
+packed-decimal helper. It reduced the executable's overflow branches
+from seven to one and its stripped size from 5,248 to 4,984 bytes.
+Shared Cranelift median runtime was 3.522 ms before the pass and
+3.554 ms with it, across 18 shuffled runs. Eight builds per variant
+had medians of 12.984 ms and 12.992 ms. The LLVM island ran in
+1.855 ms. The equivalent stripped Rust executable was 332,792 bytes
+and ran in 1.744 ms. The remaining cost of helper calls and code layout
+was outside the scope of this test. The prototype stays in the archived
+patch. The single RSS observations include process
+startup and wrapper effects as described above.
+[Prototype patch](results/packed-decimal-masked-overflow.patch) ·
+[Raw measurements](results/project-packed-decimal-masked-overflow.json)
 
 ```sh
 cc -O2 benchmarks/tools/peak-rss.c -o /tmp/segel-e2e-peak-rss

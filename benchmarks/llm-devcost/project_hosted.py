@@ -142,6 +142,15 @@ def trial(args, lane, task, rows):
     actual_prompt = prompt(lane, task, args.numeric_reference)
 
     class Session(agent.provider.Session):
+        def __init__(self, *inputs, **options):
+            super().__init__(*inputs, **options)
+            if args.reasoning_effort:
+                provider, model = args.model.split("/", 1)
+                entry = self.config.setdefault("providers", {}).setdefault(provider, {})
+                model_entry = entry.setdefault("models", {}).setdefault(model, {})
+                model_entry.setdefault("body", {})["reasoning_effort"] = args.reasoning_effort
+                self.config_path.write_text(json.dumps(self.config), encoding="utf-8")
+
         def generate(self, _prompt, *inputs, **options):
             return super().generate(actual_prompt, *inputs, **options)
 
@@ -159,6 +168,8 @@ def main():
     parser.add_argument("--timeout", type=int, default=160)
     parser.add_argument("--numeric-reference", action="store_true",
                         help="include equivalent signed word and magnitude idioms")
+    parser.add_argument("--reasoning-effort", choices=("low", "high", "max"),
+                        help="set a documented NVIDIA GLM reasoning budget in a separate run")
     args = parser.parse_args()
     args.segel = args.segel.resolve(strict=True)
     args.rust = Path(subprocess.check_output(["rustup", "which", "rustc"], text=True).strip()).resolve().parent.parent
@@ -166,7 +177,8 @@ def main():
     if args.timeout < 1:
         parser.error("provide a positive timeout")
     paths = (args.segel, STREAM, __file__, agent.__file__, agent.project.__file__, agent.provider.__file__)
-    metadata = {key: getattr(args, key) for key in ("task", "seed", "timeout", "model", "numeric_reference")}
+    metadata = {key: getattr(args, key) for key in (
+        "task", "seed", "timeout", "model", "numeric_reference", "reasoning_effort")}
     metadata.update(digests={Path(p).name: authoring.sha256(p) for p in paths},
                     rustc=subprocess.check_output([args.rust / "bin/rustc", "--version"], text=True).strip())
     with args.out.with_suffix(args.out.suffix + ".lock").open("a") as lock, patch.object(agent, "build", build):

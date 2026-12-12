@@ -1,0 +1,119 @@
+diff --git a/crates/segel-ir/src/optimize.rs b/crates/segel-ir/src/optimize.rs
+index 5803eec..866f54c 100644
+--- a/crates/segel-ir/src/optimize.rs
++++ b/crates/segel-ir/src/optimize.rs
+@@ -2,0 +3 @@
++use segel_core::{Binary, Type};
+@@ -5 +6 @@ use serde::Serialize;
+-use crate::{Instruction as Inst, IrFunction, Module, Value, ValueType, scalar};
++use crate::{Instruction as Inst, IrFunction, Module, OverflowOp, Value, ValueType, scalar};
+@@ -11,0 +13 @@ pub struct Report {
++    pub overflow_checks_removed: usize,
+@@ -31 +33,4 @@ pub fn optimize_function(function: &mut IrFunction) -> Report {
+-    let mut report = Report::default();
++    let mut report = Report {
++        overflow_checks_removed: fold_masked_overflows(function),
++        ..Report::default()
++    };
+@@ -142,0 +148,101 @@ pub fn optimize_function(function: &mut IrFunction) -> Report {
++
++/// Track [0, upper] bounds from constants and masks through SSA definitions.
++/// A scalar local with exactly one write gets the bound of that value.
++fn fold_masked_overflows(function: &mut IrFunction) -> usize {
++    if !function.blocks.iter().any(|block| {
++        block.instructions.iter().any(|inst| {
++            matches!(
++                inst,
++                Inst::Binary {
++                    operator: Binary::BitAnd,
++                    ..
++                }
++            )
++        })
++    }) {
++        return 0;
++    }
++    let mut removed = 0;
++    let mut writes = vec![0u8; function.locals.len()];
++    for inst in function.blocks.iter().flat_map(|block| &block.instructions) {
++        if let Inst::WriteLocal { slot, .. } = *inst {
++            writes[slot] = writes[slot].saturating_add(1);
++        }
++    }
++    let mut locals = vec![None; function.locals.len()];
++    let mut upper = vec![None; function.values.len()];
++    for block in &mut function.blocks {
++        let mut instructions = Vec::with_capacity(block.instructions.len());
++        for inst in std::mem::take(&mut block.instructions) {
++            match inst {
++                Inst::Constant { dest, ty, bits } => {
++                    upper[dest.0 as usize] =
++                        nonnegative_max(ty).filter(|&max| bits <= max).map(|_| bits);
++                }
++                Inst::Binary {
++                    dest,
++                    operator: Binary::BitAnd,
++                    left,
++                    right,
++                } => {
++                    upper[dest.0 as usize] = upper[left.0 as usize]
++                        .into_iter()
++                        .chain(upper[right.0 as usize])
++                        .min();
++                }
++                Inst::WriteLocal { slot, value } if writes[slot] == 1 => {
++                    locals[slot] = upper[value.0 as usize];
++                }
++                Inst::ReadLocal { dest, slot } => {
++                    upper[dest.0 as usize] = locals[slot];
++                }
++                Inst::Overflow {
++                    dest,
++                    overflow,
++                    operator,
++                    left,
++                    right,
++                } => {
++                    let use_bound = || {
++                        let left = upper[left.0 as usize]?;
++                        let right = upper[right.0 as usize]?;
++                        let ValueType::Scalar(ty) = function.values[dest.0 as usize] else {
++                            return None;
++                        };
++                        let (operator, bound) = match operator {
++                            OverflowOp::Add => (Binary::WrappingAdd, left.checked_add(right)?),
++                            OverflowOp::Mul => (Binary::WrappingMul, left.checked_mul(right)?),
++                            OverflowOp::Sub => return None,
++                        };
++                        (bound <= nonnegative_max(ty)?).then_some((operator, bound))
++                    };
++                    if let Some((operator, bound)) = use_bound() {
++                        upper[dest.0 as usize] = Some(bound);
++                        instructions.push(Inst::Binary {
++                            dest,
++                            operator,
++                            left,
++                            right,
++                        });
++                        instructions.push(Inst::Constant {
++                            dest: overflow,
++                            ty: Type::Bool,
++                            bits: 0,
++                        });
++                        removed += 1;
++                        continue;
++                    }
++                }
++                _ => {}
++            }
++            instructions.push(inst);
++        }
++        block.instructions = instructions;
++    }
++    removed
++}
++
++fn nonnegative_max(ty: Type) -> Option<u64> {
++    ty.width()
++        .map(|width| u64::MAX >> (64 - width + u32::from(ty.signed())))
++}

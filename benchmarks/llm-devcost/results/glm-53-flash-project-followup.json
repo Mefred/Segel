@@ -1,0 +1,2316 @@
+{
+  "metadata": {
+    "compiler_sha256": {
+      "named": "f469242451197cfb25bda6e57496fce1c8ea42c7a74ce8611344b7fc2edeac35"
+    },
+    "model": "nvidia/z-ai/glm-5.3-flash",
+    "timeout": 160,
+    "rustc": "rustc 1.99.0 (b940084d7 2026-09-28)",
+    "seed": 48158,
+    "starting_trace_sha256": "182c015c844a7bd844ca2135a47954bd61cbc00d041cdeaeaf8821af12832aa9",
+    "starting_task": "network_bias",
+    "starting_repetition": 0,
+    "task": "signed_center",
+    "harness_sha256": {
+      "project_followup.py": "c4361214030cd693ce711d73b80cb62a181a66f85c3162896026a6e847dadcbe",
+      "project_authoring.py": "84b1f782651062a47cb835d8c893e71432560acd5484251ea5275a0521ceda64",
+      "project_agent.py": "508db2325680731fae4acf41eaf128cb7e54cb3b5d85fccd150fa03347701323",
+      "project_maintenance.py": "09ef9f713ef67e008a32439602f4d2d05ab536fceadea185eb7514d0247a61a3",
+      "opencode_provider.py": "6f141e4f50e2c089f88e4415b3efbfbd615d92937a0a65642bdba933b8c41293"
+    }
+  },
+  "seeds": {
+    "rust-tools": [
+      {
+        "wire": "pub fn word(first: i32, second: i32) -> i32 {\n    (first << 8) | second\n}\n",
+        "app": "use crate::wire::word;\npub fn decode(first: i32, second: i32) -> i32 {\n    (word(first, second) - 500).max(0)\n}\n"
+      },
+      [
+        {
+          "passed": true,
+          "status": 0,
+          "actual": "47b2000051320000ad69000091bd00002c010000fe86000015b00000324100000718000065b60000841f0000fa400000f4a2000011040000df23000053b6000085600000a53e000027a100001e2700005c3500009cae0000531700006b8b000015ab00003c130000bdd7000014b60000333000007d790000a2a900006f9700001ecb00009baa00007c03000096de0000ffa90000554f000078f9000069a600003c970000a8bb0000cbb9000080310000e86f0000e6b100007253000047020000",
+          "expected": "47b2000051320000ad69000091bd00002c010000fe86000015b00000324100000718000065b60000841f0000fa400000f4a2000011040000df23000053b6000085600000a53e000027a100001e2700005c3500009cae0000531700006b8b000015ab00003c130000bdd7000014b60000333000007d790000a2a900006f9700001ecb00009baa00007c03000096de0000ffa90000554f000078f9000069a600003c970000a8bb0000cbb9000080310000e86f0000e6b100007253000047020000",
+          "wall_ns": 9540893
+        },
+        {
+          "passed": true,
+          "status": 0,
+          "actual": "",
+          "expected": "",
+          "wall_ns": 4759933
+        },
+        {
+          "passed": true,
+          "status": 1,
+          "actual": "47b2000051320000",
+          "expected": "47b2000051320000",
+          "wall_ns": 4727564
+        }
+      ]
+    ],
+    "segel-mcp": [
+      {
+        "app": "use wire::word;\npub fn decode(first: i32, second: i32) -> i32 {\nif (word(first, second) < 500) {\nreturn 0;\n}\nreturn word(first, second) - 500;\n}\n",
+        "wire": "pub fn word(first: i32, second: i32) -> i32 {\nreturn (first << 8) | second;\n}\n"
+      },
+      [
+        {
+          "passed": true,
+          "status": 0,
+          "actual": "47b2000051320000ad69000091bd00002c010000fe86000015b00000324100000718000065b60000841f0000fa400000f4a2000011040000df23000053b6000085600000a53e000027a100001e2700005c3500009cae0000531700006b8b000015ab00003c130000bdd7000014b60000333000007d790000a2a900006f9700001ecb00009baa00007c03000096de0000ffa90000554f000078f9000069a600003c970000a8bb0000cbb9000080310000e86f0000e6b100007253000047020000",
+          "expected": "47b2000051320000ad69000091bd00002c010000fe86000015b00000324100000718000065b60000841f0000fa400000f4a2000011040000df23000053b6000085600000a53e000027a100001e2700005c3500009cae0000531700006b8b000015ab00003c130000bdd7000014b60000333000007d790000a2a900006f9700001ecb00009baa00007c03000096de0000ffa90000554f000078f9000069a600003c970000a8bb0000cbb9000080310000e86f0000e6b100007253000047020000",
+          "wall_ns": 9857093
+        },
+        {
+          "passed": true,
+          "status": 0,
+          "actual": "",
+          "expected": "",
+          "wall_ns": 4797217
+        },
+        {
+          "passed": true,
+          "status": 1,
+          "actual": "47b2000051320000",
+          "expected": "47b2000051320000",
+          "wall_ns": 4651026
+        }
+      ]
+    ]
+  },
+  "setup_ms": 239.063593,
+  "results": [
+    {
+      "lane": "rust-tools",
+      "task": "signed_center",
+      "variant": "bundled",
+      "repetition": 0,
+      "cases": [
+        [
+          0,
+          0,
+          0,
+          120
+        ],
+        [
+          1,
+          2,
+          513,
+          633
+        ],
+        [
+          255,
+          0,
+          255,
+          375
+        ],
+        [
+          0,
+          255,
+          -256,
+          136
+        ],
+        [
+          127,
+          128,
+          -32641,
+          32521
+        ],
+        [
+          128,
+          127,
+          32640,
+          32760
+        ],
+        [
+          160,
+          0,
+          160,
+          280
+        ],
+        [
+          191,
+          255,
+          -65,
+          55
+        ],
+        [
+          18,
+          153,
+          -26350,
+          26230
+        ],
+        [
+          153,
+          153,
+          -26215,
+          26095
+        ],
+        [
+          127,
+          255,
+          -129,
+          9
+        ],
+        [
+          255,
+          255,
+          -1,
+          119
+        ],
+        [
+          160,
+          165,
+          -23136,
+          23016
+        ],
+        [
+          188,
+          116,
+          29884,
+          30004
+        ],
+        [
+          67,
+          25,
+          6467,
+          6587
+        ],
+        [
+          131,
+          78,
+          20099,
+          20219
+        ],
+        [
+          169,
+          23,
+          6057,
+          6177
+        ],
+        [
+          33,
+          81,
+          20769,
+          20889
+        ],
+        [
+          90,
+          179,
+          -19622,
+          19502
+        ],
+        [
+          190,
+          188,
+          -17218,
+          17098
+        ],
+        [
+          67,
+          113,
+          28995,
+          29115
+        ],
+        [
+          13,
+          110,
+          28173,
+          28293
+        ],
+        [
+          162,
+          255,
+          -94,
+          26
+        ],
+        [
+          112,
+          73,
+          18800,
+          18920
+        ],
+        [
+          9,
+          240,
+          -4087,
+          3967
+        ],
+        [
+          161,
+          73,
+          18849,
+          18969
+        ],
+        [
+          97,
+          3,
+          865,
+          985
+        ],
+        [
+          75,
+          52,
+          13387,
+          13507
+        ],
+        [
+          183,
+          35,
+          9143,
+          9263
+        ],
+        [
+          134,
+          145,
+          -28282,
+          28162
+        ],
+        [
+          242,
+          230,
+          -6414,
+          6294
+        ],
+        [
+          165,
+          252,
+          -859,
+          739
+        ],
+        [
+          57,
+          151,
+          -26823,
+          26703
+        ],
+        [
+          44,
+          183,
+          -18644,
+          18524
+        ],
+        [
+          179,
+          229,
+          -6733,
+          6613
+        ],
+        [
+          132,
+          80,
+          20612,
+          20732
+        ],
+        [
+          46,
+          242,
+          -3538,
+          3418
+        ],
+        [
+          171,
+          82,
+          21163,
+          21283
+        ],
+        [
+          96,
+          22,
+          5728,
+          5848
+        ],
+        [
+          205,
+          148,
+          -27443,
+          27323
+        ],
+        [
+          179,
+          230,
+          -6477,
+          6357
+        ],
+        [
+          21,
+          146,
+          -28139,
+          28019
+        ],
+        [
+          43,
+          250,
+          -1493,
+          1373
+        ],
+        [
+          172,
+          206,
+          -12628,
+          12508
+        ],
+        [
+          50,
+          144,
+          -28622,
+          28502
+        ],
+        [
+          0,
+          246,
+          -2560,
+          2440
+        ],
+        [
+          187,
+          175,
+          -20549,
+          20429
+        ],
+        [
+          65,
+          118,
+          30273,
+          30393
+        ],
+        [
+          84,
+          223,
+          -8364,
+          8244
+        ],
+        [
+          161,
+          97,
+          24993,
+          25113
+        ],
+        [
+          32,
+          38,
+          9760,
+          9880
+        ],
+        [
+          61,
+          109,
+          27965,
+          28085
+        ],
+        [
+          180,
+          212,
+          -11084,
+          10964
+        ],
+        [
+          50,
+          100,
+          25650,
+          25770
+        ],
+        [
+          36,
+          118,
+          30244,
+          30364
+        ],
+        [
+          187,
+          39,
+          10171,
+          10291
+        ],
+        [
+          20,
+          71,
+          18196,
+          18316
+        ],
+        [
+          26,
+          33,
+          8474,
+          8594
+        ],
+        [
+          185,
+          86,
+          22201,
+          22321
+        ],
+        [
+          67,
+          129,
+          -32445,
+          32325
+        ],
+        [
+          52,
+          247,
+          -2252,
+          2132
+        ],
+        [
+          181,
+          88,
+          22709,
+          22829
+        ],
+        [
+          72,
+          18,
+          4680,
+          4800
+        ],
+        [
+          61,
+          194,
+          -15811,
+          15691
+        ]
+      ],
+      "prompt": "Maintain the two-module binary decoder. The first and second arguments are bytes in 0..255. Change word in wire and decode in app, preserving their signatures. decode calls word. New record format: Decode a little-endian signed two's-complement word. Return its distance from -120. Use Rust block bodies. Inspect context and edit both bodies. The edit checks, tests, and builds the revision when the preceding steps pass. Pass the latest revision to each tool.",
+      "generation": {
+        "ok": true,
+        "text": "The context shows the current big-endian unsigned word with an old `- 500` record rule. I'll rewrite both bodies: `word` becomes little-endian signed two's-complement (low byte first, high byte second, wrap above 32767), and `decode` returns the word's distance from -120, keeping signatures and the `decode \u2192 word` call.\nRevision 2 is accepted, all checks passed, and the build succeeded.\n\n**What changed:**\n\n- **`wire::word`** \u2014 now decodes little-endian: `first` is the low byte, `second` the high byte (`(second << 8) | first`), then reinterprets the 16-bit value as signed two's complement by subtracting 65536 when it's \u2265 32768. Signature unchanged.\n- **`app::decode`** \u2014 still calls `word(first, second)` and now returns its distance from -120 via `(value + 120).abs()`, replacing the old `- 500` clamp. Signature unchanged; both bodies remain Rust block bodies.",
+        "events": [
+          {
+            "type": "step_start",
+            "timestamp": 1797048440921,
+            "sessionID": "ses_d9790ed59ffeJFV7Id0SCsNHy5",
+            "part": {
+              "id": "prt_2686f1859001dXJT1W5BlpPBBM",
+              "sessionID": "ses_d9790ed59ffeJFV7Id0SCsNHy5",
+              "messageID": "msg_2686f1405001pHU2P0Prwbeeqx",
+              "type": "step-start"
+            }
+          },
+          {
+            "type": "tool_use",
+            "timestamp": 1797048441241,
+            "sessionID": "ses_d9790ed59ffeJFV7Id0SCsNHy5",
+            "part": {
+              "partID": "prt_2686f1984002Sbnh2qlMSns7gZ",
+              "sessionID": "ses_d9790ed59ffeJFV7Id0SCsNHy5",
+              "messageID": "msg_2686f1405001pHU2P0Prwbeeqx",
+              "type": "tool",
+              "id": "call-6711285b-d6b3-4a18-bee4-bb11bb0dc01f",
+              "tool": "decoder_context",
+              "state": {
+                "status": "completed",
+                "input": {},
+                "output": "{\"revision\":1,\"modules\":{\"wire\":\"pub fn word(first: i32, second: i32) -> i32 {\\n    (first << 8) | second\\n}\\n\",\"app\":\"use crate::wire::word;\\npub fn decode(first: i32, second: i32) -> i32 {\\n    (word(first, second) - 500).max(0)\\n}\\n\"}}",
+                "title": "decoder_context",
+                "metadata": {
+                  "metadata": {
+                    "truncated": false
+                  },
+                  "content": [
+                    {
+                      "type": "text",
+                      "text": "{\"revision\":1,\"modules\":{\"wire\":\"pub fn word(first: i32, second: i32) -> i32 {\\n    (first << 8) | second\\n}\\n\",\"app\":\"use crate::wire::word;\\npub fn decode(first: i32, second: i32) -> i32 {\\n    (word(first, second) - 500).max(0)\\n}\\n\"}}"
+                    }
+                  ],
+                  "providerCall": {
+                    "executed": false
+                  },
+                  "providerResult": {
+                    "executed": false
+                  },
+                  "rawInput": "{}"
+                },
+                "time": {
+                  "start": 1797048441220,
+                  "end": 1797048441241
+                }
+              }
+            }
+          },
+          {
+            "type": "step_finish",
+            "timestamp": 1797048441243,
+            "sessionID": "ses_d9790ed59ffeJFV7Id0SCsNHy5",
+            "part": {
+              "id": "prt_2686f199b001KMOwt7nQAn5ne8",
+              "sessionID": "ses_d9790ed59ffeJFV7Id0SCsNHy5",
+              "messageID": "msg_2686f1405001pHU2P0Prwbeeqx",
+              "type": "step-finish",
+              "reason": "tool-calls",
+              "cost": 0,
+              "tokens": {
+                "input": 486,
+                "output": 6,
+                "reasoning": 13,
+                "cache": {
+                  "read": 0,
+                  "write": 0
+                }
+              }
+            }
+          },
+          {
+            "type": "step_start",
+            "timestamp": 1797048442307,
+            "sessionID": "ses_d9790ed59ffeJFV7Id0SCsNHy5",
+            "part": {
+              "id": "prt_2686f1dc30014Wup2kffxZzT35",
+              "sessionID": "ses_d9790ed59ffeJFV7Id0SCsNHy5",
+              "messageID": "msg_2686f19a4001vS7kHkurorr3CF",
+              "type": "step-start"
+            }
+          },
+          {
+            "type": "text",
+            "timestamp": 1797048459414,
+            "sessionID": "ses_d9790ed59ffeJFV7Id0SCsNHy5",
+            "part": {
+              "id": "prt_2686f4d660025bJWfVeOyHN02g",
+              "sessionID": "ses_d9790ed59ffeJFV7Id0SCsNHy5",
+              "messageID": "msg_2686f19a4001vS7kHkurorr3CF",
+              "type": "text",
+              "text": "The context shows the current big-endian unsigned word with an old `- 500` record rule. I'll rewrite both bodies: `word` becomes little-endian signed two's-complement (low byte first, high byte second, wrap above 32767), and `decode` returns the word's distance from -120, keeping signatures and the `decode \u2192 word` call.",
+              "time": {
+                "start": 1797048454502,
+                "end": 1797048459414
+              }
+            }
+          },
+          {
+            "type": "tool_use",
+            "timestamp": 1797048459585,
+            "sessionID": "ses_d9790ed59ffeJFV7Id0SCsNHy5",
+            "part": {
+              "partID": "prt_2686f6090001DFi2SXzTbXwIBp",
+              "sessionID": "ses_d9790ed59ffeJFV7Id0SCsNHy5",
+              "messageID": "msg_2686f19a4001vS7kHkurorr3CF",
+              "type": "tool",
+              "id": "call-4185bf26-ecd4-4837-a52a-342afa7c1025",
+              "tool": "decoder_edit",
+              "state": {
+                "status": "completed",
+                "input": {
+                  "revision": 1,
+                  "wire": "pub fn word(first: i32, second: i32) -> i32 {\n    let unsigned = (second << 8) | first;\n    if unsigned >= 32768 {\n        unsigned - 65536\n    } else {\n        unsigned\n    }\n}\n",
+                  "app": "use crate::wire::word;\npub fn decode(first: i32, second: i32) -> i32 {\n    (word(first, second) + 120).abs()\n}\n"
+                },
+                "output": "{\"revision\":2,\"accepted\":true,\"passed\":true,\"built\":true}",
+                "title": "decoder_edit",
+                "metadata": {
+                  "metadata": {
+                    "truncated": false
+                  },
+                  "content": [
+                    {
+                      "type": "text",
+                      "text": "{\"revision\":2,\"accepted\":true,\"passed\":true,\"built\":true}"
+                    }
+                  ],
+                  "providerCall": {
+                    "executed": false
+                  },
+                  "providerResult": {
+                    "executed": false
+                  },
+                  "rawInput": "{\"revision\":1,\"wire\":\"pub fn word(first: i32, second: i32) -> i32 {\\n    let unsigned = (second << 8) | first;\\n    if unsigned >= 32768 {\\n        unsigned - 65536\\n    } else {\\n        unsigned\\n    }\\n}\\n\",\"app\":\"use crate::wire::word;\\npub fn decode(first: i32, second: i32) -> i32 {\\n    (word(first, second) + 120).abs()\\n}\\n\"}"
+                },
+                "time": {
+                  "start": 1797048459408,
+                  "end": 1797048459585
+                }
+              }
+            }
+          },
+          {
+            "type": "step_finish",
+            "timestamp": 1797048459587,
+            "sessionID": "ses_d9790ed59ffeJFV7Id0SCsNHy5",
+            "part": {
+              "id": "prt_2686f61430016aTL3CIyUy5KXZ",
+              "sessionID": "ses_d9790ed59ffeJFV7Id0SCsNHy5",
+              "messageID": "msg_2686f19a4001vS7kHkurorr3CF",
+              "type": "step-finish",
+              "reason": "tool-calls",
+              "cost": 0,
+              "tokens": {
+                "input": 596,
+                "output": 194,
+                "reasoning": 644,
+                "cache": {
+                  "read": 0,
+                  "write": 0
+                }
+              }
+            }
+          },
+          {
+            "type": "step_start",
+            "timestamp": 1797048459971,
+            "sessionID": "ses_d9790ed59ffeJFV7Id0SCsNHy5",
+            "part": {
+              "id": "prt_2686f62c3001oSeDbnTRHiHJ2C",
+              "sessionID": "ses_d9790ed59ffeJFV7Id0SCsNHy5",
+              "messageID": "msg_2686f614a001yXW7VmIaywzymT",
+              "type": "step-start"
+            }
+          },
+          {
+            "type": "text",
+            "timestamp": 1797048462076,
+            "sessionID": "ses_d9790ed59ffeJFV7Id0SCsNHy5",
+            "part": {
+              "id": "prt_2686f636d001EsTwTS9lpEMBn1",
+              "sessionID": "ses_d9790ed59ffeJFV7Id0SCsNHy5",
+              "messageID": "msg_2686f614a001yXW7VmIaywzymT",
+              "type": "text",
+              "text": "Revision 2 is accepted, all checks passed, and the build succeeded.\n\n**What changed:**\n\n- **`wire::word`** \u2014 now decodes little-endian: `first` is the low byte, `second` the high byte (`(second << 8) | first`), then reinterprets the 16-bit value as signed two's complement by subtracting 65536 when it's \u2265 32768. Signature unchanged.\n- **`app::decode`** \u2014 still calls `word(first, second)` and now returns its distance from -120 via `(value + 120).abs()`, replacing the old `- 500` clamp. Signature unchanged; both bodies remain Rust block bodies.",
+              "time": {
+                "start": 1797048460141,
+                "end": 1797048462076
+              }
+            }
+          },
+          {
+            "type": "step_finish",
+            "timestamp": 1797048462078,
+            "sessionID": "ses_d9790ed59ffeJFV7Id0SCsNHy5",
+            "part": {
+              "id": "prt_2686f6afe001KYTJOCYPeLA62z",
+              "sessionID": "ses_d9790ed59ffeJFV7Id0SCsNHy5",
+              "messageID": "msg_2686f614a001yXW7VmIaywzymT",
+              "type": "step-finish",
+              "reason": "stop",
+              "cost": 0,
+              "tokens": {
+                "input": 1455,
+                "output": 149,
+                "reasoning": 21,
+                "cache": {
+                  "read": 0,
+                  "write": 0
+                }
+              }
+            }
+          }
+        ],
+        "usage": [
+          {
+            "tokens": {
+              "input": 486,
+              "output": 6,
+              "reasoning": 13,
+              "cache": {
+                "read": 0,
+                "write": 0
+              }
+            },
+            "cost": 0,
+            "reason": "tool-calls"
+          },
+          {
+            "tokens": {
+              "input": 596,
+              "output": 194,
+              "reasoning": 644,
+              "cache": {
+                "read": 0,
+                "write": 0
+              }
+            },
+            "cost": 0,
+            "reason": "tool-calls"
+          },
+          {
+            "tokens": {
+              "input": 1455,
+              "output": 149,
+              "reasoning": 21,
+              "cache": {
+                "read": 0,
+                "write": 0
+              }
+            },
+            "cost": 0,
+            "reason": "stop"
+          }
+        ],
+        "session_id": "ses_d9790ed59ffeJFV7Id0SCsNHy5",
+        "status": 0,
+        "timed_out": false,
+        "malformed_events": 0,
+        "failure": null,
+        "error": null,
+        "provider_error": {},
+        "stderr": "",
+        "wall_ms": 23012.232544,
+        "transmissions": [
+          {
+            "ok": true,
+            "text": "The context shows the current big-endian unsigned word with an old `- 500` record rule. I'll rewrite both bodies: `word` becomes little-endian signed two's-complement (low byte first, high byte second, wrap above 32767), and `decode` returns the word's distance from -120, keeping signatures and the `decode \u2192 word` call.\nRevision 2 is accepted, all checks passed, and the build succeeded.\n\n**What changed:**\n\n- **`wire::word`** \u2014 now decodes little-endian: `first` is the low byte, `second` the high byte (`(second << 8) | first`), then reinterprets the 16-bit value as signed two's complement by subtracting 65536 when it's \u2265 32768. Signature unchanged.\n- **`app::decode`** \u2014 still calls `word(first, second)` and now returns its distance from -120 via `(value + 120).abs()`, replacing the old `- 500` clamp. Signature unchanged; both bodies remain Rust block bodies.",
+            "events": [
+              {
+                "type": "step_start",
+                "timestamp": 1797048440921,
+                "sessionID": "ses_d9790ed59ffeJFV7Id0SCsNHy5",
+                "part": {
+                  "id": "prt_2686f1859001dXJT1W5BlpPBBM",
+                  "sessionID": "ses_d9790ed59ffeJFV7Id0SCsNHy5",
+                  "messageID": "msg_2686f1405001pHU2P0Prwbeeqx",
+                  "type": "step-start"
+                }
+              },
+              {
+                "type": "tool_use",
+                "timestamp": 1797048441241,
+                "sessionID": "ses_d9790ed59ffeJFV7Id0SCsNHy5",
+                "part": {
+                  "partID": "prt_2686f1984002Sbnh2qlMSns7gZ",
+                  "sessionID": "ses_d9790ed59ffeJFV7Id0SCsNHy5",
+                  "messageID": "msg_2686f1405001pHU2P0Prwbeeqx",
+                  "type": "tool",
+                  "id": "call-6711285b-d6b3-4a18-bee4-bb11bb0dc01f",
+                  "tool": "decoder_context",
+                  "state": {
+                    "status": "completed",
+                    "input": {},
+                    "output": "{\"revision\":1,\"modules\":{\"wire\":\"pub fn word(first: i32, second: i32) -> i32 {\\n    (first << 8) | second\\n}\\n\",\"app\":\"use crate::wire::word;\\npub fn decode(first: i32, second: i32) -> i32 {\\n    (word(first, second) - 500).max(0)\\n}\\n\"}}",
+                    "title": "decoder_context",
+                    "metadata": {
+                      "metadata": {
+                        "truncated": false
+                      },
+                      "content": [
+                        {
+                          "type": "text",
+                          "text": "{\"revision\":1,\"modules\":{\"wire\":\"pub fn word(first: i32, second: i32) -> i32 {\\n    (first << 8) | second\\n}\\n\",\"app\":\"use crate::wire::word;\\npub fn decode(first: i32, second: i32) -> i32 {\\n    (word(first, second) - 500).max(0)\\n}\\n\"}}"
+                        }
+                      ],
+                      "providerCall": {
+                        "executed": false
+                      },
+                      "providerResult": {
+                        "executed": false
+                      },
+                      "rawInput": "{}"
+                    },
+                    "time": {
+                      "start": 1797048441220,
+                      "end": 1797048441241
+                    }
+                  }
+                }
+              },
+              {
+                "type": "step_finish",
+                "timestamp": 1797048441243,
+                "sessionID": "ses_d9790ed59ffeJFV7Id0SCsNHy5",
+                "part": {
+                  "id": "prt_2686f199b001KMOwt7nQAn5ne8",
+                  "sessionID": "ses_d9790ed59ffeJFV7Id0SCsNHy5",
+                  "messageID": "msg_2686f1405001pHU2P0Prwbeeqx",
+                  "type": "step-finish",
+                  "reason": "tool-calls",
+                  "cost": 0,
+                  "tokens": {
+                    "input": 486,
+                    "output": 6,
+                    "reasoning": 13,
+                    "cache": {
+                      "read": 0,
+                      "write": 0
+                    }
+                  }
+                }
+              },
+              {
+                "type": "step_start",
+                "timestamp": 1797048442307,
+                "sessionID": "ses_d9790ed59ffeJFV7Id0SCsNHy5",
+                "part": {
+                  "id": "prt_2686f1dc30014Wup2kffxZzT35",
+                  "sessionID": "ses_d9790ed59ffeJFV7Id0SCsNHy5",
+                  "messageID": "msg_2686f19a4001vS7kHkurorr3CF",
+                  "type": "step-start"
+                }
+              },
+              {
+                "type": "text",
+                "timestamp": 1797048459414,
+                "sessionID": "ses_d9790ed59ffeJFV7Id0SCsNHy5",
+                "part": {
+                  "id": "prt_2686f4d660025bJWfVeOyHN02g",
+                  "sessionID": "ses_d9790ed59ffeJFV7Id0SCsNHy5",
+                  "messageID": "msg_2686f19a4001vS7kHkurorr3CF",
+                  "type": "text",
+                  "text": "The context shows the current big-endian unsigned word with an old `- 500` record rule. I'll rewrite both bodies: `word` becomes little-endian signed two's-complement (low byte first, high byte second, wrap above 32767), and `decode` returns the word's distance from -120, keeping signatures and the `decode \u2192 word` call.",
+                  "time": {
+                    "start": 1797048454502,
+                    "end": 1797048459414
+                  }
+                }
+              },
+              {
+                "type": "tool_use",
+                "timestamp": 1797048459585,
+                "sessionID": "ses_d9790ed59ffeJFV7Id0SCsNHy5",
+                "part": {
+                  "partID": "prt_2686f6090001DFi2SXzTbXwIBp",
+                  "sessionID": "ses_d9790ed59ffeJFV7Id0SCsNHy5",
+                  "messageID": "msg_2686f19a4001vS7kHkurorr3CF",
+                  "type": "tool",
+                  "id": "call-4185bf26-ecd4-4837-a52a-342afa7c1025",
+                  "tool": "decoder_edit",
+                  "state": {
+                    "status": "completed",
+                    "input": {
+                      "revision": 1,
+                      "wire": "pub fn word(first: i32, second: i32) -> i32 {\n    let unsigned = (second << 8) | first;\n    if unsigned >= 32768 {\n        unsigned - 65536\n    } else {\n        unsigned\n    }\n}\n",
+                      "app": "use crate::wire::word;\npub fn decode(first: i32, second: i32) -> i32 {\n    (word(first, second) + 120).abs()\n}\n"
+                    },
+                    "output": "{\"revision\":2,\"accepted\":true,\"passed\":true,\"built\":true}",
+                    "title": "decoder_edit",
+                    "metadata": {
+                      "metadata": {
+                        "truncated": false
+                      },
+                      "content": [
+                        {
+                          "type": "text",
+                          "text": "{\"revision\":2,\"accepted\":true,\"passed\":true,\"built\":true}"
+                        }
+                      ],
+                      "providerCall": {
+                        "executed": false
+                      },
+                      "providerResult": {
+                        "executed": false
+                      },
+                      "rawInput": "{\"revision\":1,\"wire\":\"pub fn word(first: i32, second: i32) -> i32 {\\n    let unsigned = (second << 8) | first;\\n    if unsigned >= 32768 {\\n        unsigned - 65536\\n    } else {\\n        unsigned\\n    }\\n}\\n\",\"app\":\"use crate::wire::word;\\npub fn decode(first: i32, second: i32) -> i32 {\\n    (word(first, second) + 120).abs()\\n}\\n\"}"
+                    },
+                    "time": {
+                      "start": 1797048459408,
+                      "end": 1797048459585
+                    }
+                  }
+                }
+              },
+              {
+                "type": "step_finish",
+                "timestamp": 1797048459587,
+                "sessionID": "ses_d9790ed59ffeJFV7Id0SCsNHy5",
+                "part": {
+                  "id": "prt_2686f61430016aTL3CIyUy5KXZ",
+                  "sessionID": "ses_d9790ed59ffeJFV7Id0SCsNHy5",
+                  "messageID": "msg_2686f19a4001vS7kHkurorr3CF",
+                  "type": "step-finish",
+                  "reason": "tool-calls",
+                  "cost": 0,
+                  "tokens": {
+                    "input": 596,
+                    "output": 194,
+                    "reasoning": 644,
+                    "cache": {
+                      "read": 0,
+                      "write": 0
+                    }
+                  }
+                }
+              },
+              {
+                "type": "step_start",
+                "timestamp": 1797048459971,
+                "sessionID": "ses_d9790ed59ffeJFV7Id0SCsNHy5",
+                "part": {
+                  "id": "prt_2686f62c3001oSeDbnTRHiHJ2C",
+                  "sessionID": "ses_d9790ed59ffeJFV7Id0SCsNHy5",
+                  "messageID": "msg_2686f614a001yXW7VmIaywzymT",
+                  "type": "step-start"
+                }
+              },
+              {
+                "type": "text",
+                "timestamp": 1797048462076,
+                "sessionID": "ses_d9790ed59ffeJFV7Id0SCsNHy5",
+                "part": {
+                  "id": "prt_2686f636d001EsTwTS9lpEMBn1",
+                  "sessionID": "ses_d9790ed59ffeJFV7Id0SCsNHy5",
+                  "messageID": "msg_2686f614a001yXW7VmIaywzymT",
+                  "type": "text",
+                  "text": "Revision 2 is accepted, all checks passed, and the build succeeded.\n\n**What changed:**\n\n- **`wire::word`** \u2014 now decodes little-endian: `first` is the low byte, `second` the high byte (`(second << 8) | first`), then reinterprets the 16-bit value as signed two's complement by subtracting 65536 when it's \u2265 32768. Signature unchanged.\n- **`app::decode`** \u2014 still calls `word(first, second)` and now returns its distance from -120 via `(value + 120).abs()`, replacing the old `- 500` clamp. Signature unchanged; both bodies remain Rust block bodies.",
+                  "time": {
+                    "start": 1797048460141,
+                    "end": 1797048462076
+                  }
+                }
+              },
+              {
+                "type": "step_finish",
+                "timestamp": 1797048462078,
+                "sessionID": "ses_d9790ed59ffeJFV7Id0SCsNHy5",
+                "part": {
+                  "id": "prt_2686f6afe001KYTJOCYPeLA62z",
+                  "sessionID": "ses_d9790ed59ffeJFV7Id0SCsNHy5",
+                  "messageID": "msg_2686f614a001yXW7VmIaywzymT",
+                  "type": "step-finish",
+                  "reason": "stop",
+                  "cost": 0,
+                  "tokens": {
+                    "input": 1455,
+                    "output": 149,
+                    "reasoning": 21,
+                    "cache": {
+                      "read": 0,
+                      "write": 0
+                    }
+                  }
+                }
+              }
+            ],
+            "usage": [
+              {
+                "tokens": {
+                  "input": 486,
+                  "output": 6,
+                  "reasoning": 13,
+                  "cache": {
+                    "read": 0,
+                    "write": 0
+                  }
+                },
+                "cost": 0,
+                "reason": "tool-calls"
+              },
+              {
+                "tokens": {
+                  "input": 596,
+                  "output": 194,
+                  "reasoning": 644,
+                  "cache": {
+                    "read": 0,
+                    "write": 0
+                  }
+                },
+                "cost": 0,
+                "reason": "tool-calls"
+              },
+              {
+                "tokens": {
+                  "input": 1455,
+                  "output": 149,
+                  "reasoning": 21,
+                  "cache": {
+                    "read": 0,
+                    "write": 0
+                  }
+                },
+                "cost": 0,
+                "reason": "stop"
+              }
+            ],
+            "session_id": "ses_d9790ed59ffeJFV7Id0SCsNHy5",
+            "status": 0,
+            "timed_out": false,
+            "malformed_events": 0,
+            "failure": null,
+            "error": null,
+            "provider_error": {},
+            "stderr": "",
+            "wall_ms": 23012.159342
+          }
+        ]
+      },
+      "tools": [
+        {
+          "request_bytes": 254,
+          "method": "initialize",
+          "reply_bytes": 155,
+          "wall_ns": 51064
+        },
+        {
+          "request_bytes": 47,
+          "method": "tools/list",
+          "reply_bytes": 606,
+          "wall_ns": 46765
+        },
+        {
+          "request_bytes": 175,
+          "method": "tools/call",
+          "tool": "context",
+          "reply_bytes": 340,
+          "wall_ns": 82073
+        },
+        {
+          "request_bytes": 504,
+          "method": "tools/call",
+          "tool": "edit",
+          "check": {
+            "status": 0,
+            "timed_out": false,
+            "wall_ns": 26896838,
+            "cpu_seconds": 0.002405,
+            "max_rss_kib": 21028,
+            "output": ""
+          },
+          "after_edit": {
+            "tests": {
+              "build": {
+                "status": 0,
+                "timed_out": false,
+                "wall_ns": 56205456,
+                "cpu_seconds": 0.0029389999999999998,
+                "max_rss_kib": 21040,
+                "output": ""
+              },
+              "validate": {
+                "status": 0,
+                "timed_out": false,
+                "wall_ns": 5800505,
+                "cpu_seconds": 0.0017879999999999999,
+                "max_rss_kib": 21048,
+                "output": ""
+              }
+            }
+          },
+          "after_test": {
+            "build": {
+              "status": 0,
+              "timed_out": false,
+              "wall_ns": 74230840,
+              "cpu_seconds": 0.001792,
+              "max_rss_kib": 21052,
+              "output": ""
+            }
+          },
+          "reply_bytes": 148,
+          "wall_ns": 164982637
+        }
+      ],
+      "config": {
+        "update": "disable",
+        "warming": false,
+        "default_agent": "segel",
+        "permissions": [
+          {
+            "action": "*",
+            "resource": "*",
+            "effect": "deny"
+          },
+          {
+            "action": "decoder_context",
+            "resource": "*",
+            "effect": "allow"
+          },
+          {
+            "action": "decoder_edit",
+            "resource": "*",
+            "effect": "allow"
+          }
+        ],
+        "agents": {
+          "segel": {
+            "mode": "primary",
+            "system": "Use the decoder tools for the assigned project.",
+            "model": "nvidia/z-ai/glm-5.3-flash",
+            "steps": 8
+          }
+        },
+        "model": "nvidia/z-ai/glm-5.3-flash",
+        "small_model": "nvidia/z-ai/glm-5.3-flash",
+        "mcp": {
+          "servers": {
+            "decoder": {
+              "type": "local",
+              "protocol": "legacy",
+              "codemode": false,
+              "command": [
+                "/usr/bin/python3",
+                "-c",
+                "import socket, sys\nwith socket.socket(socket.AF_UNIX) as s:\n    s.connect('/validation/tool.sock')\n    answer = s.makefile('rb')\n    for request in sys.stdin.buffer:\n        s.sendall(request)\n        if 'id' not in __import__('json').loads(request):\n            continue\n        reply = answer.readline()\n        if not reply:\n            break\n        sys.stdout.buffer.write(reply)\n        sys.stdout.buffer.flush()\n"
+              ]
+            }
+          }
+        }
+      },
+      "native": [
+        {
+          "passed": true,
+          "status": 0,
+          "actual": "21180000995100002e4c0000ca420000bb710000856e00001a000000e84900007f0f0000194a0000d9030000c33400002f240000026e000096180000e30200004f6800005c480000d5190000fc5000005a0d000023530000d8160000bb6a0000d5180000736d00005d050000dc300000566f000088090000cd4f0000b9760000342000001962000098260000b56d0000d42a0000aa6400009c760000332800008c4700009221000031570000457e0000540800002d590000c01200004b3d0000",
+          "expected": "21180000995100002e4c0000ca420000bb710000856e00001a000000e84900007f0f0000194a0000d9030000c33400002f240000026e000096180000e30200004f6800005c480000d5190000fc5000005a0d000023530000d8160000bb6a0000d5180000736d00005d050000dc300000566f000088090000cd4f0000b9760000342000001962000098260000b56d0000d42a0000aa6400009c760000332800008c4700009221000031570000457e0000540800002d590000c01200004b3d0000",
+          "wall_ns": 9059243
+        },
+        {
+          "passed": true,
+          "status": 0,
+          "actual": "",
+          "expected": "",
+          "wall_ns": 5183219
+        },
+        {
+          "passed": true,
+          "status": 1,
+          "actual": "2118000099510000",
+          "expected": "2118000099510000",
+          "wall_ns": 5350134
+        }
+      ],
+      "solved": true,
+      "wall_ms": 23036.054392
+    },
+    {
+      "lane": "segel-mcp",
+      "task": "signed_center",
+      "variant": "bundled",
+      "repetition": 0,
+      "cases": [
+        [
+          0,
+          0,
+          0,
+          120
+        ],
+        [
+          1,
+          2,
+          513,
+          633
+        ],
+        [
+          255,
+          0,
+          255,
+          375
+        ],
+        [
+          0,
+          255,
+          -256,
+          136
+        ],
+        [
+          127,
+          128,
+          -32641,
+          32521
+        ],
+        [
+          128,
+          127,
+          32640,
+          32760
+        ],
+        [
+          160,
+          0,
+          160,
+          280
+        ],
+        [
+          191,
+          255,
+          -65,
+          55
+        ],
+        [
+          18,
+          153,
+          -26350,
+          26230
+        ],
+        [
+          153,
+          153,
+          -26215,
+          26095
+        ],
+        [
+          127,
+          255,
+          -129,
+          9
+        ],
+        [
+          255,
+          255,
+          -1,
+          119
+        ],
+        [
+          160,
+          165,
+          -23136,
+          23016
+        ],
+        [
+          188,
+          116,
+          29884,
+          30004
+        ],
+        [
+          67,
+          25,
+          6467,
+          6587
+        ],
+        [
+          131,
+          78,
+          20099,
+          20219
+        ],
+        [
+          169,
+          23,
+          6057,
+          6177
+        ],
+        [
+          33,
+          81,
+          20769,
+          20889
+        ],
+        [
+          90,
+          179,
+          -19622,
+          19502
+        ],
+        [
+          190,
+          188,
+          -17218,
+          17098
+        ],
+        [
+          67,
+          113,
+          28995,
+          29115
+        ],
+        [
+          13,
+          110,
+          28173,
+          28293
+        ],
+        [
+          162,
+          255,
+          -94,
+          26
+        ],
+        [
+          112,
+          73,
+          18800,
+          18920
+        ],
+        [
+          9,
+          240,
+          -4087,
+          3967
+        ],
+        [
+          161,
+          73,
+          18849,
+          18969
+        ],
+        [
+          97,
+          3,
+          865,
+          985
+        ],
+        [
+          75,
+          52,
+          13387,
+          13507
+        ],
+        [
+          183,
+          35,
+          9143,
+          9263
+        ],
+        [
+          134,
+          145,
+          -28282,
+          28162
+        ],
+        [
+          242,
+          230,
+          -6414,
+          6294
+        ],
+        [
+          165,
+          252,
+          -859,
+          739
+        ],
+        [
+          57,
+          151,
+          -26823,
+          26703
+        ],
+        [
+          44,
+          183,
+          -18644,
+          18524
+        ],
+        [
+          179,
+          229,
+          -6733,
+          6613
+        ],
+        [
+          132,
+          80,
+          20612,
+          20732
+        ],
+        [
+          46,
+          242,
+          -3538,
+          3418
+        ],
+        [
+          171,
+          82,
+          21163,
+          21283
+        ],
+        [
+          96,
+          22,
+          5728,
+          5848
+        ],
+        [
+          205,
+          148,
+          -27443,
+          27323
+        ],
+        [
+          179,
+          230,
+          -6477,
+          6357
+        ],
+        [
+          21,
+          146,
+          -28139,
+          28019
+        ],
+        [
+          43,
+          250,
+          -1493,
+          1373
+        ],
+        [
+          172,
+          206,
+          -12628,
+          12508
+        ],
+        [
+          50,
+          144,
+          -28622,
+          28502
+        ],
+        [
+          0,
+          246,
+          -2560,
+          2440
+        ],
+        [
+          187,
+          175,
+          -20549,
+          20429
+        ],
+        [
+          65,
+          118,
+          30273,
+          30393
+        ],
+        [
+          84,
+          223,
+          -8364,
+          8244
+        ],
+        [
+          161,
+          97,
+          24993,
+          25113
+        ],
+        [
+          32,
+          38,
+          9760,
+          9880
+        ],
+        [
+          61,
+          109,
+          27965,
+          28085
+        ],
+        [
+          180,
+          212,
+          -11084,
+          10964
+        ],
+        [
+          50,
+          100,
+          25650,
+          25770
+        ],
+        [
+          36,
+          118,
+          30244,
+          30364
+        ],
+        [
+          187,
+          39,
+          10171,
+          10291
+        ],
+        [
+          20,
+          71,
+          18196,
+          18316
+        ],
+        [
+          26,
+          33,
+          8474,
+          8594
+        ],
+        [
+          185,
+          86,
+          22201,
+          22321
+        ],
+        [
+          67,
+          129,
+          -32445,
+          32325
+        ],
+        [
+          52,
+          247,
+          -2252,
+          2132
+        ],
+        [
+          181,
+          88,
+          22709,
+          22829
+        ],
+        [
+          72,
+          18,
+          4680,
+          4800
+        ],
+        [
+          61,
+          194,
+          -15811,
+          15691
+        ]
+      ],
+      "prompt": "Maintain the two-module binary decoder. The first and second arguments are bytes in 0..255. Change word in wire and decode in app, preserving their signatures. decode calls word. New record format: Decode a little-endian signed two's-complement word. Return its distance from -120. Use Segel blocks with explicit return, semicolons, and parentheses around conditions. Call the imported word helper by its short name. Inspect context and edit both bodies. The edit checks, tests, and builds the revision when the preceding steps pass. Pass the latest revision to each tool.",
+      "generation": {
+        "ok": true,
+        "text": "Context shows revision 1: `word` currently builds a big-endian unsigned value (`(first << 8) | second`), and `decode` applies a 500-threshold. Per the new record format, `word` must assemble a little-endian signed two's-complement 16-bit word (first byte = low byte, values \u2265 32768 wrap negative), and `decode` must return the distance of that word from -120. I'll edit both bodies now, keeping the signatures and the Segel block style (explicit returns, semicolons, parenthesized conditions, short-name call to `word`).\nThe edit succeeded on revision 2 \u2014 checks passed and the build completed.\n\n**Summary of changes:**\n\n- **`word` (wire module)** \u2014 now assembles a little-endian signed two's-complement word: the first byte is the low byte (`raw = first | (second << 8)`), and values at or above 32768 are wrapped into the negative range by subtracting 65536, so the full 16-bit signed range \u221232768..32767 is represented.\n- **`decode` (app module)** \u2014 calls the imported helper by its short name (`word(first, second)`), then returns the distance from \u2212120: `|value + 120|`, expressed as `-120 - value` when the word is below \u2212120 and `value + 120` otherwise.\n\nBoth bodies preserve their original signatures and follow the Segel block style: explicit `return` statements, semicolons, and parenthesized conditions. A quick sanity check: `word(136, 255)` = 0xFF88 \u2192 \u2212120, and `decode(136, 255)` returns 0, the exact reference point.",
+        "events": [
+          {
+            "type": "step_start",
+            "timestamp": 1797048465031,
+            "sessionID": "ses_d97909351ffe3sT9qLzvjK7lml",
+            "part": {
+              "id": "prt_2686f7687001XLrrS5OWZf4nql",
+              "sessionID": "ses_d97909351ffe3sT9qLzvjK7lml",
+              "messageID": "msg_2686f6e170019nuwve0EPq3g95",
+              "type": "step-start"
+            }
+          },
+          {
+            "type": "tool_use",
+            "timestamp": 1797048465210,
+            "sessionID": "ses_d97909351ffe3sT9qLzvjK7lml",
+            "part": {
+              "partID": "prt_2686f7712002u3mTbk76fQGiS8",
+              "sessionID": "ses_d97909351ffe3sT9qLzvjK7lml",
+              "messageID": "msg_2686f6e170019nuwve0EPq3g95",
+              "type": "tool",
+              "id": "call-6e7a0ea2-a529-4cc6-9953-7db0ea853851",
+              "tool": "decoder_context",
+              "state": {
+                "status": "completed",
+                "input": {},
+                "output": "{\"revision\":1,\"modules\":{\"wire\":\"pub fn word(first: i32, second: i32) -> i32 {\\nreturn (first << 8) | second;\\n}\",\"app\":\"pub fn decode(first: i32, second: i32) -> i32 {\\nif (word(first, second) < 500) {\\nreturn 0;\\n}\\nreturn word(first, second) - 500;\\n}\"}}",
+                "title": "decoder_context",
+                "metadata": {
+                  "metadata": {
+                    "truncated": false
+                  },
+                  "content": [
+                    {
+                      "type": "text",
+                      "text": "{\"revision\":1,\"modules\":{\"wire\":\"pub fn word(first: i32, second: i32) -> i32 {\\nreturn (first << 8) | second;\\n}\",\"app\":\"pub fn decode(first: i32, second: i32) -> i32 {\\nif (word(first, second) < 500) {\\nreturn 0;\\n}\\nreturn word(first, second) - 500;\\n}\"}}"
+                    }
+                  ],
+                  "providerCall": {
+                    "executed": false
+                  },
+                  "providerResult": {
+                    "executed": false
+                  },
+                  "rawInput": "{}"
+                },
+                "time": {
+                  "start": 1797048465170,
+                  "end": 1797048465210
+                }
+              }
+            }
+          },
+          {
+            "type": "step_finish",
+            "timestamp": 1797048465212,
+            "sessionID": "ses_d97909351ffe3sT9qLzvjK7lml",
+            "part": {
+              "id": "prt_2686f773c0014RW0pmWEhj9Xpt",
+              "sessionID": "ses_d97909351ffe3sT9qLzvjK7lml",
+              "messageID": "msg_2686f6e170019nuwve0EPq3g95",
+              "type": "step-finish",
+              "reason": "tool-calls",
+              "cost": 0,
+              "tokens": {
+                "input": 508,
+                "output": 6,
+                "reasoning": 12,
+                "cache": {
+                  "read": 0,
+                  "write": 0
+                }
+              }
+            }
+          },
+          {
+            "type": "step_start",
+            "timestamp": 1797048467603,
+            "sessionID": "ses_d97909351ffe3sT9qLzvjK7lml",
+            "part": {
+              "id": "prt_2686f8093001ezxkX6r5lC8295",
+              "sessionID": "ses_d97909351ffe3sT9qLzvjK7lml",
+              "messageID": "msg_2686f7744001OD9l60trC92hUj",
+              "type": "step-start"
+            }
+          },
+          {
+            "type": "text",
+            "timestamp": 1797048496897,
+            "sessionID": "ses_d97909351ffe3sT9qLzvjK7lml",
+            "part": {
+              "id": "prt_2686fdd76002Ci80dM8Lh3DU6b",
+              "sessionID": "ses_d97909351ffe3sT9qLzvjK7lml",
+              "messageID": "msg_2686f7744001OD9l60trC92hUj",
+              "type": "text",
+              "text": "Context shows revision 1: `word` currently builds a big-endian unsigned value (`(first << 8) | second`), and `decode` applies a 500-threshold. Per the new record format, `word` must assemble a little-endian signed two's-complement 16-bit word (first byte = low byte, values \u2265 32768 wrap negative), and `decode` must return the distance of that word from -120. I'll edit both bodies now, keeping the signatures and the Segel block style (explicit returns, semicolons, parenthesized conditions, short-name call to `word`).",
+              "time": {
+                "start": 1797048491382,
+                "end": 1797048496897
+              }
+            }
+          },
+          {
+            "type": "tool_use",
+            "timestamp": 1797048496936,
+            "sessionID": "ses_d97909351ffe3sT9qLzvjK7lml",
+            "part": {
+              "partID": "prt_2686ff2f8001aAjqpMsh3nOFLP",
+              "sessionID": "ses_d97909351ffe3sT9qLzvjK7lml",
+              "messageID": "msg_2686f7744001OD9l60trC92hUj",
+              "type": "tool",
+              "id": "call-6c159b14-9f2f-44f9-87a0-642a8311d96c",
+              "tool": "decoder_edit",
+              "state": {
+                "status": "completed",
+                "input": {
+                  "revision": 1,
+                  "wire": "pub fn word(first: i32, second: i32) -> i32 {\nlet raw = first | (second << 8);\nif (raw >= 32768) {\nreturn raw - 65536;\n}\nreturn raw;\n}",
+                  "app": "pub fn decode(first: i32, second: i32) -> i32 {\nlet value = word(first, second);\nif (value < -120) {\nreturn -120 - value;\n}\nreturn value + 120;\n}"
+                },
+                "output": "{\"revision\":2,\"accepted\":true,\"passed\":true,\"built\":true}",
+                "title": "decoder_edit",
+                "metadata": {
+                  "metadata": {
+                    "truncated": false
+                  },
+                  "content": [
+                    {
+                      "type": "text",
+                      "text": "{\"revision\":2,\"accepted\":true,\"passed\":true,\"built\":true}"
+                    }
+                  ],
+                  "providerCall": {
+                    "executed": false
+                  },
+                  "providerResult": {
+                    "executed": false
+                  },
+                  "rawInput": "{\"revision\":1,\"wire\":\"pub fn word(first: i32, second: i32) -> i32 {\\nlet raw = first | (second << 8);\\nif (raw >= 32768) {\\nreturn raw - 65536;\\n}\\nreturn raw;\\n}\",\"app\":\"pub fn decode(first: i32, second: i32) -> i32 {\\nlet value = word(first, second);\\nif (value < -120) {\\nreturn -120 - value;\\n}\\nreturn value + 120;\\n}\"}"
+                },
+                "time": {
+                  "start": 1797048496888,
+                  "end": 1797048496936
+                }
+              }
+            }
+          },
+          {
+            "type": "step_finish",
+            "timestamp": 1797048496938,
+            "sessionID": "ses_d97909351ffe3sT9qLzvjK7lml",
+            "part": {
+              "id": "prt_2686ff32a0019CqMMCAzirK8FV",
+              "sessionID": "ses_d97909351ffe3sT9qLzvjK7lml",
+              "messageID": "msg_2686f7744001OD9l60trC92hUj",
+              "type": "step-finish",
+              "reason": "tool-calls",
+              "cost": 0,
+              "tokens": {
+                "input": 623,
+                "output": 248,
+                "reasoning": 1815,
+                "cache": {
+                  "read": 0,
+                  "write": 0
+                }
+              }
+            }
+          },
+          {
+            "type": "step_start",
+            "timestamp": 1797048497707,
+            "sessionID": "ses_d97909351ffe3sT9qLzvjK7lml",
+            "part": {
+              "id": "prt_2686ff62b0012gj42F0yzQS0xo",
+              "sessionID": "ses_d97909351ffe3sT9qLzvjK7lml",
+              "messageID": "msg_2686ff333001gXfz6FEzSq6vKY",
+              "type": "step-start"
+            }
+          },
+          {
+            "type": "text",
+            "timestamp": 1797048500087,
+            "sessionID": "ses_d97909351ffe3sT9qLzvjK7lml",
+            "part": {
+              "id": "prt_2686ff6f8001r3rPtanZ1smnFR",
+              "sessionID": "ses_d97909351ffe3sT9qLzvjK7lml",
+              "messageID": "msg_2686ff333001gXfz6FEzSq6vKY",
+              "type": "text",
+              "text": "The edit succeeded on revision 2 \u2014 checks passed and the build completed.\n\n**Summary of changes:**\n\n- **`word` (wire module)** \u2014 now assembles a little-endian signed two's-complement word: the first byte is the low byte (`raw = first | (second << 8)`), and values at or above 32768 are wrapped into the negative range by subtracting 65536, so the full 16-bit signed range \u221232768..32767 is represented.\n- **`decode` (app module)** \u2014 calls the imported helper by its short name (`word(first, second)`), then returns the distance from \u2212120: `|value + 120|`, expressed as `-120 - value` when the word is below \u2212120 and `value + 120` otherwise.\n\nBoth bodies preserve their original signatures and follow the Segel block style: explicit `return` statements, semicolons, and parenthesized conditions. A quick sanity check: `word(136, 255)` = 0xFF88 \u2192 \u2212120, and `decode(136, 255)` returns 0, the exact reference point.",
+              "time": {
+                "start": 1797048497912,
+                "end": 1797048500087
+              }
+            }
+          },
+          {
+            "type": "step_finish",
+            "timestamp": 1797048500090,
+            "sessionID": "ses_d97909351ffe3sT9qLzvjK7lml",
+            "part": {
+              "id": "prt_2686fff7a001PzOSD4DmEnBBLX",
+              "sessionID": "ses_d97909351ffe3sT9qLzvjK7lml",
+              "messageID": "msg_2686ff333001gXfz6FEzSq6vKY",
+              "type": "step-finish",
+              "reason": "stop",
+              "cost": 0,
+              "tokens": {
+                "input": 2707,
+                "output": 240,
+                "reasoning": 22,
+                "cache": {
+                  "read": 0,
+                  "write": 0
+                }
+              }
+            }
+          }
+        ],
+        "usage": [
+          {
+            "tokens": {
+              "input": 508,
+              "output": 6,
+              "reasoning": 12,
+              "cache": {
+                "read": 0,
+                "write": 0
+              }
+            },
+            "cost": 0,
+            "reason": "tool-calls"
+          },
+          {
+            "tokens": {
+              "input": 623,
+              "output": 248,
+              "reasoning": 1815,
+              "cache": {
+                "read": 0,
+                "write": 0
+              }
+            },
+            "cost": 0,
+            "reason": "tool-calls"
+          },
+          {
+            "tokens": {
+              "input": 2707,
+              "output": 240,
+              "reasoning": 22,
+              "cache": {
+                "read": 0,
+                "write": 0
+              }
+            },
+            "cost": 0,
+            "reason": "stop"
+          }
+        ],
+        "session_id": "ses_d97909351ffe3sT9qLzvjK7lml",
+        "status": 0,
+        "timed_out": false,
+        "malformed_events": 0,
+        "failure": null,
+        "error": null,
+        "provider_error": {},
+        "stderr": "",
+        "wall_ms": 38001.066468,
+        "transmissions": [
+          {
+            "ok": true,
+            "text": "Context shows revision 1: `word` currently builds a big-endian unsigned value (`(first << 8) | second`), and `decode` applies a 500-threshold. Per the new record format, `word` must assemble a little-endian signed two's-complement 16-bit word (first byte = low byte, values \u2265 32768 wrap negative), and `decode` must return the distance of that word from -120. I'll edit both bodies now, keeping the signatures and the Segel block style (explicit returns, semicolons, parenthesized conditions, short-name call to `word`).\nThe edit succeeded on revision 2 \u2014 checks passed and the build completed.\n\n**Summary of changes:**\n\n- **`word` (wire module)** \u2014 now assembles a little-endian signed two's-complement word: the first byte is the low byte (`raw = first | (second << 8)`), and values at or above 32768 are wrapped into the negative range by subtracting 65536, so the full 16-bit signed range \u221232768..32767 is represented.\n- **`decode` (app module)** \u2014 calls the imported helper by its short name (`word(first, second)`), then returns the distance from \u2212120: `|value + 120|`, expressed as `-120 - value` when the word is below \u2212120 and `value + 120` otherwise.\n\nBoth bodies preserve their original signatures and follow the Segel block style: explicit `return` statements, semicolons, and parenthesized conditions. A quick sanity check: `word(136, 255)` = 0xFF88 \u2192 \u2212120, and `decode(136, 255)` returns 0, the exact reference point.",
+            "events": [
+              {
+                "type": "step_start",
+                "timestamp": 1797048465031,
+                "sessionID": "ses_d97909351ffe3sT9qLzvjK7lml",
+                "part": {
+                  "id": "prt_2686f7687001XLrrS5OWZf4nql",
+                  "sessionID": "ses_d97909351ffe3sT9qLzvjK7lml",
+                  "messageID": "msg_2686f6e170019nuwve0EPq3g95",
+                  "type": "step-start"
+                }
+              },
+              {
+                "type": "tool_use",
+                "timestamp": 1797048465210,
+                "sessionID": "ses_d97909351ffe3sT9qLzvjK7lml",
+                "part": {
+                  "partID": "prt_2686f7712002u3mTbk76fQGiS8",
+                  "sessionID": "ses_d97909351ffe3sT9qLzvjK7lml",
+                  "messageID": "msg_2686f6e170019nuwve0EPq3g95",
+                  "type": "tool",
+                  "id": "call-6e7a0ea2-a529-4cc6-9953-7db0ea853851",
+                  "tool": "decoder_context",
+                  "state": {
+                    "status": "completed",
+                    "input": {},
+                    "output": "{\"revision\":1,\"modules\":{\"wire\":\"pub fn word(first: i32, second: i32) -> i32 {\\nreturn (first << 8) | second;\\n}\",\"app\":\"pub fn decode(first: i32, second: i32) -> i32 {\\nif (word(first, second) < 500) {\\nreturn 0;\\n}\\nreturn word(first, second) - 500;\\n}\"}}",
+                    "title": "decoder_context",
+                    "metadata": {
+                      "metadata": {
+                        "truncated": false
+                      },
+                      "content": [
+                        {
+                          "type": "text",
+                          "text": "{\"revision\":1,\"modules\":{\"wire\":\"pub fn word(first: i32, second: i32) -> i32 {\\nreturn (first << 8) | second;\\n}\",\"app\":\"pub fn decode(first: i32, second: i32) -> i32 {\\nif (word(first, second) < 500) {\\nreturn 0;\\n}\\nreturn word(first, second) - 500;\\n}\"}}"
+                        }
+                      ],
+                      "providerCall": {
+                        "executed": false
+                      },
+                      "providerResult": {
+                        "executed": false
+                      },
+                      "rawInput": "{}"
+                    },
+                    "time": {
+                      "start": 1797048465170,
+                      "end": 1797048465210
+                    }
+                  }
+                }
+              },
+              {
+                "type": "step_finish",
+                "timestamp": 1797048465212,
+                "sessionID": "ses_d97909351ffe3sT9qLzvjK7lml",
+                "part": {
+                  "id": "prt_2686f773c0014RW0pmWEhj9Xpt",
+                  "sessionID": "ses_d97909351ffe3sT9qLzvjK7lml",
+                  "messageID": "msg_2686f6e170019nuwve0EPq3g95",
+                  "type": "step-finish",
+                  "reason": "tool-calls",
+                  "cost": 0,
+                  "tokens": {
+                    "input": 508,
+                    "output": 6,
+                    "reasoning": 12,
+                    "cache": {
+                      "read": 0,
+                      "write": 0
+                    }
+                  }
+                }
+              },
+              {
+                "type": "step_start",
+                "timestamp": 1797048467603,
+                "sessionID": "ses_d97909351ffe3sT9qLzvjK7lml",
+                "part": {
+                  "id": "prt_2686f8093001ezxkX6r5lC8295",
+                  "sessionID": "ses_d97909351ffe3sT9qLzvjK7lml",
+                  "messageID": "msg_2686f7744001OD9l60trC92hUj",
+                  "type": "step-start"
+                }
+              },
+              {
+                "type": "text",
+                "timestamp": 1797048496897,
+                "sessionID": "ses_d97909351ffe3sT9qLzvjK7lml",
+                "part": {
+                  "id": "prt_2686fdd76002Ci80dM8Lh3DU6b",
+                  "sessionID": "ses_d97909351ffe3sT9qLzvjK7lml",
+                  "messageID": "msg_2686f7744001OD9l60trC92hUj",
+                  "type": "text",
+                  "text": "Context shows revision 1: `word` currently builds a big-endian unsigned value (`(first << 8) | second`), and `decode` applies a 500-threshold. Per the new record format, `word` must assemble a little-endian signed two's-complement 16-bit word (first byte = low byte, values \u2265 32768 wrap negative), and `decode` must return the distance of that word from -120. I'll edit both bodies now, keeping the signatures and the Segel block style (explicit returns, semicolons, parenthesized conditions, short-name call to `word`).",
+                  "time": {
+                    "start": 1797048491382,
+                    "end": 1797048496897
+                  }
+                }
+              },
+              {
+                "type": "tool_use",
+                "timestamp": 1797048496936,
+                "sessionID": "ses_d97909351ffe3sT9qLzvjK7lml",
+                "part": {
+                  "partID": "prt_2686ff2f8001aAjqpMsh3nOFLP",
+                  "sessionID": "ses_d97909351ffe3sT9qLzvjK7lml",
+                  "messageID": "msg_2686f7744001OD9l60trC92hUj",
+                  "type": "tool",
+                  "id": "call-6c159b14-9f2f-44f9-87a0-642a8311d96c",
+                  "tool": "decoder_edit",
+                  "state": {
+                    "status": "completed",
+                    "input": {
+                      "revision": 1,
+                      "wire": "pub fn word(first: i32, second: i32) -> i32 {\nlet raw = first | (second << 8);\nif (raw >= 32768) {\nreturn raw - 65536;\n}\nreturn raw;\n}",
+                      "app": "pub fn decode(first: i32, second: i32) -> i32 {\nlet value = word(first, second);\nif (value < -120) {\nreturn -120 - value;\n}\nreturn value + 120;\n}"
+                    },
+                    "output": "{\"revision\":2,\"accepted\":true,\"passed\":true,\"built\":true}",
+                    "title": "decoder_edit",
+                    "metadata": {
+                      "metadata": {
+                        "truncated": false
+                      },
+                      "content": [
+                        {
+                          "type": "text",
+                          "text": "{\"revision\":2,\"accepted\":true,\"passed\":true,\"built\":true}"
+                        }
+                      ],
+                      "providerCall": {
+                        "executed": false
+                      },
+                      "providerResult": {
+                        "executed": false
+                      },
+                      "rawInput": "{\"revision\":1,\"wire\":\"pub fn word(first: i32, second: i32) -> i32 {\\nlet raw = first | (second << 8);\\nif (raw >= 32768) {\\nreturn raw - 65536;\\n}\\nreturn raw;\\n}\",\"app\":\"pub fn decode(first: i32, second: i32) -> i32 {\\nlet value = word(first, second);\\nif (value < -120) {\\nreturn -120 - value;\\n}\\nreturn value + 120;\\n}\"}"
+                    },
+                    "time": {
+                      "start": 1797048496888,
+                      "end": 1797048496936
+                    }
+                  }
+                }
+              },
+              {
+                "type": "step_finish",
+                "timestamp": 1797048496938,
+                "sessionID": "ses_d97909351ffe3sT9qLzvjK7lml",
+                "part": {
+                  "id": "prt_2686ff32a0019CqMMCAzirK8FV",
+                  "sessionID": "ses_d97909351ffe3sT9qLzvjK7lml",
+                  "messageID": "msg_2686f7744001OD9l60trC92hUj",
+                  "type": "step-finish",
+                  "reason": "tool-calls",
+                  "cost": 0,
+                  "tokens": {
+                    "input": 623,
+                    "output": 248,
+                    "reasoning": 1815,
+                    "cache": {
+                      "read": 0,
+                      "write": 0
+                    }
+                  }
+                }
+              },
+              {
+                "type": "step_start",
+                "timestamp": 1797048497707,
+                "sessionID": "ses_d97909351ffe3sT9qLzvjK7lml",
+                "part": {
+                  "id": "prt_2686ff62b0012gj42F0yzQS0xo",
+                  "sessionID": "ses_d97909351ffe3sT9qLzvjK7lml",
+                  "messageID": "msg_2686ff333001gXfz6FEzSq6vKY",
+                  "type": "step-start"
+                }
+              },
+              {
+                "type": "text",
+                "timestamp": 1797048500087,
+                "sessionID": "ses_d97909351ffe3sT9qLzvjK7lml",
+                "part": {
+                  "id": "prt_2686ff6f8001r3rPtanZ1smnFR",
+                  "sessionID": "ses_d97909351ffe3sT9qLzvjK7lml",
+                  "messageID": "msg_2686ff333001gXfz6FEzSq6vKY",
+                  "type": "text",
+                  "text": "The edit succeeded on revision 2 \u2014 checks passed and the build completed.\n\n**Summary of changes:**\n\n- **`word` (wire module)** \u2014 now assembles a little-endian signed two's-complement word: the first byte is the low byte (`raw = first | (second << 8)`), and values at or above 32768 are wrapped into the negative range by subtracting 65536, so the full 16-bit signed range \u221232768..32767 is represented.\n- **`decode` (app module)** \u2014 calls the imported helper by its short name (`word(first, second)`), then returns the distance from \u2212120: `|value + 120|`, expressed as `-120 - value` when the word is below \u2212120 and `value + 120` otherwise.\n\nBoth bodies preserve their original signatures and follow the Segel block style: explicit `return` statements, semicolons, and parenthesized conditions. A quick sanity check: `word(136, 255)` = 0xFF88 \u2192 \u2212120, and `decode(136, 255)` returns 0, the exact reference point.",
+                  "time": {
+                    "start": 1797048497912,
+                    "end": 1797048500087
+                  }
+                }
+              },
+              {
+                "type": "step_finish",
+                "timestamp": 1797048500090,
+                "sessionID": "ses_d97909351ffe3sT9qLzvjK7lml",
+                "part": {
+                  "id": "prt_2686fff7a001PzOSD4DmEnBBLX",
+                  "sessionID": "ses_d97909351ffe3sT9qLzvjK7lml",
+                  "messageID": "msg_2686ff333001gXfz6FEzSq6vKY",
+                  "type": "step-finish",
+                  "reason": "stop",
+                  "cost": 0,
+                  "tokens": {
+                    "input": 2707,
+                    "output": 240,
+                    "reasoning": 22,
+                    "cache": {
+                      "read": 0,
+                      "write": 0
+                    }
+                  }
+                }
+              }
+            ],
+            "usage": [
+              {
+                "tokens": {
+                  "input": 508,
+                  "output": 6,
+                  "reasoning": 12,
+                  "cache": {
+                    "read": 0,
+                    "write": 0
+                  }
+                },
+                "cost": 0,
+                "reason": "tool-calls"
+              },
+              {
+                "tokens": {
+                  "input": 623,
+                  "output": 248,
+                  "reasoning": 1815,
+                  "cache": {
+                    "read": 0,
+                    "write": 0
+                  }
+                },
+                "cost": 0,
+                "reason": "tool-calls"
+              },
+              {
+                "tokens": {
+                  "input": 2707,
+                  "output": 240,
+                  "reasoning": 22,
+                  "cache": {
+                    "read": 0,
+                    "write": 0
+                  }
+                },
+                "cost": 0,
+                "reason": "stop"
+              }
+            ],
+            "session_id": "ses_d97909351ffe3sT9qLzvjK7lml",
+            "status": 0,
+            "timed_out": false,
+            "malformed_events": 0,
+            "failure": null,
+            "error": null,
+            "provider_error": {},
+            "stderr": "",
+            "wall_ms": 38001.005477
+          }
+        ]
+      },
+      "tools": [
+        {
+          "request_bytes": 254,
+          "method": "initialize",
+          "reply_bytes": 155,
+          "wall_ns": 63582
+        },
+        {
+          "request_bytes": 47,
+          "method": "tools/list",
+          "reply_bytes": 606,
+          "wall_ns": 56506
+        },
+        {
+          "request_bytes": 175,
+          "method": "tools/call",
+          "tool": "context",
+          "compiler": {
+            "wall_ms": 0.148422,
+            "input_bytes": 93,
+            "output_bytes": 454,
+            "reply": {
+              "functions": [
+                {
+                  "body": "{\nreturn (first << 8) | second;\n}",
+                  "body_span": {
+                    "end": 77,
+                    "start": 44
+                  },
+                  "header": "pub fn word(first: i32, second: i32) -> i32",
+                  "module": "wire",
+                  "name": "wire::word"
+                },
+                {
+                  "body": "{\nif (word(first, second) < 500) {\nreturn 0;\n}\nreturn word(first, second) - 500;\n}",
+                  "body_span": {
+                    "end": 144,
+                    "start": 62
+                  },
+                  "header": "pub fn decode(first: i32, second: i32) -> i32",
+                  "module": "app",
+                  "name": "app::decode"
+                }
+              ],
+              "protocol": 1,
+              "status": "ok",
+              "version": 1
+            }
+          },
+          "reply_bytes": 359,
+          "wall_ns": 405836
+        },
+        {
+          "request_bytes": 494,
+          "method": "tools/call",
+          "tool": "edit",
+          "edit": {
+            "wall_ms": 0.142725,
+            "input_bytes": 424,
+            "output_bytes": 78,
+            "reply": {
+              "protocol": 1,
+              "rechecked_functions": 2,
+              "status": "ok",
+              "valid": true,
+              "version": 2
+            }
+          },
+          "snapshot": {
+            "wall_ms": 0.039692,
+            "input_bytes": 51,
+            "output_bytes": 508,
+            "reply": {
+              "project": {
+                "modules": [
+                  {
+                    "name": "app",
+                    "source": "use wire::word;\npub fn decode(first: i32, second: i32) -> i32 {\nlet value = word(first, second);\nif (value < -120) {\nreturn -120 - value;\n}\nreturn value + 120;\n}\n"
+                  },
+                  {
+                    "name": "root",
+                    "source": "fn main() -> i32 = 0;"
+                  },
+                  {
+                    "name": "wire",
+                    "source": "pub fn word(first: i32, second: i32) -> i32 {\nlet raw = first | (second << 8);\nif (raw >= 32768) {\nreturn raw - 65536;\n}\nreturn raw;\n}\n"
+                  }
+                ],
+                "root": "root",
+                "streams": []
+              },
+              "protocol": 1,
+              "status": "ok",
+              "version": 2
+            }
+          },
+          "after_edit": {
+            "tests": [
+              {
+                "wall_ms": 0.141062,
+                "input_bytes": 1425,
+                "output_bytes": 82,
+                "reply": {
+                  "failure": null,
+                  "passed": true,
+                  "protocol": 1,
+                  "status": "ok",
+                  "tested": 16,
+                  "version": 2
+                }
+              },
+              {
+                "wall_ms": 0.058379,
+                "input_bytes": 1420,
+                "output_bytes": 82,
+                "reply": {
+                  "failure": null,
+                  "passed": true,
+                  "protocol": 1,
+                  "status": "ok",
+                  "tested": 16,
+                  "version": 2
+                }
+              }
+            ]
+          },
+          "after_test": {
+            "build": {
+              "status": 0,
+              "timed_out": false,
+              "wall_ns": 31566711,
+              "cpu_seconds": 0.002627,
+              "max_rss_kib": 21464,
+              "output": ""
+            }
+          },
+          "reply_bytes": 148,
+          "wall_ns": 33101468
+        }
+      ],
+      "config": {
+        "update": "disable",
+        "warming": false,
+        "default_agent": "segel",
+        "permissions": [
+          {
+            "action": "*",
+            "resource": "*",
+            "effect": "deny"
+          },
+          {
+            "action": "decoder_context",
+            "resource": "*",
+            "effect": "allow"
+          },
+          {
+            "action": "decoder_edit",
+            "resource": "*",
+            "effect": "allow"
+          }
+        ],
+        "agents": {
+          "segel": {
+            "mode": "primary",
+            "system": "Use the decoder tools for the assigned project.",
+            "model": "nvidia/z-ai/glm-5.3-flash",
+            "steps": 8
+          }
+        },
+        "model": "nvidia/z-ai/glm-5.3-flash",
+        "small_model": "nvidia/z-ai/glm-5.3-flash",
+        "mcp": {
+          "servers": {
+            "decoder": {
+              "type": "local",
+              "protocol": "legacy",
+              "codemode": false,
+              "command": [
+                "/usr/bin/python3",
+                "-c",
+                "import socket, sys\nwith socket.socket(socket.AF_UNIX) as s:\n    s.connect('/validation/tool.sock')\n    answer = s.makefile('rb')\n    for request in sys.stdin.buffer:\n        s.sendall(request)\n        if 'id' not in __import__('json').loads(request):\n            continue\n        reply = answer.readline()\n        if not reply:\n            break\n        sys.stdout.buffer.write(reply)\n        sys.stdout.buffer.flush()\n"
+              ]
+            }
+          }
+        }
+      },
+      "native": [
+        {
+          "passed": true,
+          "status": 0,
+          "actual": "21180000995100002e4c0000ca420000bb710000856e00001a000000e84900007f0f0000194a0000d9030000c33400002f240000026e000096180000e30200004f6800005c480000d5190000fc5000005a0d000023530000d8160000bb6a0000d5180000736d00005d050000dc300000566f000088090000cd4f0000b9760000342000001962000098260000b56d0000d42a0000aa6400009c760000332800008c4700009221000031570000457e0000540800002d590000c01200004b3d0000",
+          "expected": "21180000995100002e4c0000ca420000bb710000856e00001a000000e84900007f0f0000194a0000d9030000c33400002f240000026e000096180000e30200004f6800005c480000d5190000fc5000005a0d000023530000d8160000bb6a0000d5180000736d00005d050000dc300000566f000088090000cd4f0000b9760000342000001962000098260000b56d0000d42a0000aa6400009c760000332800008c4700009221000031570000457e0000540800002d590000c01200004b3d0000",
+          "wall_ns": 9438862
+        },
+        {
+          "passed": true,
+          "status": 0,
+          "actual": "",
+          "expected": "",
+          "wall_ns": 5124185
+        },
+        {
+          "passed": true,
+          "status": 1,
+          "actual": "2118000099510000",
+          "expected": "2118000099510000",
+          "wall_ns": 9103430
+        }
+      ],
+      "solved": true,
+      "wall_ms": 38027.521216
+    }
+  ],
+  "opencode": "opencode v2.5.1"
+}
