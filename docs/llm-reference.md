@@ -90,6 +90,7 @@ for example `let distance = core::abs(distance);`. The initializer uses the
 previous value.
 
 Use `var n = x;` for a mutable local. Use `n += 1;` to increment it.
+`let mut n = x;` is equivalent to `var n = x;`.
 Use `return expression;` to exit early, or put the result expression last
 in the function body.
 
@@ -105,6 +106,7 @@ if cond continue;
 while cond { ... }           // while true is equivalent to loop
 loop { ... }                // repeat until break, return, or a trap
 for (i in 0..10) { ... }    // range; lo then hi evaluated once
+for _ in 0..10 { ... }      // discard the index
 for (value in view) { ... }   // shared iteration over array/slice
 for (&mut item in view) { ... } // exclusive per-element iteration
 break;
@@ -156,6 +158,7 @@ the result:
 
 ```segel
 return match (decode(bytes)) {
+    .Ok(0) => 0,
     .Ok(value) => value,
     .Err(error) => match (error) {
         .Truncated => 65536,
@@ -163,6 +166,9 @@ return match (decode(bytes)) {
     },
 };
 ```
+
+An integer or boolean payload literal covers just that value. Use a
+binding, `_` payload, or a final wildcard arm to cover the remaining values.
 
 Value form (expression arms) and statement-block arms are both supported; the
 token after the first `=>` distinguishes them.

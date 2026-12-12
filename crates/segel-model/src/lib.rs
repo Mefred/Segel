@@ -1120,7 +1120,14 @@ fn select_arm<'a, T>(
         .ok_or(Failure::InvalidCore("unknown match discriminant"))?;
     let arm = arms
         .iter()
-        .find(|arm| arm.tag.is_none_or(|expected| tag == expected))
+        .find(|arm| {
+            arm.tag.is_none_or(|expected| tag == expected)
+                && arm.literal.is_none_or(|bits| match payload.as_deref() {
+                    Some(Value::Bool(value)) => u64::from(*value) == bits,
+                    Some(Value::Int(_, value)) => *value == bits,
+                    _ => false,
+                })
+        })
         .ok_or(Failure::InvalidCore("missing match arm"))?;
     if let Some(slot) = arm.bind {
         let ty = variant

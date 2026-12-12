@@ -9,13 +9,14 @@ The following amend the core EBNF. An amended production replaces the matching p
 ```ebnf
 import        = "use" path [ "::" "{" items(ID) "}" ] ";" ;
 function_body = "{" { statement } [ expr ] "}" | "=" expr ";" ;
-declaration_statement = ("let" | "var") items(binding_init) ";" ;
+declaration_statement = ("let" ["mut"] | "var") items(binding_init) ";" ;
 binding_init  = ID [ ":" ( type | "[" type ";" "_" "]" ) ] "=" expr ;
 array_repeat  = "[" expr ";" INT "]" ;
 integer_atom  = INT [ integer_suffix ] ;
-for_statement = "for" "(" loop_binding "in" expr [ ".." expr ] ")" block ;
+for_statement = "for" ("(" for_header ")" | for_header) block ;
+for_header    = loop_binding "in" expr [ ".." expr ] ;
 loop_statement = "loop" block ;
-loop_binding  = ID | "&" "mut" ID ;
+loop_binding  = ID | "_" | "&" "mut" ID ;
 if_statement  = braced_if | "if" expr control_transfer ;
 braced_if     = "if" expr block [ "else" ( block | braced_if ) ] ;
 control_transfer = ( "return" [ expr ] | "break" | "continue" ) ";" ;
@@ -45,6 +46,7 @@ Operator precedence from high to low is postfix (field, index, `?`), prefix, cas
 | `0u32`, `0xffu8`, `-0x80i8` | An adjacent integer type suffix fixes the literal's type. Apply the original representability check, including the sign of a directly negated literal. |
 | `a == b`, `a != b` on fixed arrays | Compare initialized scalar elements of named arrays with matching element type and length, in ascending order, stopping at the first difference. Only empty arrays compare equal without reading an element. Read operands under existing loan permissions. |
 | `let a = A, b: T = B;` and `var …` | Sequential declarations of the same mode in the enclosing scope. Each initializer sees earlier bindings and runs once. A failing or propagating initializer leaves subsequent ones unevaluated and uses normal scope rules. Each name obeys the core duplicate and initialization rules. |
+| `let mut value = A;` | An alternative spelling of `var value = A;`. One `mut` applies to the entire grouped declaration. |
 | `use pkg::{A, B};` | Import `pkg::A` and `pkg::B` in list order, with the same lookup and visibility rules. No implicit imports or wildcard groups. |
 | `place op= rhs;` | Capture the writable place and check its bounds once, then copy its initialized, copyable old value. Evaluate the RHS once, compute `old op rhs` using the primitive definitions, then overwrite. Keep the core assignment's protection against overlapping mutation, move and invalidation during RHS evaluation. The user-visible trap is attributed to the failed index, RHS operation or compound operator as applicable. |
 | `a & b`, `a \| b`, `a ^ b`, `~a`, `a << n`, `a >> n` | Lower to the core bit arithmetic on concrete integer types. `~` complements all bits at the operand width. Shifts take `usize` counts, trap outside the operand width, and have the core's bit/truncation semantics. No implicit casts, overloading, or checked-to-wrapping conversion. |
@@ -57,6 +59,7 @@ Operator precedence from high to low is postfix (field, index, `?`), prefix, cas
 | `f(&[a, b])` | At a direct shared reference parameter to an array or slice, evaluate the copyable-element literal left to right into a fresh immutable temporary. Use the known parameter element type and supply the resulting view. The ordinary argument extent bounds the borrow. Drop the temporary at expiry or on an earlier normal return. Mutable temporary borrows and reference locals initialized from rvalues are excluded. |
 | `f(r)` at a reference parameter | Resolve the direct call and its expected parameter type by the ordinary rules. When `r` is a bare existing reference binding with the same referent type, insert a child loan `&*r` or `&mut *r` from shared or exclusive access as required. Exclusive to shared is allowed, shared to exclusive is rejected. The explicit spelling gives the same loan and extent. Passing an owned place still requires explicit borrowing. No inferred reborrow from arbitrary expressions, no implicit move, and no two-phase reservation. |
 | `for (i in lo..hi)` | Evaluate `lo` then `hi` once and store them in hygienic temporaries of one concrete integer type. A concrete bound fixes the induction type. Otherwise compatible uses of the index can supply its type, including typed call arguments and local initializers, arithmetic operands, or array indices. Conflicting uses are errors. An unconstrained range defaults to `usize`, or `i32` if either bound is a directly negated literal. Start the induction at `lo`. On each `i < hi` iteration bind an immutable copy `i` for the body. Increment by one after normal iteration exit or `continue`, skip the increment on `break` or `return`. Empty or reversed ranges do nothing. The successful comparison proves the increment cannot overflow. |
+| `for _ in lo..hi` | Parentheses around a `for` header are optional. A value binding written as `_` discards the index or element and cannot be read in the body. |
 | `for (value in view)` | A named fixed array or direct reference to an array or slice of copyable elements. Form a shared reborrow for the loop, cache its length once, and use an increasing `usize` range. Copy the current element to an immutable binding per iteration. Mutation through the bound view or relocation of its source remains barred while the loop uses it. For in-place mutation use the exclusive-item form or an explicit checked index loop. |
 | `for (&mut item in view)` | A named mutable fixed array or direct exclusive reference to an array or slice. Create one loop-wide exclusive reborrow and snapshot the length. On each increasing index, reborrow just that element as a fresh exclusive reference local for the iteration. It cannot escape, move out the referent, or be used after that iteration, and it ends before the next iteration starts. Access through the original view is suspended until loop exit. Cleanup and latch rules apply as in range loops. The range form accepts only a value binding. |
 | `if (test) return value;`, `if (test) return;`, `if (test) continue;`, `if (test) break;` | Elaborate to the same scoped branch as `if (test) { transfer; }`. Evaluate the condition once. The transfer and its operands run only if the condition is true. Preserve return contracts, cleanup, loan and ownership checks, and the nearest loop target. A conditional with `else` uses the braced form. |

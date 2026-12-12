@@ -1062,6 +1062,27 @@ impl<'a, 'm> Lower<'a, 'm> {
 
     fn dispatch<T>(&mut self, value: IrValue, arms: &[MatchArm<T>]) -> (IrValue, Vec<Block>) {
         let (payload, tag) = self.ir.ins().isplit(value);
+        if arms.iter().any(|arm| arm.literal.is_some()) {
+            let branches: Vec<_> = arms.iter().map(|_| self.ir.create_block()).collect();
+            for (arm, &branch) in arms[..arms.len() - 1].iter().zip(&branches) {
+                let variant = arm.tag.expect("checked arm order");
+                let mut matched = self
+                    .ir
+                    .ins()
+                    .icmp_imm_s(IntCC::Equal, tag, i64::from(variant));
+                if let Some(bits) = arm.literal {
+                    let equal = self.ir.ins().icmp_imm_s(IntCC::Equal, payload, bits as i64);
+                    matched = self.ir.ins().band(matched, equal);
+                }
+                let next = self.ir.create_block();
+                self.ir.ins().brif(matched, branch, &[], next, &[]);
+                self.ir.switch_to_block(next);
+            }
+            self.ir
+                .ins()
+                .jump(*branches.last().expect("checked match"), &[]);
+            return (payload, branches);
+        }
         let mut switch = Switch::new();
         let mut default = None;
         let branches = arms

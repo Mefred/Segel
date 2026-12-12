@@ -64,6 +64,16 @@ fn observes_count_snapshot_and_shadowing() {
         }
     "#;
     assert_eq!(execute(source), Ok(Value::Int(Type::I32, 6)));
+    let alternative = r#"
+        fn main() -> i32 {
+            let mut n = 3;
+            for _ in 0..n { n -= 1; }
+            let offsets = [1, 2, 3];
+            for value in offsets { n += value; }
+            return n;
+        }
+    "#;
+    assert_eq!(execute(alternative), Ok(Value::Int(Type::I32, 6)));
 }
 
 #[test]
@@ -136,15 +146,25 @@ fn stable_rejections_cover_names_types_and_flow() {
 }
 
 #[test]
-fn literal_payload_patterns_suggest_binding_and_comparing() {
+fn literal_payload_patterns_cover_only_the_values_they_match() {
     let source = "enum Count { Read(usize), End }
-                  fn f(input: Count) -> i32 = match (input) { .Read(0) => 0, _ => 1 };";
-    let failure = check(source).err().unwrap();
-    assert_eq!(failure.code, "S0002");
-    assert_eq!(
-        failure.message,
-        "bind the variant payload and compare it inside the arm"
-    );
+                  fn f(input: Count) -> i32 = match (input) { .Read(0) => 1, _ => 2 };
+                  fn main() -> i32 = f(.Read(0)) + f(.Read(5)) + f(.End);";
+    assert_eq!(execute(source), Ok(Value::Int(Type::I32, 5)));
+    for (arms, code) in [
+        (".Read(0) => 1, .End => 0", "S0122"),
+        (".Read(0) => 1, .Read(0x00) => 2, _ => 3", "S0122"),
+        (".Read(_) => 1, .Read(3) => 2, _ => 3", "S0122"),
+        (".Read(true) => 1, _ => 2", "S0122"),
+        (".Read(0u8) => 1, _ => 2", "S0122"),
+        (".Read(-1) => 1, _ => 2", "S0103"),
+    ] {
+        let source = format!(
+            "enum Count {{ Read(usize), End }}
+             fn f(input: Count) -> i32 = match (input) {{ {arms} }};"
+        );
+        assert_eq!(check(&source).err().unwrap().code, code, "{source}");
+    }
 }
 
 #[test]

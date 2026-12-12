@@ -268,7 +268,39 @@ fn integer_min_and_max_preserve_types_order_and_operand_traps() {
 }
 
 #[test]
+fn literal_enum_patterns_match_active_payloads_and_preserve_branch_order() {
+    compare(
+        "enum Count { Read(i8), Flag(bool), End }
+         fn choose(input: Count) -> i32 {
+             match (input) {
+                 .Read(-128) => { return 2; },
+                 .Flag(false) => { return 3; },
+                 .Flag(true) => { return 5; },
+                 .Read(value) => { return value as i32; },
+                 .End => { return 7; },
+             }
+         }
+         fn other(input: Count) -> i32 = match (input) { .Read(0) => 1 / 0, _ => 11 };
+         enum Flag { Set(bool) }
+         fn flag(input: Flag) -> i32 = match (input) { .Set(false) => 13, .Set(true) => 17 };
+         fn main() -> i32 =
+             choose(.Read(-128)) + choose(.Flag(false)) + choose(.Flag(true))
+             + choose(.Read(9)) + choose(.End) + other(.Read(-128)) + other(.End)
+             + flag(.Set(false)) + flag(.Set(true));",
+    );
+}
+
+#[test]
 fn unconditional_loops_keep_cleanup_and_terminate_only_on_outer_exits() {
+    compare(
+        "fn main() -> i32 {
+            let mut n = 0;
+            for _ in 0..3 { n += 2; }
+            let offsets = [1, 2, 3];
+            for item in offsets { n += item; }
+            return n;
+        }",
+    );
     compare(
         "fn main() -> i32 {
             var n = 3;

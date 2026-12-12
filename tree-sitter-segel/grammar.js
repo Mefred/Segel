@@ -205,7 +205,7 @@ module.exports = grammar({
     ),
 
     let_statement: $ => seq(
-      choice('let', 'var'),
+      choice(seq('let', optional('mut')), 'var'),
       $.binding,
       repeat(seq(',', $.binding)),
       optional(','),
@@ -265,15 +265,13 @@ module.exports = grammar({
 
     for_statement: $ => seq(
       'for',
-      '(',
-      field('loop', $.for_loop),
-      ')',
+      choice(seq('(', field('loop', $.for_loop), ')'), field('loop', $.for_loop)),
       field('body', $.block),
     ),
 
     for_loop: $ => seq(
-      optional(seq('&', 'mut')),
-      field('index', $.identifier),
+      choice(seq('&', 'mut', field('index', $.identifier)),
+        field('index', choice($.identifier, $.wildcard_pattern))),
       'in',
       field('lower', $.expression),
       optional(seq('..', field('upper', $.expression))),
@@ -358,7 +356,13 @@ module.exports = grammar({
 
     pattern_payload: $ => seq(
       '(',
-      optional(choice($.wildcard_pattern, $.identifier)),
+      optional(choice(
+        $.wildcard_pattern,
+        $.identifier,
+        $.boolean_literal,
+        $.byte_literal,
+        seq(optional('-'), choice($.integer_literal, $.typed_integer_literal)),
+      )),
       ')',
     ),
 

@@ -794,12 +794,20 @@ impl<'a> Lower<'a> {
         let mut falls_through = false;
         for (index, arm) in arms.iter().enumerate() {
             let next = if index + 1 < arms.len() {
-                let condition =
-                    self.is_variant(discriminant.unwrap(), arm.tag.expect("checked arm order"));
+                let tag = arm.tag.expect("checked arm order");
+                let condition = self.is_variant(discriminant.unwrap(), tag);
                 let yes = self.block();
                 let no = self.block();
                 self.end(Term::Branch { condition, yes, no });
                 self.current = Some(yes);
+                if let Some(bits) = arm.literal {
+                    let payload = self.variant_payload(input, tag);
+                    let expected = self.constant(self.ty(payload), bits);
+                    let condition = self.raw_binary(Binary::Eq, payload, expected);
+                    let yes = self.block();
+                    self.end(Term::Branch { condition, yes, no });
+                    self.current = Some(yes);
+                }
                 Some(no)
             } else {
                 None

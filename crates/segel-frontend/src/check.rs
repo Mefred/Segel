@@ -1,7 +1,7 @@
 mod range;
 pub(crate) mod structs;
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use segel_core::{
     Argument, ArrayBase, ArrayType, Binary, Borrow, BorrowRange, CastMode, EnumType, Expr,
@@ -15,6 +15,7 @@ use crate::{Diagnostic, Module, Result, Symbol, parse};
 struct ArmShape<'s> {
     tag: Option<u32>,
     payload: Option<(&'s str, Type)>,
+    literal: Option<u64>,
 }
 
 pub(crate) struct Signature {
@@ -911,6 +912,7 @@ impl<'f, 's> Body<'f, 's> {
                         lowered.push(MatchArm {
                             tag: shape.tag,
                             bind,
+                            literal: shape.literal,
                             body,
                         });
                     }
@@ -1395,6 +1397,7 @@ impl<'f, 's> Body<'f, 's> {
                     lowered.push(MatchArm {
                         tag: shape.tag,
                         bind,
+                        literal: shape.literal,
                         body,
                     });
                 }
@@ -1810,6 +1813,8 @@ impl<'f, 's> Body<'f, 's> {
         };
         let definition = &self.enums[id as usize];
         let mut seen = vec![false; definition.variants.len()];
+        let mut counts = Vec::new();
+        let mut literals = HashSet::new();
         let mut shapes = Vec::with_capacity(arms.len());
         for (index, (pattern, _)) in arms.iter().enumerate() {
             let Some(name) = pattern.variant else {
@@ -1824,6 +1829,7 @@ impl<'f, 's> Body<'f, 's> {
                 shapes.push(ArmShape {
                     tag: None,
                     payload: None,
+                    literal: None,
                 });
                 continue;
             };
@@ -1857,22 +1863,42 @@ impl<'f, 's> Body<'f, 's> {
                     "pattern payload does not match the variant declaration",
                 ));
             }
-            seen[tag] = true;
+            let literal = if let Some(source) = &pattern.literal {
+                let ty = variant.payload.expect("checked pattern has a payload");
+                let (bits, width) = pattern_literal(source, ty)?;
+                if !literals.insert((tag, bits)) {
+                    return Err(error(
+                        "S0122",
+                        source.span,
+                        "duplicate match payload literal",
+                    ));
+                }
+                if counts.is_empty() {
+                    counts.resize(definition.variants.len(), 0u128);
+                }
+                counts[tag] += 1;
+                seen[tag] = counts[tag] == 1u128 << width;
+                Some(bits)
+            } else {
+                seen[tag] = true;
+                None
+            };
             shapes.push(ArmShape {
                 tag: Some(tag as u32),
                 payload: pattern.binding.zip(variant.payload),
+                literal,
             });
         }
-        if let Some((_, missing)) = seen
-            .iter()
-            .zip(&definition.variants)
-            .find(|(seen, _)| !**seen)
-        {
-            return Err(error(
-                "S0122",
-                span,
-                format!("non-exhaustive match, missing `.{}`", missing.name),
-            ));
+        if let Some(index) = seen.iter().position(|seen| !seen) {
+            let name = &definition.variants[index].name;
+            let message = if counts.get(index).is_some_and(|&count| count > 0) {
+                format!(
+                    "non-exhaustive match, use `.{name}(_)` or a final wildcard for remaining values"
+                )
+            } else {
+                format!("non-exhaustive match, missing `.{name}`")
+            };
+            return Err(error("S0122", span, message));
         }
         Ok(shapes)
     }
@@ -2285,6 +2311,37 @@ fn literal(magnitude: u64, negative: bool, ty: Type, span: Span) -> Result<ExprK
     Ok(ExprKind::Const {
         value: Value::Int(ty, value as u64 & mask),
     })
+}
+
+fn pattern_literal(source: &parse::Expr<'_>, ty: Type) -> Result<(u64, u32)> {
+    use parse::ExprKind as Ast;
+    let span = source.span;
+    let mismatch = || {
+        error(
+            "S0122",
+            span,
+            "pattern requires a literal of the payload type",
+        )
+    };
+    let (kind, negative) = match &source.kind {
+        Ast::Bool(value) if ty == Type::Bool => return Ok((u64::from(*value), 1)),
+        Ast::Unary(Unary::Neg, input) => (&input.kind, true),
+        kind => (kind, false),
+    };
+    let Ast::Int(value, suffix) = *kind else {
+        return Err(mismatch());
+    };
+    let width = ty
+        .width()
+        .filter(|_| suffix.is_none_or(|suffix| suffix == ty))
+        .ok_or_else(mismatch)?;
+    let ExprKind::Const {
+        value: Value::Int(_, bits),
+    } = literal(value, negative, ty, span)?
+    else {
+        unreachable!("integer literal");
+    };
+    Ok((bits, width))
 }
 
 fn inferred_operator_type(op: Binary, operand: Type, span: Span) -> Result<Type> {

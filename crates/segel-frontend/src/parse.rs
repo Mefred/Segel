@@ -188,6 +188,7 @@ pub(crate) struct Pattern<'s> {
     pub qualifier: Option<&'s str>,
     pub variant: Option<&'s str>,
     pub binding: Option<&'s str>,
+    pub literal: Option<Expr<'s>>,
     pub payload: bool,
 }
 
@@ -933,10 +934,12 @@ impl<'s> Parser<'_, 's> {
         }
         let start = self.current().span;
         let kind = if self.at("let") || self.at("var") {
-            let mutable = self.take("var");
-            if !mutable {
+            let mutable = if self.take("var") {
+                true
+            } else {
                 self.advance();
-            }
+                self.take("mut")
+            };
             loop {
                 let (name, span) = self.ident()?;
                 let ty = if self.take(":") {
@@ -1026,17 +1029,34 @@ impl<'s> Parser<'_, 's> {
         } else if self.take("loop") {
             StmtKind::While(None, self.block()?)
         } else if self.take("for") {
-            self.expect("(")?;
+            let delimited = self.take("(");
             let mutable = self.take("&");
             if mutable {
                 self.expect("mut")?;
             }
-            let (name, _) = self.ident()?;
+            let name = if !mutable && self.take("_") {
+                "_"
+            } else {
+                self.ident()?.0
+            };
             self.expect("in")?;
-            let first = self.expr(0)?;
-            if !mutable && self.take("..") {
-                let hi = self.expr(0)?;
+            let header_expr = |this: &mut Self| {
+                if delimited {
+                    this.expr(0)
+                } else {
+                    this.control_condition()
+                }
+            };
+            let first = header_expr(self)?;
+            let high = if !mutable && self.take("..") {
+                Some(header_expr(self)?)
+            } else {
+                None
+            };
+            if delimited {
                 self.expect(")")?;
+            }
+            if let Some(hi) = high {
                 StmtKind::For(name, first, hi, self.block()?)
             } else {
                 let ExprKind::Name(source) = first.kind else {
@@ -1046,7 +1066,6 @@ impl<'s> Parser<'_, 's> {
                         "view iteration requires a named slice",
                     ));
                 };
-                self.expect(")")?;
                 StmtKind::ForEach {
                     name,
                     source,
@@ -1373,6 +1392,7 @@ impl<'s> Parser<'_, 's> {
                 qualifier: None,
                 variant: None,
                 binding: None,
+                literal: None,
                 payload: false,
             });
         }
@@ -1386,6 +1406,7 @@ impl<'s> Parser<'_, 's> {
         let (name, _) = self.ident()?;
         let mut payload = false;
         let mut binding = None;
+        let mut literal = None;
         if self.take("(") {
             if !self.at(")") {
                 payload = true;
@@ -1398,11 +1419,10 @@ impl<'s> Parser<'_, 's> {
                             | Kind::Word("true" | "false")
                             | Kind::Symbol("-")
                     ) {
-                        return Err(
-                            self.error("bind the variant payload and compare it inside the arm")
-                        );
+                        literal = Some(self.unary()?);
+                    } else {
+                        binding = Some(self.ident()?.0);
                     }
-                    binding = Some(self.ident()?.0);
                 }
             }
             self.expect(")")?;
@@ -1412,6 +1432,7 @@ impl<'s> Parser<'_, 's> {
             qualifier,
             variant: Some(name),
             binding,
+            literal,
             payload,
         })
     }
