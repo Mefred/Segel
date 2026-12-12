@@ -115,6 +115,7 @@ def mcp_control(command, *, limits=None):
 
         development = call("context", names=[])
         assert {"app::decode", "wire::word"} <= set(development["functions"]), development
+        assert development["suite_limits"] == {"decode": {"max_depth": 8}}, development
         scoped = call("context", names=[], prefix="wire::")
         assert scoped["functions"] == ["wire::word"] and scoped["function_count"] == 1, scoped
         views = call("context", names=["app::decode", "wire::word"])
@@ -140,7 +141,7 @@ def mcp_control(command, *, limits=None):
         assert accepted["revision"] == 3 and accepted["valid"] and accepted["test"]["passed"], accepted
         assert call("test", revision=1, suite="decode")["error"] == "stale_revision"
         repeat = call("test", revision=3, suite="decode")
-        assert repeat["passed"], repeat
+        assert repeat["passed"] and repeat["limits"]["max_depth"] == 8, repeat
         result = call("build", revision=3)
         assert result["built"], result
         process.stdin.close()
@@ -174,7 +175,8 @@ def main():
         fixture.mkdir()
         artifact.mkdir()
         sources = {"project.sgproject": json.dumps(MANIFEST), "app.sg": MAIN, "wire.sg": START,
-                   "cases.json": json.dumps({"decode": {"function": "app::decode", "cases": cases(visible)}})}
+                   "cases.json": json.dumps({"decode": {"function": "app::decode", "cases": cases(visible),
+                                                        "limits": {"max_depth": 8}}})}
         for name, source in sources.items():
             (fixture / name).write_text(source)
         report["fixture_sha256"] = {name: hashlib.sha256(source.encode()).hexdigest()

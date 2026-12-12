@@ -46,12 +46,17 @@ Omit `llvm_island` to compile all functions with LLVM. The reply reports
 `llvm_object_hits`. The MCP build uses ordinary Cranelift compilation.
 
 Use a JSON file with up to 32 named suites and 16 visible cases per suite.
-Each suite invokes one IR function by qualified name.
+Each suite invokes one IR function by qualified name. An optional
+`limits` object sets `fuel`, `max_depth` (interpreter call frames), or
+`memory_bytes` for each invocation, within the interpreter defaults.
+Discovery reports configured overrides so an agent can see the validation
+budget before editing.
 
 ```json
 {
   "decode": {
     "function": "app::decode",
+    "limits": { "max_depth": 8 },
     "cases": [
       {
         "args": [1, 2],

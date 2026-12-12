@@ -144,7 +144,11 @@ class Project:
             prefix = arguments.get("prefix", "")
             if not isinstance(prefix, str):
                 raise ValueError("prefix must be a string")
-            return {**self.send("find", prefix=prefix), "suites": sorted(self.suites)}
+            reply = {**self.send("find", prefix=prefix), "suites": sorted(self.suites)}
+            limits = {suite: spec["limits"] for suite, spec in self.suites.items() if "limits" in spec}
+            if limits:
+                reply["suite_limits"] = limits
+            return reply
         revision = arguments.get("revision")
         if type(revision) is not int or revision != self.session.revision:
             return {"error": "stale_revision", "revision": self.session.revision}
@@ -271,13 +275,19 @@ def main():
         return (isinstance(items, list) and 1 <= len(items) <= 16
                 and all(isinstance(case, dict) and "expect" in case for case in items))
 
+    def valid_suite(suite):
+        if (not isinstance(suite, dict) or suite.keys() - {"limits"} != {"function", "cases"}
+                or not isinstance(suite["function"], str) or not valid_cases(suite["cases"])):
+            return False
+        limits = suite.get("limits", {})
+        return (isinstance(limits, dict) and limits.keys() <= {"fuel", "max_depth", "memory_bytes"}
+                and all(type(value) is int and value >= 0 for value in limits.values()))
+
     if args.project:
         if args.function or args.hole:
             parser.error("--function and --hole apply only to --snapshot")
         if not isinstance(cases, dict) or not 1 <= len(cases) <= 32 or any(
-            not isinstance(suite, dict) or suite.keys() != {"function", "cases"}
-            or not isinstance(suite["function"], str) or not valid_cases(suite["cases"])
-            for suite in cases.values()
+            not valid_suite(suite) for suite in cases.values()
         ):
             parser.error("supply named suites with a function and one to 16 visible cases each")
         command = [args.segel, "session", args.project]
