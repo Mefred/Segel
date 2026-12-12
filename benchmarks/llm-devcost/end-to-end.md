@@ -338,6 +338,32 @@ deadline without submitting an edit. This block provides no validated
 follow-up and no complete reasoning counts.
 [Tagged-counter trace](results/glm-53-flash-application-tagged-followup-low.json)
 
+### Local small-model VM maintenance
+
+Qwen2.5-Coder 3B repeated the existing byte-splice maintenance task with
+the same model digest, first prompts, example, two-attempt limit, and
+51 development and held-out cases as the historical comparison. Both
+source trials from the current Segel compiler passed after one attempt.
+They emitted the byte-for-byte same source as all four historical Segel
+attempts. Its final expression is now a checked return. The structured
+Segel lane and Rust source lane still failed both repetitions.
+
+| Current workflow | Validated | Requests | Evaluated input tokens | Output tokens | Total elapsed |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Rust source | 0 / 2 | 4 | 1,394 | 512 | 57.22 s |
+| Segel source | 2 / 2 | 2 | 590 | 158 | 25.71 s |
+| Segel named body | 0 / 2 | 4 | 1,226 | 188 | 29.48 s |
+
+The historical Segel source lane completed zero of two, using 1,386
+evaluated input tokens and 312 output tokens across four requests.
+Accepting the final expression removed both repair requests in the new
+run. This is a repeated result on one maintenance task with identical
+successful responses. It establishes local compatibility and an observed
+development-cost improvement on this task. The sample cannot support
+a general comparison with Rust or with the hosted experiments.
+[Historical VM screen](results/qwen25-coder-3b-vm-example.json) ·
+[Current VM screen](results/qwen25-coder-3b-vm-current-surface.json)
+
 In the first recorded autonomous maintenance block, both lanes timed out
 at 160 seconds. Both generated correct code for network bias, but the
 edit tools wrapped the returned declarations in a second function body.
