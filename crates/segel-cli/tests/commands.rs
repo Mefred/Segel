@@ -89,7 +89,7 @@ fn named_body_replacement_keeps_declaration_boundaries_and_refreshes_ir() {
         replace(1, "leaf", "= 81; fn added() -> i32 = 5;"),
         replace(1, "leaf", "{ return false; }"),
         test(1, false, 4),
-        replace(1, "leaf", "\n{ return x + 16; }\n"),
+        replace(1, "leaf", "\nfn leaf( x:i32 )->i32 { return x + 16; }\n"),
         replace(1, "leaf", "= 75;"),
         replace(2, "absent", "= 0;"),
         test(2, false, 20),
@@ -1052,7 +1052,7 @@ fn named_project_batch_accepts_checked_headers_and_rejects_partial_transactions(
     let edit = |version, bodies| json!({"protocol":1,"op":"replace_bodies","version":version,"bodies":bodies});
     let word = change(
         "wire::word",
-        "pub fn word(first: i32, second: i32) -> i32 { return (first << 8) | second; }",
+        "pub fn word(first:i32, second:i32) // keep the checked declaration\n -> i32 { return (first << 8) | second; }",
     );
     let decode = change(
         "app::decode",

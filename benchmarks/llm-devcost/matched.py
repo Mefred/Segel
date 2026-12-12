@@ -26,6 +26,8 @@ PILOT.loader.exec_module(pilot)
 
 HEADER = "fn solve(x: i32, y: i32) -> i32 "
 WORKFLOWS = ("segel-source", "segel-session", "rust", "c", "cpp", "zig", "goose")
+HISTORICAL = "segel-historical"
+SOURCE_FIRST = "segel-source-first"
 PILOT_WORKFLOWS = ("segel-examples", "segel-envelope", "segel-schema")
 LLAMA_WORKFLOWS = ("segel-llama", "segel-grammar")
 ABLATION_WORKFLOWS = ("segel-terse", "rust-body", "segel-statements")
@@ -69,6 +71,8 @@ def corpus(seed):
 
 
 def prompt_for(workflow, spec, prior, context="full"):
+    if workflow in (HISTORICAL, SOURCE_FIRST):
+        workflow = "segel-source"
     if workflow in ABLATION_WORKFLOWS:
         output = (f"Return only the block body for `{HEADER.strip()}`, including its outer braces. "
                   "Omit the header and Markdown.")
@@ -219,6 +223,8 @@ def scalar_driver(lane, source, cases):
 
 
 def native(args, workflow, source, cases):
+    if workflow == HISTORICAL:
+        args = argparse.Namespace(**{**vars(args), "segel": args.historical_segel})
     lane = target_lane(workflow)
     driver = (vm_maintenance.driver(lane, source, cases) if args.corpus == "vm"
               else scalar_driver(lane, source, cases))
@@ -236,7 +242,8 @@ def trial(args, workflow, spec, cases, trial_seed):
     session = None
     initial = None
     isolated = tempfile.TemporaryDirectory(prefix="segel-opencode-") if args.opencode else None
-    if workflow in ("segel-session", "segel-terse", "segel-statements", *PILOT_WORKFLOWS, *LLAMA_WORKFLOWS):
+    if workflow in ("segel-session", "segel-terse", "segel-statements", SOURCE_FIRST,
+                    *PILOT_WORKFLOWS, *LLAMA_WORKFLOWS):
         session = subprocess.Popen([args.segel, "session"], stdin=subprocess.PIPE,
                                    stdout=subprocess.PIPE, text=True)
         initial = request(session, {"op": "open", "source": template})
@@ -272,7 +279,7 @@ def trial(args, workflow, spec, cases, trial_seed):
             if session is not None:
                 output = transport_body(workflow, output)
                 source = HEADER + output
-                if args.named_body:
+                if args.named_body or workflow == SOURCE_FIRST:
                     edit = request(session, {"op": "replace_body", "version": revision,
                                              "function": "solve", "body": output})
                 else:
@@ -309,6 +316,12 @@ def trial(args, workflow, spec, cases, trial_seed):
                         record["diagnostic"] = str(tests["reply"])
                     previous = record
                     continue
+                if workflow == SOURCE_FIRST:
+                    accepted = request(session, {"op": "context", "version": revision,
+                                                 "names": ["solve"], "bodies": True})
+                    record["accepted_source"] = accepted
+                    function = accepted["reply"]["functions"][0]
+                    source = function["header"] + " " + function["body"]
             if session is None:
                 validated = native(args, workflow, source, development)
                 record["development_native"] = validated
@@ -355,7 +368,8 @@ def main():
     parser.add_argument("--base-url", default="http://127.0.0.1:11434")
     parser.add_argument("--out", type=Path, required=True)
     parser.add_argument("--workflow", nargs="+",
-                        choices=WORKFLOWS + PILOT_WORKFLOWS + LLAMA_WORKFLOWS + ABLATION_WORKFLOWS,
+                        choices=WORKFLOWS + PILOT_WORKFLOWS + LLAMA_WORKFLOWS + ABLATION_WORKFLOWS
+                        + (HISTORICAL, SOURCE_FIRST),
                         default=WORKFLOWS[:5])
     parser.add_argument("--llama-url")
     parser.add_argument("--context", choices=("full", "focused"), default="full")
@@ -363,6 +377,7 @@ def main():
     parser.add_argument("--vm-example", action="store_true",
                         help="give a disjoint input/output example of the guest instruction")
     parser.add_argument("--tasks", type=int, default=5)
+    parser.add_argument("--task-names", nargs="+", help="run these named tasks from the selected corpus")
     parser.add_argument("--trials", type=int, default=2)
     parser.add_argument("--attempts", type=int, default=3)
     parser.add_argument("--seed", type=int, default=1729)
@@ -377,8 +392,12 @@ def main():
                         help="stop interpreted development tests at the first mismatch")
     parser.add_argument("--threads", type=int, default=8)
     parser.add_argument("--compiler-revision")
+    parser.add_argument("--historical-segel", type=lambda p: Path(p).resolve(strict=True))
+    parser.add_argument("--historical-revision")
     parser.add_argument("--controls-only", action="store_true")
     args = parser.parse_args()
+    if HISTORICAL in args.workflow and not args.historical_segel:
+        parser.error("segel-historical requires --historical-segel")
     for endpoint in (args.base_url, args.llama_url):
         if endpoint is not None:
             url = urlparse(endpoint)
@@ -441,6 +460,13 @@ def main():
         "toolchains": {name: subprocess.check_output(command, text=True).splitlines()[0]
                        for name, command in toolchains.items()},
     }
+    if HISTORICAL in args.workflow:
+        metadata["historical_compiler"] = {
+            "sha256": hashlib.sha256(args.historical_segel.read_bytes()).hexdigest(),
+            "revision": args.historical_revision,
+        }
+    if args.task_names:
+        metadata["task_names"] = args.task_names
     if args.opencode:
         for key in ("base_url", "temperature", "inference_threads", "gpu_layers", "max_output_tokens"):
             metadata.pop(key)
@@ -491,8 +517,14 @@ def main():
     order = random.Random(args.seed)
     transport_timeouts = 0
     task_sets = {"scalar": corpus, "vm": vm_maintenance.corpus, "records": packed_records.corpus}
-    tasks = task_sets[args.corpus](args.seed)
-    for name, spec, cases in list(tasks)[:args.tasks]:
+    tasks = list(task_sets[args.corpus](args.seed))
+    if args.task_names:
+        if set(args.task_names) - {name for name, _, _ in tasks}:
+            parser.error("unknown task for the selected corpus")
+        tasks = [task for task in tasks if task[0] in args.task_names]
+    else:
+        tasks = tasks[:args.tasks]
+    for name, spec, cases in tasks:
         if args.vm_example:
             x, y, value = vm_maintenance.DEMONSTRATION
             assert all((a, b) != (x, y) for a, b, _ in cases)

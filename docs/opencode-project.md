@@ -76,7 +76,8 @@ budget before editing.
 - `edit` takes that revision and a list of changes. Use
   `{"function":"app::decode","body":"{ return low + high; }"}` for a body.
   A transaction of named edits accepts blocks, expression bodies, and
-  declarations that repeat the exact header from `context`. To change a
+  declarations that repeat the header from `context`. Whitespace and
+  comments in a submitted declaration can differ. To change a
   declaration header, pass the module, UTF-8 byte `start` and `end` offsets,
   `expected` text and `replacement`. Transactions can span modules.
   Failed compiler checks leave the accepted revision intact. Pass an optional

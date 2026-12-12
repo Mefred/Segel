@@ -20,10 +20,14 @@ pub(crate) struct Token<'s> {
 }
 
 pub(crate) fn scan(source: &str) -> Result<Vec<Token<'_>>> {
+    scan_prefix(source, usize::MAX)
+}
+
+pub(crate) fn scan_prefix(source: &str, count: usize) -> Result<Vec<Token<'_>>> {
     let bytes = source.as_bytes();
     let mut tokens = Vec::new();
     let mut cursor = 0;
-    while cursor < bytes.len() {
+    while cursor < bytes.len() && tokens.len() < count {
         let start = cursor;
         let first = bytes[cursor];
         cursor += 1;

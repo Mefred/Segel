@@ -12,6 +12,33 @@ use serde::Serialize;
 
 pub use recheck::{BodyCandidate, BodyChanges};
 
+/// Find a named edit's body while retaining the original checked declaration.
+pub fn named_body<'a>(header: &str, input: &'a str) -> Option<&'a str> {
+    let source = input.trim();
+    if source.starts_with(['{', '=']) {
+        return Some(source);
+    }
+    if let Some(body) = source.strip_prefix(header).map(str::trim_start)
+        && body.starts_with(['{', '='])
+    {
+        return Some(body);
+    }
+    let expected = lex::scan(header).ok()?;
+    let supplied = lex::scan_prefix(source, expected.len()).ok()?;
+    let (header_end, declaration) = expected.split_last()?;
+    debug_assert_eq!(header_end.kind, lex::Kind::Eof);
+    let body = supplied.get(declaration.len())?;
+    if !matches!(body.kind, lex::Kind::Symbol("{" | "="))
+        || declaration
+            .iter()
+            .zip(&supplied)
+            .any(|(expected, supplied)| expected.kind != supplied.kind)
+    {
+        return None;
+    }
+    source.get(body.span.start as usize..)
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 pub struct Diagnostic {
     pub code: &'static str,

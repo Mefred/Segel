@@ -42,7 +42,7 @@ PROJECT_TOOLS = [
     tool("context", "Get the revision and selected named function headers and bodies. "
          "An empty list discovers up to 32 function names.", names=array(STRING, 32)),
     tool("edit", "Atomically replace named bodies or patch module-local UTF-8 byte ranges. "
-         "A named body can include the exact checked declaration header. "
+         "A named body can be a complete function with its checked declaration. "
          "Every byte patch must include the exact previous text.",
          revision=REVISION, changes=array({"oneOf": [BODY, PATCH]}, 16)),
     tool("test", "Run the visible interpreter suite and report the first mismatch.",

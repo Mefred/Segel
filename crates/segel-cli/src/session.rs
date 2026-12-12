@@ -6,7 +6,7 @@ use std::{
 };
 
 use segel_core::Span;
-use segel_frontend::{BodyCandidate, Diagnostic, MAX_SOURCE_BYTES, Module, Symbol};
+use segel_frontend::{BodyCandidate, Diagnostic, MAX_SOURCE_BYTES, Module, Symbol, named_body};
 
 use crate::project::Project;
 use serde::Deserialize;
@@ -502,8 +502,11 @@ impl Session {
             return self.error("unknown_function");
         };
         let original = module.symbols()[index].body_span;
+        let (_, header, _, _) = document.sources.function_text(&module.symbols()[index]);
+        let Some(body) = named_body(header, body) else {
+            return self.expected_named_body(name);
+        };
         let (module_name, text, local) = document.sources.location(original);
-        let body = body.trim();
         let start = local.start as usize;
         let end = local.end as usize;
         if text[start..end] == *body {
@@ -555,12 +558,7 @@ impl Session {
             let symbol = &module.symbols()[index];
             let (module_name, header, expected, span) = document.sources.function_text(symbol);
             let Some(replacement) = named_body(header, &body) else {
-                let mut reply = self.error("expected_named_body");
-                reply["function"] = json!(function);
-                reply["hint"] = json!(
-                    "Supply a block, an expression body, or the exact checked declaration header followed by its body."
-                );
-                return reply;
+                return self.expected_named_body(&function);
             };
             if replacement.len() > MAX_SOURCE_BYTES {
                 return self.error("source_too_large");
@@ -599,6 +597,14 @@ impl Session {
             edits.push(edit);
         }
         self.apply_project_edits(edits, &named)
+    }
+
+    fn expected_named_body(&self, function: &str) -> Value {
+        let mut reply = self.error("expected_named_body");
+        reply["function"] = json!(function);
+        reply["hint"] =
+            json!("Supply a body or the complete function with its checked declaration.");
+        reply
     }
 
     fn test_ir(&self, batch: crate::ir::Batch) -> Value {
@@ -791,12 +797,6 @@ impl Session {
         reply["rechecked_functions"] = json!(count);
         reply
     }
-}
-
-fn named_body<'s>(header: &str, input: &'s str) -> Option<&'s str> {
-    let source = input.trim();
-    let body = source.strip_prefix(header).map_or(source, str::trim_start);
-    body.starts_with(['{', '=']).then_some(body)
 }
 
 fn edit_spans(edits: &[Edit], offset: u32) -> Option<Vec<(Span, i32)>> {
