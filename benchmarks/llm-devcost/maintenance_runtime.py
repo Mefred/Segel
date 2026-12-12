@@ -128,19 +128,27 @@ def audit_checkpoint(args, output, workspace, rng):
             raise ValueError("checkpoint contains an unknown task, lane, or repetition")
         blocks.setdefault((row["task"], row["repetition"]), []).append(row)
     for (name, repetition), rows in blocks.items():
+        if args.task and name != args.task:
+            continue
         if {row["lane"] for row in rows} != set(metadata["lanes"]):
             continue
         want = checksum(name, args.iterations)
         table = output["tasks"][f"{name}/{repetition}"] = {"checksum": want, "candidates": {}, "samples": []}
         executables = {}
+        candidates = []
         for row in rows:
             lane = row["lane"]
-            if not row["solved"]:
+            if row["solved"]:
+                profiles = ("rust",) if lane.startswith("rust") else args.generated_segel_profiles
+                candidates.extend((row, profile) for profile in profiles)
+            else:
                 table["candidates"][lane] = {"development_validated": False}
-                continue
-            work = workspace / f"{name}-{repetition}-{lane}"
+        for row, native in candidates:
+            lane = row["lane"]
+            if native != "rust" and len(args.generated_segel_profiles) > 1:
+                lane = f"{lane}/{native}"
+            work = workspace / f"{name}-{repetition}-{lane.replace('/', '-')}"
             work.mkdir()
-            native = "rust" if lane.startswith("rust") else "shared"
             compiled, evidence = build(args, work, native, None, want, generated=row["attempts"][-1]["sources"])
             evidence["development_validated"] = True
             table["candidates"][lane] = evidence
@@ -171,11 +179,16 @@ def main():
     parser.add_argument("--samples", type=int, default=18)
     parser.add_argument("--iterations", type=int, default=1_000_000)
     parser.add_argument("--checkpoint", type=Path, help="audit native code returned in a frozen controlled report")
+    parser.add_argument("--task", choices=tuple(project.FORMATS), help="measure a single decoder task")
+    parser.add_argument("--generated-segel-profiles", nargs="+", choices=("shared", "island", "llvm"),
+                        default=["shared"], help="Segel native profiles for a checkpoint audit")
     parser.add_argument("--peak-rss", type=lambda p: Path(p).resolve(strict=True),
                         help="optional peak-rss helper for the isolated generated-code audit")
     args = parser.parse_args()
     if not 1 <= args.iterations <= 10_000_000 or args.samples < 1:
         parser.error("select positive iterations up to ten million and at least one sample")
+    if len(set(args.generated_segel_profiles)) != len(args.generated_segel_profiles):
+        parser.error("select unique Segel profiles")
     os.sched_setaffinity(0, {args.cpu})
     rng = random.Random(786529)
     output = {"platform": platform.platform(), "cpu": args.cpu, "iterations": args.iterations,
@@ -183,12 +196,16 @@ def main():
               "rustc": subprocess.check_output(["rustc", "--version"], text=True).strip(),
               "clang": subprocess.check_output(["clang", "--version"], text=True).splitlines()[0],
               "tasks": {}}
+    if args.checkpoint:
+        output["generated_segel_profiles"] = args.generated_segel_profiles
     with tempfile.TemporaryDirectory(prefix="segel-maintenance-runtime-") as directory:
         work = Path(directory)
         if args.checkpoint:
             audit_checkpoint(args, output, work, rng)
             return
         for name, (_, _, _, wire, app) in project.FORMATS.items():
+            if args.task and name != args.task:
+                continue
             want = checksum(name, args.iterations)
             builds = {lane: build(args, work, lane, {"wire": wire, "app": app}, want) for lane in FLAGS}
             for executable, _ in builds.values():

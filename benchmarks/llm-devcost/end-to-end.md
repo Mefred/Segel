@@ -115,6 +115,17 @@ application has its own two-repetition checkpoint for the base-128
 format. Trusted controls validated both modes through the same
 independent stream oracle.
 
+The two hosted application repetitions produced one validated Rust
+executable. That trial took 152.08 seconds and passed the 48 held-out
+records, empty input, and a truncated record. The other Rust trial and
+both Segel trials timed out at 160 seconds after retrieving context
+without submitting code. Total elapsed time was 312.09 seconds for
+Rust and 320.01 seconds for Segel, including all three timeouts. The
+successful Rust trial reported 7,681 reasoning tokens. Usage from
+unfinished steps is unavailable. Segel had no validated application
+to carry forward into a matched longitudinal run.
+[Raw application results](results/glm-53-flash-project-application-frozen.json)
+
 In the first recorded autonomous maintenance block, both lanes timed out
 at 160 seconds. Both generated correct code for network bias, but the
 edit tools wrapped the returned declarations in a second function body.
@@ -234,6 +245,35 @@ source counterpart. The tracee's observed peak RSS ranged from 8 to
 12 KiB for the freestanding Segel artifacts and 2,076 to 2,156 KiB for
 the Rust artifacts. This captures the launched processes, including
 their different runtime startup paths. [Runtime and RSS samples](results/project-generated-runtime-audit.json)
+
+### Packed decimal backend comparison
+
+The same validated Segel candidate was rebuilt with three profiles.
+Each executable passed one warm-up and 12 shuffled samples on one
+CPU, with one million data-dependent calls per sample and the same
+independent checksum. Compilation is a single sandboxed build per
+profile. Tracee RSS is a separate probe.
+
+| Profile | Median native run | Build wall time | Executable bytes | Peak tracee RSS |
+| --- | ---: | ---: | ---: | ---: |
+| Rust source | 1.779 ms | 56.775 ms | 4,530,200 | 2,176 KiB |
+| Segel shared Cranelift | 3.425 ms | 13.539 ms | 5,920 | 8 KiB |
+| Segel LLVM island rooted at `app::decode` | 1.877 ms | 34.465 ms | 9,120 | 12 KiB |
+| Segel whole LLVM | 1.863 ms | 33.101 ms | 9,120 | 8 KiB |
+
+The LLVM profiles recovered most of the gap to Rust on this candidate.
+The island took slightly longer to build than whole LLVM in this
+small project. Each profile has only one build and RSS sample.
+[Raw results](results/project-packed-decimal-backends.json)
+
+```sh
+cc -O2 benchmarks/tools/peak-rss.c -o /tmp/segel-e2e-peak-rss
+python3 benchmarks/llm-devcost/maintenance_runtime.py \
+  --segel /tmp/segel-showcase-compiler --task decimal_record --samples 12 \
+  --checkpoint benchmarks/llm-devcost/results/glm-53-flash-project-maintenance-balanced-first.json \
+  --generated-segel-profiles shared island llvm --peak-rss /tmp/segel-e2e-peak-rss \
+  --out /tmp/segel-decimal-backends.json
+```
 
 ```sh
 cc -std=c23 -O2 -Wall -Wextra benchmarks/tools/peak-rss.c -o /tmp/segel-peak-rss

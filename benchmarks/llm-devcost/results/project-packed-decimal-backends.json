@@ -1,0 +1,465 @@
+{
+  "platform": "Linux-7.2.11-arch1-1-x86_64-with-glibc2.44",
+  "cpu": 0,
+  "iterations": 1000000,
+  "compiler_sha256": "19f8bda74d4a76628dbdb5acdadc1fcb55f1c42f7321a64f931e737e1271758a",
+  "lanes": {
+    "rust": [],
+    "shared": [
+      "--shared-ir"
+    ],
+    "island": [
+      "--llvm-island=app::decode"
+    ],
+    "llvm": [
+      "--backend=llvm"
+    ]
+  },
+  "rustc": "rustc 1.99.0 (b940084d7 2026-09-28)",
+  "clang": "clang version 23.1.3",
+  "tasks": {
+    "decimal_record/0": {
+      "checksum": 1214873471,
+      "candidates": {
+        "rust-body": {
+          "development_validated": false
+        },
+        "segel-statements": {
+          "development_validated": false
+        },
+        "segel-source/shared": {
+          "build": {
+            "status": 0,
+            "timed_out": false,
+            "wall_ns": 13538962,
+            "cpu_seconds": 0.001501,
+            "max_rss_kib": 17736,
+            "output": ""
+          },
+          "bytes": 5920,
+          "sha256": "5c24d76b3593bd19b604e2692ad81c9a1fdebbab5ca00a640c7781f705029b1c",
+          "development_validated": true,
+          "warmup": {
+            "passed": true,
+            "status": 0,
+            "wall_ns": 3196050,
+            "sandbox_wall_ns": 31520616
+          },
+          "rss_probe": {
+            "status": 0,
+            "timed_out": false,
+            "wall_ns": 7675994,
+            "cpu_seconds": 0.001379,
+            "max_rss_kib": 17740,
+            "output": "8\n"
+          },
+          "executable_peak_kib": 8
+        },
+        "segel-source/island": {
+          "build": {
+            "status": 0,
+            "timed_out": false,
+            "wall_ns": 34464828,
+            "cpu_seconds": 0.0020009999999999997,
+            "max_rss_kib": 17740,
+            "output": ""
+          },
+          "bytes": 9120,
+          "sha256": "ff81fa1b07de5e7dbfea36e0fcc686b9c59a15395a4496d56f2851791ea59ef8",
+          "development_validated": true,
+          "warmup": {
+            "passed": true,
+            "status": 0,
+            "wall_ns": 1853810,
+            "sandbox_wall_ns": 30798873
+          },
+          "rss_probe": {
+            "status": 0,
+            "timed_out": false,
+            "wall_ns": 7249999,
+            "cpu_seconds": 0.001483,
+            "max_rss_kib": 17744,
+            "output": "12\n"
+          },
+          "executable_peak_kib": 12
+        },
+        "segel-source/llvm": {
+          "build": {
+            "status": 0,
+            "timed_out": false,
+            "wall_ns": 33100981,
+            "cpu_seconds": 0.0012309999999999999,
+            "max_rss_kib": 17744,
+            "output": ""
+          },
+          "bytes": 9120,
+          "sha256": "ff81fa1b07de5e7dbfea36e0fcc686b9c59a15395a4496d56f2851791ea59ef8",
+          "development_validated": true,
+          "warmup": {
+            "passed": true,
+            "status": 0,
+            "wall_ns": 1847694,
+            "sandbox_wall_ns": 30212141
+          },
+          "rss_probe": {
+            "status": 0,
+            "timed_out": false,
+            "wall_ns": 7158332,
+            "cpu_seconds": 0.001338,
+            "max_rss_kib": 17744,
+            "output": "8\n"
+          },
+          "executable_peak_kib": 8
+        },
+        "rust-source": {
+          "build": {
+            "status": 0,
+            "timed_out": false,
+            "wall_ns": 56775252,
+            "cpu_seconds": 0.001201,
+            "max_rss_kib": 17748,
+            "output": ""
+          },
+          "bytes": 4530200,
+          "sha256": "f703f94bf261c11d930719fa2667ec83ec43a4f5275d15109a0d99c261e25ab3",
+          "development_validated": true,
+          "warmup": {
+            "passed": true,
+            "status": 0,
+            "wall_ns": 1749431,
+            "sandbox_wall_ns": 30516393
+          },
+          "rss_probe": {
+            "status": 0,
+            "timed_out": false,
+            "wall_ns": 7261625,
+            "cpu_seconds": 0.001321,
+            "max_rss_kib": 21896,
+            "output": "2176\n"
+          },
+          "executable_peak_kib": 2176
+        }
+      },
+      "samples": [
+        {
+          "segel-source/llvm": {
+            "passed": true,
+            "status": 0,
+            "wall_ns": 1900341,
+            "sandbox_wall_ns": 30823935
+          },
+          "segel-source/shared": {
+            "passed": true,
+            "status": 0,
+            "wall_ns": 3318017,
+            "sandbox_wall_ns": 34159299
+          },
+          "rust-source": {
+            "passed": true,
+            "status": 0,
+            "wall_ns": 1803022,
+            "sandbox_wall_ns": 32050970
+          },
+          "segel-source/island": {
+            "passed": true,
+            "status": 0,
+            "wall_ns": 1850636,
+            "sandbox_wall_ns": 31062253
+          }
+        },
+        {
+          "segel-source/shared": {
+            "passed": true,
+            "status": 0,
+            "wall_ns": 3205090,
+            "sandbox_wall_ns": 33770874
+          },
+          "rust-source": {
+            "passed": true,
+            "status": 0,
+            "wall_ns": 1776764,
+            "sandbox_wall_ns": 30879781
+          },
+          "segel-source/llvm": {
+            "passed": true,
+            "status": 0,
+            "wall_ns": 1864029,
+            "sandbox_wall_ns": 30570914
+          },
+          "segel-source/island": {
+            "passed": true,
+            "status": 0,
+            "wall_ns": 1849347,
+            "sandbox_wall_ns": 31707381
+          }
+        },
+        {
+          "segel-source/shared": {
+            "passed": true,
+            "status": 0,
+            "wall_ns": 3588481,
+            "sandbox_wall_ns": 32871704
+          },
+          "segel-source/island": {
+            "passed": true,
+            "status": 0,
+            "wall_ns": 1912277,
+            "sandbox_wall_ns": 31423777
+          },
+          "rust-source": {
+            "passed": true,
+            "status": 0,
+            "wall_ns": 1754294,
+            "sandbox_wall_ns": 31160884
+          },
+          "segel-source/llvm": {
+            "passed": true,
+            "status": 0,
+            "wall_ns": 1922347,
+            "sandbox_wall_ns": 30457165
+          }
+        },
+        {
+          "segel-source/island": {
+            "passed": true,
+            "status": 0,
+            "wall_ns": 1929703,
+            "sandbox_wall_ns": 30756249
+          },
+          "rust-source": {
+            "passed": true,
+            "status": 0,
+            "wall_ns": 1776478,
+            "sandbox_wall_ns": 31220970
+          },
+          "segel-source/shared": {
+            "passed": true,
+            "status": 0,
+            "wall_ns": 3389250,
+            "sandbox_wall_ns": 32875887
+          },
+          "segel-source/llvm": {
+            "passed": true,
+            "status": 0,
+            "wall_ns": 1841309,
+            "sandbox_wall_ns": 29537195
+          }
+        },
+        {
+          "rust-source": {
+            "passed": true,
+            "status": 0,
+            "wall_ns": 1761366,
+            "sandbox_wall_ns": 32380437
+          },
+          "segel-source/llvm": {
+            "passed": true,
+            "status": 0,
+            "wall_ns": 1852336,
+            "sandbox_wall_ns": 31861454
+          },
+          "segel-source/shared": {
+            "passed": true,
+            "status": 0,
+            "wall_ns": 3567424,
+            "sandbox_wall_ns": 32683251
+          },
+          "segel-source/island": {
+            "passed": true,
+            "status": 0,
+            "wall_ns": 1862520,
+            "sandbox_wall_ns": 30713889
+          }
+        },
+        {
+          "segel-source/island": {
+            "passed": true,
+            "status": 0,
+            "wall_ns": 2015260,
+            "sandbox_wall_ns": 30805709
+          },
+          "segel-source/shared": {
+            "passed": true,
+            "status": 0,
+            "wall_ns": 3418416,
+            "sandbox_wall_ns": 32192367
+          },
+          "segel-source/llvm": {
+            "passed": true,
+            "status": 0,
+            "wall_ns": 1855626,
+            "sandbox_wall_ns": 30520946
+          },
+          "rust-source": {
+            "passed": true,
+            "status": 0,
+            "wall_ns": 1777963,
+            "sandbox_wall_ns": 29816516
+          }
+        },
+        {
+          "segel-source/shared": {
+            "passed": true,
+            "status": 0,
+            "wall_ns": 3433323,
+            "sandbox_wall_ns": 32662174
+          },
+          "rust-source": {
+            "passed": true,
+            "status": 0,
+            "wall_ns": 1780471,
+            "sandbox_wall_ns": 31740996
+          },
+          "segel-source/island": {
+            "passed": true,
+            "status": 0,
+            "wall_ns": 1880165,
+            "sandbox_wall_ns": 31461008
+          },
+          "segel-source/llvm": {
+            "passed": true,
+            "status": 0,
+            "wall_ns": 1856598,
+            "sandbox_wall_ns": 31379157
+          }
+        },
+        {
+          "segel-source/llvm": {
+            "passed": true,
+            "status": 0,
+            "wall_ns": 1969431,
+            "sandbox_wall_ns": 31006332
+          },
+          "rust-source": {
+            "passed": true,
+            "status": 0,
+            "wall_ns": 1798072,
+            "sandbox_wall_ns": 30548245
+          },
+          "segel-source/shared": {
+            "passed": true,
+            "status": 0,
+            "wall_ns": 3430611,
+            "sandbox_wall_ns": 32756699
+          },
+          "segel-source/island": {
+            "passed": true,
+            "status": 0,
+            "wall_ns": 1858129,
+            "sandbox_wall_ns": 30610675
+          }
+        },
+        {
+          "segel-source/shared": {
+            "passed": true,
+            "status": 0,
+            "wall_ns": 3328115,
+            "sandbox_wall_ns": 31644121
+          },
+          "segel-source/island": {
+            "passed": true,
+            "status": 0,
+            "wall_ns": 1873836,
+            "sandbox_wall_ns": 30585979
+          },
+          "segel-source/llvm": {
+            "passed": true,
+            "status": 0,
+            "wall_ns": 1862304,
+            "sandbox_wall_ns": 31258418
+          },
+          "rust-source": {
+            "passed": true,
+            "status": 0,
+            "wall_ns": 1756944,
+            "sandbox_wall_ns": 31102256
+          }
+        },
+        {
+          "segel-source/llvm": {
+            "passed": true,
+            "status": 0,
+            "wall_ns": 1984209,
+            "sandbox_wall_ns": 30313800
+          },
+          "rust-source": {
+            "passed": true,
+            "status": 0,
+            "wall_ns": 1849278,
+            "sandbox_wall_ns": 31166473
+          },
+          "segel-source/island": {
+            "passed": true,
+            "status": 0,
+            "wall_ns": 1895861,
+            "sandbox_wall_ns": 30799239
+          },
+          "segel-source/shared": {
+            "passed": true,
+            "status": 0,
+            "wall_ns": 3941031,
+            "sandbox_wall_ns": 32091298
+          }
+        },
+        {
+          "rust-source": {
+            "passed": true,
+            "status": 0,
+            "wall_ns": 1821518,
+            "sandbox_wall_ns": 31228116
+          },
+          "segel-source/island": {
+            "passed": true,
+            "status": 0,
+            "wall_ns": 1866891,
+            "sandbox_wall_ns": 31143331
+          },
+          "segel-source/llvm": {
+            "passed": true,
+            "status": 0,
+            "wall_ns": 1867305,
+            "sandbox_wall_ns": 30264846
+          },
+          "segel-source/shared": {
+            "passed": true,
+            "status": 0,
+            "wall_ns": 3482940,
+            "sandbox_wall_ns": 33036878
+          }
+        },
+        {
+          "segel-source/island": {
+            "passed": true,
+            "status": 0,
+            "wall_ns": 1918108,
+            "sandbox_wall_ns": 30764923
+          },
+          "segel-source/shared": {
+            "passed": true,
+            "status": 0,
+            "wall_ns": 3124271,
+            "sandbox_wall_ns": 31434295
+          },
+          "rust-source": {
+            "passed": true,
+            "status": 0,
+            "wall_ns": 1779781,
+            "sandbox_wall_ns": 30674843
+          },
+          "segel-source/llvm": {
+            "passed": true,
+            "status": 0,
+            "wall_ns": 1854815,
+            "sandbox_wall_ns": 29730971
+          }
+        }
+      ]
+    }
+  },
+  "generated_segel_profiles": [
+    "shared",
+    "island",
+    "llvm"
+  ],
+  "checkpoint_sha256": "fc14acd09922b0aa9875b6e237f032dfad393772b603261379fe6a46f1911b2b"
+}
