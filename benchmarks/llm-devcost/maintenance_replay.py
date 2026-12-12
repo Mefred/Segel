@@ -116,11 +116,24 @@ def main():
     parser.add_argument("--repeats", type=int, default=6)
     parser.add_argument("--direct-trusted", action="store_true",
                         help="run the hardcoded development fixtures without Bubblewrap")
+    parser.add_argument("--demo", choices=tuple(project.FORMATS),
+                        help="show one scripted Segel repair and its native holdout")
     args = parser.parse_args()
     if args.repeats < 1:
         parser.error("repeats must be positive")
     os.sched_setaffinity(0, {args.cpu})
     args.rust = Path(subprocess.check_output(["rustup", "which", "rustc"], text=True).strip()).resolve().parent.parent
+    if args.demo:
+        rows = project.cases(args.demo, 90381)
+        evidence = run(args, "segel-session", args.demo, rows)
+        first, second = evidence["stages"]
+        names = [item["name"] for item in first["context"]["reply"]["functions"]]
+        print(f"Revision 1 finds {', '.join(names)}.")
+        print(f"Revision {first['edit']['reply']['version']} fails its visible test. {first['diagnostic']}")
+        print(f"Revision {second['edit']['reply']['version']} passes all {len(rows[:16])} visible inputs.")
+        print(f"Built a native executable and validated {len(rows[16:])} independent holdout inputs.")
+        matched.save_report(args.out, evidence)
+        return
     rng = random.Random(90381)
     metadata = {"cpu": args.cpu, "repeats": args.repeats, "lanes": LANES, "tasks": list(project.FORMATS),
                 "platform": platform.platform(), "direct_trusted": args.direct_trusted,

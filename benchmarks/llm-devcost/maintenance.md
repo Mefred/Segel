@@ -87,4 +87,48 @@ resampling task types when there are at least two. Reported token
 reductions with incomplete usage remain descriptive. The isolated
 model settings and prompts are part of the measurement. The hosted
 comparison and the scripted validation comparison measure different
-costs. A native runtime comparison needs a separate sustained workload.
+costs.
+
+## Native execution
+
+Each trusted corrected decoder ran one million calls with a
+data-dependent checksum. The next input comes from the current checksum.
+Every run checks its result against an independent Python calculation.
+These are medians of 18 shuffled blocks on CPU 8, including executable
+startup. The workload excludes hosted I/O.
+
+| Format | Rust | Shared Cranelift | LLVM island | Whole LLVM |
+| --- | ---: | ---: | ---: | ---: |
+| Network bias | 3.98 ms | 4.25 ms | 3.58 ms | 3.60 ms |
+| Signed center | 5.10 ms | 5.00 ms | 4.70 ms | 4.69 ms |
+| Seven-bit groups | 4.69 ms | 5.56 ms | 4.54 ms | 4.54 ms |
+| Tagged counter | 5.21 ms | 4.27 ms | 4.79 ms | 4.76 ms |
+| Packed decimal | 3.52 ms | 4.95 ms | 3.65 ms | 3.65 ms |
+
+Shared Cranelift was 41% slower than Rust on packed decimal. With
+`app::decode` selected as an LLVM island, four medians were below Rust's
+and packed decimal was 3.8% slower. These results apply to the trusted
+fixes and checksum driver. Hosted candidates can implement a different
+algorithm. [Build records and runtime samples](results/project-decoder-runtime.json)
+
+```sh
+cargo build --release --locked -p segel --features llvm
+python3 benchmarks/llm-devcost/maintenance_runtime.py --segel target/release/segel \
+  --cpu 8 --samples 18 --out /tmp/segel-decoder-runtime.json
+```
+
+## Showcase walkthrough
+
+The scripted walkthrough queries the two declarations, applies a
+wrong revision, reports the expected and actual value, repairs both
+modules, and builds a native executable that passes independent tests.
+The candidate bodies in this command are controlled inputs.
+The [separate OpenCode MCP run](results/glm-53-flash-mcp-project-validated.json)
+records a model making a related two-module repair with four tool calls.
+
+```sh
+python3 benchmarks/llm-devcost/maintenance_replay.py \
+  --segel target/release/segel --demo network_bias --out /tmp/segel-decode-demo.json
+```
+
+[Example trace](results/project-maintenance-demo.json)

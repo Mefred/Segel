@@ -26,6 +26,13 @@ Packed records have 53 distinct cases per task, including boundary
 cases and 37 holdouts. The VM task has its own project harness.
 [Task oracles](packed_records.py) · [VM oracle](vm_maintenance.py)
 
+## Multi-module maintenance
+
+The [binary decoder study](maintenance.md) compares repeated validation
+in persistent Segel sessions with fresh and incremental Rust builds. It
+also includes a resumable hosted comparison and a walkthrough from
+context discovery to an independently validated executable.
+
 ## OpenCode results
 
 | Matched comparison | Validated | Reported reasoning tokens | Total wall time |

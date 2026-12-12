@@ -1,0 +1,190 @@
+{
+  "setup_ns": 1081922,
+  "stages": [
+    {
+      "wall_ns": 225648,
+      "context": {
+        "wall_ms": 0.018579,
+        "input_bytes": 93,
+        "output_bytes": 399,
+        "reply": {
+          "functions": [
+            {
+              "body": "{\nreturn first | (second << 8);\n}",
+              "body_span": {
+                "end": 77,
+                "start": 44
+              },
+              "header": "pub fn word(first: i32, second: i32) -> i32",
+              "module": "wire",
+              "name": "wire::word"
+            },
+            {
+              "body": "{\nreturn word(first, second);\n}",
+              "body_span": {
+                "end": 93,
+                "start": 62
+              },
+              "header": "pub fn decode(first: i32, second: i32) -> i32",
+              "module": "app",
+              "name": "app::decode"
+            }
+          ],
+          "protocol": 1,
+          "status": "ok",
+          "version": 1
+        }
+      },
+      "edit": {
+        "wall_ms": 0.036979,
+        "input_bytes": 312,
+        "output_bytes": 78,
+        "reply": {
+          "protocol": 1,
+          "rechecked_functions": 3,
+          "status": "ok",
+          "valid": true,
+          "version": 2
+        }
+      },
+      "tests": [
+        {
+          "wall_ms": 0.038732,
+          "input_bytes": 1430,
+          "output_bytes": 82,
+          "reply": {
+            "failure": null,
+            "passed": true,
+            "protocol": 1,
+            "status": "ok",
+            "tested": 16,
+            "version": 2
+          }
+        },
+        {
+          "wall_ms": 0.028419,
+          "input_bytes": 1427,
+          "output_bytes": 176,
+          "reply": {
+            "failure": {
+              "case": {
+                "matched": false,
+                "result": {
+                  "status": "return",
+                  "value": {
+                    "type": "i32",
+                    "value": 0
+                  }
+                }
+              },
+              "index": 2
+            },
+            "passed": false,
+            "protocol": 1,
+            "status": "ok",
+            "tested": 3,
+            "version": 2
+          }
+        }
+      ],
+      "diagnostic": "decode(255, 0) expected 64780; {'status': 'return', 'value': {'type': 'i32', 'value': 0}}",
+      "passed": false
+    },
+    {
+      "wall_ns": 214084,
+      "context": {
+        "wall_ms": 0.01348,
+        "input_bytes": 93,
+        "output_bytes": 381,
+        "reply": {
+          "functions": [
+            {
+              "body": "{\nreturn (first << 8) | second;\n}",
+              "body_span": {
+                "end": 77,
+                "start": 44
+              },
+              "header": "pub fn word(first: i32, second: i32) -> i32",
+              "module": "wire",
+              "name": "wire::word"
+            },
+            {
+              "body": "{\nreturn 0;\n}",
+              "body_span": {
+                "end": 75,
+                "start": 62
+              },
+              "header": "pub fn decode(first: i32, second: i32) -> i32",
+              "module": "app",
+              "name": "app::decode"
+            }
+          ],
+          "protocol": 1,
+          "status": "ok",
+          "version": 2
+        }
+      },
+      "edit": {
+        "wall_ms": 0.04022,
+        "input_bytes": 368,
+        "output_bytes": 78,
+        "reply": {
+          "protocol": 1,
+          "rechecked_functions": 3,
+          "status": "ok",
+          "valid": true,
+          "version": 3
+        }
+      },
+      "tests": [
+        {
+          "wall_ms": 0.042116,
+          "input_bytes": 1430,
+          "output_bytes": 82,
+          "reply": {
+            "failure": null,
+            "passed": true,
+            "protocol": 1,
+            "status": "ok",
+            "tested": 16,
+            "version": 3
+          }
+        },
+        {
+          "wall_ms": 0.032208,
+          "input_bytes": 1427,
+          "output_bytes": 82,
+          "reply": {
+            "failure": null,
+            "passed": true,
+            "protocol": 1,
+            "status": "ok",
+            "tested": 16,
+            "version": 3
+          }
+        }
+      ],
+      "diagnostic": null,
+      "passed": true
+    }
+  ],
+  "native_holdout": {
+    "build": {
+      "status": 0,
+      "timed_out": false,
+      "wall_ns": 17347432,
+      "cpu_seconds": 0.0015279999999999998,
+      "max_rss_kib": 16920,
+      "output": ""
+    },
+    "validate": {
+      "status": 0,
+      "timed_out": false,
+      "wall_ns": 4565022,
+      "cpu_seconds": 0.001362,
+      "max_rss_kib": 16924,
+      "output": ""
+    }
+  },
+  "native_holdout_ns": 22479181
+}

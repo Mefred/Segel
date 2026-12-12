@@ -13,7 +13,8 @@ def costs(row):
     complete = all(attempt["generation"].get("usage") for attempt in row["attempts"])
     values = {key: sum(tokens.get(key) or 0 for tokens in usage)
               for key in ("input", "output", "reasoning")}
-    values["reasoning_complete"] = complete and all(tokens.get("reasoning") is not None for tokens in usage)
+    values["reasoning_complete"] = (complete and not row.get("interrupted_ms")
+                                    and all(tokens.get("reasoning") is not None for tokens in usage))
     return {**values, "wall_ms": row["wall_ms"], "completed": int(row["solved"]),
             "attempts": len(row["attempts"])}
 
@@ -43,6 +44,7 @@ def compare(results, baseline, lane, metric):
     if metric == "reasoning":
         answer["coverage_complete"] = all(a["reasoning_complete"] and b["reasoning_complete"] for a, b in paired)
         if not answer["coverage_complete"]:
+            answer["reduction_pct"] = None
             return answer
     if len(tasks) > 1 and before:
         rng = random.Random(20251225)
@@ -65,7 +67,14 @@ def main():
     parser.add_argument("report", type=Path)
     args = parser.parse_args()
     report = json.loads(args.report.read_text())
-    metadata, results = report["metadata"], report["results"]
+    metadata = report["metadata"]
+    interruptions = defaultdict(float)
+    for row in report.get("interruptions", ()):
+        interruptions[row["task"], row["repetition"], row["lane"]] += row["wall_ms"]
+    results = []
+    for row in report["results"]:
+        extra = interruptions.pop((row["task"], row["repetition"], row["lane"]), 0.0)
+        results.append({**row, "interrupted_ms": extra, "wall_ms": row["wall_ms"] + extra})
     planned = len(metadata["tasks"]) * metadata["repeats"]
     for lane in metadata["lanes"]:
         measured = [costs(row) for row in results if row["lane"] == lane]
@@ -86,6 +95,9 @@ def main():
                     print(lane, metric, json.dumps(compare(results, "rust-source", lane, metric)))
     print(f"Setup {report.get('setup_ms', 0):.1f} ms; interruptions {len(report.get('interruptions', []))}. "
           f"Stopped: {report.get('stopped', 'none recorded')}.")
+    if interruptions:
+        print(f"Incomplete interrupted trials consumed {sum(interruptions.values()) / 1000:.2f} s "
+              "outside the completed-pair totals.")
 
 
 if __name__ == "__main__":

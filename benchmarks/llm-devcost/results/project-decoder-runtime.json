@@ -1,0 +1,837 @@
+{
+  "platform": "Linux-7.2.11-arch1-1-x86_64-with-glibc2.44",
+  "cpu": 8,
+  "iterations": 1000000,
+  "compiler_sha256": "19f8bda74d4a76628dbdb5acdadc1fcb55f1c42f7321a64f931e737e1271758a",
+  "lanes": {
+    "rust": [],
+    "shared": [
+      "--shared-ir"
+    ],
+    "island": [
+      "--llvm-island=app::decode"
+    ],
+    "llvm": [
+      "--backend=llvm"
+    ]
+  },
+  "rustc": "rustc 1.99.0 (b940084d7 2026-09-28)",
+  "clang": "clang version 23.1.3",
+  "tasks": {
+    "network_bias": {
+      "checksum": 874017915,
+      "builds": {
+        "rust": {
+          "build": {
+            "status": 0,
+            "timed_out": false,
+            "wall_ns": 81825133,
+            "cpu_seconds": 0.077988,
+            "max_rss_kib": 123392,
+            "output": "warning: unnecessary parentheses around `if` condition\n --> /tmp/segel-maintenance-runtime-qldj5kdo/app.rs:3:37\n  |\n3 | let value = word(first, second); if (value < 500) { return 0; } return value - 500;\n  |                                     ^           ^\n  |\n  = note: `#[warn(unused_parens)]` (part of `#[warn(unused)]`) on by default\nhelp: remove these parentheses\n  |\n3 - let value = word(first, second); if (value < 500) { return 0; } return value - 500;\n3 + let value = word(first, second); if value < 500 { return 0; } return value - 500;\n  |\n\nwarning: 1 warning emitted\n\n"
+          },
+          "bytes": 4530184,
+          "sha256": "16ed6181a9e607fbec00bf348d04d1361962c9850cd5ca915b2ae1c75e8f346e"
+        },
+        "shared": {
+          "build": {
+            "status": 0,
+            "timed_out": false,
+            "wall_ns": 18665932,
+            "cpu_seconds": 0.015312999999999998,
+            "max_rss_kib": 21296,
+            "output": ""
+          },
+          "bytes": 5504,
+          "sha256": "d8dcb287901ca2a273c4c7f9f64d44511f7fc75aad1a45c1558995150212019f"
+        },
+        "island": {
+          "build": {
+            "status": 0,
+            "timed_out": false,
+            "wall_ns": 39116544,
+            "cpu_seconds": 0.037766999999999995,
+            "max_rss_kib": 90636,
+            "output": ""
+          },
+          "bytes": 9120,
+          "sha256": "147c9216920db175b74b8514f96d55009a3fdf843be1909d7ef145868439c0a3"
+        },
+        "llvm": {
+          "build": {
+            "status": 0,
+            "timed_out": false,
+            "wall_ns": 41877749,
+            "cpu_seconds": 0.038218999999999996,
+            "max_rss_kib": 90760,
+            "output": ""
+          },
+          "bytes": 9120,
+          "sha256": "147c9216920db175b74b8514f96d55009a3fdf843be1909d7ef145868439c0a3"
+        }
+      },
+      "samples_ns": [
+        {
+          "island": 3565177,
+          "rust": 3998212,
+          "llvm": 3604425,
+          "shared": 4314167
+        },
+        {
+          "rust": 3957780,
+          "llvm": 3604780,
+          "island": 3575145,
+          "shared": 4214347
+        },
+        {
+          "rust": 3914558,
+          "shared": 4225212,
+          "llvm": 3622211,
+          "island": 3573061
+        },
+        {
+          "shared": 4228802,
+          "llvm": 3585771,
+          "rust": 3940700,
+          "island": 3674158
+        },
+        {
+          "llvm": 3572779,
+          "island": 3576047,
+          "rust": 3946143,
+          "shared": 4289268
+        },
+        {
+          "shared": 4248688,
+          "rust": 3969329,
+          "island": 3561367,
+          "llvm": 3618087
+        },
+        {
+          "rust": 3971546,
+          "llvm": 3599696,
+          "shared": 4263016,
+          "island": 3608161
+        },
+        {
+          "island": 3572765,
+          "llvm": 3593991,
+          "rust": 3965662,
+          "shared": 4232325
+        },
+        {
+          "rust": 3904700,
+          "shared": 4202992,
+          "island": 3584583,
+          "llvm": 3588945
+        },
+        {
+          "island": 3587587,
+          "llvm": 3591739,
+          "shared": 4417168,
+          "rust": 3981167
+        },
+        {
+          "llvm": 3565925,
+          "shared": 4224524,
+          "island": 3571049,
+          "rust": 4014646
+        },
+        {
+          "shared": 4315077,
+          "rust": 4003124,
+          "llvm": 3598286,
+          "island": 3635076
+        },
+        {
+          "island": 3547657,
+          "llvm": 3645449,
+          "shared": 4301232,
+          "rust": 4029351
+        },
+        {
+          "island": 3582763,
+          "llvm": 3597843,
+          "rust": 4047422,
+          "shared": 4245760
+        },
+        {
+          "rust": 3947337,
+          "island": 3589877,
+          "llvm": 3548360,
+          "shared": 4241829
+        },
+        {
+          "shared": 4212878,
+          "llvm": 3647640,
+          "island": 3628124,
+          "rust": 4198543
+        },
+        {
+          "island": 3641519,
+          "rust": 4214964,
+          "shared": 4518320,
+          "llvm": 3772284
+        },
+        {
+          "rust": 4114107,
+          "shared": 4379369,
+          "llvm": 3968869,
+          "island": 3589964
+        }
+      ]
+    },
+    "signed_center": {
+      "checksum": 493285469,
+      "builds": {
+        "rust": {
+          "build": {
+            "status": 0,
+            "timed_out": false,
+            "wall_ns": 78624379,
+            "cpu_seconds": 0.074487,
+            "max_rss_kib": 123608,
+            "output": "warning: unnecessary parentheses around `if` condition\n --> /tmp/segel-maintenance-runtime-qldj5kdo/wire.rs:2:37\n  |\n2 | let raw = first | (second << 8); if (raw >= 32768) { return raw - 65536; } return raw;\n  |                                     ^            ^\n  |\n  = note: `#[warn(unused_parens)]` (part of `#[warn(unused)]`) on by default\nhelp: remove these parentheses\n  |\n2 - let raw = first | (second << 8); if (raw >= 32768) { return raw - 65536; } return raw;\n2 + let raw = first | (second << 8); if raw >= 32768 { return raw - 65536; } return raw;\n  |\n\nwarning: unnecessary parentheses around `if` condition\n --> /tmp/segel-maintenance-runtime-qldj5kdo/app.rs:3:43\n  |\n3 | let value = word(first, second) + 120; if (value < 0) { return -value; } return value;\n  |                                           ^         ^\n  |\nhelp: remove these parentheses\n  |\n3 - let value = word(first, second) + 120; if (value < 0) { return -value; } return value;\n3 + let value = word(first, second) + 120; if value < 0 { return -value; } return value;\n  |\n\nwarning: 2 warnings emitted\n\n"
+          },
+          "bytes": 4530200,
+          "sha256": "11261ed2b5e64bb55bbdd705995188a369435256691ef2a757db3c3c69d07ade"
+        },
+        "shared": {
+          "build": {
+            "status": 0,
+            "timed_out": false,
+            "wall_ns": 15644096,
+            "cpu_seconds": 0.013510999999999999,
+            "max_rss_kib": 21172,
+            "output": ""
+          },
+          "bytes": 5592,
+          "sha256": "48574eed7d6700b91c430c32b2f6a13a69baa6fe020a8d2a026f15690c918dd1"
+        },
+        "island": {
+          "build": {
+            "status": 0,
+            "timed_out": false,
+            "wall_ns": 42426407,
+            "cpu_seconds": 0.04002699999999999,
+            "max_rss_kib": 90800,
+            "output": ""
+          },
+          "bytes": 9120,
+          "sha256": "d7c263a0b5a2170aad99d8a57a0799781f935b6643fb8ba609650c7b7ba3b0de"
+        },
+        "llvm": {
+          "build": {
+            "status": 0,
+            "timed_out": false,
+            "wall_ns": 46998404,
+            "cpu_seconds": 0.044279,
+            "max_rss_kib": 90764,
+            "output": ""
+          },
+          "bytes": 9120,
+          "sha256": "d7c263a0b5a2170aad99d8a57a0799781f935b6643fb8ba609650c7b7ba3b0de"
+        }
+      },
+      "samples_ns": [
+        {
+          "rust": 5102111,
+          "llvm": 4700295,
+          "island": 4653082,
+          "shared": 5004739
+        },
+        {
+          "island": 4750588,
+          "llvm": 4683866,
+          "rust": 5070801,
+          "shared": 4979319
+        },
+        {
+          "rust": 5104524,
+          "island": 4728516,
+          "llvm": 4597742,
+          "shared": 5001167
+        },
+        {
+          "shared": 4980669,
+          "island": 4690544,
+          "rust": 5105344,
+          "llvm": 4694798
+        },
+        {
+          "llvm": 4678534,
+          "shared": 5098807,
+          "rust": 5272543,
+          "island": 5242227
+        },
+        {
+          "island": 4931184,
+          "llvm": 4782991,
+          "shared": 5143573,
+          "rust": 5388882
+        },
+        {
+          "rust": 5265287,
+          "island": 4714615,
+          "llvm": 4720843,
+          "shared": 5240140
+        },
+        {
+          "island": 4684164,
+          "llvm": 4678363,
+          "shared": 4983059,
+          "rust": 5145504
+        },
+        {
+          "island": 4661284,
+          "llvm": 4679423,
+          "shared": 4966633,
+          "rust": 5190186
+        },
+        {
+          "rust": 5084442,
+          "island": 4689057,
+          "llvm": 4716242,
+          "shared": 5059814
+        },
+        {
+          "llvm": 4679169,
+          "shared": 5004417,
+          "island": 4684997,
+          "rust": 5180631
+        },
+        {
+          "llvm": 4744326,
+          "rust": 5100103,
+          "shared": 5017229,
+          "island": 4688210
+        },
+        {
+          "llvm": 4689804,
+          "shared": 4964270,
+          "island": 4658592,
+          "rust": 5095421
+        },
+        {
+          "llvm": 4710463,
+          "rust": 5103818,
+          "shared": 5017730,
+          "island": 4706834
+        },
+        {
+          "island": 4708863,
+          "shared": 4951394,
+          "llvm": 4652532,
+          "rust": 5068340
+        },
+        {
+          "llvm": 4690682,
+          "rust": 5063944,
+          "shared": 4975142,
+          "island": 4708034
+        },
+        {
+          "shared": 4958757,
+          "island": 4662203,
+          "rust": 5032965,
+          "llvm": 4659691
+        },
+        {
+          "shared": 5019037,
+          "rust": 5119756,
+          "island": 4764754,
+          "llvm": 4726813
+        }
+      ]
+    },
+    "seven_bit_groups": {
+      "checksum": 952895323,
+      "builds": {
+        "rust": {
+          "build": {
+            "status": 0,
+            "timed_out": false,
+            "wall_ns": 82059269,
+            "cpu_seconds": 0.079637,
+            "max_rss_kib": 124164,
+            "output": "warning: unnecessary parentheses around `if` condition\n --> /tmp/segel-maintenance-runtime-qldj5kdo/wire.rs:2:4\n  |\n2 | if (first >= 128 || second >= 128) { return -1; } return first | (second << 7);\n  |    ^                             ^\n  |\n  = note: `#[warn(unused_parens)]` (part of `#[warn(unused)]`) on by default\nhelp: remove these parentheses\n  |\n2 - if (first >= 128 || second >= 128) { return -1; } return first | (second << 7);\n2 + if first >= 128 || second >= 128 { return -1; } return first | (second << 7);\n  |\n\nwarning: unnecessary parentheses around `if` condition\n --> /tmp/segel-maintenance-runtime-qldj5kdo/app.rs:3:37\n  |\n3 | let value = word(first, second); if (value < 0) { return -1; } return 2 * value + 1;\n  |                                     ^         ^\n  |\nhelp: remove these parentheses\n  |\n3 - let value = word(first, second); if (value < 0) { return -1; } return 2 * value + 1;\n3 + let value = word(first, second); if value < 0 { return -1; } return 2 * value + 1;\n  |\n\nwarning: 2 warnings emitted\n\n"
+          },
+          "bytes": 4530184,
+          "sha256": "147e74413d33e2540d65329720d3c92c5f5d088e795acb87f2e5aea16639ae86"
+        },
+        "shared": {
+          "build": {
+            "status": 0,
+            "timed_out": false,
+            "wall_ns": 17180279,
+            "cpu_seconds": 0.014877999999999999,
+            "max_rss_kib": 21356,
+            "output": ""
+          },
+          "bytes": 5600,
+          "sha256": "5326b7619e5890d63322ffdce2eff12fe0d2fd8633d583a118c73d3a1c3e5d2e"
+        },
+        "island": {
+          "build": {
+            "status": 0,
+            "timed_out": false,
+            "wall_ns": 43365829,
+            "cpu_seconds": 0.041359999999999994,
+            "max_rss_kib": 90900,
+            "output": ""
+          },
+          "bytes": 9120,
+          "sha256": "5c8fe2e07a00bcaab0f1b76cae8e1d20b73c4e866918bdf43c76e6e8a3d972ba"
+        },
+        "llvm": {
+          "build": {
+            "status": 0,
+            "timed_out": false,
+            "wall_ns": 42511763,
+            "cpu_seconds": 0.040032,
+            "max_rss_kib": 90904,
+            "output": ""
+          },
+          "bytes": 9120,
+          "sha256": "5c8fe2e07a00bcaab0f1b76cae8e1d20b73c4e866918bdf43c76e6e8a3d972ba"
+        }
+      },
+      "samples_ns": [
+        {
+          "llvm": 4544782,
+          "rust": 4708174,
+          "island": 4546933,
+          "shared": 5563801
+        },
+        {
+          "shared": 5586950,
+          "llvm": 4624797,
+          "island": 4541272,
+          "rust": 4862400
+        },
+        {
+          "llvm": 4708783,
+          "rust": 4694412,
+          "shared": 5567487,
+          "island": 4513930
+        },
+        {
+          "island": 4502548,
+          "shared": 5611300,
+          "llvm": 4569542,
+          "rust": 4755540
+        },
+        {
+          "island": 4519574,
+          "rust": 4686545,
+          "llvm": 4513259,
+          "shared": 5523155
+        },
+        {
+          "llvm": 4566467,
+          "island": 4553061,
+          "rust": 4670665,
+          "shared": 5529345
+        },
+        {
+          "island": 4579254,
+          "rust": 4668970,
+          "llvm": 4489871,
+          "shared": 5579498
+        },
+        {
+          "shared": 5636848,
+          "rust": 4649894,
+          "llvm": 4543281,
+          "island": 4560286
+        },
+        {
+          "shared": 5556215,
+          "island": 4599528,
+          "rust": 4817266,
+          "llvm": 4479215
+        },
+        {
+          "shared": 5543319,
+          "island": 4535577,
+          "rust": 4926959,
+          "llvm": 4506956
+        },
+        {
+          "shared": 5570217,
+          "llvm": 4611294,
+          "rust": 4670480,
+          "island": 4532389
+        },
+        {
+          "llvm": 4569170,
+          "island": 4679114,
+          "shared": 5563495,
+          "rust": 4802835
+        },
+        {
+          "rust": 4736977,
+          "shared": 5575453,
+          "island": 4572474,
+          "llvm": 4531198
+        },
+        {
+          "island": 4572999,
+          "shared": 5503865,
+          "llvm": 4590036,
+          "rust": 4957439
+        },
+        {
+          "island": 4492961,
+          "rust": 4640462,
+          "shared": 5558953,
+          "llvm": 4540542
+        },
+        {
+          "island": 4484486,
+          "llvm": 4584230,
+          "shared": 5532055,
+          "rust": 4605214
+        },
+        {
+          "island": 4536237,
+          "shared": 5540811,
+          "llvm": 4518070,
+          "rust": 4598584
+        },
+        {
+          "island": 4567140,
+          "llvm": 4517484,
+          "shared": 5544686,
+          "rust": 4649388
+        }
+      ]
+    },
+    "tagged_counter": {
+      "checksum": 2358605951,
+      "builds": {
+        "rust": {
+          "build": {
+            "status": 0,
+            "timed_out": false,
+            "wall_ns": 83274516,
+            "cpu_seconds": 0.08046500000000001,
+            "max_rss_kib": 127164,
+            "output": "warning: unnecessary parentheses around `if` condition\n --> /tmp/segel-maintenance-runtime-qldj5kdo/wire.rs:2:4\n  |\n2 | if (first >> 5 != 5) { return -1; } return ((first & 31) << 8) | second;\n  |    ^               ^\n  |\n  = note: `#[warn(unused_parens)]` (part of `#[warn(unused)]`) on by default\nhelp: remove these parentheses\n  |\n2 - if (first >> 5 != 5) { return -1; } return ((first & 31) << 8) | second;\n2 + if first >> 5 != 5 { return -1; } return ((first & 31) << 8) | second;\n  |\n\nwarning: unnecessary parentheses around `if` condition\n --> /tmp/segel-maintenance-runtime-qldj5kdo/app.rs:3:37\n  |\n3 | let value = word(first, second); if (value < 0) { return -1; } return ((value + 31) / 32) * 32;\n  |                                     ^         ^\n  |\nhelp: remove these parentheses\n  |\n3 - let value = word(first, second); if (value < 0) { return -1; } return ((value + 31) / 32) * 32;\n3 + let value = word(first, second); if value < 0 { return -1; } return ((value + 31) / 32) * 32;\n  |\n\nwarning: 2 warnings emitted\n\n"
+          },
+          "bytes": 4530200,
+          "sha256": "e840c3a3cec24a64d4f8052246bbfa9c06e918d05ba4da547ae48b5e9fef0760"
+        },
+        "shared": {
+          "build": {
+            "status": 0,
+            "timed_out": false,
+            "wall_ns": 19020709,
+            "cpu_seconds": 0.015917999999999998,
+            "max_rss_kib": 21292,
+            "output": ""
+          },
+          "bytes": 5648,
+          "sha256": "c618de540cd3804415677a8f89f39fffd959afeaccb9e2c4f4589e3fb23e8b40"
+        },
+        "island": {
+          "build": {
+            "status": 0,
+            "timed_out": false,
+            "wall_ns": 45643626,
+            "cpu_seconds": 0.043528,
+            "max_rss_kib": 90880,
+            "output": ""
+          },
+          "bytes": 9128,
+          "sha256": "ef2e8f55e5c25db30e74bdd8328c31863d56a6440b709e27bf16bc3ea0c715d8"
+        },
+        "llvm": {
+          "build": {
+            "status": 0,
+            "timed_out": false,
+            "wall_ns": 48927719,
+            "cpu_seconds": 0.045845,
+            "max_rss_kib": 90836,
+            "output": ""
+          },
+          "bytes": 9128,
+          "sha256": "ef2e8f55e5c25db30e74bdd8328c31863d56a6440b709e27bf16bc3ea0c715d8"
+        }
+      },
+      "samples_ns": [
+        {
+          "island": 5368992,
+          "llvm": 5088495,
+          "rust": 5628077,
+          "shared": 4252222
+        },
+        {
+          "shared": 4184497,
+          "llvm": 4738376,
+          "rust": 5416221,
+          "island": 4769344
+        },
+        {
+          "island": 4745153,
+          "rust": 5220483,
+          "shared": 4347056,
+          "llvm": 4782285
+        },
+        {
+          "rust": 5155910,
+          "shared": 4192884,
+          "island": 4758032,
+          "llvm": 4750509
+        },
+        {
+          "island": 4898696,
+          "llvm": 4697267,
+          "rust": 5200791,
+          "shared": 4336758
+        },
+        {
+          "shared": 4259223,
+          "rust": 5125589,
+          "llvm": 4720270,
+          "island": 4890847
+        },
+        {
+          "llvm": 4752712,
+          "shared": 4279470,
+          "rust": 5137205,
+          "island": 4762732
+        },
+        {
+          "island": 4701714,
+          "shared": 4332029,
+          "llvm": 4786870,
+          "rust": 5110506
+        },
+        {
+          "island": 4767479,
+          "shared": 4159774,
+          "llvm": 4765275,
+          "rust": 5125267
+        },
+        {
+          "island": 5080761,
+          "shared": 4874969,
+          "rust": 6360873,
+          "llvm": 5720661
+        },
+        {
+          "shared": 5106762,
+          "rust": 6266472,
+          "island": 5778686,
+          "llvm": 4736857
+        },
+        {
+          "llvm": 5725099,
+          "rust": 6214375,
+          "shared": 4892355,
+          "island": 5332080
+        },
+        {
+          "llvm": 5315642,
+          "island": 5330603,
+          "rust": 5837222,
+          "shared": 4442124
+        },
+        {
+          "rust": 5118441,
+          "island": 4709908,
+          "llvm": 4675921,
+          "shared": 4176300
+        },
+        {
+          "shared": 4283400,
+          "rust": 5209234,
+          "llvm": 4710598,
+          "island": 4733085
+        },
+        {
+          "llvm": 4743942,
+          "rust": 5166919,
+          "shared": 4079710,
+          "island": 4857031
+        },
+        {
+          "rust": 5203504,
+          "island": 4770617,
+          "llvm": 4821418,
+          "shared": 4071755
+        },
+        {
+          "island": 4798512,
+          "rust": 5282124,
+          "llvm": 4924970,
+          "shared": 4170587
+        }
+      ]
+    },
+    "decimal_record": {
+      "checksum": 1214873471,
+      "builds": {
+        "rust": {
+          "build": {
+            "status": 0,
+            "timed_out": false,
+            "wall_ns": 93617843,
+            "cpu_seconds": 0.08815699999999999,
+            "max_rss_kib": 123568,
+            "output": "warning: unnecessary parentheses around `if` condition\n --> /tmp/segel-maintenance-runtime-qldj5kdo/wire.rs:2:86\n  |\n2 | let a = first >> 4; let b = first & 15; let c = second >> 4; let d = second & 15; if (a > 9 || b > 9 || c > 9 || d > 9) { return -1; ...\n  |                                                                                      ^                                ^\n  |\n  = note: `#[warn(unused_parens)]` (part of `#[warn(unused)]`) on by default\nhelp: remove these parentheses\n  |\n2 - let a = first >> 4; let b = first & 15; let c = second >> 4; let d = second & 15; if (a > 9 || b > 9 || c > 9 || d > 9) { return -1; } return a * 1000 + b * 100 + c * 10 + d;\n2 + let a = first >> 4; let b = first & 15; let c = second >> 4; let d = second & 15; if a > 9 || b > 9 || c > 9 || d > 9 { return -1; } return a * 1000 + b * 100 + c * 10 + d;\n  |\n\nwarning: unnecessary parentheses around `if` condition\n --> /tmp/segel-maintenance-runtime-qldj5kdo/app.rs:3:37\n  |\n3 | let value = word(first, second); if (value < 0) { return -1; } if (value < 1200) { return 0; } return value - 1200;\n  |                                     ^         ^\n  |\nhelp: remove these parentheses\n  |\n3 - let value = word(first, second); if (value < 0) { return -1; } if (value < 1200) { return 0; } return value - 1200;\n3 + let value = word(first, second); if value < 0 { return -1; } if (value < 1200) { return 0; } return value - 1200;\n  |\n\nwarning: unnecessary parentheses around `if` condition\n --> /tmp/segel-maintenance-runtime-qldj5kdo/app.rs:3:67\n  |\n3 | let value = word(first, second); if (value < 0) { return -1; } if (value < 1200) { return 0; } return value - 1200;\n  |                                                                   ^            ^\n  |\nhelp: remove these parentheses\n  |\n3 - let value = word(first, second); if (value < 0) { return -1; } if (value < 1200) { return 0; } return value - 1200;\n3 + let value = word(first, second); if (value < 0) { return -1; } if value < 1200 { return 0; } return value - 1200;\n  |\n\nwarning: 3 warnings emitted\n\n"
+          },
+          "bytes": 4530232,
+          "sha256": "82f0abd7c8ba1eb4445b95528b153372c44bc2b931d940cb9a7aac3f998e2e36"
+        },
+        "shared": {
+          "build": {
+            "status": 0,
+            "timed_out": false,
+            "wall_ns": 21956513,
+            "cpu_seconds": 0.019486999999999997,
+            "max_rss_kib": 21304,
+            "output": ""
+          },
+          "bytes": 5904,
+          "sha256": "a9378627ab4afa76e449ce9ae5ace39adec8f9911f52995b271649724bdd28c1"
+        },
+        "island": {
+          "build": {
+            "status": 0,
+            "timed_out": false,
+            "wall_ns": 52609720,
+            "cpu_seconds": 0.050141,
+            "max_rss_kib": 91488,
+            "output": ""
+          },
+          "bytes": 9120,
+          "sha256": "acef714657fb99a56434c6918046982fb297bb30c4683ca19526a0b43ba40231"
+        },
+        "llvm": {
+          "build": {
+            "status": 0,
+            "timed_out": false,
+            "wall_ns": 48050373,
+            "cpu_seconds": 0.045480999999999994,
+            "max_rss_kib": 91424,
+            "output": ""
+          },
+          "bytes": 9120,
+          "sha256": "acef714657fb99a56434c6918046982fb297bb30c4683ca19526a0b43ba40231"
+        }
+      },
+      "samples_ns": [
+        {
+          "shared": 4948324,
+          "island": 3578431,
+          "rust": 3839329,
+          "llvm": 3771891
+        },
+        {
+          "rust": 3518364,
+          "island": 3661485,
+          "llvm": 3643383,
+          "shared": 4991901
+        },
+        {
+          "llvm": 3589652,
+          "rust": 3514575,
+          "island": 3585922,
+          "shared": 5017390
+        },
+        {
+          "shared": 4910844,
+          "island": 3545094,
+          "llvm": 3598961,
+          "rust": 3580382
+        },
+        {
+          "rust": 3513565,
+          "llvm": 3591920,
+          "island": 3626402,
+          "shared": 4952163
+        },
+        {
+          "island": 3679612,
+          "llvm": 3651046,
+          "shared": 4981550,
+          "rust": 4105404
+        },
+        {
+          "llvm": 3653604,
+          "island": 3580510,
+          "shared": 4862247,
+          "rust": 3451562
+        },
+        {
+          "island": 3810997,
+          "shared": 4962390,
+          "rust": 3466909,
+          "llvm": 3640062
+        },
+        {
+          "llvm": 3659510,
+          "island": 3681027,
+          "shared": 4918638,
+          "rust": 3463635
+        },
+        {
+          "island": 3694304,
+          "shared": 4972763,
+          "llvm": 3682761,
+          "rust": 3413850
+        },
+        {
+          "island": 3689039,
+          "rust": 3713359,
+          "shared": 4921453,
+          "llvm": 3646000
+        },
+        {
+          "island": 3619804,
+          "shared": 4850987,
+          "rust": 3472789,
+          "llvm": 3574032
+        },
+        {
+          "llvm": 3698974,
+          "island": 3674157,
+          "shared": 4909906,
+          "rust": 3507195
+        },
+        {
+          "rust": 3520447,
+          "shared": 5130083,
+          "llvm": 3706491,
+          "island": 3661676
+        },
+        {
+          "shared": 4978161,
+          "llvm": 3587111,
+          "rust": 3622293,
+          "island": 3611953
+        },
+        {
+          "island": 3690313,
+          "rust": 3559190,
+          "llvm": 3705842,
+          "shared": 4938170
+        },
+        {
+          "shared": 5032341,
+          "llvm": 3648599,
+          "rust": 3816953,
+          "island": 3640208
+        },
+        {
+          "rust": 3547601,
+          "llvm": 2537549,
+          "island": 3638747,
+          "shared": 4915408
+        }
+      ]
+    }
+  }
+}
