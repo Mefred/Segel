@@ -1,0 +1,38 @@
+{
+  "source_trace_sha256": "9017bd31969c34965d179ae44505d30bdf563cfea9ac8945fa9e20f9542b0e64",
+  "first_edit": {
+    "revision": 1,
+    "root": "use stream::read_up_to;\nuse stream::write_all;\n\npub fn main(input: &mut host::Reader, output: &mut host::Writer) -> i32 effects(io) {\n    var record = [0u8; 2];\n    loop {\n        match (read_up_to(input, &mut record)) {\n            .Ok(n) => {\n                if n == 0 {\n                    return 0;\n                }\n                if n < 2 {\n                    return 1;\n                }\n                let word: i16 = core::load_le(record, 0);\n                let val: i32 = (word as i32) - (-120);\n                var bytes = [0u8; 4];\n                core::store_le(bytes, 0, val);\n                match (write_all(output, &bytes)) {\n                    .Ok(_) => { },\n                    .Err(_) => { return 1; },\n                }\n            },\n            .Err(_) => { return 1; },\n        }\n    }\n    0\n}",
+    "wire": "",
+    "app": ""
+  },
+  "loops": {
+    "compiler_sha256": "754a220666aa3a7d71c9c11fc5361af2002a6b346fbf9b63120a97c3c6ee249c",
+    "build": {
+      "status": 1,
+      "timed_out": false,
+      "wall_ns": 10997219,
+      "cpu_seconds": 0.004425999999999999,
+      "max_rss_kib": 20196,
+      "output": "/work/root.sg:28:1: [S0002] expected `;`\n"
+    }
+  },
+  "tails": {
+    "compiler_sha256": "ef373b286fc7a118714777d4d62c9356570ca61573bb245c050fd99875b226c1",
+    "build": {
+      "status": 0,
+      "timed_out": false,
+      "wall_ns": 42002520,
+      "cpu_seconds": 0.002397,
+      "max_rss_kib": 20360,
+      "output": ""
+    },
+    "holdouts": {
+      "passed": false,
+      "status": 0,
+      "actual": "19070000804000002dfaffff1a190000ef3900002247000023030000a841000037bcffff1bd3ffffc1680000ced9ffff2f2c0000c0740000e124000020530000f86900007786ffff2e99ffff104500005eedffff1f83ffffc17100007714000030390000a912000035a7ffff2cb3ffffd0080000111d00002898ffff0f0100002ec8ffff18ebffffeb170000a558000022eaffff8c4900003d0500001ba6ffffcb89ffff50230000266700009d020000c8f5ffff18a7ffffd0090000885c0000",
+      "expected": "1907000080400000d30500001a190000ef3900002247000023030000a8410000c9430000e52c0000c1680000322600002f2c0000c0740000e124000020530000f869000089790000d266000010450000a2120000e17c0000c17100007714000030390000a9120000cb580000d44c0000d0080000111d0000d86700000f010000d2370000e8140000eb170000a5580000de1500008c4900003d050000e55900003576000050230000266700009d020000380a0000e8580000d0090000885c0000",
+      "wall_ns": 11707848
+    }
+  }
+}

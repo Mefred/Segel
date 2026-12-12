@@ -203,6 +203,25 @@ fn array_addresses_are_guarded_and_compound_traps_are_ordered() {
 }
 
 #[test]
+fn function_tail_expressions_use_the_regular_checked_return_path() {
+    compare(
+        r#"
+        enum Choice { Yes, No }
+        fn choose(flag: Choice) -> i32 {
+            match (flag) { .Yes => 42, .No => 1 / 0 }
+        }
+        fn main() -> i32 ensures(result == 42) {
+            let value = choose(.Yes);
+            value
+        }
+        "#,
+    );
+    compare("fn main() -> i32 ensures(result < 0) { core::max(1, 2) }");
+    let invalid = "fn main() -> i32 { if true { 3 } return 0; }";
+    assert_eq!(segel_frontend::check(invalid).err().unwrap().code, "S0002");
+}
+
+#[test]
 fn integer_min_and_max_preserve_types_order_and_operand_traps() {
     compare(
         r#"

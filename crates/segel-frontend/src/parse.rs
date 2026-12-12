@@ -764,7 +764,7 @@ impl<'s> Parser<'_, 's> {
                 kind: StmtKind::Return(value),
             }]
         } else {
-            self.block()?
+            self.body_block(true)?
         };
         Ok(Function {
             module: 0,
@@ -807,11 +807,15 @@ impl<'s> Parser<'_, 's> {
         result
     }
     fn block(&mut self) -> Result<Vec<Stmt<'s>>> {
+        self.body_block(false)
+    }
+
+    fn body_block(&mut self, return_tail: bool) -> Result<Vec<Stmt<'s>>> {
         self.nested(|this| {
             this.expect("{")?;
             let mut statements = Vec::new();
             while !this.take("}") {
-                this.statement(&mut statements)?;
+                this.statement(&mut statements, return_tail)?;
             }
             Ok(statements)
         })
@@ -885,7 +889,15 @@ impl<'s> Parser<'_, 's> {
         Ok(StmtKind::If(condition, vec![transfer], Vec::new()))
     }
 
-    fn statement(&mut self, block: &mut Vec<Stmt<'s>>) -> Result<()> {
+    fn finish_expression(&mut self, value: Expr<'s>, return_tail: bool) -> Result<StmtKind<'s>> {
+        if return_tail && self.at("}") {
+            return Ok(StmtKind::Return(value));
+        }
+        self.expect(";")?;
+        Ok(StmtKind::Evaluate(value))
+    }
+
+    fn statement(&mut self, block: &mut Vec<Stmt<'s>>, return_tail: bool) -> Result<()> {
         if let Some(transfer) = self.control_transfer()? {
             block.push(transfer);
             return Ok(());
@@ -933,13 +945,10 @@ impl<'s> Parser<'_, 's> {
             let scrutinee = self.condition()?;
             match self.match_arms()? {
                 Arms::Blocks(arms) => StmtKind::Match(scrutinee, arms),
-                Arms::Values(arms) => {
-                    self.expect(";")?;
-                    StmtKind::Evaluate(Expr::new(
-                        start,
-                        ExprKind::Match(Box::new(scrutinee), arms),
-                    )?)
-                }
+                Arms::Values(arms) => self.finish_expression(
+                    Expr::new(start, ExprKind::Match(Box::new(scrutinee), arms))?,
+                    return_tail,
+                )?,
             }
         } else if self.take("with") {
             self.expect("core")?;
@@ -1033,8 +1042,7 @@ impl<'s> Parser<'_, 's> {
                 });
                 return Ok(());
             }
-            self.expect(";")?;
-            StmtKind::Evaluate(expr)
+            self.finish_expression(expr, return_tail)?
         };
         block.push(Stmt { span: start, kind });
         Ok(())

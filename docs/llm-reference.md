@@ -14,8 +14,9 @@ declare standard stream grants. [Project overview](../README.md)
 fn main() -> i32 = 42;
 ```
 
-Expression body: `fn name(params) -> Type = expression;`. A block body uses
-braces and explicit `return`.
+Expression body: `fn name(params) -> Type = expression;`. A braced function
+can use `return value;` or end with a bare value expression, as in
+`fn answer() -> i32 { 42 }`.
 
 ## 2. Lexical
 
@@ -87,7 +88,8 @@ Each initializer runs once; a failing one skips later initializers in the
 group.
 
 Use `var n = x;` for a mutable local. Use `n += 1;` to increment it.
-In a block body, write `return expression;` for the result.
+Use `return expression;` to exit early, or put the result expression last
+in the function body.
 
 ## 6. Control flow
 
