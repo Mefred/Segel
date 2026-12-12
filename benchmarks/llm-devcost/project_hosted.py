@@ -6,6 +6,7 @@ import fcntl
 import json
 from pathlib import Path
 import random
+import resource
 import socket
 import subprocess
 import tempfile
@@ -88,6 +89,10 @@ def build(args, lane, work, sources, root, **options):
 class AppTools(agent.Tools):
     def __init__(self, *args):
         super().__init__(*args)
+        if starting := getattr(self.args, "starting_projects", None):
+            files = starting[self.lane]["files"]
+            self.sources = {key: files[key] for key in agent.KEYS}
+            self.root = files["root"]
         self.executable = self.directory / "visible" / "program"
         self.schemas = [self.schemas[0], agent.tool(
             "edit", "Submit the complete application files. Checks, builds and runs visible cases.",
@@ -103,8 +108,27 @@ class AppTools(agent.Tools):
             tested = super().call("test", {"revision": self.revision}, log.setdefault("validation", {}))
             if tested["passed"]:
                 self.built_revision = self.revision
+            elif isinstance(diagnostic := tested.get("diagnostic"), dict):
+                tested["diagnostic"] = stream_witness(diagnostic, self.visible)
             return {**reply, **tested, "built": self.built_revision == self.revision}
         return reply
+
+
+def stream_witness(diagnostic, visible):
+    """Represent the first visible output discrepancy as data for either language."""
+    if "actual" not in diagnostic or "expected" not in diagnostic:
+        return diagnostic
+    actual = bytes.fromhex(diagnostic["actual"])
+    expected = bytes.fromhex(diagnostic["expected"])
+    for index, case in enumerate(visible):
+        offset = index * 4
+        got, want = actual[offset:offset + 4], expected[offset:offset + 4]
+        if got != want:
+            return {"record_index": index, "input_bytes": case[:2], "expected": case[3],
+                    "actual": int.from_bytes(got, "little", signed=True) if len(got) == 4 else None,
+                    "output_bytes": len(actual), "exit_status": diagnostic["status"]}
+    return {"output_bytes": len(actual), "expected_bytes": len(expected),
+            "exit_status": diagnostic["status"], "expected_exit_status": 0}
 
 
 def controls(args, rows):
@@ -133,20 +157,25 @@ def controls(args, rows):
     return report
 
 
+def accepted_files(row):
+    accepted = None
+    for event in row["generation"]["events"]:
+        if event["type"] == "tool_use" and event["part"]["tool"] == "decoder_edit":
+            state = event["part"]["state"]
+            if state["status"] == "completed":
+                reply = json.loads(state["output"])
+                if reply.get("accepted"):
+                    accepted = state["input"] if reply.get("built") else None
+    return accepted
+
+
 def replay(args, trace):
     """Validate exact tool-accepted submissions from a captured agent trace."""
     if authoring.sha256(args.segel) not in trace["metadata"]["digests"].values():
         raise ValueError("replay requires the compiler from the trace")
     results = []
     for row in trace["results"]:
-        accepted = None
-        for event in row["generation"]["events"]:
-            if event["type"] == "tool_use" and event["part"]["tool"] == "decoder_edit":
-                state = event["part"]["state"]
-                if state["status"] == "completed":
-                    reply = json.loads(state["output"])
-                    if reply.get("accepted"):
-                        accepted = state["input"] if reply.get("built") else None
+        accepted = accepted_files(row)
         result = {"lane": row["lane"], "task": row["task"], "original_solved": row["solved"]}
         if accepted is not None:
             sources = {key: accepted[key] for key in agent.KEYS}
@@ -158,12 +187,73 @@ def replay(args, trace):
                     result["holdouts"] = [agent.oracle(work / "program", rows[16:]),
                                           agent.oracle(work / "program", []),
                                           agent.oracle(work / "program", rows[16:18], truncated=True)]
+                    result["executable_sha256"] = authoring.sha256(work / "program")
+                    result["executable_bytes"] = (work / "program").stat().st_size
+                    if args.stack_kib:
+                        result["bounded_stack"] = sustained(work / "program", row["task"], args.stack_kib)
         result["solved"] = bool(result.get("holdouts")) and all(run["passed"] for run in result["holdouts"])
         results.append(result)
     return results
 
 
-def prompt(lane, task, numeric_reference):
+def sustained(executable, task, stack_kib):
+    """Check all two-byte records in one bounded process against the Python oracle."""
+    _, word, decode, *_ = agent.project.FORMATS[task]
+    data = bytes(byte for first in range(256) for second in range(256) for byte in (first, second))
+    expected = b"".join(decode(word(data[index:index + 2])).to_bytes(4, "little", signed=True)
+                        for index in range(0, len(data), 2))
+    command = agent.matched.pilot.sandbox() + ["--ro-bind", str(executable), "/candidate", "--", "/candidate"]
+
+    def limits():
+        agent.matched.pilot.limits(cpu_seconds=4)
+        resource.setrlimit(resource.RLIMIT_STACK, (stack_kib * 1024,) * 2)
+        resource.setrlimit(resource.RLIMIT_FSIZE, (len(expected) + 1,) * 2)
+
+    sample = {"stack_kib": stack_kib, "records": len(data) // 2, "expected_bytes": len(expected)}
+    started = time.monotonic_ns()
+    with tempfile.TemporaryFile() as stdout, tempfile.TemporaryFile() as stderr:
+        try:
+            process = subprocess.run(command, input=data, stdout=stdout, stderr=stderr,
+                                     timeout=6, preexec_fn=limits)
+            stdout.seek(0)
+            actual = stdout.read(len(expected) + 1)
+            sample.update(passed=process.returncode == 0 and actual == expected,
+                          status=process.returncode, actual_bytes=len(actual))
+        except subprocess.TimeoutExpired:
+            sample.update(passed=False, timeout=True)
+    sample["wall_ns"] = time.monotonic_ns() - started
+    return sample
+
+
+def starting_projects(args):
+    projects = {}
+    for path in args.start_from:
+        traced = json.loads(path.read_text())
+        for row in traced["results"]:
+            lane, task = row["lane"], row["task"]
+            if lane in projects or not (files := accepted_files(row)):
+                continue
+            with tempfile.TemporaryDirectory(prefix="segel-hosted-restore-") as directory:
+                work = Path(directory)
+                build_result = build(args, lane, work, {k: files[k] for k in agent.KEYS}, files["root"])
+                executable = work / "program"
+                if build_result["status"] != 0:
+                    raise ValueError(f"{lane} starting application failed to rebuild")
+                cases = row["cases"][16:]
+                heldout = [agent.oracle(executable, cases), agent.oracle(executable, []),
+                           agent.oracle(executable, cases[:2], truncated=True)]
+                stress = sustained(executable, task, 512)
+                if not (stress["passed"] and all(r["passed"] for r in heldout)):
+                    raise ValueError(f"{lane} starting application failed independent validation")
+            projects[lane] = {"files": files, "task": task, "trace_sha256": authoring.sha256(path),
+                              "build": build_result, "holdouts": heldout, "bounded_stack": stress}
+    original_tasks = {project["task"] for project in projects.values()}
+    if set(projects) != set(agent.LANES) or len(original_tasks) != 1 or args.task in original_tasks:
+        raise ValueError("choose a new task and two accepted implementations of the same starting task")
+    return projects
+
+
+def prompt(lane, task, numeric_reference, maintain=False):
     instructions = (
         "Rust edition 2024. In root.rs, declare mod stream to use "
         "stream::read_up_to(&mut reader, &mut bytes) -> std::io::Result<usize>. "
@@ -179,27 +269,40 @@ def prompt(lane, task, numeric_reference):
         "Use match (call) { .Ok(n) => { ... }, .Err(_) => { ... }, }. Return explicitly. "
         "To call another module, import its pub function, then call by short name."
     )
-    if numeric_reference:
+    if numeric_reference and task == "network_bias":
+        instructions += (
+            " For same-typed integers Rust has value.min(other) and value.max(other)."
+            if lane == "rust-tools" else
+            " For same-typed integers Segel has core::min(value, other) and core::max(value, other)."
+        )
+    elif numeric_reference:
         instructions += (
             " Use i16::from_le_bytes(record) to decode signed 16-bit bytes and i32::abs for a signed magnitude."
             if lane == "rust-tools" else
             " Use let word: i16 = core::load_le(record, 0); for signed 16-bit bytes. "
             "core::abs(value) computes the checked magnitude of a signed integer."
         )
+    start = (
+        "Maintain the complete binary utility for the new record format. Inspect the current files with context. "
+        "Keep the stack bounded and process batches of records in fixed-size buffers to reduce stream calls. "
+        if maintain else
+        "Implement a complete binary utility. "
+    )
+    workspace = "" if maintain else "The project starts at revision 1 with empty root, wire and app files. "
     return (
-        "Implement a complete binary utility. Read two-byte records from stdin and write each decoded value "
+        start + "Read two-byte records from stdin and write each decoded value "
         "as a signed little-endian i32 to stdout. Exit 0 at clean EOF and 1 at a truncated record. "
         "Keep output for all complete records before truncation. "
         f"Record format: {agent.project.FORMATS[task][0]} "
         "The provided read_up_to fills the given buffer or returns how many bytes it read before EOF. "
-        f"{instructions} The project starts at revision 1 with empty root, wire and app files. "
+        f"{instructions} {workspace}"
         "Submit complete files with edit. Modules wire and app can be empty if unused. "
         "The tool checks the change and runs visible cases. Repair failures using its latest revision."
     )
 
 
 def trial(args, lane, task, rows):
-    actual_prompt = prompt(lane, task, args.numeric_reference)
+    actual_prompt = prompt(lane, task, args.numeric_reference, bool(args.start_from))
 
     class Session(agent.provider.Session):
         def __init__(self, *inputs, **options):
@@ -232,12 +335,19 @@ def main():
                         help="include equivalent signed word and magnitude idioms")
     parser.add_argument("--reasoning-effort", choices=("low", "high", "max"),
                         help="set a documented NVIDIA GLM reasoning budget in a separate run")
+    parser.add_argument("--stack-kib", type=int, help="add a sustained bounded-stack replay")
+    parser.add_argument("--start-from", nargs="+", type=Path, default=[],
+                        help="start a new format from validated application traces")
     args = parser.parse_args()
     args.segel = args.segel.resolve(strict=True)
     args.rust = Path(subprocess.check_output(["rustup", "which", "rustc"], text=True).strip()).resolve().parent.parent
     args.model, args.scenario = agent.provider.MODEL, "application"
     if args.timeout < 1:
         parser.error("provide a positive timeout")
+    if args.stack_kib is not None and (args.stack_kib < 1 or not args.replay):
+        parser.error("provide a positive stack limit with --replay")
+    if args.replay and args.start_from:
+        parser.error("start-from applies to a new trial")
     if args.replay:
         if args.out.exists():
             parser.error("choose a new replay output")
@@ -249,6 +359,8 @@ def main():
     paths = (args.segel, STREAM, __file__, agent.__file__, agent.project.__file__, agent.provider.__file__)
     metadata = {key: getattr(args, key) for key in (
         "task", "seed", "timeout", "model", "numeric_reference", "reasoning_effort")}
+    if args.start_from:
+        metadata["starting_traces"] = [authoring.sha256(path) for path in args.start_from]
     metadata.update(digests={Path(p).name: authoring.sha256(p) for p in paths},
                     rustc=subprocess.check_output([args.rust / "bin/rustc", "--version"], text=True).strip())
     with args.out.with_suffix(args.out.suffix + ".lock").open("a") as lock, patch.object(agent, "build", build):
@@ -259,8 +371,13 @@ def main():
             if report["metadata"] != metadata:
                 parser.error("resume requires the original harness, toolchain and options")
         else:
+            started = time.monotonic_ns()
             report = {"metadata": metadata, "controls": controls(args, rows), "results": []}
+            if args.start_from:
+                report["starting_projects"] = starting_projects(args)
+            report["setup_ms"] = (time.monotonic_ns() - started) / 1e6
             agent.matched.save_report(args.out, report)
+        args.starting_projects = report.get("starting_projects")
         if not args.opencode or report.get("resume_after_unix", 0) > time.time():
             return
         args.opencode = args.opencode.resolve(strict=True)

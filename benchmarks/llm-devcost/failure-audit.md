@@ -1,5 +1,23 @@
 # Segel generation failure audit
 
+## Hosted application follow-up
+
+The main record format comparison produced six Segel edits. Counts in this
+table refer to that trajectory unless a separate trial is named.
+
+| Friction | Observed failure | Disposition |
+| --- | --- | --- |
+| Unconditional iteration | Three edits stopped at `loop`. The eventually accepted recursion exhausted a 512 KiB stack. | A direct checked loop shares existing loop cleanup and lowering. Two fresh model-written versions passed sustained validation. |
+| Condition delimiters | A bare `if` stopped the fourth edit after the model moved the recurrence to a function. | Bare conditions now parse with braces delimiting the branch and ordinary type checking. |
+| Same-scope binding and widening | Removing the syntax barriers exposed one duplicate binding and four implicit widenings in the unchanged edits. | Duplicate bindings remain a diagnosed error. The checker supplies the lossless `as` cast at an integer expression mismatch. |
+| Function result | The first edit in the later low-effort run ended with a bare `0` and stopped at the missing terminator. | Final expressions use the regular return path. Replaying that entire edit still found an arithmetic mismatch. |
+| Magnitude and repeated range work | The later edit returned the signed distance. Tagged-counter output also rechecked documented byte bounds. | The tested repair used checked magnitude. Binary feedback now reports the first decoded difference. Byte-width declarations and contract retrieval remain distinct experiments. |
+
+The full record includes trusted controls, timeouts, and independent native
+checks for the accepted outputs. [Application evidence](end-to-end.md#model-written-signed-center-applications)
+
+## Local scalar trajectory
+
 The December 10 five-task experiment contains 40 Segel attempts, 20 per
 lane. All stopped at the lexer or parser. There are six distinct extracted
 full-function candidates and nine distinct extracted body candidates.

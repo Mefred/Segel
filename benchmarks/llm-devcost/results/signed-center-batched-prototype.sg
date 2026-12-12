@@ -1,0 +1,26 @@
+use stream::read_up_to;
+use stream::write_all;
+
+fn main(input: &mut host::Reader, output: &mut host::Writer) -> i32 effects(io) {
+    var incoming = [0u8; 4096];
+    var outgoing = [0u8; 8192];
+    loop {
+        match (read_up_to(input, &mut incoming)) {
+            .Ok(count) => {
+                if count == 0 return 0;
+                let records = count / 2;
+                for (index in 0..records) {
+                    let word: i16 = core::load_le(incoming, index * 2);
+                    let distance = core::abs((word as i32) - (-120));
+                    core::store_le(outgoing, index * 4, distance);
+                }
+                match (write_all(output, &outgoing[0..records * 4])) {
+                    .Ok(_) => {},
+                    .Err(_) => { return 1; },
+                }
+                if count % 2 != 0 return 1;
+            },
+            .Err(_) => { return 1; },
+        }
+    }
+}

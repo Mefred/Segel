@@ -1,0 +1,60 @@
+{
+  "trace_sha256": "9017bd31969c34965d179ae44505d30bdf563cfea9ac8945fa9e20f9542b0e64",
+  "compiler_sha256": "754a220666aa3a7d71c9c11fc5361af2002a6b346fbf9b63120a97c3c6ee249c",
+  "results": [
+    {
+      "lane": "rust-tools",
+      "task": "signed_center",
+      "original_solved": false,
+      "solved": false
+    },
+    {
+      "lane": "segel-mcp",
+      "task": "signed_center",
+      "original_solved": true,
+      "build": {
+        "status": 0,
+        "timed_out": false,
+        "wall_ns": 43482599,
+        "cpu_seconds": 0.004637,
+        "max_rss_kib": 31464,
+        "output": ""
+      },
+      "holdouts": [
+        {
+          "passed": true,
+          "status": 0,
+          "actual": "1907000080400000d30500001a190000ef3900002247000023030000a8410000c9430000e52c0000c1680000322600002f2c0000c0740000e124000020530000f869000089790000d266000010450000a2120000e17c0000c17100007714000030390000a9120000cb580000d44c0000d0080000111d0000d86700000f010000d2370000e8140000eb170000a5580000de1500008c4900003d050000e55900003576000050230000266700009d020000380a0000e8580000d0090000885c0000",
+          "expected": "1907000080400000d30500001a190000ef3900002247000023030000a8410000c9430000e52c0000c1680000322600002f2c0000c0740000e124000020530000f869000089790000d266000010450000a2120000e17c0000c17100007714000030390000a9120000cb580000d44c0000d0080000111d0000d86700000f010000d2370000e8140000eb170000a5580000de1500008c4900003d050000e55900003576000050230000266700009d020000380a0000e8580000d0090000885c0000",
+          "wall_ns": 11165967
+        },
+        {
+          "passed": true,
+          "status": 0,
+          "actual": "",
+          "expected": "",
+          "wall_ns": 10553315
+        },
+        {
+          "passed": true,
+          "status": 1,
+          "actual": "1907000080400000",
+          "expected": "1907000080400000",
+          "wall_ns": 10710326
+        }
+      ],
+      "executable_sha256": "8240be4295848305c79e55d93a298763153e8a07ee1a9be9b5c170e41c26cc11",
+      "executable_bytes": 9296,
+      "bounded_stack": {
+        "stack_kib": 512,
+        "records": 65536,
+        "expected_bytes": 262144,
+        "passed": true,
+        "status": 0,
+        "actual_bytes": 262144,
+        "wall_ns": 59784540
+      },
+      "solved": true
+    }
+  ]
+}

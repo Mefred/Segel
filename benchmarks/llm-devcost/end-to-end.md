@@ -190,6 +190,66 @@ Rewriting only the accepted repair’s loop and conditions reduced it from
 1,014 to 988 source bytes and passed the same bounded-stack probe.
 [Raw compatibility replay](results/project-application-loop-replay.json)
 
+### Same-task reasoning-effort screen
+
+The signed-center rerun used one iteration per language and setting,
+with the same prompts, seed, deadlines, loop-capable Segel compiler,
+and validation criteria. The two settings ran as sequential blocks.
+
+| Effort | Language | Passed holdouts and 512 KiB stack | Elapsed | Input | Output | Reasoning | Edit calls |
+| --- | --- | --- | ---: | ---: | ---: | ---: | ---: |
+| Low | Rust | Timed out | 160.01 s | — | — | — | 0 |
+| Low | Segel | Yes | 57.72 s | 6,481 | 369 | 1,000 | 3 |
+| Max | Rust | Yes | 70.99 s | 4,754 | 394 | 2,778 | 1 |
+| Max | Segel | Yes | 108.28 s | 8,684 | 707 | 6,039 | 1 |
+
+All three submitted executables processed all 65,536 records in one
+bounded-stack run. The low-effort Segel implementation used `loop`
+and bare conditions. Its reasoning count was 77% below the earlier
+low-effort Segel attempt on the same prompt, with half as many edits.
+One sample per lane leaves provider variability and sampling effects
+unresolved. The Rust timeout had no reported usage. In the completed
+max-effort pair, Segel still took longer and used more reasoning.
+[Low-effort trace](results/glm-53-flash-application-loop-low.json) ·
+[Max-effort trace](results/glm-53-flash-application-loop-max.json) ·
+[Low stress replay](results/project-application-loop-stress-low.json) ·
+[Max stress replay](results/project-application-loop-stress-max.json)
+
+The first low-effort Segel edit ended with a bare function result.
+That spelling now uses the checked return path. The exact first
+submission now compiles and still fails the native holdouts. The
+successful third edit used `core::abs` to repair the negative
+distances. The visible feedback now gives the first signed mismatch
+in either language. For this run, input bytes `[0, 255]` produced
+`-136` where the oracle expected `136`.
+[Tail-expression replay](results/project-application-function-tail-replay.json)
+
+Across eight shuffled sustained runs of the exact max-effort
+implementations, median wall time was 6.93 ms for Rust, 29.29 ms for
+shared Cranelift, and 29.22 ms for LLVM. These timings include the
+sandbox. An engineering prototype batched the same Segel decoding
+operation in fixed buffers. In a separate shuffle it took 7.07 ms,
+compared with 29.94 ms for the original Segel candidate and 7.78 ms for
+Rust. Both Segel variants passed the original EOF and truncation
+checks and the 512 KiB stack probe. The prototype changes how much
+I/O is completed before a host error, and was hand-written.
+[Exact-application profiles](results/project-application-loop-native.json) ·
+[Batch prototype](results/signed-center-batched-prototype.sg) ·
+[Batch measurements](results/project-application-batched-prototype.json)
+
+### Integer selection and conversion
+
+`core::min` and `core::max` use the existing checked integer types and
+an ordered compare and select. In a network-bias replay,
+`core::max(500, word(first, second)) - 500` reduced the generated Segel
+module from 150 to 107 source bytes. Clamping before the subtraction
+also avoids overflow across the full input integer range. All original
+holdouts and the sustained check passed. The change offers an
+equivalent to Rust's integer methods. This replay measures source
+size and correctness. For the repeated widening error the compiler
+now provides a specific lossless cast in the type diagnostic.
+[Selection replay](results/project-network-bias-max-replay.json)
+
 In the first recorded autonomous maintenance block, both lanes timed out
 at 160 seconds. Both generated correct code for network bias, but the
 edit tools wrapped the returned declarations in a second function body.
@@ -345,6 +405,23 @@ python3 benchmarks/llm-devcost/project_hosted.py \
   --segel /tmp/segel-compressed-native --opencode "$(command -v opencode)" \
   --task signed_center --seed 49231 --numeric-reference --reasoning-effort low \
   --out /tmp/segel-hosted-numeric.json
+```
+
+The max-effort pair provides independently validated starting
+applications for a tagged-counter format change. In the follow-up,
+both lanes open the accepted files in a new agent session and use
+the same bounded-stack and batching requirements. The runner
+rechecks both seed executables before inference.
+
+```sh
+python3 benchmarks/llm-devcost/project_hosted.py \
+  --segel /tmp/segel-tails --opencode "$(command -v opencode)" \
+  --task tagged_counter --seed 58831 --reasoning-effort low \
+  --start-from benchmarks/llm-devcost/results/glm-53-flash-application-loop-max.json \
+  --out /tmp/segel-complete-tagged.json
+python3 benchmarks/llm-devcost/project_hosted.py \
+  --segel /tmp/segel-tails --replay /tmp/segel-complete-tagged.json \
+  --stack-kib 512 --out /tmp/segel-complete-tagged-verified.json
 ```
 
 Use the original candidate compiler to continue from the accepted

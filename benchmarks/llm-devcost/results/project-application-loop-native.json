@@ -1,0 +1,305 @@
+{
+  "compiler_sha256": "754a220666aa3a7d71c9c11fc5361af2002a6b346fbf9b63120a97c3c6ee249c",
+  "trace_sha256": "b61b0f9f0654ef273083d39979bf3605ccf5c7bed690ef5165559473c17da6d3",
+  "platform": "Linux-7.2.11-arch1-1-x86_64-with-glibc2.44",
+  "cpu": 0,
+  "candidates": {
+    "rust": {
+      "build": {
+        "status": 0,
+        "timed_out": false,
+        "wall_ns": 118604208,
+        "cpu_seconds": 0.0028209999999999997,
+        "max_rss_kib": 20904,
+        "output": ""
+      },
+      "bytes": 4539288,
+      "sha256": "c57ae2c7c58007a84df3449a1b4d4178343b051d566ca02ac77d10a1e871eef2",
+      "warmup": {
+        "stack_kib": 512,
+        "records": 65536,
+        "expected_bytes": 262144,
+        "passed": true,
+        "status": 0,
+        "actual_bytes": 262144,
+        "wall_ns": 10362959
+      }
+    },
+    "shared": {
+      "build": {
+        "status": 0,
+        "timed_out": false,
+        "wall_ns": 30598109,
+        "cpu_seconds": 0.0024419999999999997,
+        "max_rss_kib": 25212,
+        "output": ""
+      },
+      "bytes": 9296,
+      "sha256": "8afb70aa6195dbe3dbf63702d9ff4a4b4cafc98844f358576e954ce2b62f7a49",
+      "warmup": {
+        "stack_kib": 512,
+        "records": 65536,
+        "expected_bytes": 262144,
+        "passed": true,
+        "status": 0,
+        "actual_bytes": 262144,
+        "wall_ns": 53384396
+      }
+    },
+    "llvm": {
+      "build": {
+        "status": 0,
+        "timed_out": false,
+        "wall_ns": 61078076,
+        "cpu_seconds": 0.00214,
+        "max_rss_kib": 25216,
+        "output": ""
+      },
+      "bytes": 9400,
+      "sha256": "b6744ae249d4210f4fe5dfc3425ce37bf85a6871e4d52dc3bad4fb077ac0dd61",
+      "warmup": {
+        "stack_kib": 512,
+        "records": 65536,
+        "expected_bytes": 262144,
+        "passed": true,
+        "status": 0,
+        "actual_bytes": 262144,
+        "wall_ns": 54203202
+      }
+    }
+  },
+  "samples": [
+    {
+      "shared": {
+        "stack_kib": 512,
+        "records": 65536,
+        "expected_bytes": 262144,
+        "passed": true,
+        "status": 0,
+        "actual_bytes": 262144,
+        "wall_ns": 53373720
+      },
+      "llvm": {
+        "stack_kib": 512,
+        "records": 65536,
+        "expected_bytes": 262144,
+        "passed": true,
+        "status": 0,
+        "actual_bytes": 262144,
+        "wall_ns": 54353372
+      },
+      "rust": {
+        "stack_kib": 512,
+        "records": 65536,
+        "expected_bytes": 262144,
+        "passed": true,
+        "status": 0,
+        "actual_bytes": 262144,
+        "wall_ns": 10888194
+      }
+    },
+    {
+      "rust": {
+        "stack_kib": 512,
+        "records": 65536,
+        "expected_bytes": 262144,
+        "passed": true,
+        "status": 0,
+        "actual_bytes": 262144,
+        "wall_ns": 10444112
+      },
+      "llvm": {
+        "stack_kib": 512,
+        "records": 65536,
+        "expected_bytes": 262144,
+        "passed": true,
+        "status": 0,
+        "actual_bytes": 262144,
+        "wall_ns": 36434872
+      },
+      "shared": {
+        "stack_kib": 512,
+        "records": 65536,
+        "expected_bytes": 262144,
+        "passed": true,
+        "status": 0,
+        "actual_bytes": 262144,
+        "wall_ns": 32729402
+      }
+    },
+    {
+      "shared": {
+        "stack_kib": 512,
+        "records": 65536,
+        "expected_bytes": 262144,
+        "passed": true,
+        "status": 0,
+        "actual_bytes": 262144,
+        "wall_ns": 31030257
+      },
+      "llvm": {
+        "stack_kib": 512,
+        "records": 65536,
+        "expected_bytes": 262144,
+        "passed": true,
+        "status": 0,
+        "actual_bytes": 262144,
+        "wall_ns": 29774965
+      },
+      "rust": {
+        "stack_kib": 512,
+        "records": 65536,
+        "expected_bytes": 262144,
+        "passed": true,
+        "status": 0,
+        "actual_bytes": 262144,
+        "wall_ns": 6515060
+      }
+    },
+    {
+      "rust": {
+        "stack_kib": 512,
+        "records": 65536,
+        "expected_bytes": 262144,
+        "passed": true,
+        "status": 0,
+        "actual_bytes": 262144,
+        "wall_ns": 7342260
+      },
+      "llvm": {
+        "stack_kib": 512,
+        "records": 65536,
+        "expected_bytes": 262144,
+        "passed": true,
+        "status": 0,
+        "actual_bytes": 262144,
+        "wall_ns": 30125783
+      },
+      "shared": {
+        "stack_kib": 512,
+        "records": 65536,
+        "expected_bytes": 262144,
+        "passed": true,
+        "status": 0,
+        "actual_bytes": 262144,
+        "wall_ns": 28870796
+      }
+    },
+    {
+      "shared": {
+        "stack_kib": 512,
+        "records": 65536,
+        "expected_bytes": 262144,
+        "passed": true,
+        "status": 0,
+        "actual_bytes": 262144,
+        "wall_ns": 29612753
+      },
+      "rust": {
+        "stack_kib": 512,
+        "records": 65536,
+        "expected_bytes": 262144,
+        "passed": true,
+        "status": 0,
+        "actual_bytes": 262144,
+        "wall_ns": 6061297
+      },
+      "llvm": {
+        "stack_kib": 512,
+        "records": 65536,
+        "expected_bytes": 262144,
+        "passed": true,
+        "status": 0,
+        "actual_bytes": 262144,
+        "wall_ns": 28657321
+      }
+    },
+    {
+      "rust": {
+        "stack_kib": 512,
+        "records": 65536,
+        "expected_bytes": 262144,
+        "passed": true,
+        "status": 0,
+        "actual_bytes": 262144,
+        "wall_ns": 6150077
+      },
+      "llvm": {
+        "stack_kib": 512,
+        "records": 65536,
+        "expected_bytes": 262144,
+        "passed": true,
+        "status": 0,
+        "actual_bytes": 262144,
+        "wall_ns": 28172105
+      },
+      "shared": {
+        "stack_kib": 512,
+        "records": 65536,
+        "expected_bytes": 262144,
+        "passed": true,
+        "status": 0,
+        "actual_bytes": 262144,
+        "wall_ns": 28292509
+      }
+    },
+    {
+      "rust": {
+        "stack_kib": 512,
+        "records": 65536,
+        "expected_bytes": 262144,
+        "passed": true,
+        "status": 0,
+        "actual_bytes": 262144,
+        "wall_ns": 6225185
+      },
+      "llvm": {
+        "stack_kib": 512,
+        "records": 65536,
+        "expected_bytes": 262144,
+        "passed": true,
+        "status": 0,
+        "actual_bytes": 262144,
+        "wall_ns": 27951451
+      },
+      "shared": {
+        "stack_kib": 512,
+        "records": 65536,
+        "expected_bytes": 262144,
+        "passed": true,
+        "status": 0,
+        "actual_bytes": 262144,
+        "wall_ns": 28966332
+      }
+    },
+    {
+      "llvm": {
+        "stack_kib": 512,
+        "records": 65536,
+        "expected_bytes": 262144,
+        "passed": true,
+        "status": 0,
+        "actual_bytes": 262144,
+        "wall_ns": 28084858
+      },
+      "shared": {
+        "stack_kib": 512,
+        "records": 65536,
+        "expected_bytes": 262144,
+        "passed": true,
+        "status": 0,
+        "actual_bytes": 262144,
+        "wall_ns": 28881717
+      },
+      "rust": {
+        "stack_kib": 512,
+        "records": 65536,
+        "expected_bytes": 262144,
+        "passed": true,
+        "status": 0,
+        "actual_bytes": 262144,
+        "wall_ns": 8815487
+      }
+    }
+  ]
+}
