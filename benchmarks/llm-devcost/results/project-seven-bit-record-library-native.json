@@ -1,0 +1,198 @@
+{
+  "cpu_affinity": [
+    0
+  ],
+  "seed": 63149,
+  "stack_kib": 512,
+  "trace_sha256": "c865c5483444f66858c40922cd50de5bb9133bda5c370f9206acf9ccb82d5e46",
+  "executable_digests": {
+    "rust-tools": "11ec82051d0d8797577b0161b993afbb1be196f0f6aed27569bc5816345395ae",
+    "segel-mcp": "fc735e7676f40d01bd33b3f47271590f6d2379b3f73dc0e6f80be6e124c8c541"
+  },
+  "warmups": {
+    "rust-tools": {
+      "stack_kib": 512,
+      "records": 65536,
+      "expected_bytes": 262144,
+      "passed": true,
+      "status": 0,
+      "actual_bytes": 262144,
+      "wall_ns": 6334613
+    },
+    "segel-mcp": {
+      "stack_kib": 512,
+      "records": 65536,
+      "expected_bytes": 262144,
+      "passed": true,
+      "status": 0,
+      "actual_bytes": 262144,
+      "wall_ns": 28230448
+    }
+  },
+  "rounds": [
+    {
+      "segel-mcp": {
+        "stack_kib": 512,
+        "records": 65536,
+        "expected_bytes": 262144,
+        "passed": true,
+        "status": 0,
+        "actual_bytes": 262144,
+        "wall_ns": 28763618
+      },
+      "rust-tools": {
+        "stack_kib": 512,
+        "records": 65536,
+        "expected_bytes": 262144,
+        "passed": true,
+        "status": 0,
+        "actual_bytes": 262144,
+        "wall_ns": 5447839
+      }
+    },
+    {
+      "segel-mcp": {
+        "stack_kib": 512,
+        "records": 65536,
+        "expected_bytes": 262144,
+        "passed": true,
+        "status": 0,
+        "actual_bytes": 262144,
+        "wall_ns": 28077569
+      },
+      "rust-tools": {
+        "stack_kib": 512,
+        "records": 65536,
+        "expected_bytes": 262144,
+        "passed": true,
+        "status": 0,
+        "actual_bytes": 262144,
+        "wall_ns": 5462288
+      }
+    },
+    {
+      "segel-mcp": {
+        "stack_kib": 512,
+        "records": 65536,
+        "expected_bytes": 262144,
+        "passed": true,
+        "status": 0,
+        "actual_bytes": 262144,
+        "wall_ns": 27776714
+      },
+      "rust-tools": {
+        "stack_kib": 512,
+        "records": 65536,
+        "expected_bytes": 262144,
+        "passed": true,
+        "status": 0,
+        "actual_bytes": 262144,
+        "wall_ns": 4899306
+      }
+    },
+    {
+      "segel-mcp": {
+        "stack_kib": 512,
+        "records": 65536,
+        "expected_bytes": 262144,
+        "passed": true,
+        "status": 0,
+        "actual_bytes": 262144,
+        "wall_ns": 28149186
+      },
+      "rust-tools": {
+        "stack_kib": 512,
+        "records": 65536,
+        "expected_bytes": 262144,
+        "passed": true,
+        "status": 0,
+        "actual_bytes": 262144,
+        "wall_ns": 5295410
+      }
+    },
+    {
+      "rust-tools": {
+        "stack_kib": 512,
+        "records": 65536,
+        "expected_bytes": 262144,
+        "passed": true,
+        "status": 0,
+        "actual_bytes": 262144,
+        "wall_ns": 5264784
+      },
+      "segel-mcp": {
+        "stack_kib": 512,
+        "records": 65536,
+        "expected_bytes": 262144,
+        "passed": true,
+        "status": 0,
+        "actual_bytes": 262144,
+        "wall_ns": 27772341
+      }
+    },
+    {
+      "rust-tools": {
+        "stack_kib": 512,
+        "records": 65536,
+        "expected_bytes": 262144,
+        "passed": true,
+        "status": 0,
+        "actual_bytes": 262144,
+        "wall_ns": 5607806
+      },
+      "segel-mcp": {
+        "stack_kib": 512,
+        "records": 65536,
+        "expected_bytes": 262144,
+        "passed": true,
+        "status": 0,
+        "actual_bytes": 262144,
+        "wall_ns": 28313644
+      }
+    },
+    {
+      "rust-tools": {
+        "stack_kib": 512,
+        "records": 65536,
+        "expected_bytes": 262144,
+        "passed": true,
+        "status": 0,
+        "actual_bytes": 262144,
+        "wall_ns": 5252805
+      },
+      "segel-mcp": {
+        "stack_kib": 512,
+        "records": 65536,
+        "expected_bytes": 262144,
+        "passed": true,
+        "status": 0,
+        "actual_bytes": 262144,
+        "wall_ns": 27728699
+      }
+    },
+    {
+      "segel-mcp": {
+        "stack_kib": 512,
+        "records": 65536,
+        "expected_bytes": 262144,
+        "passed": true,
+        "status": 0,
+        "actual_bytes": 262144,
+        "wall_ns": 27718006
+      },
+      "rust-tools": {
+        "stack_kib": 512,
+        "records": 65536,
+        "expected_bytes": 262144,
+        "passed": true,
+        "status": 0,
+        "actual_bytes": 262144,
+        "wall_ns": 5955895
+      }
+    }
+  ],
+  "median_wall_ns": {
+    "rust-tools": 5371624.5,
+    "segel-mcp": 27927141.5
+  }
+}

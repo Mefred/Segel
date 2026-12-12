@@ -1,0 +1,102 @@
+{
+  "trace_sha256": "c865c5483444f66858c40922cd50de5bb9133bda5c370f9206acf9ccb82d5e46",
+  "compiler_sha256": "9c22330229662fbffce6f3d9c7e00fc4f2a3142805a191dff41ad859ab86b0e3",
+  "results": [
+    {
+      "lane": "rust-tools",
+      "task": "seven_bit_groups",
+      "original_solved": true,
+      "build": {
+        "status": 0,
+        "timed_out": false,
+        "wall_ns": 107057052,
+        "cpu_seconds": 0.0017289999999999999,
+        "max_rss_kib": 30624,
+        "output": "warning: unused import: `Read`\n --> app.rs:1:15\n  |\n1 | use std::io::{Read, Write};\n  |               ^^^^\n  |\n  = note: `#[warn(unused_imports)]` (part of `#[warn(unused)]`) on by default\n\nwarning: function `read_up_to` is never used\n --> stream.rs:2:8\n  |\n2 | pub fn read_up_to(input: &mut impl Read, bytes: &mut [u8]) -> io::Result<usize> {\n  |        ^^^^^^^^^^\n  |\n  = note: `#[warn(dead_code)]` (part of `#[warn(unused)]`) on by default\n\nwarning: field `0` is never read\n  --> stream.rs:15:42\n   |\n15 | pub enum RecordStop { Filled, Eof, Error(io::Error) }\n   |                                    ----- ^^^^^^^^^\n   |                                    |\n   |                                    field in this variant\n   |\nhelp: consider changing the field to be of unit type to suppress this warning while preserving the field numbering, or remove the field\n   |\n15 - pub enum RecordStop { Filled, Eof, Error(io::Error) }\n15 + pub enum RecordStop { Filled, Eof, Error(()) }\n   |\n\nwarning: 3 warnings emitted\n\n"
+      },
+      "holdouts": [
+        {
+          "passed": true,
+          "status": 0,
+          "actual": "ffffffff6f000000ffffffffffffffff71300000ffffffffffffffffffffffff4d620000ffffffff53620000ffffffffffffffff2b180000ffffffffffffffffcb610000ffffffffffffffff2d010000ffffffffffffffff2f21000047780000ffffffff31790000ffffffffffffffffffffffffffffffffffffffff2772000015130000ffffffff71500000ffffffffffffffff4d150000fb480000ffffffffffffffffbd390000ffffffffc3560000f1690000ffffffffffffffffffffffff",
+          "expected": "ffffffff6f000000ffffffffffffffff71300000ffffffffffffffffffffffff4d620000ffffffff53620000ffffffffffffffff2b180000ffffffffffffffffcb610000ffffffffffffffff2d010000ffffffffffffffff2f21000047780000ffffffff31790000ffffffffffffffffffffffffffffffffffffffff2772000015130000ffffffff71500000ffffffffffffffff4d150000fb480000ffffffffffffffffbd390000ffffffffc3560000f1690000ffffffffffffffffffffffff",
+          "wall_ns": 9196603
+        },
+        {
+          "passed": true,
+          "status": 0,
+          "actual": "",
+          "expected": "",
+          "wall_ns": 8870480
+        },
+        {
+          "passed": true,
+          "status": 1,
+          "actual": "ffffffff6f000000",
+          "expected": "ffffffff6f000000",
+          "wall_ns": 8920365
+        }
+      ],
+      "executable_sha256": "11ec82051d0d8797577b0161b993afbb1be196f0f6aed27569bc5816345395ae",
+      "executable_bytes": 4540440,
+      "bounded_stack": {
+        "stack_kib": 512,
+        "records": 65536,
+        "expected_bytes": 262144,
+        "passed": true,
+        "status": 0,
+        "actual_bytes": 262144,
+        "wall_ns": 7443513
+      },
+      "solved": true
+    },
+    {
+      "lane": "segel-mcp",
+      "task": "seven_bit_groups",
+      "original_solved": true,
+      "build": {
+        "status": 0,
+        "timed_out": false,
+        "wall_ns": 24657093,
+        "cpu_seconds": 0.002588,
+        "max_rss_kib": 31732,
+        "output": ""
+      },
+      "holdouts": [
+        {
+          "passed": true,
+          "status": 0,
+          "actual": "ffffffff6f000000ffffffffffffffff71300000ffffffffffffffffffffffff4d620000ffffffff53620000ffffffffffffffff2b180000ffffffffffffffffcb610000ffffffffffffffff2d010000ffffffffffffffff2f21000047780000ffffffff31790000ffffffffffffffffffffffffffffffffffffffff2772000015130000ffffffff71500000ffffffffffffffff4d150000fb480000ffffffffffffffffbd390000ffffffffc3560000f1690000ffffffffffffffffffffffff",
+          "expected": "ffffffff6f000000ffffffffffffffff71300000ffffffffffffffffffffffff4d620000ffffffff53620000ffffffffffffffff2b180000ffffffffffffffffcb610000ffffffffffffffff2d010000ffffffffffffffff2f21000047780000ffffffff31790000ffffffffffffffffffffffffffffffffffffffff2772000015130000ffffffff71500000ffffffffffffffff4d150000fb480000ffffffffffffffffbd390000ffffffffc3560000f1690000ffffffffffffffffffffffff",
+          "wall_ns": 5258309
+        },
+        {
+          "passed": true,
+          "status": 0,
+          "actual": "",
+          "expected": "",
+          "wall_ns": 5077986
+        },
+        {
+          "passed": true,
+          "status": 1,
+          "actual": "ffffffff6f000000",
+          "expected": "ffffffff6f000000",
+          "wall_ns": 4563475
+        }
+      ],
+      "executable_sha256": "fc735e7676f40d01bd33b3f47271590f6d2379b3f73dc0e6f80be6e124c8c541",
+      "executable_bytes": 9440,
+      "bounded_stack": {
+        "stack_kib": 512,
+        "records": 65536,
+        "expected_bytes": 262144,
+        "passed": true,
+        "status": 0,
+        "actual_bytes": 262144,
+        "wall_ns": 35518060
+      },
+      "solved": true
+    }
+  ]
+}

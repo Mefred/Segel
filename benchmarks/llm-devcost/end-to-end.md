@@ -338,6 +338,31 @@ deadline without submitting an edit. This block provides no validated
 follow-up and no complete reasoning counts.
 [Tagged-counter trace](results/glm-53-flash-application-tagged-followup-low.json)
 
+### Hosted record-library comparison
+
+The low-effort seven-bit application offered both languages equivalent
+record batching helpers and asked for fixed-size batches. Both complete
+model-written submissions passed the original holdouts and all 65,536
+records under a 512 KiB stack limit. Rust used the helper. Segel kept
+per-record transfers in all three edits. The first Segel edit used
+`core::store_le(&mut out, ...)` where the intrinsic expects the
+named writable byte storage. The next edit treated an invalid record as a
+stream failure. Visible feedback identified the difference.
+
+| Workflow | Edits | Reported input | Output | Reasoning | Development elapsed | Median sustained runtime |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Rust | 1 | 3,969 | 241 | 1,682 | 144.30 s | 5.37 ms |
+| Segel | 3 | 7,658 | 1,332 | 2,683 | 90.37 s | 27.93 ms |
+
+Native runtimes use the exact verified executables, a warm-up per lane,
+and eight randomized paired runs on CPU 0. The wall times include the
+sandbox. The hosted development times describe a single paired block.
+It shows that providing the helper alone did not yield comparable
+generated implementations on this task.
+[Hosted trace](results/glm-53-flash-application-seven-bit-record-library-low.json) ·
+[Bounded-stack verification](results/project-seven-bit-record-library-bounded-stack.json) ·
+[Native measurements](results/project-seven-bit-record-library-native.json)
+
 ### Local small-model maintenance and record generation
 
 Qwen2.5-Coder 3B repeated the existing byte-splice maintenance task with
