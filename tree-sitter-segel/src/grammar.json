@@ -901,6 +901,10 @@
         },
         {
           "type": "SYMBOL",
+          "name": "loop_statement"
+        },
+        {
+          "type": "SYMBOL",
           "name": "for_statement"
         },
         {
@@ -1270,7 +1274,7 @@
             },
             {
               "type": "SYMBOL",
-              "name": "condition"
+              "name": "_if_condition"
             },
             {
               "type": "SYMBOL",
@@ -1289,7 +1293,7 @@
         },
         {
           "type": "SYMBOL",
-          "name": "condition"
+          "name": "_if_condition"
         },
         {
           "type": "FIELD",
@@ -1340,6 +1344,23 @@
         }
       ]
     },
+    "_if_condition": {
+      "type": "CHOICE",
+      "members": [
+        {
+          "type": "PREC_DYNAMIC",
+          "value": 1,
+          "content": {
+            "type": "SYMBOL",
+            "name": "condition"
+          }
+        },
+        {
+          "type": "SYMBOL",
+          "name": "expression"
+        }
+      ]
+    },
     "while_statement": {
       "type": "SEQ",
       "members": [
@@ -1350,6 +1371,23 @@
         {
           "type": "SYMBOL",
           "name": "condition"
+        },
+        {
+          "type": "FIELD",
+          "name": "body",
+          "content": {
+            "type": "SYMBOL",
+            "name": "block"
+          }
+        }
+      ]
+    },
+    "loop_statement": {
+      "type": "SEQ",
+      "members": [
+        {
+          "type": "STRING",
+          "value": "loop"
         },
         {
           "type": "FIELD",
@@ -3277,6 +3315,14 @@
     [
       "generic_type",
       "named_type"
+    ],
+    [
+      "condition",
+      "parenthesized_expression"
+    ],
+    [
+      "primary_expression",
+      "struct_expression"
     ]
   ],
   "precedences": [],

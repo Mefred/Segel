@@ -203,6 +203,54 @@ fn array_addresses_are_guarded_and_compound_traps_are_ordered() {
 }
 
 #[test]
+fn unconditional_loops_keep_cleanup_and_terminate_only_on_outer_exits() {
+    compare(
+        r#"
+        fn current(n: i32) -> i32 ensures(result == 42) {
+            var step = n;
+            loop {
+                with core::alloc(16) as scratch {
+                    loop { break; }
+                    if step == 0 {
+                        step = 1;
+                        continue;
+                    }
+                    scratch[0] = 42;
+                    return scratch[0] as i32;
+                }
+            }
+        }
+        fn main() -> i32 = current(0);
+        "#,
+    );
+    compare(
+        r#"
+        struct Item { value: i32 }
+        fn run(first: bool) -> i32 {
+            var step = 0;
+            loop {
+                if first {
+                    step = 40;
+                    break;
+                } else if step == 0 {
+                    step = 42;
+                } else {
+                    break;
+                }
+            }
+            let item = Item { value: step };
+            return item.value;
+        }
+        fn main() -> i32 {
+            assert(run(true) == 40);
+            return run(false);
+        }
+        "#,
+    );
+    compare("fn main() -> i32 { loop { if 1 / 0 == 0 { return 0; } } }");
+}
+
+#[test]
 fn concise_guard_uses_normal_return_latch_and_trap_order() {
     compare(
         r#"

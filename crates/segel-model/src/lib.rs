@@ -522,14 +522,19 @@ impl Evaluator<'_, '_> {
                         exit => return Ok(exit),
                     }
                 }
-                StmtKind::While { condition, body } => {
-                    while boolean(&self.expr(condition, frame)?)? {
-                        match self.block(body, frame)? {
-                            Flow::Next | Flow::Continue => {}
-                            Flow::Break => break,
+                StmtKind::While { condition, body } => loop {
+                    if let Some(condition) = condition {
+                        if !boolean(&self.expr(condition, frame)?)? {
+                            break;
                         }
+                    } else {
+                        self.tick()?;
                     }
-                }
+                    match self.block(body, frame)? {
+                        Flow::Next | Flow::Continue => {}
+                        Flow::Break => break,
+                    }
+                },
                 StmtKind::Break => return Ok(Flow::Break),
                 StmtKind::Continue => return Ok(Flow::Continue),
             }

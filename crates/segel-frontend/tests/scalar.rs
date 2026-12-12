@@ -90,6 +90,34 @@ fn stable_rejections_cover_names_types_and_flow() {
 }
 
 #[test]
+fn unconditional_loop_without_a_break_is_a_terminal_statement() {
+    let module = check("fn main() -> i32 { loop {} }").unwrap();
+    assert_eq!(
+        evaluate(
+            module.program(),
+            module.entry().unwrap(),
+            &[],
+            Limits {
+                fuel: 20,
+                ..Limits::default()
+            }
+        ),
+        Err(Failure::FuelExhausted)
+    );
+    assert_eq!(
+        check("fn f() -> i32 { loop { break; } }")
+            .err()
+            .unwrap()
+            .code,
+        "S0107"
+    );
+    assert_eq!(
+        execute("fn main() -> i32 { if (true) && !false return 42; return 1; }"),
+        Ok(Value::Int(Type::I32, 42))
+    );
+}
+
+#[test]
 fn bounds_flat_expression_depth_before_later_passes() {
     let source = format!("fn f() -> i32 = {}0;", "0 + ".repeat(5000));
     assert_eq!(check(&source).err().unwrap().code, "S0003");

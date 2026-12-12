@@ -21,7 +21,7 @@ braces and explicit `return`.
 
 - Comments: `// line comment` only. No block comments.
 - Identifiers: `[A-Za-z_][A-Za-z0-9_]*`.
-- Reserved: `_ fn pub enum let var if else while for in with free break continue return
+- Reserved: `_ fn pub enum let var if else while loop for in with free break continue return
   true false assert as match use struct noncopy mut requires ensures effects bool i8 i16
   i32 i64 isize u8 u16 u32 u64 usize`.
 - Integers use decimal digits or a `0x` prefix. Group digits with underscores. An adjacent suffix fixes the type:
@@ -92,12 +92,13 @@ In a block body, write `return expression;` for the result.
 ## 6. Control flow
 
 ```segel
-if (cond) { ... } else { ... }
-if (cond) { ... } else if (other) { ... } // chained braced branches
-if (cond) return value;     // unbraced single-transfer guard (no else)
-if (cond) break;
-if (cond) continue;
+if cond { ... } else { ... }
+if cond { ... } else if other { ... } // chained braced branches
+if cond return value;       // single-transfer guard without else
+if cond break;
+if cond continue;
 while (cond) { ... }
+loop { ... }                // repeat until break, return, or a trap
 for (i in 0..10) { ... }    // range; lo then hi evaluated once
 for (value in view) { ... }   // shared iteration over array/slice
 for (&mut item in view) { ... } // exclusive per-element iteration
@@ -107,6 +108,9 @@ assert(cond);
 ```
 
 Empty/reversed ranges do nothing. `break`/`continue` only in the innermost loop.
+Parentheses around an `if` condition are optional. Parenthesize a struct
+literal in a condition so its braces don’t delimit the branch.
+A `loop` without a `break` targeting it needs no fallback return.
 
 ## 7. Arrays and slices
 

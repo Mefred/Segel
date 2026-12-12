@@ -256,6 +256,7 @@ struct ArrayBinding {
 #[derive(Clone, Copy)]
 enum Loop {
     While,
+    Unconditional { breaks: bool },
     For { slot: usize, ty: Type, span: Span },
 }
 
@@ -910,10 +911,21 @@ impl<'f, 's> Body<'f, 's> {
                     }
                 }
                 Source::While(condition, inner) => {
-                    let (condition, _) = self.expr(condition, Some(Type::Bool))?;
-                    let outer = self.loop_kind.replace(Loop::While);
+                    let condition = condition
+                        .as_ref()
+                        .map(|value| self.expr(value, Some(Type::Bool)).map(|(expr, _)| expr))
+                        .transpose()?;
+                    let kind = if condition.is_some() {
+                        Loop::While
+                    } else {
+                        Loop::Unconditional { breaks: false }
+                    };
+                    let outer = self.loop_kind.replace(kind);
                     let result = self.scoped(inner);
-                    self.loop_kind = outer;
+                    let finished = std::mem::replace(&mut self.loop_kind, outer);
+                    if let Some(Loop::Unconditional { breaks }) = finished {
+                        falls_through &= breaks;
+                    }
                     StmtKind::While {
                         condition,
                         body: result?.0,
@@ -960,7 +972,7 @@ impl<'f, 's> Body<'f, 's> {
                     let condition =
                         binary(Binary::Lt, local(index, span), local(bound, span), span);
                     StmtKind::While {
-                        condition,
+                        condition: Some(condition),
                         body: inner,
                     }
                 }
@@ -1041,12 +1053,12 @@ impl<'f, 's> Body<'f, 's> {
                         inner.push(latch(loop_kind).unwrap());
                     }
                     StmtKind::While {
-                        condition: binary(
+                        condition: Some(binary(
                             Binary::Lt,
                             local(index, span),
                             Expr { span, kind: length },
                             span,
-                        ),
+                        )),
                         body: inner,
                     }
                 }
@@ -1056,6 +1068,9 @@ impl<'f, 's> Body<'f, 's> {
                     })?;
                     falls_through = false;
                     if matches!(statement.kind, Source::Break) {
+                        if let Some(Loop::Unconditional { breaks }) = &mut self.loop_kind {
+                            *breaks = true;
+                        }
                         StmtKind::Break
                     } else {
                         body.extend(latch(kind));

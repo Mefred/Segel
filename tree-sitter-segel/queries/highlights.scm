@@ -31,6 +31,7 @@
 "if" @keyword
 "else" @keyword
 "while" @keyword
+"loop" @keyword
 "for" @keyword
 "in" @keyword
 "break" @keyword

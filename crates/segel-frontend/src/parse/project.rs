@@ -64,6 +64,7 @@ pub(crate) fn parse_project<'s>(
             tokens,
             cursor: header.first_declaration,
             nesting: 0,
+            suppress_struct_literal: false,
             types: TypeNames::Parsed(&namespace.types),
             definitions: Vec::new(),
             struct_definitions: Vec::new(),

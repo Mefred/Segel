@@ -87,7 +87,7 @@ struct Lower<'a> {
     values: Vec<ValueType>,
     blocks: Vec<PendingBlock>,
     current: Option<Block>,
-    loop_targets: Option<(Block, Block, usize)>,
+    loop_targets: Option<(Block, Block, usize, bool)>,
     return_target: Option<Block>,
 }
 
@@ -923,33 +923,41 @@ impl<'a> Lower<'a> {
             }
             StmtKind::While { condition, body } => {
                 let head = self.block();
-                let enter = self.block();
                 let exit = self.block();
                 self.jump(head);
                 self.current = Some(head);
-                let condition = self.expr(condition)?;
-                self.end(Term::Branch {
-                    condition,
-                    yes: enter,
-                    no: exit,
-                });
-                self.current = Some(enter);
-                let previous = self.loop_targets.replace((head, exit, self.owners.len()));
+                if let Some(condition) = condition {
+                    let enter = self.block();
+                    let condition = self.expr(condition)?;
+                    self.end(Term::Branch {
+                        condition,
+                        yes: enter,
+                        no: exit,
+                    });
+                    self.current = Some(enter);
+                }
+                let previous = self
+                    .loop_targets
+                    .replace((head, exit, self.owners.len(), false));
                 self.statements(body)?;
-                self.loop_targets = previous;
+                let (_, _, _, breaks) =
+                    std::mem::replace(&mut self.loop_targets, previous).unwrap();
                 if self.current.is_some() {
                     self.jump(head);
                 }
-                self.current = Some(exit);
+                self.current = (condition.is_some() || breaks).then_some(exit);
             }
             StmtKind::Break | StmtKind::Continue => {
-                let (head, exit, depth) = self.loop_targets.expect("checked loop");
-                self.release_since(depth);
-                self.jump(if matches!(stmt.kind, StmtKind::Break) {
-                    exit
+                let (head, exit, depth, breaks) = self.loop_targets.as_mut().expect("checked loop");
+                let target = if matches!(stmt.kind, StmtKind::Break) {
+                    *breaks = true;
+                    *exit
                 } else {
-                    head
-                });
+                    *head
+                };
+                let depth = *depth;
+                self.release_since(depth);
+                self.jump(target);
             }
             StmtKind::InitArray { array, elements } => {
                 let elements = elements

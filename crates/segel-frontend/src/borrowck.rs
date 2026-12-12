@@ -122,7 +122,7 @@ fn statement(item: &Stmt, mut state: Freed) -> Result<Flow> {
             return Ok(flow);
         }
         StmtKind::While { condition, body } => {
-            return while_flow(condition, body, state);
+            return while_flow(condition.as_ref(), body, state);
         }
         StmtKind::SplitView {
             parent, at, body, ..
@@ -162,14 +162,22 @@ fn statement(item: &Stmt, mut state: Freed) -> Result<Flow> {
     Ok(Flow::next(state))
 }
 
-fn while_flow(condition: &Expr, body: &[Stmt], mut head: Freed) -> Result<Flow> {
+fn while_flow(condition: Option<&Expr>, body: &[Stmt], mut head: Freed) -> Result<Flow> {
     loop {
-        Loans::new(&head).expression(condition)?;
+        if let Some(condition) = condition {
+            Loans::new(&head).expression(condition)?;
+        }
         let flow = sequence(body, head.clone())?;
         let old_size = head.len();
         head.extend(flow.next.into_iter().flatten());
         head.extend(flow.continues.into_iter().flatten());
         if head.len() == old_size {
+            if condition.is_none() {
+                return Ok(Flow {
+                    next: flow.breaks,
+                    ..Flow::default()
+                });
+            }
             head.extend(flow.breaks.into_iter().flatten());
             return Ok(Flow::next(head));
         }

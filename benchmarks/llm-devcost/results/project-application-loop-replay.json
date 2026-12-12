@@ -1,0 +1,164 @@
+{
+  "trace_sha256": "b309496b81df6781ce88e9618f9f54402625ea16719a4c38b8836bd6a47ae356",
+  "compiler_sha256": {
+    "before": "96017c582d6157bf3c1dd23117cf9d9da9a79bc2f2c00813433b17354e6f0705",
+    "after": "754a220666aa3a7d71c9c11fc5361af2002a6b346fbf9b63120a97c3c6ee249c"
+  },
+  "unaltered_submissions": [
+    {
+      "attempt": 1,
+      "before": {
+        "status": 1,
+        "timed_out": false,
+        "wall_ns": 11776894,
+        "cpu_seconds": 0.004344,
+        "max_rss_kib": 31048,
+        "output": "{\"diagnostic\":{\"code\":\"S0002\",\"message\":\"expected an identifier\",\"span\":{\"end\":185,\"start\":180}},\"file\":\"/work/root.sg\"}\n"
+      },
+      "after": {
+        "status": 1,
+        "timed_out": false,
+        "wall_ns": 8231062,
+        "cpu_seconds": 0.002149,
+        "max_rss_kib": 31052,
+        "output": "{\"diagnostic\":{\"code\":\"S0101\",\"message\":\"`dist` is already declared in this scope\",\"span\":{\"end\":580,\"start\":576}},\"file\":\"/work/root.sg\"}\n"
+      }
+    },
+    {
+      "attempt": 2,
+      "before": {
+        "status": 1,
+        "timed_out": false,
+        "wall_ns": 9844206,
+        "cpu_seconds": 0.004247,
+        "max_rss_kib": 31052,
+        "output": "{\"diagnostic\":{\"code\":\"S0002\",\"message\":\"expected an identifier\",\"span\":{\"end\":185,\"start\":180}},\"file\":\"/work/root.sg\"}\n"
+      },
+      "after": {
+        "status": 1,
+        "timed_out": false,
+        "wall_ns": 11420069,
+        "cpu_seconds": 0.004051,
+        "max_rss_kib": 30992,
+        "output": "{\"diagnostic\":{\"code\":\"S0102\",\"message\":\"expected i32, found i16\",\"span\":{\"end\":501,\"start\":497}},\"file\":\"/work/root.sg\"}\n"
+      }
+    },
+    {
+      "attempt": 3,
+      "before": {
+        "status": 1,
+        "timed_out": false,
+        "wall_ns": 8840467,
+        "cpu_seconds": 0.003606,
+        "max_rss_kib": 31056,
+        "output": "{\"diagnostic\":{\"code\":\"S0002\",\"message\":\"expected an identifier\",\"span\":{\"end\":183,\"start\":180}},\"file\":\"/work/root.sg\"}\n"
+      },
+      "after": {
+        "status": 1,
+        "timed_out": false,
+        "wall_ns": 11365165,
+        "cpu_seconds": 0.0038689999999999996,
+        "max_rss_kib": 31056,
+        "output": "{\"diagnostic\":{\"code\":\"S0102\",\"message\":\"expected i32, found i16\",\"span\":{\"end\":524,\"start\":520}},\"file\":\"/work/root.sg\"}\n"
+      }
+    },
+    {
+      "attempt": 4,
+      "before": {
+        "status": 1,
+        "timed_out": false,
+        "wall_ns": 10832896,
+        "cpu_seconds": 0.0026089999999999998,
+        "max_rss_kib": 31056,
+        "output": "{\"diagnostic\":{\"code\":\"S0002\",\"message\":\"expected `(`\",\"span\":{\"end\":365,\"start\":364}},\"file\":\"/work/root.sg\"}\n"
+      },
+      "after": {
+        "status": 1,
+        "timed_out": false,
+        "wall_ns": 8879552,
+        "cpu_seconds": 0.0032289999999999997,
+        "max_rss_kib": 31060,
+        "output": "{\"diagnostic\":{\"code\":\"S0102\",\"message\":\"expected i32, found i16\",\"span\":{\"end\":561,\"start\":557}},\"file\":\"/work/root.sg\"}\n"
+      }
+    },
+    {
+      "attempt": 5,
+      "before": {
+        "status": 1,
+        "timed_out": false,
+        "wall_ns": 10228612,
+        "cpu_seconds": 0.00373,
+        "max_rss_kib": 31064,
+        "output": "{\"diagnostic\":{\"code\":\"S0102\",\"message\":\"expected i32, found i16\",\"span\":{\"end\":565,\"start\":561}},\"file\":\"/work/root.sg\"}\n"
+      },
+      "after": {
+        "status": 1,
+        "timed_out": false,
+        "wall_ns": 11096170,
+        "cpu_seconds": 0.003118,
+        "max_rss_kib": 31064,
+        "output": "{\"diagnostic\":{\"code\":\"S0102\",\"message\":\"expected i32, found i16\",\"span\":{\"end\":565,\"start\":561}},\"file\":\"/work/root.sg\"}\n"
+      }
+    },
+    {
+      "attempt": 6,
+      "before": {
+        "status": 0,
+        "timed_out": false,
+        "wall_ns": 8692560,
+        "cpu_seconds": 0.002992,
+        "max_rss_kib": 31064,
+        "output": ""
+      },
+      "after": {
+        "status": 0,
+        "timed_out": false,
+        "wall_ns": 9952019,
+        "cpu_seconds": 0.0029360000000000002,
+        "max_rss_kib": 31064,
+        "output": ""
+      }
+    }
+  ],
+  "iterative_rewrite": {
+    "previous_source_bytes": 1014,
+    "source_bytes": 988,
+    "source": "use stream::read_up_to;\nuse stream::write_all;\n\npub fn main(input: &mut host::Reader, output: &mut host::Writer) -> i32 effects(io) {\n    return process(input, output);\n}\n\nfn process(input: &mut host::Reader, output: &mut host::Writer) -> i32 effects(io) {\n    loop {\n        var record = [0u8; 2];\n        match (read_up_to(input, &mut record)) {\n            .Ok(n) => {\n                if n == 0 {\n                    return 0;\n                }\n                if n < 2 {\n                    return 1;\n                }\n                let word: i16 = core::load_le(record, 0);\n                let val: i32 = word as i32;\n                let dist: i32 = core::abs(val - (-120));\n                var bytes = [0u8; 4];\n                core::store_le(bytes, 0, dist);\n                match (write_all(output, &bytes)) {\n                    .Ok(_) => {},\n                    .Err(_) => { return 1; },\n                }\n            },\n            .Err(_) => { return 1; },\n        }\n    }\n}",
+    "build": {
+      "status": 0,
+      "timed_out": false,
+      "wall_ns": 44325402,
+      "cpu_seconds": 0.003384,
+      "max_rss_kib": 31068,
+      "output": ""
+    },
+    "holdouts": [
+      {
+        "passed": true,
+        "status": 0,
+        "actual": "1907000080400000d30500001a190000ef3900002247000023030000a8410000c9430000e52c0000c1680000322600002f2c0000c0740000e124000020530000f869000089790000d266000010450000a2120000e17c0000c17100007714000030390000a9120000cb580000d44c0000d0080000111d0000d86700000f010000d2370000e8140000eb170000a5580000de1500008c4900003d050000e55900003576000050230000266700009d020000380a0000e8580000d0090000885c0000",
+        "expected": "1907000080400000d30500001a190000ef3900002247000023030000a8410000c9430000e52c0000c1680000322600002f2c0000c0740000e124000020530000f869000089790000d266000010450000a2120000e17c0000c17100007714000030390000a9120000cb580000d44c0000d0080000111d0000d86700000f010000d2370000e8140000eb170000a5580000de1500008c4900003d050000e55900003576000050230000266700009d020000380a0000e8580000d0090000885c0000",
+        "wall_ns": 10883997
+      },
+      {
+        "passed": true,
+        "status": 0,
+        "actual": "",
+        "expected": "",
+        "wall_ns": 10566842
+      },
+      {
+        "passed": true,
+        "status": 1,
+        "actual": "1907000080400000",
+        "expected": "1907000080400000",
+        "wall_ns": 10479371
+      }
+    ],
+    "stress": {
+      "passed": true,
+      "bytes": 262144,
+      "wall_ns": 59852343
+    }
+  }
+}

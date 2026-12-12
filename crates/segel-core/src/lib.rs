@@ -368,7 +368,7 @@ pub enum StmtKind {
         else_body: Vec<Stmt>,
     },
     While {
-        condition: Expr,
+        condition: Option<Expr>,
         body: Vec<Stmt>,
     },
     Match {

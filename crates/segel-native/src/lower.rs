@@ -184,7 +184,7 @@ pub(crate) struct Lower<'a, 'm> {
     locals: Vec<(Variable, Type, StructPacking)>,
     arrays: Vec<(ir::StackSlot, segel_core::ArrayType)>,
     views: Vec<Option<View>>,
-    loop_head_exit: Option<(Block, Block, usize)>,
+    loop_head_exit: Option<(Block, Block, usize, bool)>,
     postcondition_exit: Option<Block>,
     return_storage: Option<IrValue>,
     optimize_bounds: bool,
@@ -630,32 +630,43 @@ impl<'a, 'm> Lower<'a, 'm> {
                 StmtKind::While { condition, body } => {
                     self.index_bound = None;
                     let head = self.ir.create_block();
-                    let enter = self.ir.create_block();
                     let exit = self.ir.create_block();
                     self.ir.ins().jump(head, &[]);
                     self.ir.switch_to_block(head);
-                    let keep_going = self.expr(condition).0;
-                    self.ir.ins().brif(keep_going, enter, &[], exit, &[]);
-                    self.ir.switch_to_block(enter);
-                    if self.optimize_bounds {
-                        self.index_bound = IndexBound::from_guard(condition, true);
+                    if let Some(condition) = condition {
+                        let enter = self.ir.create_block();
+                        let keep_going = self.expr(condition).0;
+                        self.ir.ins().brif(keep_going, enter, &[], exit, &[]);
+                        self.ir.switch_to_block(enter);
+                        if self.optimize_bounds {
+                            self.index_bound = IndexBound::from_guard(condition, true);
+                        }
                     }
-                    let outer = self.loop_head_exit.replace((head, exit, self.owned.len()));
+                    let outer = self
+                        .loop_head_exit
+                        .replace((head, exit, self.owned.len(), false));
                     if self.statements(body) {
                         self.ir.ins().jump(head, &[]);
                     }
-                    self.loop_head_exit = outer;
-                    self.ir.switch_to_block(exit);
+                    let (_, _, _, breaks) =
+                        std::mem::replace(&mut self.loop_head_exit, outer).unwrap();
                     self.index_bound = None;
+                    if condition.is_none() && !breaks {
+                        return false;
+                    }
+                    self.ir.switch_to_block(exit);
                 }
                 StmtKind::Break | StmtKind::Continue => {
-                    let (head, exit, depth) = self.loop_head_exit.expect("checked loop control");
-                    self.release_since(depth);
+                    let (head, exit, depth, breaks) =
+                        self.loop_head_exit.as_mut().expect("checked loop control");
                     let target = if matches!(stmt.kind, StmtKind::Break) {
-                        exit
+                        *breaks = true;
+                        *exit
                     } else {
-                        head
+                        *head
                     };
+                    let depth = *depth;
+                    self.release_since(depth);
                     self.ir.ins().jump(target, &[]);
                     return false;
                 }

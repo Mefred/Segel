@@ -169,6 +169,27 @@ default-effort application pair.
 [Independent replay](results/project-application-numeric-low-replay.json) ·
 [Exhaustive and bounded-stack probes](results/project-application-numeric-low-stress.json)
 
+### Stream repair and control-flow friction
+
+In a separate controlled repair, GLM received the accepted Segel source
+and a short, verified `while (true)` hint. It replaced recursion in one
+response, taking 7.59 seconds with 503 reported input tokens, 268 output
+tokens, and 6 reasoning tokens. The unchanged response passed the original
+holdouts and processed all 65,536 records in one run with a 512 KiB stack.
+The repair took place after the algorithm was already implemented and
+has no matched Rust repair in this run.
+[Raw repair and stress result](results/glm-53-flash-application-stream-repair.json)
+
+The first three application edits used `loop` as a block opener and
+the fourth reached an unparenthesized `if`. The updated parser accepts
+both forms. Rechecking all six exact submissions exposed a duplicate
+local declaration in the first edit and an implicit `i16`-to-`i32`
+conversion in edits two through five. The sixth edit still compiled.
+This isolates syntax friction from the separate type and binding rules.
+Rewriting only the accepted repair’s loop and conditions reduced it from
+1,014 to 988 source bytes and passed the same bounded-stack probe.
+[Raw compatibility replay](results/project-application-loop-replay.json)
+
 In the first recorded autonomous maintenance block, both lanes timed out
 at 160 seconds. Both generated correct code for network bias, but the
 edit tools wrapped the returned declarations in a second function body.

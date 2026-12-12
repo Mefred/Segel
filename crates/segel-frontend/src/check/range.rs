@@ -275,7 +275,9 @@ impl<'s> Constraints<'_, '_, 's> {
                     self.scoped(alternative, None)?;
                 }
                 StmtKind::While(condition, body) => {
-                    self.expression(condition, Some(Type::Bool))?;
+                    if let Some(condition) = condition {
+                        self.expression(condition, Some(Type::Bool))?;
+                    }
                     self.scoped(body, None)?;
                 }
                 StmtKind::For(name, lower, upper, body) => {

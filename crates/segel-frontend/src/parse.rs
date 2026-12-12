@@ -151,7 +151,7 @@ pub(crate) enum StmtKind<'s> {
     Assert(Expr<'s>),
     Evaluate(Expr<'s>),
     If(Expr<'s>, Vec<Stmt<'s>>, Vec<Stmt<'s>>),
-    While(Expr<'s>, Vec<Stmt<'s>>),
+    While(Option<Expr<'s>>, Vec<Stmt<'s>>),
     For(&'s str, Expr<'s>, Expr<'s>, Vec<Stmt<'s>>),
     ForEach {
         name: &'s str,
@@ -281,6 +281,7 @@ pub(crate) fn parse<'s>(tokens: &[Token<'s>]) -> Result<File<'s>> {
         tokens,
         cursor: 0,
         nesting: 0,
+        suppress_struct_literal: false,
         types: TypeNames::Parsed(&types),
         definitions: Vec::new(),
         struct_definitions: Vec::new(),
@@ -406,6 +407,7 @@ impl BodyTypes {
             tokens,
             cursor: 0,
             nesting: 0,
+            suppress_struct_literal: false,
             types: TypeNames::Checked(types),
             definitions: Vec::new(),
             struct_definitions: Vec::new(),
@@ -427,6 +429,7 @@ struct Parser<'t, 's> {
     tokens: &'t [Token<'s>],
     cursor: usize,
     nesting: u16,
+    suppress_struct_literal: bool,
     types: TypeNames<'t, 's>,
     definitions: Vec<EnumType>,
     struct_definitions: Vec<StructType>,
@@ -441,6 +444,7 @@ pub(crate) fn scalar_fragment<'s>(tokens: &[Token<'s>]) -> Result<Expr<'s>> {
         tokens,
         cursor: 0,
         nesting: 0,
+        suppress_struct_literal: false,
         types: TypeNames::Checked(None),
         definitions: Vec::new(),
         struct_definitions: Vec::new(),
@@ -848,7 +852,12 @@ impl<'s> Parser<'_, 's> {
     }
 
     fn if_statement(&mut self, allow_guard: bool) -> Result<StmtKind<'s>> {
-        let condition = self.condition()?;
+        // A brace after a bare condition starts the body. A parenthesized
+        // subexpression can still contain a struct literal.
+        let previous = std::mem::replace(&mut self.suppress_struct_literal, true);
+        let condition = self.expr(0);
+        self.suppress_struct_literal = previous;
+        let condition = condition?;
         if self.at("{") {
             let yes = self.block()?;
             let no = if self.take("else") {
@@ -865,7 +874,7 @@ impl<'s> Parser<'_, 's> {
             return Ok(StmtKind::If(condition, yes, no));
         }
         if !allow_guard {
-            return Err(self.error("an `else if` arm requires a braced body"));
+            return Err(self.error("expected a braced conditional body"));
         }
         let transfer = self.control_transfer()?.ok_or_else(|| {
             self.error("expected `{`, `return`, `break`, or `continue` after the condition")
@@ -973,7 +982,9 @@ impl<'s> Parser<'_, 's> {
             self.expect(";")?;
             StmtKind::Free { target }
         } else if self.take("while") {
-            StmtKind::While(self.condition()?, self.block()?)
+            StmtKind::While(Some(self.condition()?), self.block()?)
+        } else if self.take("loop") {
+            StmtKind::While(None, self.block()?)
         } else if self.take("for") {
             self.expect("(")?;
             let mutable = self.take("&");
@@ -1145,7 +1156,10 @@ impl<'s> Parser<'_, 's> {
                 if self.take(")") {
                     ExprKind::Unit
                 } else {
-                    let expr = self.expr(0)?;
+                    let previous = std::mem::replace(&mut self.suppress_struct_literal, false);
+                    let expr = self.expr(0);
+                    self.suppress_struct_literal = previous;
+                    let expr = expr?;
                     self.expect(")")?;
                     return self.postfix(expr);
                 }
@@ -1252,7 +1266,7 @@ impl<'s> Parser<'_, 's> {
                     }
                     self.expect(")")?;
                     ExprKind::Call(name, intrinsic, args)
-                } else if !intrinsic && self.take("{") {
+                } else if !intrinsic && !self.suppress_struct_literal && self.take("{") {
                     let mut fields = Vec::new();
                     while !self.at("}") {
                         let (field, span) = self.ident()?;
@@ -1444,6 +1458,7 @@ pub(crate) fn reserved(name: &str) -> bool {
             | "if"
             | "else"
             | "while"
+            | "loop"
             | "with"
             | "free"
             | "break"
