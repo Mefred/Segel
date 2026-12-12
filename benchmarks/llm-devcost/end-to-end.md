@@ -1,0 +1,123 @@
+# End-to-end project baseline
+
+The controlled baseline compares Rust source, structured Rust bodies,
+Segel source, and Segel statement-only edits with persistent IR. The
+model sees task instructions, focused context, and authorized feedback.
+The harness owns validation and repair. Autonomous trials use a separate
+report and let the model choose when to inspect, edit, test, and build.
+
+## Frozen controlled comparison
+
+The compiler comes from `4044594`, with binary SHA-256
+`19f8bda74d4a76628dbdb5acdadc1fcb55f1c42f7321a64f931e737e1271758a`.
+The checkpoint pins the harness hash, Rust version, OpenCode 2.5.1,
+`nvidia/z-ai/glm-5.3-flash`, task order, seeds, and attempt budgets.
+Keep the original compiler binary when resuming. Each block uses
+16 visible inputs and 48 disjoint native holdouts per candidate.
+The complete schedule is five tasks, four repetitions, and four lanes.
+[Tasks, prompts, and runner](project_maintenance.py)
+
+One full balanced repetition recovered after the runner paused on
+two consecutive timeouts. It includes all five task variants.
+
+| Workflow | Validated | Total elapsed | Elapsed per validated task | Local work | Provider timeouts |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Rust source | 5 / 5 | 202.11 s | 40.42 s | 0.678 s | 0 |
+| Rust bodies | 4 / 5 | 225.44 s | 56.36 s | 0.539 s | 1 |
+| Segel source | 4 / 5 | 334.29 s | 83.57 s | 0.216 s | 1 |
+| Segel statements and persistent IR | 2 / 5 | 325.05 s | 162.53 s | 0.072 s | 3 |
+
+Every successful trial passed on the first attempt. All five failed
+requests emitted a step-start event and timed out without text, usage,
+or a candidate. The reported cost on observed steps was zero. The
+elapsed totals include those timeouts. Reasoning-token coverage is
+incomplete for the three lanes with timeouts. Results describe this
+hosted alias and run, with only one repetition per task so far.
+[Raw balanced checkpoint](results/glm-53-flash-project-maintenance-balanced-first.json)
+
+### Bottlenecks in the observed traces
+
+1. **Hosted completion dominates the cost.** Each lane spent more
+   than 99.6% of its elapsed time inside the OpenCode request envelope.
+   Five deadlines were reached before the harness had any code to
+   check. That envelope includes remote latency and CLI overhead.
+2. **Successful requests varied widely even within the same task.**
+   Rust source used 6,323 reported reasoning tokens and 79.53 seconds
+   in the network-bias request. Rust bodies used 816 and 14.90 seconds
+   for the same task. On signed center, Rust bodies took 56.78 seconds
+   and Rust source took 35.09 seconds. These are paired observations,
+   with each task sampled once.
+3. **The current run leaves syntax and repair cost underdetermined.**
+   Every returned candidate in this prefix passed the visible and
+   held-out tests. Segel statement prompts used 5,652 UTF-8 bytes
+   across five requests, versus 4,992 for Rust source. The byte
+   comparison includes the lane instructions and gives no causal
+   estimate of latency or token usage.
+4. **Local validation is already small relative to model time.**
+   The statement lane used 72 ms of local wall time across the
+   balanced repetition. The [scripted repair replay](maintenance.md)
+   measures the larger relative local advantage directly. The present
+   traces give little basis for a compiler optimization aimed at
+   hosted elapsed time.
+
+## Matched autonomous agents
+
+The two maintenance agents use the same four operations and the same
+eight-step model budget. Both can inspect a revision, atomically edit
+two function bodies, run visible checks, and build an executable. The
+Rust control checks source with the compiler and runs native
+development tests. Segel reuses the checked project and IR interpreter.
+A separate host checks the resulting stream executable on the hidden
+records, empty input, and a truncated record. The socket sends only
+tool requests and visible replies. Candidate builds and executions
+run in network-isolated workspaces without provider credentials.
+
+The application scenario uses the same tool permissions and starts
+from three empty source files. Both models implement the complete
+binary utility, including standard I/O and EOF handling. Both lanes
+use native development tests for the complete application. The
+application has its own two-repetition checkpoint for the base-128
+format. Trusted controls validated both modes through the same
+independent stream oracle.
+
+The current harness runs independent changes starting at the same
+initial project state. A longitudinal comparison should keep the
+accepted native artifact and development state across changes, record
+carried context separately, and continue from comparable validated
+revisions in both languages.
+
+## Reproduce and resume
+
+Use the authorized NVIDIA configuration in the
+[OpenCode setup guide](opencode.md#reproduction). Run one model
+experiment at a time. The runners checkpoint completed trials and
+pause on provider failures. Their resume commands reject changes to
+the pinned configuration or compiler.
+
+```sh
+# Continue the frozen controlled run.
+python3 benchmarks/llm-devcost/project_maintenance.py \
+  --segel /tmp/segel-showcase-compiler --opencode "$(command -v opencode)" \
+  --out /tmp/segel-showcase-maintenance.json --resume
+
+# Continue the separate matched maintenance agents.
+python3 benchmarks/llm-devcost/project_agent.py \
+  --segel /tmp/segel-showcase-compiler --opencode "$(command -v opencode)" \
+  --out /tmp/segel-autonomous-frozen.json --resume
+
+# Continue the complete application experiment.
+python3 benchmarks/llm-devcost/project_agent.py --scenario application --repeats 2 \
+  --segel /tmp/segel-showcase-compiler --opencode "$(command -v opencode)" \
+  --out /tmp/segel-application-frozen.json --resume
+```
+
+To start a new checkpoint, use a fresh output path and omit `--resume`.
+Add `--controls-only` to verify a checkpoint's controls without inference.
+Use `maintenance_summary.py REPORT.json` for balanced and all-recorded
+totals, observed token usage, tool actions, and local timings. Hosted
+timings include the CLI, with recorded tool time assigned to local work.
+The raw reports retain build, linking, and native holdout samples.
+The `wait4` values are subprocess observations with wrapper effects.
+The autonomous executable oracle records elapsed time and output, and
+[separate sustained measurements](maintenance.md#native-execution)
+profile the trusted repaired implementations.
