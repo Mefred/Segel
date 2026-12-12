@@ -60,6 +60,31 @@ hosted alias and run, with only one repetition per task so far.
    traces give little basis for a compiler optimization aimed at
    hosted elapsed time.
 
+### Latest balanced checkpoint
+
+The next pause left six balanced blocks and one incomplete block.
+The incomplete signed-center block contains a recorded Rust-body
+timeout. It stays in the raw report and is counted in all-recorded
+totals. The table uses the same six balanced blocks in all four lanes.
+
+| Workflow | Validated | Total elapsed | Elapsed per validated task |
+| --- | ---: | ---: | ---: |
+| Rust source | 5 / 6 | 287.11 s | 57.42 s |
+| Rust bodies | 4 / 6 | 305.31 s | 76.33 s |
+| Segel source | 5 / 6 | 410.29 s | 82.06 s |
+| Segel statements and persistent IR | 3 / 6 | 376.71 s | 125.57 s |
+
+The added network-bias block exposed a specific repair failure.
+Structured Rust used signed `i32::saturating_sub(500)` to implement
+a floor at zero. The visible check reported that `decode(0, 0)`
+should return zero. The second answer kept the same subtraction and
+failed that check again. The Segel source lane also used a repair
+request in that block and eventually validated. A matched feedback
+ablation could test whether including the observed negative value
+helps the model repair this mistake. The frozen prompts and
+feedback stay the same for this baseline.
+[Paused checkpoint with the incomplete block](results/glm-53-flash-project-maintenance-second-pause.json)
+
 ## Matched autonomous agents
 
 The two maintenance agents use the same four operations and the same
