@@ -321,6 +321,16 @@ unchanged. They passed the original native holdouts and sustained check.
 [Independent bounded-stack replay](results/project-seven-bit-widening-bounded-stack.json) ·
 [Literal-true loop replay](results/project-while-true-replay.json)
 
+The pre-loop compiler comparison on the same task and reasoning setting
+timed out in both lanes after repair attempts. Neither lane produced a
+validated executable within the deadline. Replaying the six Segel edits
+with the current compiler recovered four previously rejected submissions.
+All four passed the independent holdouts and the sustained check. The
+provider run stopped after those two timeouts. The next paired current
+compiler and record-library blocks remain unmeasured.
+[Pre-loop trace](results/glm-53-flash-application-seven-bit-pre-loop-low.json) ·
+[Current compiler replay](results/project-seven-bit-pre-loop-replay.json)
+
 For the tagged-counter longitudinal step, both accepted max-effort
 projects rebuilt and passed the 512 KiB stack precheck. Both low-effort
 agents retrieved the starting files and timed out at the 160-second
@@ -536,6 +546,21 @@ taskset -c 0 python3 benchmarks/llm-devcost/project_language_replay.py \
   --segel target/release/segel \
   --trace benchmarks/llm-devcost/results/glm-53-flash-application-loop-max.json \
   --out /tmp/segel-record-profile.json
+```
+
+Run a separate hosted comparison with equivalent fixed-record helpers
+available in both languages. Its prompt asks both agents to process
+batches in caller-owned buffers. Use the same runner with `--replay`
+to verify the resulting executables under the sustained stack limit.
+
+```sh
+python3 benchmarks/llm-devcost/project_hosted_records.py \
+  --segel target/release/segel --opencode "$(command -v opencode)" \
+  --task seven_bit_groups --seed 39014 --reasoning-effort low \
+  --out /tmp/segel-hosted-records.json
+python3 benchmarks/llm-devcost/project_hosted_records.py \
+  --segel target/release/segel --replay /tmp/segel-hosted-records.json \
+  --stack-kib 512 --out /tmp/segel-hosted-records-verified.json
 ```
 
 ## Generated native executable audit
