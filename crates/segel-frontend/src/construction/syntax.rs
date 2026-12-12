@@ -161,7 +161,8 @@ pub enum Expr {
     LoadWord {
         array: String,
         index: Box<Expr>,
-        word: Type,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        word: Option<Type>,
         order: ByteOrder,
     },
     ExtractBits {

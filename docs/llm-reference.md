@@ -240,7 +240,13 @@ For a multi-module program, create a `.sgproject` JSON manifest with format 1, a
 
 ### Reading and writing byte buffers
 
-Load words with `core::load_le::<u32>(bytes, offset)` or `core::load_be::<u32>(bytes, offset)`. Use `core::store_be::<u32>(bytes, offset, value);` to write to a mutable byte buffer. Choose `u16`, `u32` or `u64` and pass a `usize` offset. An out-of-bounds store traps before evaluating its value. [Byte buffer example](../examples/byte-buffer.sg).
+Endian loads take their type from context, as in
+`let word: i32 = core::load_le(bytes, offset);`. Use
+`core::load_be::<u16>(bytes, offset)` to specify a type directly.
+`core::store_le(bytes, offset, word);` uses the type of `word`.
+Choose a signed or unsigned 16-, 32-, or 64-bit integer. Signed
+words use two's-complement bits. Offsets are `usize`. An out-of-bounds
+store traps before evaluating its value. [Byte buffer example](../examples/byte-buffer.sg).
 
 `with core::alloc(size) as bytes { ... }` opens a zero-filled byte buffer
 with a default per-buffer limit of 1 MiB. Use `&mut *bytes[start..end]`

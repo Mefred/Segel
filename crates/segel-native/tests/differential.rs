@@ -841,6 +841,30 @@ fn unaligned_byte_words_agree_with_the_reference_and_trap_before_rhs() {
     compare(include_str!("../../../examples/byte-buffer.sg"));
     for source in [
         r#"
+            fn round_trip(bytes: &mut [u8]) -> i32 {
+                core::store_be(bytes, 1, -1234i16);
+                core::store_le(bytes, 3, -2147483648i32);
+                core::store_be(bytes, 7, -9223372036854775808i64);
+                let small: i16 = core::load_be(bytes, 1);
+                let medium: i32 = core::load_le(bytes, 3);
+                let large: i64 = core::load_be(bytes, 7);
+                assert(small == -1234 && medium == -2147483648 && large == -9223372036854775808);
+                return (core::load_be::<u32>(bytes, 1) >> 16) as i32 & 255;
+            }
+            fn main() -> i32 {
+                var bytes = [0u8; 15];
+                return round_trip(&mut bytes);
+            }
+        "#,
+        r#"
+            fn fail() -> i32 = 1 / 0;
+            fn main() -> i32 {
+                var bytes = [0u8; 4];
+                core::store_le(bytes, 1, fail());
+                return 0;
+            }
+        "#,
+        r#"
             fn fail() -> u32 = 1 / 0;
             pub fn main() -> i32 {
                 var bytes: [u8; 4] = [0; 4];

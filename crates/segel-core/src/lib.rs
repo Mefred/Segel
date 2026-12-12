@@ -62,6 +62,15 @@ impl Type {
             Self::I8 | Self::I16 | Self::I32 | Self::I64 | Self::Isize
         )
     }
+
+    pub const fn endian_bytes(self) -> Option<usize> {
+        match self {
+            Self::I16 | Self::U16 => Some(2),
+            Self::I32 | Self::U32 => Some(4),
+            Self::I64 | Self::U64 => Some(8),
+            _ => None,
+        }
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]

@@ -669,7 +669,15 @@ fn typed_byte_access_rejects_invalid_types_and_conflicting_loans() {
             "S0131",
         ),
         (
-            "fn f(a: &[u8]) -> i16 = core::load_be::<i16>(a, 0);",
+            "fn f(a: &[u8]) -> usize = core::load_be::<usize>(a, 0);",
+            "S0131",
+        ),
+        (
+            "fn f(a: &[u8]) -> () { let word = core::load_le(a, 0); }",
+            "S0131",
+        ),
+        (
+            "fn f(a: &mut [u8]) -> () { core::store_be(a, 0, 1u8); }",
             "S0131",
         ),
         (
@@ -694,6 +702,26 @@ fn typed_byte_access_rejects_invalid_types_and_conflicting_loans() {
             "{source}"
         );
     }
+}
+
+#[test]
+fn endian_word_access_infers_width_and_preserves_sign_bits() {
+    let source = r#"
+        fn read(bytes: &[u8]) -> i32 = core::load_be(bytes, 1);
+        fn main() -> i32 {
+            var bytes = [0u8; 6];
+            let original = -1234i32;
+            core::store_be(bytes, 1, original);
+            assert(bytes[1] == 255);
+            assert(bytes[3] == 251);
+            assert(bytes[4] == 46);
+            return read(&bytes);
+        }
+    "#;
+    assert_eq!(
+        execute(source),
+        Ok(Value::Int(Type::I32, (-1234i32) as u32 as u64))
+    );
 }
 
 #[test]

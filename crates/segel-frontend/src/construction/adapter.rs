@@ -246,7 +246,7 @@ impl<'a> Adapter<'a> {
                     ExprKind::WordAccess {
                         array,
                         index,
-                        word: *word,
+                        word: Some(*word),
                         order: *order,
                         value,
                     },

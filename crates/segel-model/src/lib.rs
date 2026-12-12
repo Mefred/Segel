@@ -1224,12 +1224,9 @@ fn word_storage(
     span: Span,
 ) -> Result<(Memory, ViewType, std::ops::Range<usize>), Failure> {
     let window = array_memory(frame, array)?;
-    let size = match word {
-        Type::U16 => 2,
-        Type::U32 => 4,
-        Type::U64 => 8,
-        _ => return Err(Failure::InvalidCore("invalid word width")),
-    };
+    let size = word
+        .endian_bytes()
+        .ok_or(Failure::InvalidCore("invalid word width"))?;
     if window.ty.element != Type::U8 {
         return Err(Failure::InvalidCore("word access requires byte storage"));
     }

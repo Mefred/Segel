@@ -140,7 +140,7 @@ impl<'s> Constraints<'_, '_, 's> {
             } => {
                 self.expression(index, Some(Type::Usize))?;
                 if let Some(value) = value {
-                    self.expression(value, Some(*word))?;
+                    self.expression(value, *word)?;
                 }
             }
             ExprKind::Field(base, _) => self.expression(base, None)?,

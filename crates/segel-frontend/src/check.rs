@@ -653,14 +653,10 @@ impl<'f, 's> Body<'f, 's> {
         Ok(array)
     }
 
-    fn word_array(&self, name: &str, word: Type, span: Span) -> Result<ArrayBinding> {
+    fn word_array(&self, name: &str, span: Span) -> Result<ArrayBinding> {
         let array = self.array(name, span)?;
-        if array.element != Type::U8 || !matches!(word, Type::U16 | Type::U32 | Type::U64) {
-            return Err(error(
-                "S0131",
-                span,
-                "word access requires byte storage and a u16, u32 or u64 word",
-            ));
+        if array.element != Type::U8 {
+            return Err(error("S0131", span, "word access requires byte storage"));
         }
         Ok(array)
     }
@@ -774,7 +770,10 @@ impl<'f, 's> Body<'f, 's> {
                         value: Some(value),
                     } = &expr.kind
                     {
-                        let array = self.word_array(array, *word, expr.span)?;
+                        let array = self.word_array(array, expr.span)?;
+                        if let Some(word) = word {
+                            check_word_type(*word, expr.span)?;
+                        }
                         if !array.mutable {
                             return Err(error(
                                 "S0104",
@@ -783,13 +782,14 @@ impl<'f, 's> Body<'f, 's> {
                             ));
                         }
                         let (index, _) = self.expr(index, Some(Type::Usize))?;
-                        let (value, _) = self.expr(value, Some(*word))?;
+                        let (value, word) = self.expr(value, *word)?;
+                        check_word_type(word, expr.span)?;
                         body.push(stmt(
                             StmtKind::StoreWord {
                                 array: array.base,
                                 index,
                                 value,
-                                word: *word,
+                                word,
                                 order: *order,
                             },
                             expr.span,
@@ -1197,7 +1197,11 @@ impl<'f, 's> Body<'f, 's> {
                 .map(|(_, _, ty)| ty),
             Index(name, _) => self.array(name, expression.span).ok().map(|ty| ty.element),
             WordAccess { word, value, .. } => {
-                Some(if value.is_some() { Type::Unit } else { *word })
+                if value.is_some() {
+                    Some(Type::Unit)
+                } else {
+                    *word
+                }
             }
             Field(base, field) => {
                 if *field == "len"
@@ -1428,16 +1432,24 @@ impl<'f, 's> Body<'f, 's> {
                         "word stores must be standalone statements",
                     ));
                 }
-                let array = self.word_array(array, *word, span)?;
+                let array = self.word_array(array, span)?;
+                let word = word.or(expected).ok_or_else(|| {
+                    error(
+                        "S0131",
+                        span,
+                        "word load needs an expected integer type or an explicit type argument",
+                    )
+                })?;
+                check_word_type(word, span)?;
                 let (index, _) = self.expr(index, Some(Type::Usize))?;
                 (
                     ExprKind::LoadWord {
                         array: array.base,
                         index: Box::new(index),
-                        word: *word,
+                        word,
                         order: *order,
                     },
-                    *word,
+                    word,
                 )
             }
             Ast::StreamIo {
@@ -2112,6 +2124,16 @@ fn latch(kind: Loop) -> Option<Stmt> {
         span,
     );
     Some(stmt(StmtKind::Set { slot, value }, span))
+}
+
+fn check_word_type(ty: Type, span: Span) -> Result<()> {
+    ty.endian_bytes().map(|_| ()).ok_or_else(|| {
+        error(
+            "S0131",
+            span,
+            "word access requires a fixed-width 16-, 32-, or 64-bit integer",
+        )
+    })
 }
 
 fn literal(magnitude: u64, negative: bool, ty: Type, span: Span) -> Result<ExprKind> {

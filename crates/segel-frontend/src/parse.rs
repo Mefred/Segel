@@ -89,7 +89,7 @@ pub(crate) enum ExprKind<'s> {
     WordAccess {
         array: &'s str,
         index: Box<Expr<'s>>,
-        word: Type,
+        word: Option<Type>,
         order: ByteOrder,
         value: Option<Box<Expr<'s>>>,
     },
@@ -1210,10 +1210,14 @@ impl<'s> Parser<'_, 's> {
                 } else if intrinsic
                     && matches!(name, "load_le" | "load_be" | "store_le" | "store_be")
                 {
-                    self.expect("::")?;
-                    self.expect("<")?;
-                    let word = self.ty()?;
-                    self.expect(">")?;
+                    let word = if self.take("::") {
+                        self.expect("<")?;
+                        let word = self.ty()?;
+                        self.expect(">")?;
+                        Some(word)
+                    } else {
+                        None
+                    };
                     self.expect("(")?;
                     let (array, _) = self.ident()?;
                     self.expect(",")?;
