@@ -270,6 +270,13 @@ fn integer_min_and_max_preserve_types_order_and_operand_traps() {
 #[test]
 fn unconditional_loops_keep_cleanup_and_terminate_only_on_outer_exits() {
     compare(
+        "fn main() -> i32 {
+            var n = 3;
+            while n > 0 { n -= 1; }
+            while true { return n; }
+        }",
+    );
+    compare(
         r#"
         fn current(n: i32) -> i32 ensures(result == 42) {
             var step = n;

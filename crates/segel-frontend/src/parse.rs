@@ -857,7 +857,7 @@ impl<'s> Parser<'_, 's> {
         }))
     }
 
-    fn if_condition(&mut self) -> Result<Expr<'s>> {
+    fn control_condition(&mut self) -> Result<Expr<'s>> {
         // A brace after a bare condition starts the body. A parenthesized
         // subexpression can still contain a struct literal.
         let previous = std::mem::replace(&mut self.suppress_struct_literal, true);
@@ -867,7 +867,7 @@ impl<'s> Parser<'_, 's> {
     }
 
     fn if_statement(&mut self, allow_guard: bool) -> Result<StmtKind<'s>> {
-        let condition = self.if_condition()?;
+        let condition = self.control_condition()?;
         if self.at("{") {
             let yes = self.block()?;
             let no = if self.take("else") {
@@ -896,7 +896,7 @@ impl<'s> Parser<'_, 's> {
     }
 
     fn if_value(&mut self) -> Result<ExprKind<'s>> {
-        let condition = self.if_condition()?;
+        let condition = self.control_condition()?;
         let yes = self.value_block()?;
         self.expect("else")?;
         let no = if self.at("if") {
@@ -1020,7 +1020,9 @@ impl<'s> Parser<'_, 's> {
             self.expect(";")?;
             StmtKind::Free { target }
         } else if self.take("while") {
-            StmtKind::While(Some(self.condition()?), self.block()?)
+            let condition = self.control_condition()?;
+            let condition = (!matches!(condition.kind, ExprKind::Bool(true))).then_some(condition);
+            StmtKind::While(condition, self.block()?)
         } else if self.take("loop") {
             StmtKind::While(None, self.block()?)
         } else if self.take("for") {
@@ -1388,6 +1390,18 @@ impl<'s> Parser<'_, 's> {
             if !self.at(")") {
                 payload = true;
                 if !self.take("_") {
+                    if matches!(
+                        self.current().kind,
+                        Kind::Number(_)
+                            | Kind::TypedNumber(..)
+                            | Kind::Byte(_)
+                            | Kind::Word("true" | "false")
+                            | Kind::Symbol("-")
+                    ) {
+                        return Err(
+                            self.error("bind the variant payload and compare it inside the arm")
+                        );
+                    }
                     binding = Some(self.ident()?.0);
                 }
             }

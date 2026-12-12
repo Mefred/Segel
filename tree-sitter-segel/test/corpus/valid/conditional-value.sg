@@ -3,4 +3,8 @@ fn bounded(value: i16) -> i16 {
     return result;
 }
 
-pub fn main() -> i32 = if (bounded(-1) == 0) { 0 } else { 1 };
+pub fn main() -> i32 {
+    while true {
+        return if (bounded(-1) == 0) { 0 } else { 1 };
+    }
+}

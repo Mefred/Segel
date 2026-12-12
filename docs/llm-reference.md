@@ -102,7 +102,7 @@ let n = if x < 0 { 0 } else { x };  // one primitive expression per arm
 if cond return value;       // single-transfer guard without else
 if cond break;
 if cond continue;
-while (cond) { ... }
+while cond { ... }           // while true is equivalent to loop
 loop { ... }                // repeat until break, return, or a trap
 for (i in 0..10) { ... }    // range; lo then hi evaluated once
 for (value in view) { ... }   // shared iteration over array/slice

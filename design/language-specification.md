@@ -47,7 +47,7 @@ block       = "{" { statement } "}" ;
 statement   = ("let" | "var") ID [":" type] "=" expr ";"
             | "return" [expr] ";"
             | "if" "(" expr ")" block ["else" block]
-            | "while" "(" expr ")" block
+            | "while" expr block
             | "match" "(" expr ")" "{" arm { arm } "}"
             | "assert" "(" expr ")" ";"
             | block | expr ["=" expr] ";" ;
@@ -66,7 +66,7 @@ binary_op   = "*" | "/" | "%" | "+" | "-" | "<" | "<=" | ">" | ">="
             | "==" | "!=" | "&&" | "||" ;
 ```
 
-The parser treats `::<` as the explicit type-argument marker and a terminal `::Variant` after a type path as part of the path. Generic constructors use the expected type or infer from payloads. Explicit type arguments apply to the full referenced constructor's nominal type, as in `Option::None::<u8>()`. Precedence descends from postfix and prefix to multiplication/division/remainder, addition/subtraction, ordering, equality, logical AND, and logical OR. Ordering and equality are non-associative within each level. The remaining binary operators associate left. Calls are direct named calls only. `()` is distinct from an empty array, which needs a contextual array type. Unit functions may use `return;` or fall through. Other functions must return on every syntactically reachable path. A loop is conservatively considered able to exit. A `match` is exhaustive when every variant is named exactly once or a final wildcard covers the rest. Arms match only the outer discriminant and bind the full payload by position.
+The parser treats `::<` as the explicit type-argument marker and a terminal `::Variant` after a type path as part of the path. Generic constructors use the expected type or infer from payloads. Explicit type arguments apply to the full referenced constructor's nominal type, as in `Option::None::<u8>()`. Precedence descends from postfix and prefix to multiplication/division/remainder, addition/subtraction, ordering, equality, logical AND, and logical OR. Ordering and equality are non-associative within each level. The remaining binary operators associate left. Calls are direct named calls only. `()` is distinct from an empty array, which needs a contextual array type. Unit functions may use `return;` or fall through. Other functions must return on every syntactically reachable path. A conditional loop is conservatively considered able to exit. A `while` with literal `true` elaborates to an unconditional `loop`. A `match` is exhaustive when every variant is named exactly once or a final wildcard covers the rest. Arms match only the outer discriminant and bind the full payload by position.
 
 ## 3. Types, generics and representation
 

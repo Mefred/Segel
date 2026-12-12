@@ -136,6 +136,18 @@ fn stable_rejections_cover_names_types_and_flow() {
 }
 
 #[test]
+fn literal_payload_patterns_suggest_binding_and_comparing() {
+    let source = "enum Count { Read(usize), End }
+                  fn f(input: Count) -> i32 = match (input) { .Read(0) => 0, _ => 1 };";
+    let failure = check(source).err().unwrap();
+    assert_eq!(failure.code, "S0002");
+    assert_eq!(
+        failure.message,
+        "bind the variant payload and compare it inside the arm"
+    );
+}
+
+#[test]
 fn integer_type_errors_offer_only_lossless_casts() {
     let widening = check("fn f(word: i16) -> i32 = word + 1;").err().unwrap();
     assert!(widening.message.contains("convert with `as i32`"));
@@ -174,26 +186,23 @@ fn wider_value_boundaries_preserve_integer_ranges_and_operator_width() {
 
 #[test]
 fn unconditional_loop_without_a_break_is_a_terminal_statement() {
-    let module = check("fn main() -> i32 { loop {} }").unwrap();
-    assert_eq!(
-        evaluate(
-            module.program(),
-            module.entry().unwrap(),
-            &[],
-            Limits {
-                fuel: 20,
-                ..Limits::default()
-            }
-        ),
-        Err(Failure::FuelExhausted)
-    );
-    assert_eq!(
-        check("fn f() -> i32 { loop { break; } }")
-            .err()
-            .unwrap()
-            .code,
-        "S0107"
-    );
+    for header in ["loop", "while true", "while (true)"] {
+        let module = check(&format!("fn main() -> i32 {{ {header} {{}} }}")).unwrap();
+        assert_eq!(
+            evaluate(
+                module.program(),
+                module.entry().unwrap(),
+                &[],
+                Limits {
+                    fuel: 20,
+                    ..Limits::default()
+                }
+            ),
+            Err(Failure::FuelExhausted)
+        );
+        let returns = format!("fn f() -> i32 {{ {header} {{ break; }} }}");
+        assert_eq!(check(&returns).err().unwrap().code, "S0107");
+    }
     assert_eq!(
         execute("fn main() -> i32 { if (true) && !false return 42; return 1; }"),
         Ok(Value::Int(Type::I32, 42))

@@ -315,9 +315,11 @@ both languages, including the 512 KiB stack run. Rust used two edits,
 submissions used numeric payload patterns such as `.Ok(0)`. Two further
 submissions used `while (true)` without a return after the loop. This
 block was run on the widening compiler before the subsequent surface
-changes.
+changes. The literal-true loop rule recovered both of the latter edits
+unchanged. They passed the original native holdouts and sustained check.
 [Seven-bit trace](results/glm-53-flash-application-seven-bit-widening-low.json) ·
-[Independent bounded-stack replay](results/project-seven-bit-widening-bounded-stack.json)
+[Independent bounded-stack replay](results/project-seven-bit-widening-bounded-stack.json) ·
+[Literal-true loop replay](results/project-while-true-replay.json)
 
 For the tagged-counter longitudinal step, both accepted max-effort
 projects rebuilt and passed the 512 KiB stack precheck. Both low-effort
