@@ -987,6 +987,18 @@ impl Evaluator<'_, '_> {
                 validate(self.program, &value, *result, 0)?;
                 Ok(value)
             }
+            ExprKind::If {
+                condition,
+                then_value,
+                else_value,
+                result,
+            } => {
+                let condition = boolean(&self.expr(condition, frame)?)?;
+                let arm = if condition { then_value } else { else_value };
+                let value = self.expr(arm, frame)?;
+                validate(self.program, &value, *result, 0)?;
+                Ok(value)
+            }
             ExprKind::Propagate {
                 input,
                 success,

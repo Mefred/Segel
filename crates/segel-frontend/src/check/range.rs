@@ -97,6 +97,7 @@ impl<'s> Constraints<'_, '_, 's> {
             | ExprKind::Borrow { .. }
             | ExprKind::Variant { .. }
             | ExprKind::Match(..)
+            | ExprKind::If(..)
             | ExprKind::Try(_) => None,
         }
     }

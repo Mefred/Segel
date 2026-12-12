@@ -899,6 +899,26 @@ impl<'a, 'm> Lower<'a, 'm> {
                 self.ir.switch_to_block(join);
                 (output, *result)
             }
+            ExprKind::If {
+                condition,
+                then_value,
+                else_value,
+                result,
+            } => {
+                let (condition, _) = self.expr(condition);
+                let yes = self.ir.create_block();
+                let no = self.ir.create_block();
+                let join = self.ir.create_block();
+                let output = self.ir.append_block_param(join, ir_type(*result));
+                self.ir.ins().brif(condition, yes, &[], no, &[]);
+                for (block, arm) in [(yes, then_value), (no, else_value)] {
+                    self.ir.switch_to_block(block);
+                    let (value, _) = self.expr(arm);
+                    self.ir.ins().jump(join, &[value.into()]);
+                }
+                self.ir.switch_to_block(join);
+                (output, *result)
+            }
             ExprKind::Propagate {
                 input,
                 success,

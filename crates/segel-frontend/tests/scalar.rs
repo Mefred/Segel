@@ -83,6 +83,33 @@ fn immutable_primitive_shadowing_uses_the_previous_binding_in_the_initializer() 
 }
 
 #[test]
+fn value_conditionals_infer_a_matching_primitive_type_and_only_run_one_arm() {
+    let source = r#"
+        fn clamp(raw: i16) -> i16 {
+            let value = if raw < 0 { 0 } else if raw > 10 { 10 } else { raw };
+            return value;
+        }
+        pub fn main() -> i32 {
+            let result: i16 = clamp(-2) + clamp(20) + clamp(3);
+            return if result == 13 { result as i32 } else { 1 / 0 };
+        }
+    "#;
+    assert_eq!(execute(source), Ok(Value::Int(Type::I32, 13)));
+    for (source, code) in [
+        ("fn f() -> i32 = if true { 2 };", "S0002"),
+        ("fn f() -> i32 = if 1 { 2 } else { 3 };", "S0102"),
+        ("fn f() -> i32 = if true { 2 } else { false };", "S0102"),
+        (
+            "enum E { A } fn f() -> E = if true { .A } else { .A };",
+            "S0004",
+        ),
+    ] {
+        let failure = check(source).err().expect(source);
+        assert_eq!(failure.code, code, "{source}: {}", failure.message);
+    }
+}
+
+#[test]
 fn stable_rejections_cover_names_types_and_flow() {
     let negative = [
         ("fn f() -> bool { return 1; }", "S0102"),

@@ -98,6 +98,7 @@ in the function body.
 ```segel
 if cond { ... } else { ... }
 if cond { ... } else if other { ... } // chained braced branches
+let n = if x < 0 { 0 } else { x };  // one primitive expression per arm
 if cond return value;       // single-transfer guard without else
 if cond break;
 if cond continue;

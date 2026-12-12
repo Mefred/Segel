@@ -4,7 +4,7 @@
 
 use serde::{Deserialize, Serialize};
 
-pub const FORMAT_VERSION: u32 = 13;
+pub const FORMAT_VERSION: u32 = 14;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Span {
@@ -249,6 +249,12 @@ pub enum ExprKind {
     Match {
         input: Box<Expr>,
         arms: Vec<MatchArm<Expr>>,
+        result: Type,
+    },
+    If {
+        condition: Box<Expr>,
+        then_value: Box<Expr>,
+        else_value: Box<Expr>,
         result: Type,
     },
     Propagate {

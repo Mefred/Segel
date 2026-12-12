@@ -58,7 +58,9 @@ prefix      = ("!" | "-" | "*" | "&" ["mut"]) prefix | postfix ;
 postfix     = atom { "." ID | "[" expr "]" } ;
 atom        = INT | "true" | "false" | "(" [expr] ")"
             | "[" list(expr) "]"
+            | if_value
             | path [ "::" typeargs ] ["(" list(expr) ")" | "{" list(init) "}"] ;
+if_value    = "if" expr "{" expr "}" "else" ("{" expr "}" | if_value) ;
 init        = ID ":" expr ;
 binary_op   = "*" | "/" | "%" | "+" | "-" | "<" | "<=" | ">" | ">="
             | "==" | "!=" | "&&" | "||" ;
@@ -141,7 +143,7 @@ In addition to effect membership, external operations require trusted, opaque ca
 
 ## 6. Execution and observable behavior
 
-The abstract evaluator reduces strict operands left to right. Source evaluation order applies to arguments, struct field expressions, enum payloads, array elements, conditions, assignments, and returns. `&&` and `||` stop after the first operand when its result determines the outcome. Blocks execute sequentially. A match evaluates its scrutinee once and runs one arm in a new scope. An `if` runs only the chosen block. A `while` re-evaluates its condition before each iteration. Functions can recurse and may diverge. Array, struct, and variant creation produce only fully initialized objects on normal success.
+The abstract evaluator reduces strict operands left to right. Source evaluation order applies to arguments, struct field expressions, enum payloads, array elements, conditions, assignments, and returns. `&&` and `||` stop after the first operand when its result determines the outcome. Blocks execute sequentially. A match evaluates its scrutinee once and runs one arm in a new scope. An `if` evaluates the boolean condition once and runs only the chosen branch. In a value conditional both arms supply one expression with the same primitive result type. The `else` arm is required. A `while` re-evaluates its condition before each iteration. Functions can recurse and may diverge. Array, struct, and variant creation produce only fully initialized objects on normal success.
 
 Arithmetic takes integer operands of one concrete type and produces that type. `!`, `&&` and `||` take boolean operands and produce boolean results. Ordering takes integers of the same concrete type and equality takes matching integers or booleans, or fixed arrays of the same length over matching scalar types. Array equality compares logical elements in order and stops at the first mismatch. For width $w$, checked addition, subtraction, multiplication and negation use mathematical integers and trap when the result falls outside the declared type range. Signed division rounds toward zero. Division by zero and signed minimum divided by minus one trap. Remainder uses $a - \operatorname{trunc}(a/b)b$ and shares the same two exceptional inputs. The trusted pure intrinsic family `core::wrapping_add/sub/mul` reduces modulo $2^w$ and decodes in two's-complement for signed types. Buffer and host calls can return `Result` for recoverable failures. Every build mode preserves these behaviors. `core::abs` evaluates one signed integer operand and returns its magnitude in the same type. The signed minimum traps with arithmetic overflow at the call. `core::min` and `core::max` evaluate two same-typed integers once from left to right and return the lesser or greater value in that type.
 

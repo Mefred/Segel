@@ -696,6 +696,28 @@ impl<'a> Lower<'a> {
                 })?;
                 self.read_local(slot)
             }
+            ExprKind::If {
+                condition,
+                then_value,
+                else_value,
+                result,
+            } => {
+                let condition = self.expr(condition)?;
+                let yes = self.block();
+                let no = self.block();
+                let join = self.block();
+                let slot = self.locals.len();
+                self.locals.push(*result);
+                self.end(Term::Branch { condition, yes, no });
+                for (block, arm) in [(yes, then_value), (no, else_value)] {
+                    self.current = Some(block);
+                    let value = self.expr(arm)?;
+                    self.emit(Inst::WriteLocal { slot, value });
+                    self.jump(join);
+                }
+                self.current = Some(join);
+                self.read_local(slot)
+            }
             ExprKind::Propagate {
                 input, return_enum, ..
             } => {

@@ -222,6 +222,16 @@ fn contextual_integer_widening_preserves_signed_and_unsigned_extremes() {
 }
 
 #[test]
+fn value_conditionals_keep_trap_precedence_and_skip_the_other_arm() {
+    for condition in ["count == 0", "count > 0", "1 / count == 0"] {
+        compare(&format!(
+            "fn choose(count: i32) -> i32 = if {condition} {{ 3 }} else {{ 1 / count }};
+             pub fn main() -> i32 = choose(0);",
+        ));
+    }
+}
+
+#[test]
 fn function_tail_expressions_use_the_regular_checked_return_path() {
     compare(
         r#"

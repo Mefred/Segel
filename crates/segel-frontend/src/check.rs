@@ -1223,6 +1223,7 @@ impl<'f, 's> Body<'f, 's> {
                 | LocalType::MutableItem { .. } => None,
             },
             Array(_) | Repeat(..) | ByteString(_) | Match(..) | Borrow { .. } => None,
+            If(_, yes, no) => self.hint(yes).or_else(|| self.hint(no)),
             Try(input) => self.result_payloads(self.hint(input)?).map(|(_, ok, _)| ok),
             Deref(name) => self
                 .iteration_item(name, expression.span)
@@ -1402,6 +1403,30 @@ impl<'f, 's> Body<'f, 's> {
                     ExprKind::Match {
                         input: Box::new(input),
                         arms: lowered,
+                        result,
+                    },
+                    result,
+                )
+            }
+            Ast::If(condition, yes, no) => {
+                let (condition, _) = self.expr(condition, Some(Type::Bool))?;
+                let context = expected
+                    .or_else(|| self.hint(yes))
+                    .or_else(|| self.hint(no));
+                let (yes, result) = self.expr(yes, context)?;
+                if !is_primitive(result) {
+                    return Err(error(
+                        "S0004",
+                        span,
+                        "a value conditional requires primitive arms",
+                    ));
+                }
+                let (no, _) = self.expr(no, Some(result))?;
+                (
+                    ExprKind::If {
+                        condition: Box::new(condition),
+                        then_value: Box::new(yes),
+                        else_value: Box::new(no),
                         result,
                     },
                     result,

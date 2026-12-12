@@ -300,19 +300,16 @@ impl<'a> Loans<'a> {
             }
             ExprKind::Match { input, arms, .. } => {
                 self.expression(input)?;
-                let original = self.clone();
-                for arm in arms {
-                    let mut lane = original.clone();
-                    lane.expression(&arm.body)?;
-                    for (active, used) in self.streams.iter_mut().zip(lane.streams) {
-                        *active |= used;
-                    }
-                    for loan in lane.active.into_iter().skip(original.active.len()) {
-                        if !self.active.contains(&loan) {
-                            self.active.push(loan);
-                        }
-                    }
-                }
+                self.expression_arms(arms.iter().map(|arm| &arm.body))?;
+            }
+            ExprKind::If {
+                condition,
+                then_value,
+                else_value,
+                ..
+            } => {
+                self.expression(condition)?;
+                self.expression_arms([then_value.as_ref(), else_value.as_ref()])?;
             }
             ExprKind::Variant { payload, .. } => {
                 if let Some(payload) = payload {
@@ -327,6 +324,26 @@ impl<'a> Loans<'a> {
                 self.check(ArrayBase::View { slot: *view }, false, expr.span)?
             }
             ExprKind::Const { .. } | ExprKind::Local { .. } => {}
+        }
+        Ok(())
+    }
+
+    fn expression_arms<'expr>(
+        &mut self,
+        arms: impl IntoIterator<Item = &'expr Expr>,
+    ) -> Result<()> {
+        let original = self.clone();
+        for arm in arms {
+            let mut lane = original.clone();
+            lane.expression(arm)?;
+            for (active, used) in self.streams.iter_mut().zip(lane.streams) {
+                *active |= used;
+            }
+            for loan in lane.active.into_iter().skip(original.active.len()) {
+                if !self.active.contains(&loan) {
+                    self.active.push(loan);
+                }
+            }
         }
         Ok(())
     }

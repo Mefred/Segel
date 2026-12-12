@@ -40,6 +40,7 @@ impl<'s> Expr<'s> {
             ExprKind::Match(input, arms) => input
                 .depth
                 .max(arms.iter().map(|(_, expr)| expr.depth).max().unwrap_or(0)),
+            ExprKind::If(condition, yes, no) => condition.depth.max(yes.depth).max(no.depth),
             ExprKind::Struct(_, fields) => fields
                 .iter()
                 .map(|(_, _, value)| value.depth)
@@ -76,6 +77,7 @@ pub(crate) enum ExprKind<'s> {
     Int(u64, Option<Type>),
     Name(&'s str),
     Match(Box<Expr<'s>>, Vec<(Pattern<'s>, Expr<'s>)>),
+    If(Box<Expr<'s>>, Box<Expr<'s>>, Box<Expr<'s>>),
     Variant {
         qualifier: Option<&'s str>,
         name: &'s str,
@@ -855,13 +857,17 @@ impl<'s> Parser<'_, 's> {
         }))
     }
 
-    fn if_statement(&mut self, allow_guard: bool) -> Result<StmtKind<'s>> {
+    fn if_condition(&mut self) -> Result<Expr<'s>> {
         // A brace after a bare condition starts the body. A parenthesized
         // subexpression can still contain a struct literal.
         let previous = std::mem::replace(&mut self.suppress_struct_literal, true);
         let condition = self.expr(0);
         self.suppress_struct_literal = previous;
-        let condition = condition?;
+        condition
+    }
+
+    fn if_statement(&mut self, allow_guard: bool) -> Result<StmtKind<'s>> {
+        let condition = self.if_condition()?;
         if self.at("{") {
             let yes = self.block()?;
             let no = if self.take("else") {
@@ -887,6 +893,29 @@ impl<'s> Parser<'_, 's> {
             return Err(self.error("an `if` with `else` requires a braced body"));
         }
         Ok(StmtKind::If(condition, vec![transfer], Vec::new()))
+    }
+
+    fn if_value(&mut self) -> Result<ExprKind<'s>> {
+        let condition = self.if_condition()?;
+        let yes = self.value_block()?;
+        self.expect("else")?;
+        let no = if self.at("if") {
+            self.nested(Self::unary)?
+        } else {
+            self.value_block()?
+        };
+        Ok(ExprKind::If(
+            Box::new(condition),
+            Box::new(yes),
+            Box::new(no),
+        ))
+    }
+
+    fn value_block(&mut self) -> Result<Expr<'s>> {
+        self.expect("{")?;
+        let result = self.expr(0)?;
+        self.expect("}")?;
+        Ok(result)
     }
 
     fn finish_expression(&mut self, value: Expr<'s>, return_tail: bool) -> Result<StmtKind<'s>> {
@@ -1192,6 +1221,10 @@ impl<'s> Parser<'_, 's> {
                     ));
                 };
                 ExprKind::Match(Box::new(input), arms)
+            }
+            Kind::Word("if") => {
+                self.advance();
+                self.if_value()?
             }
             Kind::Word(name) if !reserved(name) => {
                 self.advance();
