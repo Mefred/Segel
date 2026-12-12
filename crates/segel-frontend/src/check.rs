@@ -1680,7 +1680,19 @@ impl<'f, 's> Body<'f, 's> {
                 )
             }
         };
-        self.expect_type(ty, expected, span)?;
+        self.expect_type(ty, expected, span)
+            .map_err(|mut diagnostic| {
+                if let Some(target) = expected
+                    && let (Some(source_width), Some(target_width)) = (ty.width(), target.width())
+                    && (!ty.signed() || target.signed())
+                    && source_width + u32::from(!ty.signed() && target.signed()) <= target_width
+                {
+                    diagnostic
+                        .message
+                        .push_str(&format!(" (convert with `as {}`)", display(target)));
+                }
+                diagnostic
+            })?;
         Ok((Expr { span, kind }, ty))
     }
 
@@ -2267,6 +2279,8 @@ fn intrinsic(name: &str) -> Option<Binary> {
         "wrapping_mul" => WrappingMul,
         "saturating_add" => SaturatingAdd,
         "saturating_sub" => SaturatingSub,
+        "min" => Min,
+        "max" => Max,
         "rotate_left" => RotateLeft,
         "rotate_right" => RotateRight,
         "bit_and" => BitAnd,

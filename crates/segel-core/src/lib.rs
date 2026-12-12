@@ -129,6 +129,8 @@ pub enum Binary {
     WrappingMul,
     SaturatingAdd,
     SaturatingSub,
+    Min,
+    Max,
     BitAnd,
     BitOr,
     BitXor,

@@ -203,6 +203,23 @@ fn array_addresses_are_guarded_and_compound_traps_are_ordered() {
 }
 
 #[test]
+fn integer_min_and_max_preserve_types_order_and_operand_traps() {
+    compare(
+        r#"
+        fn minimum(a: i32, b: i32) -> i32 = core::min(a, b);
+        fn maximum(a: u64, b: u64) -> u64 = core::max(a, b);
+        fn main() -> i32 {
+            assert(minimum(-2147483648, 2147483647) == -2147483648);
+            assert(maximum(1, 0xffff_ffff_ffff_ffff) == 0xffff_ffff_ffff_ffff);
+            return core::max(0, minimum(42, 77));
+        }
+        "#,
+    );
+    compare("fn main() -> i32 = core::max(1 / 0, 2147483647i32 + 1);");
+    compare("fn main() -> i32 = core::min(-1, 1 / 0);");
+}
+
+#[test]
 fn unconditional_loops_keep_cleanup_and_terminate_only_on_outer_exits() {
     compare(
         r#"

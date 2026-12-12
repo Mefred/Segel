@@ -120,7 +120,7 @@ pub fn binary(operator: Binary, ty: Type, a: u64, b: u64) -> Result<u64, Trap> {
                 (a >> count) | (a << (width - count))
             }
         }
-        Add | Sub | Mul | SaturatingAdd | SaturatingSub => unreachable!("verified IR"),
+        Add | Sub | Mul | SaturatingAdd | SaturatingSub | Min | Max => unreachable!("verified IR"),
     };
     Ok(value & mask(ty))
 }

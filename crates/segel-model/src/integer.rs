@@ -162,6 +162,8 @@ pub(crate) fn binary(op: Binary, a: &Value, b: &Value, span: Span) -> Result<Val
         Binary::WrappingAdd => a.with_bits(a.bits.wrapping_add(b.bits)),
         Binary::WrappingSub => a.with_bits(a.bits.wrapping_sub(b.bits)),
         Binary::WrappingMul => a.with_bits(a.bits.wrapping_mul(b.bits)),
+        Binary::Min => a.with_bits(n.min(m) as u64),
+        Binary::Max => a.with_bits(n.max(m) as u64),
         Binary::SaturatingAdd | Binary::SaturatingSub => {
             let (low, high) = if a.ty.signed() {
                 let limit = 1_i128 << (a.width - 1);

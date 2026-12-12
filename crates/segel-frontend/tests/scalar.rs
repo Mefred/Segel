@@ -90,6 +90,20 @@ fn stable_rejections_cover_names_types_and_flow() {
 }
 
 #[test]
+fn integer_type_errors_offer_only_lossless_casts() {
+    let widening = check("fn f(word: i16) -> i32 = word;").err().unwrap();
+    assert!(widening.message.contains("convert with `as i32`"));
+
+    let narrowing = check("fn f(word: i32) -> i16 = word;").err().unwrap();
+    assert!(!narrowing.message.contains("convert with"));
+
+    let mixed = check("fn f() -> i32 = core::max(2i32, 8u32);")
+        .err()
+        .unwrap();
+    assert_eq!(mixed.code, "S0102");
+}
+
+#[test]
 fn unconditional_loop_without_a_break_is_a_terminal_statement() {
     let module = check("fn main() -> i32 { loop {} }").unwrap();
     assert_eq!(

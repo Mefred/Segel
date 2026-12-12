@@ -1,0 +1,51 @@
+{
+  "trace_sha256": "182c015c844a7bd844ca2135a47954bd61cbc00d041cdeaeaf8821af12832aa9",
+  "compiler_sha256": "c4701d80a24780f1db71e54eaef21d3eda98e1c4444daa66df8d5f84f7352153",
+  "original_bytes": 150,
+  "compacted_bytes": 107,
+  "original": "use wire::word;\npub fn decode(first: i32, second: i32) -> i32 {\nlet value = word(first, second);\nif (value < 500) {\nreturn 0;\n}\nreturn value - 500;\n}\n",
+  "sources": {
+    "app": "use wire::word;\npub fn decode(first: i32, second: i32) -> i32 = core::max(500, word(first, second)) - 500;\n",
+    "wire": "pub fn word(first: i32, second: i32) -> i32 {\nreturn ((first << 8) | second);\n}\n"
+  },
+  "build": {
+    "status": 0,
+    "timed_out": false,
+    "wall_ns": 46109750,
+    "cpu_seconds": 0.005042,
+    "max_rss_kib": 20300,
+    "output": ""
+  },
+  "holdouts": [
+    {
+      "passed": true,
+      "status": 0,
+      "actual": "47b2000051320000ad69000091bd00002c010000fe86000015b00000324100000718000065b60000841f0000fa400000f4a2000011040000df23000053b6000085600000a53e000027a100001e2700005c3500009cae0000531700006b8b000015ab00003c130000bdd7000014b60000333000007d790000a2a900006f9700001ecb00009baa00007c03000096de0000ffa90000554f000078f9000069a600003c970000a8bb0000cbb9000080310000e86f0000e6b100007253000047020000",
+      "expected": "47b2000051320000ad69000091bd00002c010000fe86000015b00000324100000718000065b60000841f0000fa400000f4a2000011040000df23000053b6000085600000a53e000027a100001e2700005c3500009cae0000531700006b8b000015ab00003c130000bdd7000014b60000333000007d790000a2a900006f9700001ecb00009baa00007c03000096de0000ffa90000554f000078f9000069a600003c970000a8bb0000cbb9000080310000e86f0000e6b100007253000047020000",
+      "wall_ns": 11659986
+    },
+    {
+      "passed": true,
+      "status": 0,
+      "actual": "",
+      "expected": "",
+      "wall_ns": 11534779
+    },
+    {
+      "passed": true,
+      "status": 1,
+      "actual": "47b2000051320000",
+      "expected": "47b2000051320000",
+      "wall_ns": 10703947
+    }
+  ],
+  "bounded_stack": {
+    "stack_kib": 512,
+    "records": 65536,
+    "expected_bytes": 262144,
+    "passed": true,
+    "status": 0,
+    "actual_bytes": 262144,
+    "wall_ns": 42998811
+  }
+}

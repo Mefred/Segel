@@ -509,6 +509,8 @@ impl<'a> Verifier<'a> {
                     | Binary::Mul
                     | Binary::SaturatingAdd
                     | Binary::SaturatingSub
+                    | Binary::Min
+                    | Binary::Max
                     | Binary::Div
                     | Binary::Rem
                     | Binary::Shl

@@ -1035,7 +1035,9 @@ impl Emitter<'_, '_> {
             Gt => ins.icmp(IntCC::UnsignedGreaterThan, a, b),
             Ge if signed => ins.icmp(IntCC::SignedGreaterThanOrEqual, a, b),
             Ge => ins.icmp(IntCC::UnsignedGreaterThanOrEqual, a, b),
-            Add | Sub | Mul | SaturatingAdd | SaturatingSub => unreachable!("verified IR"),
+            Add | Sub | Mul | SaturatingAdd | SaturatingSub | Min | Max => {
+                unreachable!("verified IR")
+            }
         }
     }
 }

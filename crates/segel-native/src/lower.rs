@@ -1145,6 +1145,16 @@ impl<'a, 'm> Lower<'a, 'm> {
             WrappingSub => self.ir.ins().isub(a, b),
             WrappingMul => self.ir.ins().imul(a, b),
             SaturatingAdd | SaturatingSub => self.saturating(op, a, b, ty),
+            Min | Max => {
+                let condition = match (op == Min, ty.signed()) {
+                    (true, true) => IntCC::SignedLessThan,
+                    (false, true) => IntCC::SignedGreaterThan,
+                    (true, false) => IntCC::UnsignedLessThan,
+                    (false, false) => IntCC::UnsignedGreaterThan,
+                };
+                let first = self.ir.ins().icmp(condition, a, b);
+                self.ir.ins().select(first, a, b)
+            }
             BitAnd => self.ir.ins().band(a, b),
             BitOr => self.ir.ins().bor(a, b),
             BitXor => self.ir.ins().bxor(a, b),

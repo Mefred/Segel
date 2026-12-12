@@ -1335,7 +1335,9 @@ impl Emitter<'_> {
                 );
                 return;
             }
-            Add | Sub | Mul | SaturatingAdd | SaturatingSub => unreachable!("verified IR"),
+            Add | Sub | Mul | SaturatingAdd | SaturatingSub | Min | Max => {
+                unreachable!("verified IR")
+            }
         };
         if segel_ir::comparison(operator) {
             emit!(self, "  %cmp{dest} = {op} {ty} %v{a}, {b}");

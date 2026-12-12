@@ -230,6 +230,8 @@ when subtracting 500 from a known nonnegative `i32`, check
 
 `core::abs(value)` returns the magnitude in the same signed integer
 type. It evaluates the operand once and traps at the signed minimum.
+`core::min(a, b)` and `core::max(a, b)` select between same-typed
+integer values. Both operands run once in left-to-right order.
 
 ### Copyable structs
 

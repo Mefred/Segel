@@ -351,6 +351,11 @@ impl<'a> Lower<'a> {
         use Binary::*;
         let ty = self.ty(left);
         match operator {
+            Min | Max => {
+                let order = if operator == Min { Lt } else { Gt };
+                let choose_left = self.raw_binary(order, left, right);
+                return self.select(choose_left, left, right);
+            }
             Add | Sub | Mul | SaturatingAdd | SaturatingSub => {
                 let dest = self.scalar(ty);
                 let overflow = self.scalar(Type::Bool);
