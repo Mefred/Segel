@@ -576,6 +576,16 @@ impl<'f, 's> Body<'f, 's> {
                 format!("`{name}` is already declared in this scope"),
             ));
         }
+        self.insert_binding(name, ty, mutable, span)
+    }
+
+    fn insert_binding(
+        &mut self,
+        name: &'s str,
+        ty: LocalType,
+        mutable: bool,
+        span: Span,
+    ) -> Result<usize> {
         let slot = match ty {
             LocalType::Scalar(ty) => {
                 self.reserve_struct(ty, span)?;
@@ -1113,7 +1123,18 @@ impl<'f, 's> Body<'f, 's> {
                 };
                 let (value, ty) = self.value_at_boundary(value, expected)?;
                 self.consume_local(&value);
-                let slot = self.bind(name, LocalType::Scalar(ty), mutable, span)?;
+                let shadows = !mutable
+                    && is_primitive(ty)
+                    && self.scopes.last().unwrap().get(name).is_some_and(|binding| {
+                        !binding.mutable
+                            && matches!(binding.ty, LocalType::Scalar(previous) if is_primitive(previous))
+                    });
+                let ty = LocalType::Scalar(ty);
+                let slot = if shadows {
+                    self.insert_binding(name, ty, mutable, span)?
+                } else {
+                    self.bind(name, ty, mutable, span)?
+                };
                 return Ok(StmtKind::Set { slot, value });
             }
         };
@@ -2194,6 +2215,10 @@ fn check_word_type(ty: Type, span: Span) -> Result<()> {
             "word access requires a fixed-width 16-, 32-, or 64-bit integer",
         )
     })
+}
+
+fn is_primitive(ty: Type) -> bool {
+    !matches!(ty, Type::Enum(_) | Type::Struct(_))
 }
 
 fn lossless_widening(source: Type, target: Type) -> bool {

@@ -208,7 +208,8 @@ fn contextual_integer_widening_preserves_signed_and_unsigned_extremes() {
         "fn signed(x: i16) -> i32 = x;
          fn unsigned(x: i32) -> i32 = x;
          pub fn main() -> i32 {
-             let low: i16 = -32768;
+             let low: i16 = -32767;
+             let low = low - 1;
              let high: u16 = 65535;
              var sum: i32 = low;
              sum = high;

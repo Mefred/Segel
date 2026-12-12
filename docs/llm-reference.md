@@ -84,8 +84,10 @@ let samples: [usize; _] = [0, 3, 1, 1, 0, 2]; // inferred length
 x += 1;                     // compound assignment: += -= *= /= %= &= |= ^= <<= >>=
 ```
 
-Each initializer runs once; a failing one skips later initializers in the
-group.
+Each initializer runs once. A failing initializer skips later declarations
+in the group. An immutable primitive can be refined under the same name,
+for example `let distance = core::abs(distance);`. The initializer uses the
+previous value.
 
 Use `var n = x;` for a mutable local. Use `n += 1;` to increment it.
 Use `return expression;` to exit early, or put the result expression last

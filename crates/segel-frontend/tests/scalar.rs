@@ -67,6 +67,22 @@ fn observes_count_snapshot_and_shadowing() {
 }
 
 #[test]
+fn immutable_primitive_shadowing_uses_the_previous_binding_in_the_initializer() {
+    let source = r#"
+        fn magnitude(value: i32) -> i32 ensures(result > value) {
+            let value = value - 7, value = core::abs(value);
+            return value;
+        }
+        pub fn main() -> i32 {
+            let value = 2;
+            { let value = value + 3; let value = value > 1; assert(value); }
+            return magnitude(value);
+        }
+    "#;
+    assert_eq!(execute(source), Ok(Value::Int(Type::I32, 5)));
+}
+
+#[test]
 fn stable_rejections_cover_names_types_and_flow() {
     let negative = [
         ("fn f() -> bool { return 1; }", "S0102"),
@@ -77,6 +93,9 @@ fn stable_rejections_cover_names_types_and_flow() {
         ("fn f() -> i32 { if (false) { return 1; } }", "S0107"),
         ("fn f() -> () { break; }", "S0106"),
         ("fn f() -> () { let x = 0; var x = 1; }", "S0101"),
+        ("fn f() -> () { var x = 0; let x = 1; }", "S0101"),
+        ("fn f(x: i32, x: i32) -> () {}", "S0101"),
+        ("fn f() -> () { let x = [0]; let x = 1; }", "S0101"),
         ("fn f() -> () { { let x = 0; } x; }", "S0100"),
         ("pub fn main(a: i32) -> i32 = a;", "S0108"),
         ("fn f() -> bool = 1 < 2 < 3;", "S0002"),
