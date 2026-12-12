@@ -488,6 +488,7 @@ module.exports = grammar({
       $.call_expression,
       $.cast_intrinsic_expression,
       $.match_expression,
+      $.if_expression,
       $.result_expression,
       $.identifier,
     ),
@@ -573,6 +574,16 @@ module.exports = grammar({
       $.condition,
       field('arms', $.match_value_block),
     ),
+
+    if_expression: $ => seq(
+      'if',
+      $._if_condition,
+      field('then', $.value_block),
+      'else',
+      field('else', choice($.value_block, $.if_expression)),
+    ),
+
+    value_block: $ => seq('{', field('value', $.expression), '}'),
 
     result_expression: _ => 'result',
 
