@@ -83,6 +83,16 @@ request in that block and eventually validated. A matched feedback
 ablation could test whether including the observed negative value
 helps the model repair this mistake. The frozen prompts and
 feedback stay the same for this baseline.
+
+The first Segel source response in that block used a local named
+`result`. Its algorithm passed after a model repair that changed the
+identifier to `value`. With the contextual return-value binding,
+the unchanged first response compiles, passes the 16 visible checks,
+and passes the independent native stream oracle. The replay also
+measured `decode(0, 0) = -500` for both Rust attempts against an expected
+zero. This is a concrete input and value pair for a feedback ablation.
+These local replays do not estimate hosted repair or token savings.
+[Replay harness](project_repair_replay.py) · [Raw results](results/project-repair-replay.json)
 [Paused checkpoint with the incomplete block](results/glm-53-flash-project-maintenance-second-pause.json)
 
 ## Matched autonomous agents

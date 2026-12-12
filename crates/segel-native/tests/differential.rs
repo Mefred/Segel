@@ -183,6 +183,10 @@ fn native_contracts_use_original_clause_sites() {
     compare(
         "fn f(a: i8) -> i8 requires(a > 0) ensures(result > a) = a + 1; pub fn main() -> i32 = f(1) as i32;",
     );
+    compare(
+        "fn f(result: i32) -> i32 requires(result < 0) ensures(result == 2) = 0 - result;
+         pub fn main() -> i32 { let result = f(-2); return result; }",
+    );
 }
 
 #[test]

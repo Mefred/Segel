@@ -131,6 +131,20 @@ fn contracts_keep_return_value_and_check_order() {
 }
 
 #[test]
+fn result_is_an_identifier_with_a_contextual_postcondition_binding() {
+    let source = "
+        fn positive(result: i32) -> i32 requires(result < 0) ensures(result == 2) = 0 - result;
+        fn guard(result: bool) -> () ensures(result) {}
+        pub fn main() -> i32 {
+            guard(true);
+            var result = positive(-2);
+            result = result + 1;
+            return result;
+        }";
+    assert_eq!(execute(source), Ok(Value::Int(Type::I32, 3)));
+}
+
+#[test]
 fn model_limits_combined_expression_and_function_depth() {
     let inner = "1 + ".repeat(48);
     let source =

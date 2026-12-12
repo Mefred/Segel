@@ -333,9 +333,7 @@ impl<'a> Adapter<'a> {
                 ExprKind::Hole(*ty)
             }
             Expr::Value { name } => {
-                if name != "result" {
-                    identifier(name, span)?;
-                }
+                identifier(name, span)?;
                 ExprKind::Name(name)
             }
             Expr::Unit => ExprKind::Unit,

@@ -1,0 +1,170 @@
+{
+  "source_trace_sha256": "a30126e47cd7b68617b71e29c290e0f6dedcb94b8b3be96107e5eea188d8d43e",
+  "compilers": {
+    "frozen": "19f8bda74d4a76628dbdb5acdadc1fcb55f1c42f7321a64f931e737e1271758a",
+    "contextual_result": "f469242451197cfb25bda6e57496fce1c8ea42c7a74ce8611344b7fc2edeac35"
+  },
+  "segel_source": {
+    "frozen": {
+      "development": {
+        "build": {
+          "status": 1,
+          "timed_out": false,
+          "wall_ns": 6436399,
+          "cpu_seconds": 0.001921,
+          "max_rss_kib": 28068,
+          "output": "/work/app.sg:3:5: [S0002] expected an identifier\n"
+        }
+      }
+    },
+    "contextual_result": {
+      "development": {
+        "build": {
+          "status": 0,
+          "timed_out": false,
+          "wall_ns": 20352498,
+          "cpu_seconds": 0.002263,
+          "max_rss_kib": 28100,
+          "output": ""
+        },
+        "validate": {
+          "status": 0,
+          "timed_out": false,
+          "wall_ns": 6077791,
+          "cpu_seconds": 0.001843,
+          "max_rss_kib": 28084,
+          "output": ""
+        }
+      },
+      "build": {
+        "status": 0,
+        "timed_out": false,
+        "wall_ns": 26574499,
+        "cpu_seconds": 0.002268,
+        "max_rss_kib": 28100,
+        "output": ""
+      },
+      "holdouts": [
+        {
+          "passed": true,
+          "status": 0,
+          "actual": "acb3000052670000108e00001aa8000030210000ad83000068a00000843e00008f8e00003aae00009e0f0000a0500000b9ae0000a2310000f9f4000031a300005e360000f1a700008db4000044320000df32000094b80000712e0000dfb3000092ae00004f120000146c00005cb900009446000090cf0000cba50000922f0000520c0000b5a20000101000009444000015ab00004e2300004959000064b2000013440000c49d000096a800007e120000b2630000a5ad000081130000dcd00000",
+          "expected": "acb3000052670000108e00001aa8000030210000ad83000068a00000843e00008f8e00003aae00009e0f0000a0500000b9ae0000a2310000f9f4000031a300005e360000f1a700008db4000044320000df32000094b80000712e0000dfb3000092ae00004f120000146c00005cb900009446000090cf0000cba50000922f0000520c0000b5a20000101000009444000015ab00004e2300004959000064b2000013440000c49d000096a800007e120000b2630000a5ad000081130000dcd00000",
+          "wall_ns": 5145182
+        },
+        {
+          "passed": true,
+          "status": 0,
+          "actual": "",
+          "expected": "",
+          "wall_ns": 5218883
+        },
+        {
+          "passed": true,
+          "status": 1,
+          "actual": "acb3000052670000",
+          "expected": "acb3000052670000",
+          "wall_ns": 4657190
+        }
+      ]
+    }
+  },
+  "rust_body": [
+    {
+      "recorded_feedback": "decode(0, 0) must return 0.",
+      "observed": {
+        "build": {
+          "status": 0,
+          "timed_out": false,
+          "wall_ns": 55641677,
+          "cpu_seconds": 0.002289,
+          "max_rss_kib": 17648,
+          "output": ""
+        },
+        "run": {
+          "status": 0,
+          "timed_out": false,
+          "wall_ns": 6201557,
+          "cpu_seconds": 0.0024749999999999998,
+          "max_rss_kib": 17648,
+          "output": "-500\n"
+        },
+        "feedback": {
+          "function": "app::decode",
+          "input": [
+            0,
+            0
+          ],
+          "expected": 0,
+          "actual": -500
+        }
+      },
+      "development": {
+        "build": {
+          "status": 0,
+          "timed_out": false,
+          "wall_ns": 64894010,
+          "cpu_seconds": 0.002846,
+          "max_rss_kib": 17644,
+          "output": ""
+        },
+        "validate": {
+          "status": 2,
+          "timed_out": false,
+          "wall_ns": 6311665,
+          "cpu_seconds": 0.001923,
+          "max_rss_kib": 17392,
+          "output": ""
+        }
+      }
+    },
+    {
+      "recorded_feedback": "decode(0, 0) must return 0.",
+      "observed": {
+        "build": {
+          "status": 0,
+          "timed_out": false,
+          "wall_ns": 58124319,
+          "cpu_seconds": 0.0021409999999999997,
+          "max_rss_kib": 17652,
+          "output": ""
+        },
+        "run": {
+          "status": 0,
+          "timed_out": false,
+          "wall_ns": 6200435,
+          "cpu_seconds": 0.002596,
+          "max_rss_kib": 17652,
+          "output": "-500\n"
+        },
+        "feedback": {
+          "function": "app::decode",
+          "input": [
+            0,
+            0
+          ],
+          "expected": 0,
+          "actual": -500
+        }
+      },
+      "development": {
+        "build": {
+          "status": 0,
+          "timed_out": false,
+          "wall_ns": 55779562,
+          "cpu_seconds": 0.00249,
+          "max_rss_kib": 17648,
+          "output": ""
+        },
+        "validate": {
+          "status": 2,
+          "timed_out": false,
+          "wall_ns": 6107656,
+          "cpu_seconds": 0.002454,
+          "max_rss_kib": 17652,
+          "output": ""
+        }
+      }
+    }
+  ]
+}

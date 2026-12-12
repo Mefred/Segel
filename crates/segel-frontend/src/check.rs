@@ -326,8 +326,9 @@ impl<'f, 's> Body<'f, 's> {
         }
         let postcondition = if let Some((span, condition)) = function.post {
             let slot = this.slot(function.result);
+            let mut bindings = HashMap::new();
             if function.result != Type::Unit {
-                this.scopes[0].insert(
+                bindings.insert(
                     "result",
                     Binding {
                         slot,
@@ -336,8 +337,9 @@ impl<'f, 's> Body<'f, 's> {
                     },
                 );
             }
+            this.scopes.push(bindings);
             let condition = this.contract(&condition)?;
-            this.scopes[0].remove("result");
+            this.scopes.pop();
             Some(Postcondition {
                 slot,
                 condition,

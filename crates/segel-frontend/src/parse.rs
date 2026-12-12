@@ -1171,10 +1171,6 @@ impl<'s> Parser<'_, 's> {
                 };
                 ExprKind::Match(Box::new(input), arms)
             }
-            Kind::Word("result") => {
-                self.advance();
-                ExprKind::Name("result")
-            }
             Kind::Word(name) if !reserved(name) => {
                 self.advance();
                 let (name, intrinsic) = if self.take("::") {
@@ -1464,7 +1460,6 @@ pub(crate) fn reserved(name: &str) -> bool {
             | "requires"
             | "ensures"
             | "effects"
-            | "result"
             | "bool"
             | "i8"
             | "i16"
