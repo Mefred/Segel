@@ -1000,9 +1000,16 @@ impl<'a, 'm> Lower<'a, 'm> {
                     Unary::Not => self.ir.ins().icmp_imm_s(IntCC::Equal, value, 0),
                     Unary::BitNot => self.ir.ins().bnot(value),
                     Unary::PopCount => self.ir.ins().popcnt(value),
-                    Unary::Neg => {
+                    Unary::Neg | Unary::Abs => {
                         let zero = self.ir.ins().iconst(ir_type(ty), 0);
-                        self.checked(Binary::Sub, zero, value, ty, span)
+                        let negative = self.checked(Binary::Sub, zero, value, ty, span);
+                        if *operator == Unary::Abs {
+                            let below_zero =
+                                self.ir.ins().icmp_imm_s(IntCC::SignedLessThan, value, 0);
+                            self.ir.ins().select(below_zero, negative, value)
+                        } else {
+                            negative
+                        }
                     }
                 };
                 (result, ty)

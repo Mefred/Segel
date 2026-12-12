@@ -1251,6 +1251,7 @@ fn unary(op: Unary, value: Value, span: Span) -> Result<Value, Failure> {
         Unary::BitNot => integer::bit_not(value),
         Unary::PopCount => integer::pop_count(value),
         Unary::Neg => integer::negate(value, span),
+        Unary::Abs => integer::abs(value, span),
     }
 }
 

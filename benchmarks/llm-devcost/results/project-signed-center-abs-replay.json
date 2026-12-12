@@ -1,0 +1,60 @@
+{
+  "trace_sha256": "d3aa6f9afb381cf4cd12e60fab31fe3381eb1707af33d344d6936682f8a92ce1",
+  "compiler_sha256": "96017c582d6157bf3c1dd23117cf9d9da9a79bc2f2c00813433b17354e6f0705",
+  "old_app_bytes": 162,
+  "new_app_bytes": 102,
+  "original_app": "use wire::word;\npub fn decode(first: i32, second: i32) -> i32 {\nlet value = word(first, second);\nif (value < -120) {\nreturn -120 - value;\n}\nreturn value + 120;\n}\n",
+  "compiled_sources": {
+    "app": "use wire::word;\npub fn decode(first: i32, second: i32) -> i32 = core::abs(word(first, second) + 120);\n",
+    "wire": "pub fn word(first: i32, second: i32) -> i32 {\nlet raw = first | (second << 8);\nif (raw >= 32768) {\nreturn raw - 65536;\n}\nreturn raw;\n}\n"
+  },
+  "visible": {
+    "build": {
+      "status": 0,
+      "timed_out": false,
+      "wall_ns": 22801185,
+      "cpu_seconds": 0.00296,
+      "max_rss_kib": 15444,
+      "output": ""
+    },
+    "validate": {
+      "status": 0,
+      "timed_out": false,
+      "wall_ns": 5641649,
+      "cpu_seconds": 0.0020529999999999997,
+      "max_rss_kib": 15448,
+      "output": ""
+    }
+  },
+  "build": {
+    "status": 0,
+    "timed_out": false,
+    "wall_ns": 24150981,
+    "cpu_seconds": 0.002119,
+    "max_rss_kib": 15456,
+    "output": ""
+  },
+  "holdouts": [
+    {
+      "passed": true,
+      "status": 0,
+      "actual": "21180000995100002e4c0000ca420000bb710000856e00001a000000e84900007f0f0000194a0000d9030000c33400002f240000026e000096180000e30200004f6800005c480000d5190000fc5000005a0d000023530000d8160000bb6a0000d5180000736d00005d050000dc300000566f000088090000cd4f0000b9760000342000001962000098260000b56d0000d42a0000aa6400009c760000332800008c4700009221000031570000457e0000540800002d590000c01200004b3d0000",
+      "expected": "21180000995100002e4c0000ca420000bb710000856e00001a000000e84900007f0f0000194a0000d9030000c33400002f240000026e000096180000e30200004f6800005c480000d5190000fc5000005a0d000023530000d8160000bb6a0000d5180000736d00005d050000dc300000566f000088090000cd4f0000b9760000342000001962000098260000b56d0000d42a0000aa6400009c760000332800008c4700009221000031570000457e0000540800002d590000c01200004b3d0000",
+      "wall_ns": 5263222
+    },
+    {
+      "passed": true,
+      "status": 0,
+      "actual": "",
+      "expected": "",
+      "wall_ns": 4509246
+    },
+    {
+      "passed": true,
+      "status": 1,
+      "actual": "2118000099510000",
+      "expected": "2118000099510000",
+      "wall_ns": 4557270
+    }
+  ]
+}

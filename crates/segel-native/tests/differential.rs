@@ -890,6 +890,37 @@ fn unaligned_byte_words_agree_with_the_reference_and_trap_before_rhs() {
 }
 
 #[test]
+fn checked_absolute_value_preserves_signed_range_and_operand_order() {
+    for source in [
+        r#"
+            fn input(calls: &mut [i32]) -> i32 {
+                calls[0] += 1;
+                return -42;
+            }
+            fn main() -> i32 {
+                var calls = [0i32];
+                let magnitude = core::abs(input(&mut calls));
+                assert(calls[0] == 1);
+                assert(core::abs(0) == 0 && core::abs(42i64) == 42);
+                return magnitude;
+            }
+        "#,
+        "fn main() -> i32 = core::abs(-128i8) as i32;",
+        "fn main() -> i32 = core::abs(-9223372036854775808i64) as i32;",
+        "fn main() -> i32 = core::abs(1 / 0);",
+    ] {
+        compare(source);
+    }
+    assert_eq!(
+        segel_frontend::check("fn f(x: u32) -> u32 = core::abs(x);")
+            .err()
+            .unwrap()
+            .code,
+        "S0103"
+    );
+}
+
+#[test]
 fn ranged_borrows_preserve_window_boundaries_and_check_order() {
     compare(include_str!("../../../examples/buffer-window.sg"));
     compare(

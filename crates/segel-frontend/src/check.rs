@@ -1535,15 +1535,20 @@ impl<'f, 's> Body<'f, 's> {
                 };
                 self.array_length(name, span)?
             }
-            Ast::Call("pop_count", true, args) => {
+            Ast::Call(name @ ("pop_count" | "abs"), true, args) => {
                 let [input] = args.as_slice() else {
-                    return Err(error("S0105", span, "pop_count expects one operand"));
+                    return Err(error("S0105", span, format!("{name} expects one operand")));
                 };
                 let (input, ty) = self.expr(input, expected)?;
-                integer(ty, span)?;
+                let operator = if *name == "abs" {
+                    Unary::Abs
+                } else {
+                    Unary::PopCount
+                };
+                check_unary_type(operator, ty, span)?;
                 (
                     ExprKind::Unary {
-                        operator: Unary::PopCount,
+                        operator,
                         input: Box::new(input),
                     },
                     ty,
@@ -1568,9 +1573,7 @@ impl<'f, 's> Body<'f, 's> {
                         expected
                     },
                 )?;
-                if *operator != Unary::Not {
-                    integer(ty, span)?;
-                }
+                check_unary_type(*operator, ty, span)?;
                 (
                     ExprKind::Unary {
                         operator: *operator,
@@ -2134,6 +2137,14 @@ fn check_word_type(ty: Type, span: Span) -> Result<()> {
             "word access requires a fixed-width 16-, 32-, or 64-bit integer",
         )
     })
+}
+
+fn check_unary_type(operator: Unary, ty: Type, span: Span) -> Result<()> {
+    match operator {
+        Unary::Not => Ok(()),
+        Unary::Abs if !ty.signed() => Err(error("S0103", span, "abs requires a signed integer")),
+        _ => integer(ty, span).map(|_| ()),
+    }
 }
 
 fn literal(magnitude: u64, negative: bool, ty: Type, span: Span) -> Result<ExprKind> {

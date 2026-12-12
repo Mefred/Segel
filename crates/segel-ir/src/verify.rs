@@ -489,7 +489,7 @@ impl<'a> Verifier<'a> {
                         Unary::BitNot | Unary::PopCount => {
                             matches!(ty, Scalar(t) if t.width().is_some())
                         }
-                        Unary::Neg => false,
+                        Unary::Neg | Unary::Abs => false,
                     },
                     "invalid unary operation",
                 )?;

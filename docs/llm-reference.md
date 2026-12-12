@@ -219,6 +219,9 @@ saturating subtraction can return a negative value. To floor at zero
 when subtracting 500 from a known nonnegative `i32`, check
 `if (value < 500) { return 0; }` before `return value - 500;`.
 
+`core::abs(value)` returns the magnitude in the same signed integer
+type. It evaluates the operand once and traps at the signed minimum.
+
 ### Copyable structs
 
 ```segel

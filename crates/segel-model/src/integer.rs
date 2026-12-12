@@ -72,6 +72,14 @@ pub(crate) fn negate(value: Value, span: Span) -> Result<Value, Failure> {
     checked(-x.number(), x.ty, Trap::ArithmeticOverflow, span)
 }
 
+pub(crate) fn abs(value: Value, span: Span) -> Result<Value, Failure> {
+    let x = Integer::read(&value)?;
+    if !x.ty.signed() {
+        return Err(Failure::InvalidCore("abs requires a signed integer"));
+    }
+    checked(x.number().abs(), x.ty, Trap::ArithmeticOverflow, span)
+}
+
 pub(crate) fn cast(value: Value, ty: Type, mode: CastMode, span: Span) -> Result<Value, Failure> {
     let input = Integer::read(&value)?;
     let width = ty

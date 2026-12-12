@@ -130,7 +130,7 @@ pub fn unary(operator: Unary, ty: Type, bits: u64) -> u64 {
         Unary::Not => u64::from(bits == 0),
         Unary::BitNot => !bits & mask(ty),
         Unary::PopCount => u64::from(bits.count_ones()),
-        Unary::Neg => unreachable!("verified IR"),
+        Unary::Neg | Unary::Abs => unreachable!("verified IR"),
     }
 }
 

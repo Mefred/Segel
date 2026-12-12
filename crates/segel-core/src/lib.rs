@@ -110,6 +110,7 @@ impl Value {
 #[serde(rename_all = "snake_case")]
 pub enum Unary {
     Neg,
+    Abs,
     Not,
     BitNot,
     PopCount,

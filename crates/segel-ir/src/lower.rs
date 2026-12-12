@@ -555,9 +555,15 @@ impl<'a> Lower<'a> {
             ExprKind::Local { slot } => self.read_local(*slot),
             ExprKind::Unary { operator, input } => {
                 let input = self.expr(input)?;
-                if *operator == Unary::Neg {
+                if matches!(operator, Unary::Neg | Unary::Abs) {
                     let zero = self.constant(self.ty(input), 0);
-                    self.binary(Binary::Sub, zero, input, span)
+                    let negative = self.binary(Binary::Sub, zero, input, span);
+                    if *operator == Unary::Abs {
+                        let below_zero = self.raw_binary(Binary::Lt, input, zero);
+                        self.select(below_zero, negative, input)
+                    } else {
+                        negative
+                    }
                 } else {
                     self.unary(*operator, input)
                 }

@@ -479,7 +479,7 @@ impl Emitter<'_, '_> {
                     Unary::Not => self.builder.ins().icmp_imm_s(IntCC::Equal, value, 0),
                     Unary::BitNot => self.builder.ins().bnot(value),
                     Unary::PopCount => self.builder.ins().popcnt(value),
-                    Unary::Neg => unreachable!("verified IR"),
+                    Unary::Neg | Unary::Abs => unreachable!("verified IR"),
                 };
                 (dest, result)
             }

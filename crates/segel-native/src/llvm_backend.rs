@@ -732,7 +732,7 @@ impl Emitter<'_> {
                             "  %v{dest} = call {ty} @llvm.ctpop.{ty}({ty} %v{input})"
                         );
                     }
-                    Unary::Neg => unreachable!("verified IR"),
+                    Unary::Neg | Unary::Abs => unreachable!("verified IR"),
                 }
             }
             Inst::Binary {
