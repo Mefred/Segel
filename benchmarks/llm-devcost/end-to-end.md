@@ -62,17 +62,18 @@ hosted alias and run, with only one repetition per task so far.
 
 ### Resumed controlled checkpoint
 
-The frozen comparison has 15 of 20 balanced blocks. These totals include all
-60 matched trials. The checkpoint also retains three trials in the next
-block, excluded from this table because their block is incomplete.
-[Resumed checkpoint](results/glm-53-flash-project-maintenance-15-blocks.json)
+The frozen comparison has 17 of 20 balanced blocks. These totals include all
+68 matched trials. The extra timeouts and validation attempts are charged to
+their original lanes.
+[17-block checkpoint](results/glm-53-flash-project-maintenance-17-blocks.json) ·
+[15-block checkpoint](results/glm-53-flash-project-maintenance-15-blocks.json)
 
 | Workflow | Validated | Total elapsed | Elapsed per validated task |
 | --- | ---: | ---: | ---: |
-| Rust source | 12 / 15 | 644.12 s | 53.68 s |
-| Rust bodies | 10 / 15 | 713.28 s | 71.33 s |
-| Segel source | 13 / 15 | 731.91 s | 56.30 s |
-| Segel statements and persistent IR | 10 / 15 | 870.32 s | 87.03 s |
+| Rust source | 14 / 17 | 730.49 s | 52.18 s |
+| Rust bodies | 12 / 17 | 743.98 s | 62.00 s |
+| Segel source | 13 / 17 | 901.92 s | 69.38 s |
+| Segel statements and persistent IR | 11 / 17 | 986.20 s | 89.65 s |
 
 The added network-bias block exposed a specific repair failure.
 Structured Rust used signed `i32::saturating_sub(500)` to implement
