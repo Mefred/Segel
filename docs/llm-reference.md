@@ -220,9 +220,6 @@ prefix of caller storage. Process `batch.records` records before checking
 `batch.trailing` counts incomplete record bytes after that prefix.
 `width` must be nonzero and fit in the buffer.
 
-If a program needs any of these, document the limitation instead of forcing
-the example.
-
 ## 11. Validation
 
 ```sh

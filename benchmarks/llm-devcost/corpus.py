@@ -18,9 +18,9 @@ REPAIRS = {
         ("mutation", "S0104",
          "fn main() -> i32 { let n = 1; n += 2; return n; }",
          "fn main() -> i32 { var n = 1; n += 2; return n; }"),
-        ("condition", "S0002",
-         "fn main() -> i32 { if true { return 1; } return 0; }",
-         "fn main() -> i32 { if (true) { return 1; } return 0; }"),
+        ("non_boolean_condition", "S0102",
+         "fn main() -> i32 { let ready = 1; if ready { return 1; } return 0; }",
+         "fn main() -> i32 { let ready = 1; if ready != 0 { return 1; } return 0; }"),
         ("return_type", "S0102", "fn main() -> i32 { return false; }",
          "fn main() -> i32 { return 0; }"),
     ],
@@ -75,6 +75,16 @@ SYSTEM_REPAIRS = [
      'return (id & 255) as i32; }',
      'fn main() -> i32 { let bytes = b"AB"; let id = core::load_be::<u16>(bytes, 0); '
      'return (id & 255) as i32; }'),
+    ("integer_widening_with_shadowing", "S0102", 59,
+     "fn adjust(value: u16) -> i32 { let value: i16 = value; let value = value ^ 15; return value; } "
+     "fn main() -> i32 = adjust(52u16);",
+     "fn adjust(value: u16) -> i32 { let value: i32 = value; let value = value ^ 15; return value; } "
+     "fn main() -> i32 = adjust(52u16);"),
+    ("conditional_value_in_unconditional_loop", "S0102", 9,
+     "fn main() -> i32 { var n = 0; while true { n += 1; if n == 3 "
+     "{ return if n % 2 != 0 { 9 } else { false }; } } }",
+     "fn main() -> i32 { var n = 0; while true { n += 1; if n == 3 "
+     "{ return if n % 2 != 0 { 9 } else { 4 }; } } }"),
 ]
 
 
