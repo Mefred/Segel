@@ -1007,3 +1007,90 @@ fn observed_ir_calls_report_the_same_failures_in_cli_and_session() {
             .any(|block| { block["function"] == "outer" && block["visits"] == 1 })
     );
 }
+
+#[test]
+fn named_project_batch_accepts_checked_headers_and_rejects_partial_transactions() {
+    use serde_json::{Value, json};
+    use std::{
+        fs,
+        io::{BufRead, BufReader, Write},
+        process::Stdio,
+    };
+
+    let directory = tempfile::tempdir().unwrap();
+    let manifest = directory.path().join("demo.sgproject");
+    fs::write(&manifest, r#"{"format":1,"root":"app","modules":[{"name":"app","path":"app.sg"},{"name":"wire","path":"wire.sg"}]}"#).unwrap();
+    fs::write(directory.path().join("app.sg"),
+        "use wire::word;\npub fn decode(first: i32, second: i32) -> i32 = word(first, second);\nfn main() -> i32 = decode(1, 2);").unwrap();
+    fs::write(
+        directory.path().join("wire.sg"),
+        "pub fn word(first: i32, second: i32) -> i32 = first | (second << 8);",
+    )
+    .unwrap();
+
+    let mut child = Command::new(env!("CARGO_BIN_EXE_segel"))
+        .arg("session")
+        .arg(&manifest)
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .spawn()
+        .unwrap();
+    let mut input = child.stdin.take().unwrap();
+    let mut output = BufReader::new(child.stdout.take().unwrap());
+    let mut send = |request: Value| {
+        writeln!(input, "{request}").unwrap();
+        input.flush().unwrap();
+        let mut reply = String::new();
+        output.read_line(&mut reply).unwrap();
+        serde_json::from_str::<Value>(&reply).unwrap()
+    };
+    let test = |version, value| {
+        json!({"protocol":1,"op":"test_ir","version":version,"function":"app::main",
+        "cases":[{"expect":{"status":"return","value":{"type":"i32","value":value}}}]})
+    };
+    let change = |function, body| json!({"function":function,"body":body});
+    let edit = |version, bodies| json!({"protocol":1,"op":"replace_bodies","version":version,"bodies":bodies});
+    let word = change(
+        "wire::word",
+        "pub fn word(first: i32, second: i32) -> i32 { return (first << 8) | second; }",
+    );
+    let decode = change(
+        "app::decode",
+        "pub fn decode(first: i32, second: i32) -> i32 { let value = word(first, second); if (value < 500) { return 0; } return value - 500; }",
+    );
+
+    assert_eq!(send(test(1, 513))["passed"], true);
+    let invalid = send(edit(
+        1,
+        vec![word.clone(), change("app::decode", "= missing;")],
+    ));
+    assert_eq!(invalid["status"], "rejected");
+    assert_eq!(invalid["version"], 1);
+    assert_eq!(send(test(1, 513))["passed"], true);
+    let changed_header = change(
+        "wire::word",
+        "pub fn word(first: u32, second: i32) -> i32 = 4;",
+    );
+    assert_eq!(
+        send(edit(1, vec![changed_header, decode.clone()]))["code"],
+        "expected_named_body"
+    );
+    let appended = change("app::decode", "= 0; fn extra() -> i32 = 7;");
+    assert_eq!(
+        send(edit(1, vec![word.clone(), appended]))["code"],
+        "expected_single_body"
+    );
+    assert_eq!(send(test(1, 513))["passed"], true);
+
+    let batch = send(edit(1, vec![word.clone(), decode.clone()]));
+    assert_eq!(batch["version"], 2, "{batch}");
+    assert_eq!(batch["rechecked_functions"], 2);
+    assert_eq!(send(test(2, 0))["passed"], true);
+    assert_eq!(
+        send(edit(2, vec![word.clone(), decode.clone()]))["version"],
+        2
+    );
+    assert_eq!(send(edit(1, vec![word, decode]))["code"], "stale_version");
+    drop(input);
+    assert!(child.wait().unwrap().success());
+}

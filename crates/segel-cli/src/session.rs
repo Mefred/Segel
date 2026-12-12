@@ -6,7 +6,7 @@ use std::{
 };
 
 use segel_core::Span;
-use segel_frontend::{BodyCandidate, Diagnostic, MAX_SOURCE_BYTES, Module};
+use segel_frontend::{BodyCandidate, Diagnostic, MAX_SOURCE_BYTES, Module, Symbol};
 
 use crate::project::Project;
 use serde::Deserialize;
@@ -60,6 +60,10 @@ enum Command {
         function: String,
         body: String,
     },
+    ReplaceBodies {
+        version: u64,
+        bodies: Vec<NamedBody>,
+    },
     Context {
         version: u64,
         names: Vec<String>,
@@ -99,6 +103,12 @@ struct ProjectEdit {
     edit: Edit,
 }
 
+#[derive(Deserialize)]
+struct NamedBody {
+    function: String,
+    body: String,
+}
+
 #[derive(Default)]
 struct Session {
     version: u64,
@@ -132,6 +142,18 @@ impl Sources {
                 (Some(module), source, span)
             }
         }
+    }
+
+    fn function_text(&self, symbol: &Symbol) -> (Option<&str>, &str, &str, Span) {
+        let (module, source, span) = self.location(symbol.body_span);
+        let base = symbol.body_span.start - span.start;
+        let header = &source[(symbol.declaration_start - base) as usize..span.start as usize];
+        (
+            module,
+            header.trim_end(),
+            &source[span.start as usize..span.end as usize],
+            span,
+        )
     }
 
     fn diagnostic(&self, diagnostic: &Diagnostic) -> Value {
@@ -294,6 +316,7 @@ impl Session {
             | Command::Edit { version, .. }
             | Command::EditProject { version, .. }
             | Command::ReplaceBody { version, .. }
+            | Command::ReplaceBodies { version, .. }
             | Command::Context { version, .. }
             | Command::Find { version, .. }
             | Command::ProbeStreams { version, .. }
@@ -319,6 +342,7 @@ impl Session {
             Command::Edit { edits, .. } => self.edit(edits),
             Command::EditProject { edits, .. } => self.edit_project(edits),
             Command::ReplaceBody { function, body, .. } => self.replace_body(&function, &body),
+            Command::ReplaceBodies { bodies, .. } => self.replace_bodies(bodies),
             Command::Open { .. } => unreachable!(),
         }
     }
@@ -435,11 +459,7 @@ impl Session {
                 return reply;
             };
             let symbol = &symbols[found];
-            let (module, source, span) = document.sources.location(symbol.body_span);
-            let base = symbol.body_span.start - span.start;
-            let header =
-                source[(symbol.declaration_start - base) as usize..span.start as usize].trim_end();
-            let body = &source[span.start as usize..span.end as usize];
+            let (module, header, body, span) = document.sources.function_text(symbol);
             bytes += header.len() + if bodies { body.len() } else { 0 };
             if bytes > 64 * 1024 {
                 return self.error("context_too_large");
@@ -466,7 +486,7 @@ impl Session {
         let spans = edit_spans(&edits, 0);
         match edit_source(source, edits) {
             Ok(candidate) if candidate == *source => self.report(false),
-            Ok(candidate) => self.apply(Sources::Single(candidate), spans, None),
+            Ok(candidate) => self.apply(Sources::Single(candidate), spans, &[]),
             Err(code) => self.error(code),
         }
     }
@@ -511,7 +531,74 @@ impl Session {
             start: original.start,
             end: original.start + body.len() as u32,
         };
-        self.apply(sources, None, Some((index, span)))
+        self.apply(sources, None, &[(index, span)])
+    }
+
+    fn replace_bodies(&mut self, bodies: Vec<NamedBody>) -> Value {
+        let Some(document) = &self.document else {
+            return self.error("no_document");
+        };
+        if !matches!(document.sources, Sources::Project(_)) {
+            return self.error("no_project");
+        }
+        let Ok(module) = &document.checked else {
+            return self.report(false);
+        };
+        if bodies.len() > MAX_EDITS {
+            return self.error("too_many_edits");
+        }
+        let mut replacements = BTreeMap::new();
+        for NamedBody { function, body } in bodies {
+            let Some(index) = document.function_index(module, &function) else {
+                return self.error("unknown_function");
+            };
+            let symbol = &module.symbols()[index];
+            let (module_name, header, expected, span) = document.sources.function_text(symbol);
+            let Some(replacement) = named_body(header, &body) else {
+                let mut reply = self.error("expected_named_body");
+                reply["function"] = json!(function);
+                reply["hint"] = json!(
+                    "Supply a block, an expression body, or the exact checked declaration header followed by its body."
+                );
+                return reply;
+            };
+            if replacement.len() > MAX_SOURCE_BYTES {
+                return self.error("source_too_large");
+            }
+            let edit = ProjectEdit {
+                module: module_name.expect("project function has a module").into(),
+                edit: Edit {
+                    start: span.start as usize,
+                    end: span.end as usize,
+                    expected: expected.into(),
+                    replacement: replacement.into(),
+                },
+            };
+            if replacements
+                .insert(symbol.body_span.start, (index, symbol.body_span, edit))
+                .is_some()
+            {
+                return self.error("overlapping_edits");
+            }
+        }
+
+        let mut offset = 0;
+        let mut edits = Vec::with_capacity(replacements.len());
+        let mut named = Vec::with_capacity(replacements.len());
+        for (index, span, edit) in replacements.into_values() {
+            if edit.edit.expected == edit.edit.replacement {
+                continue;
+            }
+            let start = span
+                .start
+                .checked_add_signed(offset)
+                .expect("ordered body adjustments");
+            let end = start + edit.edit.replacement.len() as u32;
+            named.push((index, Span { start, end }));
+            offset += edit.edit.replacement.len() as i32 - edit.edit.expected.len() as i32;
+            edits.push(edit);
+        }
+        self.apply_project_edits(edits, &named)
     }
 
     fn test_ir(&self, batch: crate::ir::Batch) -> Value {
@@ -565,6 +652,10 @@ impl Session {
     }
 
     fn edit_project(&mut self, edits: Vec<ProjectEdit>) -> Value {
+        self.apply_project_edits(edits, &[])
+    }
+
+    fn apply_project_edits(&mut self, edits: Vec<ProjectEdit>, named: &[(usize, Span)]) -> Value {
         let Some(document) = &self.document else {
             return self.error("no_document");
         };
@@ -605,7 +696,7 @@ impl Session {
             }
         }
         if changed {
-            self.apply(Sources::Project(candidate), spans, None)
+            self.apply(Sources::Project(candidate), spans, named)
         } else {
             self.report(false)
         }
@@ -615,7 +706,7 @@ impl Session {
         &mut self,
         sources: Sources,
         spans: Option<Vec<(Span, i32)>>,
-        body: Option<(usize, Span)>,
+        named: &[(usize, Span)],
     ) -> Value {
         let Some(version) = self.version.checked_add(1) else {
             return self.error("version_exhausted");
@@ -627,23 +718,30 @@ impl Session {
         if sources.within_source_limit()
             && let Some(document) = &mut self.document
             && let Ok(module) = &mut document.checked
-            && let Some(candidates) = match body {
-                Some((index, span)) => {
-                    let start = module.symbols()[index].declaration_start;
-                    let (_, text, local) = sources.location(Span {
-                        start,
-                        end: span.end,
-                    });
-                    text.get(local.start as usize..local.end as usize)
-                        .map(|source| {
-                            vec![BodyCandidate {
-                                index,
-                                declaration_start: start,
-                                source,
-                            }]
+            && let Some(candidates) = if named.is_empty() {
+                spans.and_then(|spans| body_candidates(module, &sources, &spans))
+            } else {
+                let mut offset = 0i32;
+                named
+                    .iter()
+                    .map(|&(index, span)| {
+                        let symbol = &module.symbols()[index];
+                        let start = symbol.declaration_start.checked_add_signed(offset)?;
+                        offset =
+                            i32::try_from(i64::from(span.end) - i64::from(symbol.body_span.end))
+                                .ok()?;
+                        let (_, text, local) = sources.location(Span {
+                            start,
+                            end: span.end,
+                        });
+                        let source = text.get(local.start as usize..local.end as usize)?;
+                        (source.len() == (span.end - start) as usize).then_some(BodyCandidate {
+                            index,
+                            declaration_start: start,
+                            source,
                         })
-                }
-                None => spans.and_then(|spans| body_candidates(module, &sources, &spans)),
+                    })
+                    .collect::<Option<Vec<_>>>()
             }
         {
             match module.recheck_bodies(&candidates) {
@@ -675,12 +773,12 @@ impl Session {
         let checked = sources.check();
         let count = match &checked {
             Ok(module) => {
-                if let Some((index, span)) = body
-                    && module
+                if named.iter().any(|&(index, span)| {
+                    module
                         .symbols()
                         .get(index)
                         .is_none_or(|symbol| symbol.body_span != span)
-                {
+                }) {
                     return self.error("expected_single_body");
                 }
                 module.program().functions.len()
@@ -693,6 +791,12 @@ impl Session {
         reply["rechecked_functions"] = json!(count);
         reply
     }
+}
+
+fn named_body<'s>(header: &str, input: &'s str) -> Option<&'s str> {
+    let source = input.trim();
+    let body = source.strip_prefix(header).map_or(source, str::trim_start);
+    body.starts_with(['{', '=']).then_some(body)
 }
 
 fn edit_spans(edits: &[Edit], offset: u32) -> Option<Vec<(Span, i32)>> {

@@ -105,6 +105,34 @@ application has its own two-repetition checkpoint for the base-128
 format. Trusted controls validated both modes through the same
 independent stream oracle.
 
+In the first recorded autonomous maintenance block, both lanes timed out
+at 160 seconds. Both generated correct code for network bias, but the
+edit tools wrapped the returned declarations in a second function body.
+The Segel tool rejected two such edits and the Rust tool rejected three.
+Both agents spent additional model steps on the same transport error.
+[Raw autonomous block](results/glm-53-flash-project-agent-first-block.json)
+
+The named Segel transaction accepts an exact copy of the checked
+declaration header and replaces only the body. The screening harness
+accepts the corresponding form for Rust, including a repeated checked
+import. Replaying all five rejected edits independently against revision 1
+accepted all five. Each passed 16 visible cases, 48 held-out records,
+empty input, and a truncated stream after native compilation. These are
+replays of five responses from two trials of one task. Fresh paired trials
+are needed to estimate any effect on model reasoning, completion, or cost.
+[Replay harness](project_authoring.py) · [Raw replay](results/project-authoring-replay.json)
+
+OpenCode's Agent Client Protocol supports separate sessions inside a
+persistent process. The existing offline probe measured median cold
+initialization and session setup of 287 ms and 409 ms, respectively, and
+6 ms for a new session in an initialized process. This isolates startup,
+which is small relative to hosted development requests. In the autonomous
+trace, OpenCode exposes tool timestamps and usage for finished steps.
+Time to first provider token, provider queue time, and usage of the
+unfinished final step are unavailable in the captured CLI events.
+[OpenCode ACP documentation](https://opencode.ai/docs/cli/acp/) ·
+[Offline startup samples](results/opencode-2.5.1-acp-startup.json)
+
 The current harness runs independent changes starting at the same
 initial project state. A longitudinal comparison should keep the
 accepted native artifact and development state across changes, record
@@ -138,6 +166,16 @@ python3 benchmarks/llm-devcost/project_agent.py --scenario application --repeats
 
 To start a new checkpoint, use a fresh output path and omit `--resume`.
 Add `--controls-only` to verify a checkpoint's controls without inference.
+For a fresh authoring comparison, run the command below. It interleaves
+the frozen and named edit implementations in both languages. Reusing the
+same output path resumes completed trials with their original binaries.
+
+```sh
+python3 benchmarks/llm-devcost/project_authoring.py \
+  --baseline-segel /tmp/segel-showcase-compiler --segel target/release/segel \
+  --opencode "$(command -v opencode)" --out /tmp/segel-authoring-screen.json
+```
+
 Use `maintenance_summary.py REPORT.json` for balanced and all-recorded
 totals, observed token usage, tool actions, and local timings. Hosted
 timings include the CLI, with recorded tool time assigned to local work.

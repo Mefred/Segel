@@ -68,9 +68,11 @@ Each suite invokes one IR function by qualified name.
   identify the current revision and include the selected headers and bodies.
 - `edit` takes that revision and a list of changes. Use
   `{"function":"app::decode","body":"{ return low + high; }"}` for a body.
-  For declarations, pass the module, UTF-8 byte `start` and `end` offsets,
-  `expected` text and `replacement`. One transaction can combine either
-  form across modules. Failed checks leave the accepted revision intact.
+  A transaction of named edits accepts blocks, expression bodies, and
+  declarations that repeat the exact header from `context`. To change a
+  declaration header, pass the module, UTF-8 byte `start` and `end` offsets,
+  `expected` text and `replacement`. Transactions can span modules.
+  Failed checks leave the accepted revision intact.
 - `test` takes a revision and suite name. On failure it returns the failed
   case, input, expected value, and actual interpreter outcome.
 - `build` takes a revision and reports the published artifact size and

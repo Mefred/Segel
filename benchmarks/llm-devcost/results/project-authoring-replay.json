@@ -1,0 +1,731 @@
+{
+  "metadata": {
+    "tasks": [
+      "network_bias"
+    ],
+    "seed": 48157,
+    "repeats": 1,
+    "timeout": 160,
+    "model": "nvidia/z-ai/glm-5.3-flash",
+    "compiler_sha256": {
+      "frozen": "19f8bda74d4a76628dbdb5acdadc1fcb55f1c42f7321a64f931e737e1271758a",
+      "named": "136b7f60b6ea82f0c41cb077898155e690fb6ebb964880d1175f2d4b0e2044f8"
+    },
+    "rustc": "rustc 1.99.0 (b940084d7 2026-09-28)"
+  },
+  "source_trace_sha256": "a3a2fd66a4d4933030213b2ebac018c78b1d5b2ac74442f5aa62d84d2feee952",
+  "results": [
+    {
+      "task": "network_bias",
+      "lane": "segel-mcp",
+      "inputs": {
+        "revision": 1,
+        "wire": "pub fn word(first: i32, second: i32) -> i32 {\nreturn (first << 8) | second;\n}",
+        "app": "pub fn decode(first: i32, second: i32) -> i32 {\nlet value = word(first, second);\nif (value < 500) {\nreturn 0;\n}\nreturn value - 500;\n}"
+      },
+      "recorded_reply": {
+        "revision": 1,
+        "diagnostic": {
+          "code": "S0002",
+          "message": "expected a scalar expression",
+          "module": "app",
+          "span": {
+            "end": 67,
+            "start": 64
+          }
+        }
+      },
+      "frozen": {
+        "edit": {
+          "revision": 1,
+          "diagnostic": {
+            "code": "S0002",
+            "message": "expected a scalar expression",
+            "module": "app",
+            "span": {
+              "end": 67,
+              "start": 64
+            }
+          }
+        },
+        "trace": {
+          "context": {
+            "wall_ms": 1.027832,
+            "input_bytes": 93,
+            "output_bytes": 399,
+            "reply": {
+              "functions": [
+                {
+                  "body": "{\nreturn first | (second << 8);\n}",
+                  "body_span": {
+                    "end": 77,
+                    "start": 44
+                  },
+                  "header": "pub fn word(first: i32, second: i32) -> i32",
+                  "module": "wire",
+                  "name": "wire::word"
+                },
+                {
+                  "body": "{\nreturn word(first, second);\n}",
+                  "body_span": {
+                    "end": 93,
+                    "start": 62
+                  },
+                  "header": "pub fn decode(first: i32, second: i32) -> i32",
+                  "module": "app",
+                  "name": "app::decode"
+                }
+              ],
+              "protocol": 1,
+              "status": "ok",
+              "version": 1
+            }
+          },
+          "edit": {
+            "wall_ms": 0.08091,
+            "input_bytes": 492,
+            "output_bytes": 172,
+            "reply": {
+              "candidate_diagnostic": {
+                "code": "S0002",
+                "message": "expected a scalar expression",
+                "module": "app",
+                "span": {
+                  "end": 67,
+                  "start": 64
+                }
+              },
+              "protocol": 1,
+              "status": "rejected",
+              "version": 1
+            }
+          }
+        }
+      },
+      "named": {
+        "edit": {
+          "revision": 2,
+          "accepted": true
+        },
+        "trace": {
+          "edit": {
+            "wall_ms": 1.291675,
+            "input_bytes": 351,
+            "output_bytes": 78,
+            "reply": {
+              "protocol": 1,
+              "rechecked_functions": 2,
+              "status": "ok",
+              "valid": true,
+              "version": 2
+            }
+          },
+          "snapshot": {
+            "wall_ms": 0.064512,
+            "input_bytes": 51,
+            "output_bytes": 435,
+            "reply": {
+              "project": {
+                "modules": [
+                  {
+                    "name": "app",
+                    "source": "use wire::word;\npub fn decode(first: i32, second: i32) -> i32 {\nlet value = word(first, second);\nif (value < 500) {\nreturn 0;\n}\nreturn value - 500;\n}\n"
+                  },
+                  {
+                    "name": "root",
+                    "source": "fn main() -> i32 = 0;"
+                  },
+                  {
+                    "name": "wire",
+                    "source": "pub fn word(first: i32, second: i32) -> i32 {\nreturn (first << 8) | second;\n}\n"
+                  }
+                ],
+                "root": "root",
+                "streams": []
+              },
+              "protocol": 1,
+              "status": "ok",
+              "version": 2
+            }
+          },
+          "tests": [
+            {
+              "wall_ms": 0.196744,
+              "input_bytes": 1427,
+              "output_bytes": 82,
+              "reply": {
+                "failure": null,
+                "passed": true,
+                "protocol": 1,
+                "status": "ok",
+                "tested": 16,
+                "version": 2
+              }
+            },
+            {
+              "wall_ms": 0.075206,
+              "input_bytes": 1424,
+              "output_bytes": 82,
+              "reply": {
+                "failure": null,
+                "passed": true,
+                "protocol": 1,
+                "status": "ok",
+                "tested": 16,
+                "version": 2
+              }
+            }
+          ],
+          "build": {
+            "status": 0,
+            "timed_out": false,
+            "wall_ns": 27286847,
+            "cpu_seconds": 0.0026409999999999997,
+            "max_rss_kib": 20956,
+            "output": ""
+          }
+        },
+        "test": {
+          "revision": 2,
+          "passed": true
+        },
+        "build": {
+          "revision": 2,
+          "built": true
+        },
+        "holdouts": [
+          {
+            "passed": true,
+            "status": 0,
+            "actual": "47b2000051320000ad69000091bd00002c010000fe86000015b00000324100000718000065b60000841f0000fa400000f4a2000011040000df23000053b6000085600000a53e000027a100001e2700005c3500009cae0000531700006b8b000015ab00003c130000bdd7000014b60000333000007d790000a2a900006f9700001ecb00009baa00007c03000096de0000ffa90000554f000078f9000069a600003c970000a8bb0000cbb9000080310000e86f0000e6b100007253000047020000",
+            "expected": "47b2000051320000ad69000091bd00002c010000fe86000015b00000324100000718000065b60000841f0000fa400000f4a2000011040000df23000053b6000085600000a53e000027a100001e2700005c3500009cae0000531700006b8b000015ab00003c130000bdd7000014b60000333000007d790000a2a900006f9700001ecb00009baa00007c03000096de0000ffa90000554f000078f9000069a600003c970000a8bb0000cbb9000080310000e86f0000e6b100007253000047020000",
+            "wall_ns": 5836818
+          },
+          {
+            "passed": true,
+            "status": 0,
+            "actual": "",
+            "expected": "",
+            "wall_ns": 5205241
+          },
+          {
+            "passed": true,
+            "status": 1,
+            "actual": "47b2000051320000",
+            "expected": "47b2000051320000",
+            "wall_ns": 5344035
+          }
+        ]
+      }
+    },
+    {
+      "task": "network_bias",
+      "lane": "segel-mcp",
+      "inputs": {
+        "revision": 1,
+        "wire": "pub fn word(first: i32, second: i32) -> i32 {\nreturn (first << 8) | second;\n}",
+        "app": "pub fn decode(first: i32, second: i32) -> i32 {\nif (word(first, second) < 500) {\nreturn 0;\n}\nreturn word(first, second) - 500;\n}"
+      },
+      "recorded_reply": {
+        "revision": 1,
+        "diagnostic": {
+          "code": "S0002",
+          "message": "expected a scalar expression",
+          "module": "app",
+          "span": {
+            "end": 67,
+            "start": 64
+          }
+        }
+      },
+      "frozen": {
+        "edit": {
+          "revision": 1,
+          "diagnostic": {
+            "code": "S0002",
+            "message": "expected a scalar expression",
+            "module": "app",
+            "span": {
+              "end": 67,
+              "start": 64
+            }
+          }
+        },
+        "trace": {
+          "context": {
+            "wall_ms": 0.848475,
+            "input_bytes": 93,
+            "output_bytes": 399,
+            "reply": {
+              "functions": [
+                {
+                  "body": "{\nreturn first | (second << 8);\n}",
+                  "body_span": {
+                    "end": 77,
+                    "start": 44
+                  },
+                  "header": "pub fn word(first: i32, second: i32) -> i32",
+                  "module": "wire",
+                  "name": "wire::word"
+                },
+                {
+                  "body": "{\nreturn word(first, second);\n}",
+                  "body_span": {
+                    "end": 93,
+                    "start": 62
+                  },
+                  "header": "pub fn decode(first: i32, second: i32) -> i32",
+                  "module": "app",
+                  "name": "app::decode"
+                }
+              ],
+              "protocol": 1,
+              "status": "ok",
+              "version": 1
+            }
+          },
+          "edit": {
+            "wall_ms": 0.07691,
+            "input_bytes": 486,
+            "output_bytes": 172,
+            "reply": {
+              "candidate_diagnostic": {
+                "code": "S0002",
+                "message": "expected a scalar expression",
+                "module": "app",
+                "span": {
+                  "end": 67,
+                  "start": 64
+                }
+              },
+              "protocol": 1,
+              "status": "rejected",
+              "version": 1
+            }
+          }
+        }
+      },
+      "named": {
+        "edit": {
+          "revision": 2,
+          "accepted": true
+        },
+        "trace": {
+          "edit": {
+            "wall_ms": 1.367685,
+            "input_bytes": 345,
+            "output_bytes": 78,
+            "reply": {
+              "protocol": 1,
+              "rechecked_functions": 2,
+              "status": "ok",
+              "valid": true,
+              "version": 2
+            }
+          },
+          "snapshot": {
+            "wall_ms": 0.045473,
+            "input_bytes": 51,
+            "output_bytes": 429,
+            "reply": {
+              "project": {
+                "modules": [
+                  {
+                    "name": "app",
+                    "source": "use wire::word;\npub fn decode(first: i32, second: i32) -> i32 {\nif (word(first, second) < 500) {\nreturn 0;\n}\nreturn word(first, second) - 500;\n}\n"
+                  },
+                  {
+                    "name": "root",
+                    "source": "fn main() -> i32 = 0;"
+                  },
+                  {
+                    "name": "wire",
+                    "source": "pub fn word(first: i32, second: i32) -> i32 {\nreturn (first << 8) | second;\n}\n"
+                  }
+                ],
+                "root": "root",
+                "streams": []
+              },
+              "protocol": 1,
+              "status": "ok",
+              "version": 2
+            }
+          },
+          "tests": [
+            {
+              "wall_ms": 0.172114,
+              "input_bytes": 1427,
+              "output_bytes": 82,
+              "reply": {
+                "failure": null,
+                "passed": true,
+                "protocol": 1,
+                "status": "ok",
+                "tested": 16,
+                "version": 2
+              }
+            },
+            {
+              "wall_ms": 0.092968,
+              "input_bytes": 1424,
+              "output_bytes": 82,
+              "reply": {
+                "failure": null,
+                "passed": true,
+                "protocol": 1,
+                "status": "ok",
+                "tested": 16,
+                "version": 2
+              }
+            }
+          ],
+          "build": {
+            "status": 0,
+            "timed_out": false,
+            "wall_ns": 26496302,
+            "cpu_seconds": 0.0017239999999999998,
+            "max_rss_kib": 20960,
+            "output": ""
+          }
+        },
+        "test": {
+          "revision": 2,
+          "passed": true
+        },
+        "build": {
+          "revision": 2,
+          "built": true
+        },
+        "holdouts": [
+          {
+            "passed": true,
+            "status": 0,
+            "actual": "47b2000051320000ad69000091bd00002c010000fe86000015b00000324100000718000065b60000841f0000fa400000f4a2000011040000df23000053b6000085600000a53e000027a100001e2700005c3500009cae0000531700006b8b000015ab00003c130000bdd7000014b60000333000007d790000a2a900006f9700001ecb00009baa00007c03000096de0000ffa90000554f000078f9000069a600003c970000a8bb0000cbb9000080310000e86f0000e6b100007253000047020000",
+            "expected": "47b2000051320000ad69000091bd00002c010000fe86000015b00000324100000718000065b60000841f0000fa400000f4a2000011040000df23000053b6000085600000a53e000027a100001e2700005c3500009cae0000531700006b8b000015ab00003c130000bdd7000014b60000333000007d790000a2a900006f9700001ecb00009baa00007c03000096de0000ffa90000554f000078f9000069a600003c970000a8bb0000cbb9000080310000e86f0000e6b100007253000047020000",
+            "wall_ns": 9960919
+          },
+          {
+            "passed": true,
+            "status": 0,
+            "actual": "",
+            "expected": "",
+            "wall_ns": 5556027
+          },
+          {
+            "passed": true,
+            "status": 1,
+            "actual": "47b2000051320000",
+            "expected": "47b2000051320000",
+            "wall_ns": 4844941
+          }
+        ]
+      }
+    },
+    {
+      "task": "network_bias",
+      "lane": "rust-tools",
+      "inputs": {
+        "revision": 1,
+        "wire": "pub fn word(first: i32, second: i32) -> i32 {\n    (first << 8) | second\n}\n",
+        "app": "use crate::wire::word;\npub fn decode(first: i32, second: i32) -> i32 {\n    let value = word(first, second);\n    (value - 500).max(0)\n}\n"
+      },
+      "recorded_reply": {
+        "revision": 1,
+        "diagnostic": "warning: unused import: `crate::wire::word`\n --> app.rs:1:5\n  |\n1 | use crate::wire::word;\n  |     ^^^^^^^^^^^^^^^^^\n  |\n  = note: `#[warn(unused_imports)]` (part of `#[warn(unused)]`) on by default\n\nerror[E0308]: mismatched types\n --> app.rs:2:43\n  |\n2 | pub fn decode(first: i32, second: i32) -> i32 {\n  |        ------                             ^^^ expected `i32`, found `()`\n  |        |\n  |        implicitly returns `()` as its body has no tail or `return` expression\n  |\nnote: consider returning one of these bindings\n --> app.rs:2:15\n  |\n2 | pub fn decode(first: i32, second: i32) -> i32 {\n"
+      },
+      "frozen": {
+        "edit": {
+          "revision": 1,
+          "diagnostic": "warning: unused import: `crate::wire::word`\n --> app.rs:1:5\n  |\n1 | use crate::wire::word;\n  |     ^^^^^^^^^^^^^^^^^\n  |\n  = note: `#[warn(unused_imports)]` (part of `#[warn(unused)]`) on by default\n\nerror[E0308]: mismatched types\n --> app.rs:2:43\n  |\n2 | pub fn decode(first: i32, second: i32) -> i32 {\n  |        ------                             ^^^ expected `i32`, found `()`\n  |        |\n  |        implicitly returns `()` as its body has no tail or `return` expression\n  |\nnote: consider returning one of these bindings\n --> app.rs:2:15\n  |\n2 | pub fn decode(first: i32, second: i32) -> i32 {\n"
+        },
+        "trace": {
+          "check": {
+            "status": 1,
+            "timed_out": false,
+            "wall_ns": 24419937,
+            "cpu_seconds": 0.002032,
+            "max_rss_kib": 20996,
+            "output": "warning: unused import: `crate::wire::word`\n --> app.rs:1:5\n  |\n1 | use crate::wire::word;\n  |     ^^^^^^^^^^^^^^^^^\n  |\n  = note: `#[warn(unused_imports)]` (part of `#[warn(unused)]`) on by default\n\nerror[E0308]: mismatched types\n --> app.rs:2:43\n  |\n2 | pub fn decode(first: i32, second: i32) -> i32 {\n  |        ------                             ^^^ expected `i32`, found `()`\n  |        |\n  |        implicitly returns `()` as its body has no tail or `return` expression\n  |\nnote: consider returning one of these bindings\n --> app.rs:2:15\n  |\n2 | pub fn decode(first: i32, second: i32) -> i32 {\n  |               ^^^^^       ^^^^^^\n\nerror[E0308]: mismatched types\n --> wire.rs:1:41\n  |\n1 | pub fn word(first: i32, second: i32) -> i32 {\n  |        ----                             ^^^ expected `i32`, found `()`\n  |        |\n  |        implicitly returns `()` as its body has no tail or `return` expression\n  |\nnote: consider returning one of these bindings\n --> wire.rs:1:13\n  |\n1 | pub fn word(first: i32, second: i32) -> i32 {\n  |             ^^^^^       ^^^^^^\n\nerror: aborting due to 2 previous errors; 1 warning emitted\n\nFor more information about this error, try `rustc --explain E0308`.\n"
+          }
+        }
+      },
+      "named": {
+        "edit": {
+          "revision": 2,
+          "accepted": true
+        },
+        "trace": {
+          "check": {
+            "status": 0,
+            "timed_out": false,
+            "wall_ns": 28250206,
+            "cpu_seconds": 0.0015329999999999999,
+            "max_rss_kib": 21156,
+            "output": ""
+          },
+          "tests": {
+            "build": {
+              "status": 0,
+              "timed_out": false,
+              "wall_ns": 55842059,
+              "cpu_seconds": 0.0022299999999999998,
+              "max_rss_kib": 21004,
+              "output": ""
+            },
+            "validate": {
+              "status": 0,
+              "timed_out": false,
+              "wall_ns": 5765148,
+              "cpu_seconds": 0.002319,
+              "max_rss_kib": 21004,
+              "output": ""
+            }
+          },
+          "build": {
+            "status": 0,
+            "timed_out": false,
+            "wall_ns": 78729329,
+            "cpu_seconds": 0.0028859999999999997,
+            "max_rss_kib": 21004,
+            "output": ""
+          }
+        },
+        "test": {
+          "revision": 2,
+          "passed": true
+        },
+        "build": {
+          "revision": 2,
+          "built": true
+        },
+        "holdouts": [
+          {
+            "passed": true,
+            "status": 0,
+            "actual": "47b2000051320000ad69000091bd00002c010000fe86000015b00000324100000718000065b60000841f0000fa400000f4a2000011040000df23000053b6000085600000a53e000027a100001e2700005c3500009cae0000531700006b8b000015ab00003c130000bdd7000014b60000333000007d790000a2a900006f9700001ecb00009baa00007c03000096de0000ffa90000554f000078f9000069a600003c970000a8bb0000cbb9000080310000e86f0000e6b100007253000047020000",
+            "expected": "47b2000051320000ad69000091bd00002c010000fe86000015b00000324100000718000065b60000841f0000fa400000f4a2000011040000df23000053b6000085600000a53e000027a100001e2700005c3500009cae0000531700006b8b000015ab00003c130000bdd7000014b60000333000007d790000a2a900006f9700001ecb00009baa00007c03000096de0000ffa90000554f000078f9000069a600003c970000a8bb0000cbb9000080310000e86f0000e6b100007253000047020000",
+            "wall_ns": 5472638
+          },
+          {
+            "passed": true,
+            "status": 0,
+            "actual": "",
+            "expected": "",
+            "wall_ns": 5146832
+          },
+          {
+            "passed": true,
+            "status": 1,
+            "actual": "47b2000051320000",
+            "expected": "47b2000051320000",
+            "wall_ns": 4810016
+          }
+        ]
+      }
+    },
+    {
+      "task": "network_bias",
+      "lane": "rust-tools",
+      "inputs": {
+        "revision": 1,
+        "wire": "pub fn word(first: i32, second: i32) -> i32 {\n    (first << 8) | second\n}\n",
+        "app": "use crate::wire::word;\npub fn decode(first: i32, second: i32) -> i32 {\n    (word(first, second) - 500).max(0)\n}\n"
+      },
+      "recorded_reply": {
+        "revision": 1,
+        "diagnostic": "warning: unused import: `crate::wire::word`\n --> app.rs:1:5\n  |\n1 | use crate::wire::word;\n  |     ^^^^^^^^^^^^^^^^^\n  |\n  = note: `#[warn(unused_imports)]` (part of `#[warn(unused)]`) on by default\n\nerror[E0308]: mismatched types\n --> app.rs:2:43\n  |\n2 | pub fn decode(first: i32, second: i32) -> i32 {\n  |        ------                             ^^^ expected `i32`, found `()`\n  |        |\n  |        implicitly returns `()` as its body has no tail or `return` expression\n  |\nnote: consider returning one of these bindings\n --> app.rs:2:15\n  |\n2 | pub fn decode(first: i32, second: i32) -> i32 {\n"
+      },
+      "frozen": {
+        "edit": {
+          "revision": 1,
+          "diagnostic": "warning: unused import: `crate::wire::word`\n --> app.rs:1:5\n  |\n1 | use crate::wire::word;\n  |     ^^^^^^^^^^^^^^^^^\n  |\n  = note: `#[warn(unused_imports)]` (part of `#[warn(unused)]`) on by default\n\nerror[E0308]: mismatched types\n --> app.rs:2:43\n  |\n2 | pub fn decode(first: i32, second: i32) -> i32 {\n  |        ------                             ^^^ expected `i32`, found `()`\n  |        |\n  |        implicitly returns `()` as its body has no tail or `return` expression\n  |\nnote: consider returning one of these bindings\n --> app.rs:2:15\n  |\n2 | pub fn decode(first: i32, second: i32) -> i32 {\n"
+        },
+        "trace": {
+          "check": {
+            "status": 1,
+            "timed_out": false,
+            "wall_ns": 26510080,
+            "cpu_seconds": 0.001805,
+            "max_rss_kib": 21008,
+            "output": "warning: unused import: `crate::wire::word`\n --> app.rs:1:5\n  |\n1 | use crate::wire::word;\n  |     ^^^^^^^^^^^^^^^^^\n  |\n  = note: `#[warn(unused_imports)]` (part of `#[warn(unused)]`) on by default\n\nerror[E0308]: mismatched types\n --> app.rs:2:43\n  |\n2 | pub fn decode(first: i32, second: i32) -> i32 {\n  |        ------                             ^^^ expected `i32`, found `()`\n  |        |\n  |        implicitly returns `()` as its body has no tail or `return` expression\n  |\nnote: consider returning one of these bindings\n --> app.rs:2:15\n  |\n2 | pub fn decode(first: i32, second: i32) -> i32 {\n  |               ^^^^^       ^^^^^^\n\nerror[E0308]: mismatched types\n --> wire.rs:1:41\n  |\n1 | pub fn word(first: i32, second: i32) -> i32 {\n  |        ----                             ^^^ expected `i32`, found `()`\n  |        |\n  |        implicitly returns `()` as its body has no tail or `return` expression\n  |\nnote: consider returning one of these bindings\n --> wire.rs:1:13\n  |\n1 | pub fn word(first: i32, second: i32) -> i32 {\n  |             ^^^^^       ^^^^^^\n\nerror: aborting due to 2 previous errors; 1 warning emitted\n\nFor more information about this error, try `rustc --explain E0308`.\n"
+          }
+        }
+      },
+      "named": {
+        "edit": {
+          "revision": 2,
+          "accepted": true
+        },
+        "trace": {
+          "check": {
+            "status": 0,
+            "timed_out": false,
+            "wall_ns": 25036478,
+            "cpu_seconds": 0.002081,
+            "max_rss_kib": 21012,
+            "output": ""
+          },
+          "tests": {
+            "build": {
+              "status": 0,
+              "timed_out": false,
+              "wall_ns": 59139232,
+              "cpu_seconds": 0.0036049999999999997,
+              "max_rss_kib": 21012,
+              "output": ""
+            },
+            "validate": {
+              "status": 0,
+              "timed_out": false,
+              "wall_ns": 5919294,
+              "cpu_seconds": 0.0024519999999999998,
+              "max_rss_kib": 21012,
+              "output": ""
+            }
+          },
+          "build": {
+            "status": 0,
+            "timed_out": false,
+            "wall_ns": 73688202,
+            "cpu_seconds": 0.001483,
+            "max_rss_kib": 20980,
+            "output": ""
+          }
+        },
+        "test": {
+          "revision": 2,
+          "passed": true
+        },
+        "build": {
+          "revision": 2,
+          "built": true
+        },
+        "holdouts": [
+          {
+            "passed": true,
+            "status": 0,
+            "actual": "47b2000051320000ad69000091bd00002c010000fe86000015b00000324100000718000065b60000841f0000fa400000f4a2000011040000df23000053b6000085600000a53e000027a100001e2700005c3500009cae0000531700006b8b000015ab00003c130000bdd7000014b60000333000007d790000a2a900006f9700001ecb00009baa00007c03000096de0000ffa90000554f000078f9000069a600003c970000a8bb0000cbb9000080310000e86f0000e6b100007253000047020000",
+            "expected": "47b2000051320000ad69000091bd00002c010000fe86000015b00000324100000718000065b60000841f0000fa400000f4a2000011040000df23000053b6000085600000a53e000027a100001e2700005c3500009cae0000531700006b8b000015ab00003c130000bdd7000014b60000333000007d790000a2a900006f9700001ecb00009baa00007c03000096de0000ffa90000554f000078f9000069a600003c970000a8bb0000cbb9000080310000e86f0000e6b100007253000047020000",
+            "wall_ns": 9134589
+          },
+          {
+            "passed": true,
+            "status": 0,
+            "actual": "",
+            "expected": "",
+            "wall_ns": 4542889
+          },
+          {
+            "passed": true,
+            "status": 1,
+            "actual": "47b2000051320000",
+            "expected": "47b2000051320000",
+            "wall_ns": 4892108
+          }
+        ]
+      }
+    },
+    {
+      "task": "network_bias",
+      "lane": "rust-tools",
+      "inputs": {
+        "revision": 1,
+        "wire": "pub fn word(first: i32, second: i32) -> i32 {\n(first << 8) | second\n}\n",
+        "app": "use crate::wire::word;\npub fn decode(first: i32, second: i32) -> i32 {\n(word(first, second) - 500).max(0)\n}\n"
+      },
+      "recorded_reply": {
+        "revision": 1,
+        "diagnostic": "warning: unused import: `crate::wire::word`\n --> app.rs:1:5\n  |\n1 | use crate::wire::word;\n  |     ^^^^^^^^^^^^^^^^^\n  |\n  = note: `#[warn(unused_imports)]` (part of `#[warn(unused)]`) on by default\n\nerror[E0308]: mismatched types\n --> app.rs:2:43\n  |\n2 | pub fn decode(first: i32, second: i32) -> i32 {\n  |        ------                             ^^^ expected `i32`, found `()`\n  |        |\n  |        implicitly returns `()` as its body has no tail or `return` expression\n  |\nnote: consider returning one of these bindings\n --> app.rs:2:15\n  |\n2 | pub fn decode(first: i32, second: i32) -> i32 {\n"
+      },
+      "frozen": {
+        "edit": {
+          "revision": 1,
+          "diagnostic": "warning: unused import: `crate::wire::word`\n --> app.rs:1:5\n  |\n1 | use crate::wire::word;\n  |     ^^^^^^^^^^^^^^^^^\n  |\n  = note: `#[warn(unused_imports)]` (part of `#[warn(unused)]`) on by default\n\nerror[E0308]: mismatched types\n --> app.rs:2:43\n  |\n2 | pub fn decode(first: i32, second: i32) -> i32 {\n  |        ------                             ^^^ expected `i32`, found `()`\n  |        |\n  |        implicitly returns `()` as its body has no tail or `return` expression\n  |\nnote: consider returning one of these bindings\n --> app.rs:2:15\n  |\n2 | pub fn decode(first: i32, second: i32) -> i32 {\n"
+        },
+        "trace": {
+          "check": {
+            "status": 1,
+            "timed_out": false,
+            "wall_ns": 26196904,
+            "cpu_seconds": 0.002211,
+            "max_rss_kib": 21012,
+            "output": "warning: unused import: `crate::wire::word`\n --> app.rs:1:5\n  |\n1 | use crate::wire::word;\n  |     ^^^^^^^^^^^^^^^^^\n  |\n  = note: `#[warn(unused_imports)]` (part of `#[warn(unused)]`) on by default\n\nerror[E0308]: mismatched types\n --> app.rs:2:43\n  |\n2 | pub fn decode(first: i32, second: i32) -> i32 {\n  |        ------                             ^^^ expected `i32`, found `()`\n  |        |\n  |        implicitly returns `()` as its body has no tail or `return` expression\n  |\nnote: consider returning one of these bindings\n --> app.rs:2:15\n  |\n2 | pub fn decode(first: i32, second: i32) -> i32 {\n  |               ^^^^^       ^^^^^^\n\nerror[E0308]: mismatched types\n --> wire.rs:1:41\n  |\n1 | pub fn word(first: i32, second: i32) -> i32 {\n  |        ----                             ^^^ expected `i32`, found `()`\n  |        |\n  |        implicitly returns `()` as its body has no tail or `return` expression\n  |\nnote: consider returning one of these bindings\n --> wire.rs:1:13\n  |\n1 | pub fn word(first: i32, second: i32) -> i32 {\n  |             ^^^^^       ^^^^^^\n\nerror: aborting due to 2 previous errors; 1 warning emitted\n\nFor more information about this error, try `rustc --explain E0308`.\n"
+          }
+        }
+      },
+      "named": {
+        "edit": {
+          "revision": 2,
+          "accepted": true
+        },
+        "trace": {
+          "check": {
+            "status": 0,
+            "timed_out": false,
+            "wall_ns": 26995941,
+            "cpu_seconds": 0.0024319999999999997,
+            "max_rss_kib": 21012,
+            "output": ""
+          },
+          "tests": {
+            "build": {
+              "status": 0,
+              "timed_out": false,
+              "wall_ns": 59949973,
+              "cpu_seconds": 0.0025069999999999997,
+              "max_rss_kib": 20924,
+              "output": ""
+            },
+            "validate": {
+              "status": 0,
+              "timed_out": false,
+              "wall_ns": 5903642,
+              "cpu_seconds": 0.002476,
+              "max_rss_kib": 21020,
+              "output": ""
+            }
+          },
+          "build": {
+            "status": 0,
+            "timed_out": false,
+            "wall_ns": 73814714,
+            "cpu_seconds": 0.001766,
+            "max_rss_kib": 21020,
+            "output": ""
+          }
+        },
+        "test": {
+          "revision": 2,
+          "passed": true
+        },
+        "build": {
+          "revision": 2,
+          "built": true
+        },
+        "holdouts": [
+          {
+            "passed": true,
+            "status": 0,
+            "actual": "47b2000051320000ad69000091bd00002c010000fe86000015b00000324100000718000065b60000841f0000fa400000f4a2000011040000df23000053b6000085600000a53e000027a100001e2700005c3500009cae0000531700006b8b000015ab00003c130000bdd7000014b60000333000007d790000a2a900006f9700001ecb00009baa00007c03000096de0000ffa90000554f000078f9000069a600003c970000a8bb0000cbb9000080310000e86f0000e6b100007253000047020000",
+            "expected": "47b2000051320000ad69000091bd00002c010000fe86000015b00000324100000718000065b60000841f0000fa400000f4a2000011040000df23000053b6000085600000a53e000027a100001e2700005c3500009cae0000531700006b8b000015ab00003c130000bdd7000014b60000333000007d790000a2a900006f9700001ecb00009baa00007c03000096de0000ffa90000554f000078f9000069a600003c970000a8bb0000cbb9000080310000e86f0000e6b100007253000047020000",
+            "wall_ns": 5054700
+          },
+          {
+            "passed": true,
+            "status": 0,
+            "actual": "",
+            "expected": "",
+            "wall_ns": 4396642
+          },
+          {
+            "passed": true,
+            "status": 1,
+            "actual": "47b2000051320000",
+            "expected": "47b2000051320000",
+            "wall_ns": 4592289
+          }
+        ]
+      }
+    }
+  ]
+}

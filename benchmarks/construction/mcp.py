@@ -42,7 +42,8 @@ PROJECT_TOOLS = [
     tool("context", "Get the revision and selected named function headers and bodies. "
          "An empty list discovers up to 32 function names.", names=array(STRING, 32)),
     tool("edit", "Atomically replace named bodies or patch module-local UTF-8 byte ranges. "
-         "Every patch must include the exact previous text.",
+         "A named body can include the exact checked declaration header. "
+         "Every byte patch must include the exact previous text.",
          revision=REVISION, changes=array({"oneOf": [BODY, PATCH]}, 16)),
     tool("test", "Run the visible interpreter suite and report the first mismatch.",
          revision=REVISION, suite=STRING),
@@ -172,8 +173,8 @@ class Project:
                 patches.append(change)
             else:
                 raise ValueError("each change must be a named body or a module byte patch")
-        if len(bodies) == 1 and not patches:
-            return self.send("replace_body", **bodies[0])
+        if not patches:
+            return self.send("replace_bodies", bodies=bodies)
         if bodies:
             context = self.send("context", names=[item["function"] for item in bodies], bodies=True)
             if context["status"] != "ok":
