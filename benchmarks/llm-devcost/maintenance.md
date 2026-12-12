@@ -91,22 +91,7 @@ model settings and prompts are part of the measurement. The hosted
 comparison and the scripted validation comparison measure different
 costs.
 
-### First hosted pairs
-
-The first two paired tasks produced these results, including one recorded
-85-second timeout in the Segel statement lane.
-
-| Workflow | Validated | Total development time |
-| --- | ---: | ---: |
-| Rust source | 2 / 2 | 114.89 s |
-| Structured Rust bodies | 2 / 2 | 71.95 s |
-| Segel source | 2 / 2 | 126.39 s |
-| Segel statements and persistent IR | 1 / 2 | 141.81 s |
-
-These two pairs leave the total hosted development advantage unproven.
-The model reported no usage for the timed-out request. The same schedule
-continues from the live checkpoint.
-[First two pairs and provider logs](results/glm-53-flash-project-maintenance-first-pairs.json)
+[Balanced hosted results and the autonomous runner](end-to-end.md)
 
 ## Native execution
 

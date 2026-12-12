@@ -1,0 +1,1493 @@
+{
+  "platform": "Linux-7.2.11-arch1-1-x86_64-with-glibc2.44",
+  "cpu": 8,
+  "iterations": 1000000,
+  "compiler_sha256": "19f8bda74d4a76628dbdb5acdadc1fcb55f1c42f7321a64f931e737e1271758a",
+  "lanes": {
+    "rust": [],
+    "shared": [
+      "--shared-ir"
+    ],
+    "island": [
+      "--llvm-island=app::decode"
+    ],
+    "llvm": [
+      "--backend=llvm"
+    ]
+  },
+  "rustc": "rustc 1.99.0 (b940084d7 2026-09-28)",
+  "clang": "clang version 23.1.3",
+  "tasks": {
+    "network_bias/0": {
+      "checksum": 874017915,
+      "candidates": {
+        "rust-body": {
+          "build": {
+            "status": 0,
+            "timed_out": false,
+            "wall_ns": 83606434,
+            "cpu_seconds": 0.0025069999999999997,
+            "max_rss_kib": 17812,
+            "output": ""
+          },
+          "bytes": 4530152,
+          "sha256": "ae5e27faaa3f4197a4676502989b29e95522b3f061d4174b79c6432cc6597f19",
+          "development_validated": true,
+          "warmup": {
+            "passed": true,
+            "status": 0,
+            "wall_ns": 3532417,
+            "sandbox_wall_ns": 50646480
+          },
+          "rss_probe": {
+            "status": 0,
+            "timed_out": false,
+            "wall_ns": 9922631,
+            "cpu_seconds": 0.0022649999999999997,
+            "max_rss_kib": 21960,
+            "output": "2076\n"
+          },
+          "executable_peak_kib": 2076
+        },
+        "segel-source": {
+          "build": {
+            "status": 0,
+            "timed_out": false,
+            "wall_ns": 18985516,
+            "cpu_seconds": 0.0018139999999999999,
+            "max_rss_kib": 21960,
+            "output": ""
+          },
+          "bytes": 5504,
+          "sha256": "363a68c7d1cbc0d4c0d07aae96d3e75b840a49e279918475b3ed7998c9ac8604",
+          "development_validated": true,
+          "warmup": {
+            "passed": true,
+            "status": 0,
+            "wall_ns": 3747459,
+            "sandbox_wall_ns": 47474682
+          },
+          "rss_probe": {
+            "status": 0,
+            "timed_out": false,
+            "wall_ns": 10850086,
+            "cpu_seconds": 0.002293,
+            "max_rss_kib": 21964,
+            "output": "8\n"
+          },
+          "executable_peak_kib": 8
+        },
+        "segel-statements": {
+          "development_validated": false
+        },
+        "rust-source": {
+          "build": {
+            "status": 0,
+            "timed_out": false,
+            "wall_ns": 82462282,
+            "cpu_seconds": 0.002813,
+            "max_rss_kib": 21964,
+            "output": ""
+          },
+          "bytes": 4530152,
+          "sha256": "ae5e27faaa3f4197a4676502989b29e95522b3f061d4174b79c6432cc6597f19",
+          "development_validated": true,
+          "warmup": {
+            "passed": true,
+            "status": 0,
+            "wall_ns": 3079642,
+            "sandbox_wall_ns": 45611782
+          },
+          "rss_probe": {
+            "status": 0,
+            "timed_out": false,
+            "wall_ns": 11015866,
+            "cpu_seconds": 0.003119,
+            "max_rss_kib": 21968,
+            "output": "2096\n"
+          },
+          "executable_peak_kib": 2096
+        }
+      },
+      "samples": [
+        {
+          "rust-source": {
+            "passed": true,
+            "status": 0,
+            "wall_ns": 3024152,
+            "sandbox_wall_ns": 44537805
+          },
+          "segel-source": {
+            "passed": true,
+            "status": 0,
+            "wall_ns": 3423956,
+            "sandbox_wall_ns": 47417456
+          },
+          "rust-body": {
+            "passed": true,
+            "status": 0,
+            "wall_ns": 3721177,
+            "sandbox_wall_ns": 52535670
+          }
+        },
+        {
+          "segel-source": {
+            "passed": true,
+            "status": 0,
+            "wall_ns": 3832457,
+            "sandbox_wall_ns": 56188369
+          },
+          "rust-source": {
+            "passed": true,
+            "status": 0,
+            "wall_ns": 3364336,
+            "sandbox_wall_ns": 48246531
+          },
+          "rust-body": {
+            "passed": true,
+            "status": 0,
+            "wall_ns": 3045297,
+            "sandbox_wall_ns": 43938321
+          }
+        },
+        {
+          "rust-body": {
+            "passed": true,
+            "status": 0,
+            "wall_ns": 2967186,
+            "sandbox_wall_ns": 44495396
+          },
+          "segel-source": {
+            "passed": true,
+            "status": 0,
+            "wall_ns": 3408722,
+            "sandbox_wall_ns": 45643386
+          },
+          "rust-source": {
+            "passed": true,
+            "status": 0,
+            "wall_ns": 3031088,
+            "sandbox_wall_ns": 44351989
+          }
+        },
+        {
+          "rust-body": {
+            "passed": true,
+            "status": 0,
+            "wall_ns": 3411328,
+            "sandbox_wall_ns": 48368091
+          },
+          "segel-source": {
+            "passed": true,
+            "status": 0,
+            "wall_ns": 3786842,
+            "sandbox_wall_ns": 50213085
+          },
+          "rust-source": {
+            "passed": true,
+            "status": 0,
+            "wall_ns": 3392309,
+            "sandbox_wall_ns": 48927339
+          }
+        },
+        {
+          "rust-body": {
+            "passed": true,
+            "status": 0,
+            "wall_ns": 3123663,
+            "sandbox_wall_ns": 45619451
+          },
+          "segel-source": {
+            "passed": true,
+            "status": 0,
+            "wall_ns": 3759132,
+            "sandbox_wall_ns": 48585267
+          },
+          "rust-source": {
+            "passed": true,
+            "status": 0,
+            "wall_ns": 3506153,
+            "sandbox_wall_ns": 45716198
+          }
+        },
+        {
+          "rust-source": {
+            "passed": true,
+            "status": 0,
+            "wall_ns": 2957341,
+            "sandbox_wall_ns": 47543996
+          },
+          "rust-body": {
+            "passed": true,
+            "status": 0,
+            "wall_ns": 2938711,
+            "sandbox_wall_ns": 44310578
+          },
+          "segel-source": {
+            "passed": true,
+            "status": 0,
+            "wall_ns": 3248454,
+            "sandbox_wall_ns": 45936150
+          }
+        },
+        {
+          "segel-source": {
+            "passed": true,
+            "status": 0,
+            "wall_ns": 4253102,
+            "sandbox_wall_ns": 51302317
+          },
+          "rust-source": {
+            "passed": true,
+            "status": 0,
+            "wall_ns": 3395285,
+            "sandbox_wall_ns": 50793825
+          },
+          "rust-body": {
+            "passed": true,
+            "status": 0,
+            "wall_ns": 3488713,
+            "sandbox_wall_ns": 50466693
+          }
+        },
+        {
+          "segel-source": {
+            "passed": true,
+            "status": 0,
+            "wall_ns": 3767230,
+            "sandbox_wall_ns": 51653051
+          },
+          "rust-source": {
+            "passed": true,
+            "status": 0,
+            "wall_ns": 3523811,
+            "sandbox_wall_ns": 52423324
+          },
+          "rust-body": {
+            "passed": true,
+            "status": 0,
+            "wall_ns": 3404801,
+            "sandbox_wall_ns": 51723892
+          }
+        },
+        {
+          "rust-source": {
+            "passed": true,
+            "status": 0,
+            "wall_ns": 3388214,
+            "sandbox_wall_ns": 48523005
+          },
+          "rust-body": {
+            "passed": true,
+            "status": 0,
+            "wall_ns": 2935296,
+            "sandbox_wall_ns": 46601244
+          },
+          "segel-source": {
+            "passed": true,
+            "status": 0,
+            "wall_ns": 3977502,
+            "sandbox_wall_ns": 48115138
+          }
+        },
+        {
+          "rust-body": {
+            "passed": true,
+            "status": 0,
+            "wall_ns": 3263097,
+            "sandbox_wall_ns": 44972267
+          },
+          "segel-source": {
+            "passed": true,
+            "status": 0,
+            "wall_ns": 3692957,
+            "sandbox_wall_ns": 45183976
+          },
+          "rust-source": {
+            "passed": true,
+            "status": 0,
+            "wall_ns": 3428125,
+            "sandbox_wall_ns": 47545131
+          }
+        }
+      ]
+    },
+    "signed_center/0": {
+      "checksum": 493285469,
+      "candidates": {
+        "rust-body": {
+          "build": {
+            "status": 0,
+            "timed_out": false,
+            "wall_ns": 86091834,
+            "cpu_seconds": 0.00251,
+            "max_rss_kib": 21988,
+            "output": ""
+          },
+          "bytes": 4530168,
+          "sha256": "fdac3d0b186afe01f3db9f86a9d36e0b40955cb8261f4cfe345ba0b9ce84e29c",
+          "development_validated": true,
+          "warmup": {
+            "passed": true,
+            "status": 0,
+            "wall_ns": 4692001,
+            "sandbox_wall_ns": 53084302
+          },
+          "rss_probe": {
+            "status": 0,
+            "timed_out": false,
+            "wall_ns": 10678585,
+            "cpu_seconds": 0.002201,
+            "max_rss_kib": 21992,
+            "output": "2140\n"
+          },
+          "executable_peak_kib": 2140
+        },
+        "segel-statements": {
+          "build": {
+            "status": 0,
+            "timed_out": false,
+            "wall_ns": 22124586,
+            "cpu_seconds": 0.002498,
+            "max_rss_kib": 21992,
+            "output": ""
+          },
+          "bytes": 5600,
+          "sha256": "79c2828247cd209f8a65dfd5b55999fea7c2f5a81f397c25de7f9001454b86bb",
+          "development_validated": true,
+          "warmup": {
+            "passed": true,
+            "status": 0,
+            "wall_ns": 4363842,
+            "sandbox_wall_ns": 52921267
+          },
+          "rss_probe": {
+            "status": 0,
+            "timed_out": false,
+            "wall_ns": 10744595,
+            "cpu_seconds": 0.002273,
+            "max_rss_kib": 21996,
+            "output": "8\n"
+          },
+          "executable_peak_kib": 8
+        },
+        "rust-source": {
+          "build": {
+            "status": 0,
+            "timed_out": false,
+            "wall_ns": 84249456,
+            "cpu_seconds": 0.002352,
+            "max_rss_kib": 21996,
+            "output": ""
+          },
+          "bytes": 4530136,
+          "sha256": "5925d852541dafe31af85bad44d2489264b462d8bba155817a4c6f543b3e09dd",
+          "development_validated": true,
+          "warmup": {
+            "passed": true,
+            "status": 0,
+            "wall_ns": 3223383,
+            "sandbox_wall_ns": 44985793
+          },
+          "rss_probe": {
+            "status": 0,
+            "timed_out": false,
+            "wall_ns": 11029174,
+            "cpu_seconds": 0.002443,
+            "max_rss_kib": 21996,
+            "output": "2156\n"
+          },
+          "executable_peak_kib": 2156
+        },
+        "segel-source": {
+          "build": {
+            "status": 0,
+            "timed_out": false,
+            "wall_ns": 18914576,
+            "cpu_seconds": 0.001774,
+            "max_rss_kib": 21996,
+            "output": ""
+          },
+          "bytes": 5592,
+          "sha256": "1fff838374ee0d90d38255237329836908de939fd5634d52dc34c392d6a6095c",
+          "development_validated": true,
+          "warmup": {
+            "passed": true,
+            "status": 0,
+            "wall_ns": 4063729,
+            "sandbox_wall_ns": 47212835
+          },
+          "rss_probe": {
+            "status": 0,
+            "timed_out": false,
+            "wall_ns": 10649228,
+            "cpu_seconds": 0.0020659999999999997,
+            "max_rss_kib": 21996,
+            "output": "8\n"
+          },
+          "executable_peak_kib": 8
+        }
+      },
+      "samples": [
+        {
+          "segel-source": {
+            "passed": true,
+            "status": 0,
+            "wall_ns": 3880405,
+            "sandbox_wall_ns": 44521515
+          },
+          "rust-body": {
+            "passed": true,
+            "status": 0,
+            "wall_ns": 4222936,
+            "sandbox_wall_ns": 46664296
+          },
+          "segel-statements": {
+            "passed": true,
+            "status": 0,
+            "wall_ns": 3717225,
+            "sandbox_wall_ns": 45436075
+          },
+          "rust-source": {
+            "passed": true,
+            "status": 0,
+            "wall_ns": 3200277,
+            "sandbox_wall_ns": 44331145
+          }
+        },
+        {
+          "segel-source": {
+            "passed": true,
+            "status": 0,
+            "wall_ns": 4033836,
+            "sandbox_wall_ns": 45720796
+          },
+          "segel-statements": {
+            "passed": true,
+            "status": 0,
+            "wall_ns": 3741019,
+            "sandbox_wall_ns": 47892801
+          },
+          "rust-source": {
+            "passed": true,
+            "status": 0,
+            "wall_ns": 3274325,
+            "sandbox_wall_ns": 45187443
+          },
+          "rust-body": {
+            "passed": true,
+            "status": 0,
+            "wall_ns": 4172076,
+            "sandbox_wall_ns": 46646380
+          }
+        },
+        {
+          "rust-body": {
+            "passed": true,
+            "status": 0,
+            "wall_ns": 4238745,
+            "sandbox_wall_ns": 50099382
+          },
+          "segel-statements": {
+            "passed": true,
+            "status": 0,
+            "wall_ns": 3924333,
+            "sandbox_wall_ns": 46490674
+          },
+          "rust-source": {
+            "passed": true,
+            "status": 0,
+            "wall_ns": 3207290,
+            "sandbox_wall_ns": 44383293
+          },
+          "segel-source": {
+            "passed": true,
+            "status": 0,
+            "wall_ns": 3881000,
+            "sandbox_wall_ns": 45105380
+          }
+        },
+        {
+          "rust-source": {
+            "passed": true,
+            "status": 0,
+            "wall_ns": 3229532,
+            "sandbox_wall_ns": 43783464
+          },
+          "segel-source": {
+            "passed": true,
+            "status": 0,
+            "wall_ns": 3884513,
+            "sandbox_wall_ns": 44312255
+          },
+          "segel-statements": {
+            "passed": true,
+            "status": 0,
+            "wall_ns": 3998567,
+            "sandbox_wall_ns": 45567660
+          },
+          "rust-body": {
+            "passed": true,
+            "status": 0,
+            "wall_ns": 4511193,
+            "sandbox_wall_ns": 48373944
+          }
+        },
+        {
+          "segel-source": {
+            "passed": true,
+            "status": 0,
+            "wall_ns": 4517389,
+            "sandbox_wall_ns": 51471221
+          },
+          "segel-statements": {
+            "passed": true,
+            "status": 0,
+            "wall_ns": 3802380,
+            "sandbox_wall_ns": 47450835
+          },
+          "rust-source": {
+            "passed": true,
+            "status": 0,
+            "wall_ns": 3620208,
+            "sandbox_wall_ns": 47559899
+          },
+          "rust-body": {
+            "passed": true,
+            "status": 0,
+            "wall_ns": 4224420,
+            "sandbox_wall_ns": 48874477
+          }
+        },
+        {
+          "segel-statements": {
+            "passed": true,
+            "status": 0,
+            "wall_ns": 4063304,
+            "sandbox_wall_ns": 46254998
+          },
+          "rust-body": {
+            "passed": true,
+            "status": 0,
+            "wall_ns": 4732450,
+            "sandbox_wall_ns": 53292844
+          },
+          "segel-source": {
+            "passed": true,
+            "status": 0,
+            "wall_ns": 4574538,
+            "sandbox_wall_ns": 51136216
+          },
+          "rust-source": {
+            "passed": true,
+            "status": 0,
+            "wall_ns": 3204908,
+            "sandbox_wall_ns": 44447601
+          }
+        },
+        {
+          "rust-source": {
+            "passed": true,
+            "status": 0,
+            "wall_ns": 3211505,
+            "sandbox_wall_ns": 48999888
+          },
+          "segel-source": {
+            "passed": true,
+            "status": 0,
+            "wall_ns": 4282583,
+            "sandbox_wall_ns": 45847580
+          },
+          "segel-statements": {
+            "passed": true,
+            "status": 0,
+            "wall_ns": 3983050,
+            "sandbox_wall_ns": 48675274
+          },
+          "rust-body": {
+            "passed": true,
+            "status": 0,
+            "wall_ns": 4206694,
+            "sandbox_wall_ns": 49556828
+          }
+        },
+        {
+          "rust-source": {
+            "passed": true,
+            "status": 0,
+            "wall_ns": 3303744,
+            "sandbox_wall_ns": 45867054
+          },
+          "segel-source": {
+            "passed": true,
+            "status": 0,
+            "wall_ns": 3993154,
+            "sandbox_wall_ns": 48251449
+          },
+          "rust-body": {
+            "passed": true,
+            "status": 0,
+            "wall_ns": 4048386,
+            "sandbox_wall_ns": 47848143
+          },
+          "segel-statements": {
+            "passed": true,
+            "status": 0,
+            "wall_ns": 4408726,
+            "sandbox_wall_ns": 52128475
+          }
+        },
+        {
+          "rust-body": {
+            "passed": true,
+            "status": 0,
+            "wall_ns": 4750413,
+            "sandbox_wall_ns": 51197852
+          },
+          "rust-source": {
+            "passed": true,
+            "status": 0,
+            "wall_ns": 3864721,
+            "sandbox_wall_ns": 49656028
+          },
+          "segel-source": {
+            "passed": true,
+            "status": 0,
+            "wall_ns": 4480323,
+            "sandbox_wall_ns": 49950461
+          },
+          "segel-statements": {
+            "passed": true,
+            "status": 0,
+            "wall_ns": 3931871,
+            "sandbox_wall_ns": 49569872
+          }
+        },
+        {
+          "segel-statements": {
+            "passed": true,
+            "status": 0,
+            "wall_ns": 4744695,
+            "sandbox_wall_ns": 54456642
+          },
+          "segel-source": {
+            "passed": true,
+            "status": 0,
+            "wall_ns": 4544246,
+            "sandbox_wall_ns": 51475117
+          },
+          "rust-source": {
+            "passed": true,
+            "status": 0,
+            "wall_ns": 4130325,
+            "sandbox_wall_ns": 50446608
+          },
+          "rust-body": {
+            "passed": true,
+            "status": 0,
+            "wall_ns": 5041318,
+            "sandbox_wall_ns": 49256584
+          }
+        }
+      ]
+    },
+    "seven_bit_groups/0": {
+      "checksum": 952895323,
+      "candidates": {
+        "rust-source": {
+          "build": {
+            "status": 0,
+            "timed_out": false,
+            "wall_ns": 85316075,
+            "cpu_seconds": 0.002537,
+            "max_rss_kib": 22020,
+            "output": ""
+          },
+          "bytes": 4530152,
+          "sha256": "292ea69fa3c6d72b25366469d0005504084edf12cd7a4c395af7d9dc600d3ccd",
+          "development_validated": true,
+          "warmup": {
+            "passed": true,
+            "status": 0,
+            "wall_ns": 4930982,
+            "sandbox_wall_ns": 55163023
+          },
+          "rss_probe": {
+            "status": 0,
+            "timed_out": false,
+            "wall_ns": 13218756,
+            "cpu_seconds": 0.003392,
+            "max_rss_kib": 22020,
+            "output": "2156\n"
+          },
+          "executable_peak_kib": 2156
+        },
+        "segel-source": {
+          "development_validated": false
+        },
+        "segel-statements": {
+          "build": {
+            "status": 0,
+            "timed_out": false,
+            "wall_ns": 20259939,
+            "cpu_seconds": 0.002082,
+            "max_rss_kib": 22024,
+            "output": ""
+          },
+          "bytes": 5592,
+          "sha256": "f4275e0667c70d8faf51e83833b13f5093d72eb5c00f262c52cec5f3075d46c4",
+          "development_validated": true,
+          "warmup": {
+            "passed": true,
+            "status": 0,
+            "wall_ns": 5734738,
+            "sandbox_wall_ns": 54976319
+          },
+          "rss_probe": {
+            "status": 0,
+            "timed_out": false,
+            "wall_ns": 10654325,
+            "cpu_seconds": 0.002237,
+            "max_rss_kib": 22024,
+            "output": "8\n"
+          },
+          "executable_peak_kib": 8
+        },
+        "rust-body": {
+          "build": {
+            "status": 0,
+            "timed_out": false,
+            "wall_ns": 88437784,
+            "cpu_seconds": 0.003163,
+            "max_rss_kib": 22024,
+            "output": ""
+          },
+          "bytes": 4530152,
+          "sha256": "55a7fe6fa994fb3d672bc1a8aa077b145ff30b46ed34ef4b63d6dec289f6f3e9",
+          "development_validated": true,
+          "warmup": {
+            "passed": true,
+            "status": 0,
+            "wall_ns": 3870200,
+            "sandbox_wall_ns": 46394610
+          },
+          "rss_probe": {
+            "status": 0,
+            "timed_out": false,
+            "wall_ns": 8601577,
+            "cpu_seconds": 0.002092,
+            "max_rss_kib": 22024,
+            "output": "2128\n"
+          },
+          "executable_peak_kib": 2128
+        }
+      },
+      "samples": [
+        {
+          "rust-source": {
+            "passed": true,
+            "status": 0,
+            "wall_ns": 3752486,
+            "sandbox_wall_ns": 47187969
+          },
+          "rust-body": {
+            "passed": true,
+            "status": 0,
+            "wall_ns": 4019585,
+            "sandbox_wall_ns": 46259224
+          },
+          "segel-statements": {
+            "passed": true,
+            "status": 0,
+            "wall_ns": 5166080,
+            "sandbox_wall_ns": 52163216
+          }
+        },
+        {
+          "rust-body": {
+            "passed": true,
+            "status": 0,
+            "wall_ns": 4410154,
+            "sandbox_wall_ns": 51998104
+          },
+          "segel-statements": {
+            "passed": true,
+            "status": 0,
+            "wall_ns": 5281066,
+            "sandbox_wall_ns": 51866146
+          },
+          "rust-source": {
+            "passed": true,
+            "status": 0,
+            "wall_ns": 4215813,
+            "sandbox_wall_ns": 51252777
+          }
+        },
+        {
+          "rust-source": {
+            "passed": true,
+            "status": 0,
+            "wall_ns": 4278253,
+            "sandbox_wall_ns": 51207046
+          },
+          "segel-statements": {
+            "passed": true,
+            "status": 0,
+            "wall_ns": 5298303,
+            "sandbox_wall_ns": 54276035
+          },
+          "rust-body": {
+            "passed": true,
+            "status": 0,
+            "wall_ns": 3679657,
+            "sandbox_wall_ns": 48120750
+          }
+        },
+        {
+          "rust-body": {
+            "passed": true,
+            "status": 0,
+            "wall_ns": 4179390,
+            "sandbox_wall_ns": 48559892
+          },
+          "segel-statements": {
+            "passed": true,
+            "status": 0,
+            "wall_ns": 5186325,
+            "sandbox_wall_ns": 52884035
+          },
+          "rust-source": {
+            "passed": true,
+            "status": 0,
+            "wall_ns": 4268079,
+            "sandbox_wall_ns": 48138577
+          }
+        },
+        {
+          "segel-statements": {
+            "passed": true,
+            "status": 0,
+            "wall_ns": 4461020,
+            "sandbox_wall_ns": 46796132
+          },
+          "rust-body": {
+            "passed": true,
+            "status": 0,
+            "wall_ns": 4232735,
+            "sandbox_wall_ns": 47067142
+          },
+          "rust-source": {
+            "passed": true,
+            "status": 0,
+            "wall_ns": 3942153,
+            "sandbox_wall_ns": 46994428
+          }
+        },
+        {
+          "rust-body": {
+            "passed": true,
+            "status": 0,
+            "wall_ns": 3639943,
+            "sandbox_wall_ns": 45858803
+          },
+          "rust-source": {
+            "passed": true,
+            "status": 0,
+            "wall_ns": 3663374,
+            "sandbox_wall_ns": 45404407
+          },
+          "segel-statements": {
+            "passed": true,
+            "status": 0,
+            "wall_ns": 4745889,
+            "sandbox_wall_ns": 46019257
+          }
+        },
+        {
+          "rust-source": {
+            "passed": true,
+            "status": 0,
+            "wall_ns": 4249099,
+            "sandbox_wall_ns": 46782061
+          },
+          "rust-body": {
+            "passed": true,
+            "status": 0,
+            "wall_ns": 3616015,
+            "sandbox_wall_ns": 45298038
+          },
+          "segel-statements": {
+            "passed": true,
+            "status": 0,
+            "wall_ns": 4476271,
+            "sandbox_wall_ns": 46819615
+          }
+        },
+        {
+          "rust-body": {
+            "passed": true,
+            "status": 0,
+            "wall_ns": 3630089,
+            "sandbox_wall_ns": 44633934
+          },
+          "rust-source": {
+            "passed": true,
+            "status": 0,
+            "wall_ns": 3878480,
+            "sandbox_wall_ns": 45824016
+          },
+          "segel-statements": {
+            "passed": true,
+            "status": 0,
+            "wall_ns": 4625599,
+            "sandbox_wall_ns": 46464165
+          }
+        },
+        {
+          "segel-statements": {
+            "passed": true,
+            "status": 0,
+            "wall_ns": 4485360,
+            "sandbox_wall_ns": 46004805
+          },
+          "rust-source": {
+            "passed": true,
+            "status": 0,
+            "wall_ns": 3663611,
+            "sandbox_wall_ns": 44973038
+          },
+          "rust-body": {
+            "passed": true,
+            "status": 0,
+            "wall_ns": 3731566,
+            "sandbox_wall_ns": 45936870
+          }
+        },
+        {
+          "rust-body": {
+            "passed": true,
+            "status": 0,
+            "wall_ns": 4694009,
+            "sandbox_wall_ns": 50323736
+          },
+          "rust-source": {
+            "passed": true,
+            "status": 0,
+            "wall_ns": 4843061,
+            "sandbox_wall_ns": 54048329
+          },
+          "segel-statements": {
+            "passed": true,
+            "status": 0,
+            "wall_ns": 5261766,
+            "sandbox_wall_ns": 50245972
+          }
+        }
+      ]
+    },
+    "tagged_counter/0": {
+      "checksum": 2358605951,
+      "candidates": {
+        "rust-body": {
+          "build": {
+            "status": 0,
+            "timed_out": false,
+            "wall_ns": 83701672,
+            "cpu_seconds": 0.002561,
+            "max_rss_kib": 22048,
+            "output": ""
+          },
+          "bytes": 4530168,
+          "sha256": "9cc93ee63cc3448ea3404e06b04407916229406cd21f275278e925b4fc378833",
+          "development_validated": true,
+          "warmup": {
+            "passed": true,
+            "status": 0,
+            "wall_ns": 4461506,
+            "sandbox_wall_ns": 47475380
+          },
+          "rss_probe": {
+            "status": 0,
+            "timed_out": false,
+            "wall_ns": 10720027,
+            "cpu_seconds": 0.002225,
+            "max_rss_kib": 22048,
+            "output": "2144\n"
+          },
+          "executable_peak_kib": 2144
+        },
+        "segel-source": {
+          "build": {
+            "status": 0,
+            "timed_out": false,
+            "wall_ns": 17713748,
+            "cpu_seconds": 0.0018449999999999999,
+            "max_rss_kib": 22052,
+            "output": ""
+          },
+          "bytes": 5648,
+          "sha256": "d44f6b9babe4b489cc8b1ce5f3c33f676ff471eb39f1f89c2130a23984221202",
+          "development_validated": true,
+          "warmup": {
+            "passed": true,
+            "status": 0,
+            "wall_ns": 3674880,
+            "sandbox_wall_ns": 46501257
+          },
+          "rss_probe": {
+            "status": 0,
+            "timed_out": false,
+            "wall_ns": 11787333,
+            "cpu_seconds": 0.002294,
+            "max_rss_kib": 22052,
+            "output": "12\n"
+          },
+          "executable_peak_kib": 12
+        },
+        "segel-statements": {
+          "development_validated": false
+        },
+        "rust-source": {
+          "build": {
+            "status": 0,
+            "timed_out": false,
+            "wall_ns": 84384882,
+            "cpu_seconds": 0.0019429999999999998,
+            "max_rss_kib": 22052,
+            "output": ""
+          },
+          "bytes": 4530168,
+          "sha256": "9cc93ee63cc3448ea3404e06b04407916229406cd21f275278e925b4fc378833",
+          "development_validated": true,
+          "warmup": {
+            "passed": true,
+            "status": 0,
+            "wall_ns": 4184394,
+            "sandbox_wall_ns": 46988852
+          },
+          "rss_probe": {
+            "status": 0,
+            "timed_out": false,
+            "wall_ns": 10498049,
+            "cpu_seconds": 0.002998,
+            "max_rss_kib": 22052,
+            "output": "2156\n"
+          },
+          "executable_peak_kib": 2156
+        }
+      },
+      "samples": [
+        {
+          "rust-body": {
+            "passed": true,
+            "status": 0,
+            "wall_ns": 4146858,
+            "sandbox_wall_ns": 45782086
+          },
+          "segel-source": {
+            "passed": true,
+            "status": 0,
+            "wall_ns": 3331392,
+            "sandbox_wall_ns": 45581113
+          },
+          "rust-source": {
+            "passed": true,
+            "status": 0,
+            "wall_ns": 4448905,
+            "sandbox_wall_ns": 47134125
+          }
+        },
+        {
+          "segel-source": {
+            "passed": true,
+            "status": 0,
+            "wall_ns": 3449538,
+            "sandbox_wall_ns": 45930246
+          },
+          "rust-body": {
+            "passed": true,
+            "status": 0,
+            "wall_ns": 5026388,
+            "sandbox_wall_ns": 49711193
+          },
+          "rust-source": {
+            "passed": true,
+            "status": 0,
+            "wall_ns": 4144024,
+            "sandbox_wall_ns": 46149478
+          }
+        },
+        {
+          "rust-source": {
+            "passed": true,
+            "status": 0,
+            "wall_ns": 4172981,
+            "sandbox_wall_ns": 47699319
+          },
+          "rust-body": {
+            "passed": true,
+            "status": 0,
+            "wall_ns": 4282346,
+            "sandbox_wall_ns": 46944868
+          },
+          "segel-source": {
+            "passed": true,
+            "status": 0,
+            "wall_ns": 3696817,
+            "sandbox_wall_ns": 50459350
+          }
+        },
+        {
+          "segel-source": {
+            "passed": true,
+            "status": 0,
+            "wall_ns": 3153287,
+            "sandbox_wall_ns": 48860825
+          },
+          "rust-body": {
+            "passed": true,
+            "status": 0,
+            "wall_ns": 4297284,
+            "sandbox_wall_ns": 46132508
+          },
+          "rust-source": {
+            "passed": true,
+            "status": 0,
+            "wall_ns": 5371122,
+            "sandbox_wall_ns": 55680797
+          }
+        },
+        {
+          "rust-body": {
+            "passed": true,
+            "status": 0,
+            "wall_ns": 4770200,
+            "sandbox_wall_ns": 55777951
+          },
+          "rust-source": {
+            "passed": true,
+            "status": 0,
+            "wall_ns": 4326032,
+            "sandbox_wall_ns": 50254386
+          },
+          "segel-source": {
+            "passed": true,
+            "status": 0,
+            "wall_ns": 3359290,
+            "sandbox_wall_ns": 45828620
+          }
+        },
+        {
+          "rust-source": {
+            "passed": true,
+            "status": 0,
+            "wall_ns": 4324909,
+            "sandbox_wall_ns": 46648591
+          },
+          "segel-source": {
+            "passed": true,
+            "status": 0,
+            "wall_ns": 3672415,
+            "sandbox_wall_ns": 48747399
+          },
+          "rust-body": {
+            "passed": true,
+            "status": 0,
+            "wall_ns": 4328016,
+            "sandbox_wall_ns": 47551344
+          }
+        },
+        {
+          "segel-source": {
+            "passed": true,
+            "status": 0,
+            "wall_ns": 3453122,
+            "sandbox_wall_ns": 48183423
+          },
+          "rust-source": {
+            "passed": true,
+            "status": 0,
+            "wall_ns": 4990066,
+            "sandbox_wall_ns": 49061749
+          },
+          "rust-body": {
+            "passed": true,
+            "status": 0,
+            "wall_ns": 4461683,
+            "sandbox_wall_ns": 47804865
+          }
+        },
+        {
+          "rust-source": {
+            "passed": true,
+            "status": 0,
+            "wall_ns": 4876463,
+            "sandbox_wall_ns": 51206189
+          },
+          "rust-body": {
+            "passed": true,
+            "status": 0,
+            "wall_ns": 4978280,
+            "sandbox_wall_ns": 50312629
+          },
+          "segel-source": {
+            "passed": true,
+            "status": 0,
+            "wall_ns": 3734780,
+            "sandbox_wall_ns": 50797551
+          }
+        },
+        {
+          "rust-source": {
+            "passed": true,
+            "status": 0,
+            "wall_ns": 5048292,
+            "sandbox_wall_ns": 53075491
+          },
+          "segel-source": {
+            "passed": true,
+            "status": 0,
+            "wall_ns": 3768840,
+            "sandbox_wall_ns": 51039479
+          },
+          "rust-body": {
+            "passed": true,
+            "status": 0,
+            "wall_ns": 4800190,
+            "sandbox_wall_ns": 52915854
+          }
+        },
+        {
+          "rust-body": {
+            "passed": true,
+            "status": 0,
+            "wall_ns": 4477772,
+            "sandbox_wall_ns": 49176018
+          },
+          "segel-source": {
+            "passed": true,
+            "status": 0,
+            "wall_ns": 3730292,
+            "sandbox_wall_ns": 50258436
+          },
+          "rust-source": {
+            "passed": true,
+            "status": 0,
+            "wall_ns": 4803638,
+            "sandbox_wall_ns": 51382264
+          }
+        }
+      ]
+    },
+    "decimal_record/0": {
+      "checksum": 1214873471,
+      "candidates": {
+        "segel-source": {
+          "build": {
+            "status": 0,
+            "timed_out": false,
+            "wall_ns": 23286238,
+            "cpu_seconds": 0.003778,
+            "max_rss_kib": 22064,
+            "output": ""
+          },
+          "bytes": 5920,
+          "sha256": "5c24d76b3593bd19b604e2692ad81c9a1fdebbab5ca00a640c7781f705029b1c",
+          "development_validated": true,
+          "warmup": {
+            "passed": true,
+            "status": 0,
+            "wall_ns": 3943570,
+            "sandbox_wall_ns": 48320456
+          },
+          "rss_probe": {
+            "status": 0,
+            "timed_out": false,
+            "wall_ns": 10491194,
+            "cpu_seconds": 0.0021349999999999997,
+            "max_rss_kib": 22064,
+            "output": "12\n"
+          },
+          "executable_peak_kib": 12
+        },
+        "rust-body": {
+          "development_validated": false
+        },
+        "segel-statements": {
+          "development_validated": false
+        },
+        "rust-source": {
+          "build": {
+            "status": 0,
+            "timed_out": false,
+            "wall_ns": 78931829,
+            "cpu_seconds": 0.002398,
+            "max_rss_kib": 22064,
+            "output": ""
+          },
+          "bytes": 4530200,
+          "sha256": "f703f94bf261c11d930719fa2667ec83ec43a4f5275d15109a0d99c261e25ab3",
+          "development_validated": true,
+          "warmup": {
+            "passed": true,
+            "status": 0,
+            "wall_ns": 2584160,
+            "sandbox_wall_ns": 44215065
+          },
+          "rss_probe": {
+            "status": 0,
+            "timed_out": false,
+            "wall_ns": 9568883,
+            "cpu_seconds": 0.0026409999999999997,
+            "max_rss_kib": 22064,
+            "output": "2132\n"
+          },
+          "executable_peak_kib": 2132
+        }
+      },
+      "samples": [
+        {
+          "rust-source": {
+            "passed": true,
+            "status": 0,
+            "wall_ns": 3098149,
+            "sandbox_wall_ns": 46088310
+          },
+          "segel-source": {
+            "passed": true,
+            "status": 0,
+            "wall_ns": 4249804,
+            "sandbox_wall_ns": 52893550
+          }
+        },
+        {
+          "segel-source": {
+            "passed": true,
+            "status": 0,
+            "wall_ns": 4275134,
+            "sandbox_wall_ns": 51134522
+          },
+          "rust-source": {
+            "passed": true,
+            "status": 0,
+            "wall_ns": 2914722,
+            "sandbox_wall_ns": 51029524
+          }
+        },
+        {
+          "segel-source": {
+            "passed": true,
+            "status": 0,
+            "wall_ns": 3707021,
+            "sandbox_wall_ns": 48274272
+          },
+          "rust-source": {
+            "passed": true,
+            "status": 0,
+            "wall_ns": 2910410,
+            "sandbox_wall_ns": 47484704
+          }
+        },
+        {
+          "segel-source": {
+            "passed": true,
+            "status": 0,
+            "wall_ns": 3691788,
+            "sandbox_wall_ns": 49701299
+          },
+          "rust-source": {
+            "passed": true,
+            "status": 0,
+            "wall_ns": 2835805,
+            "sandbox_wall_ns": 48183187
+          }
+        },
+        {
+          "rust-source": {
+            "passed": true,
+            "status": 0,
+            "wall_ns": 2938017,
+            "sandbox_wall_ns": 46250082
+          },
+          "segel-source": {
+            "passed": true,
+            "status": 0,
+            "wall_ns": 4147749,
+            "sandbox_wall_ns": 45382617
+          }
+        },
+        {
+          "rust-source": {
+            "passed": true,
+            "status": 0,
+            "wall_ns": 2837999,
+            "sandbox_wall_ns": 46393484
+          },
+          "segel-source": {
+            "passed": true,
+            "status": 0,
+            "wall_ns": 4264027,
+            "sandbox_wall_ns": 48928151
+          }
+        },
+        {
+          "segel-source": {
+            "passed": true,
+            "status": 0,
+            "wall_ns": 4767292,
+            "sandbox_wall_ns": 53255841
+          },
+          "rust-source": {
+            "passed": true,
+            "status": 0,
+            "wall_ns": 2835564,
+            "sandbox_wall_ns": 49230565
+          }
+        },
+        {
+          "segel-source": {
+            "passed": true,
+            "status": 0,
+            "wall_ns": 4409485,
+            "sandbox_wall_ns": 50141357
+          },
+          "rust-source": {
+            "passed": true,
+            "status": 0,
+            "wall_ns": 2849084,
+            "sandbox_wall_ns": 49269839
+          }
+        },
+        {
+          "segel-source": {
+            "passed": true,
+            "status": 0,
+            "wall_ns": 4295382,
+            "sandbox_wall_ns": 50393242
+          },
+          "rust-source": {
+            "passed": true,
+            "status": 0,
+            "wall_ns": 2851540,
+            "sandbox_wall_ns": 49867920
+          }
+        },
+        {
+          "rust-source": {
+            "passed": true,
+            "status": 0,
+            "wall_ns": 3181789,
+            "sandbox_wall_ns": 50101518
+          },
+          "segel-source": {
+            "passed": true,
+            "status": 0,
+            "wall_ns": 4280679,
+            "sandbox_wall_ns": 50723593
+          }
+        }
+      ]
+    }
+  },
+  "checkpoint_sha256": "fc14acd09922b0aa9875b6e237f032dfad393772b603261379fe6a46f1911b2b"
+}

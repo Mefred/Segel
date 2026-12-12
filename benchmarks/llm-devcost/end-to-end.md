@@ -121,3 +121,37 @@ The `wait4` values are subprocess observations with wrapper effects.
 The autonomous executable oracle records elapsed time and output, and
 [separate sustained measurements](maintenance.md#native-execution)
 profile the trusted repaired implementations.
+
+## Generated native executable audit
+
+All 15 successful candidates from the balanced hosted repetition were
+rebuilt with a native driver that makes one million data-dependent calls.
+The driver checks a checksum independently computed in Python. Each
+candidate passed all ten timed runs. The timer starts inside the network
+sandbox and includes native process startup. Segel uses the same shared
+Cranelift route as the original native holdout.
+
+| Task | Rust source | Rust bodies | Segel source | Segel statements |
+| --- | ---: | ---: | ---: | ---: |
+| Network bias | 3.39 ms | 3.19 ms | 3.76 ms | — |
+| Signed center | 3.25 ms | 4.23 ms | 4.16 ms | 3.96 ms |
+| Seven-bit groups | 4.08 ms | 3.88 ms | — | 4.96 ms |
+| Tagged counter | 4.63 ms | 4.47 ms | 3.56 ms | — |
+| Packed decimal | 2.88 ms | — | 4.27 ms | — |
+
+An empty entry has no validated candidate. The paired executable
+results vary by implementation and task. For packed decimal, the
+generated shared Cranelift executable was 48% slower than its Rust
+source counterpart. The tracee's observed peak RSS ranged from 8 to
+12 KiB for the freestanding Segel artifacts and 2,076 to 2,156 KiB for
+the Rust artifacts. This captures the launched processes, including
+their different runtime startup paths. [Runtime and RSS samples](results/project-generated-runtime-audit.json)
+
+```sh
+cc -std=c23 -O2 -Wall -Wextra benchmarks/tools/peak-rss.c -o /tmp/segel-peak-rss
+python3 benchmarks/llm-devcost/maintenance_runtime.py \
+  --segel /tmp/segel-showcase-compiler --cpu 8 --samples 10 \
+  --peak-rss /tmp/segel-peak-rss \
+  --checkpoint benchmarks/llm-devcost/results/glm-53-flash-project-maintenance-balanced-first.json \
+  --out /tmp/segel-generated-runtime.json
+```
