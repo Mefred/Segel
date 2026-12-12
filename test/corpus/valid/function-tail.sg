@@ -1,0 +1,8 @@
+enum Choice { Yes, No }
+fn choose(found: Choice) -> i32 {
+    match (found) { .Yes => 42, .No => 0 }
+}
+fn main() -> i32 {
+    let result = choose(.Yes);
+    result
+}

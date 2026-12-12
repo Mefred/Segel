@@ -55,7 +55,7 @@ module.exports = grammar({
       optional($.requires_clause),
       optional($.ensures_clause),
       choice(
-        field('body', $.block),
+        field('body', alias($.function_block, $.block)),
         seq('=', field('body', $.expression), ';'),
       ),
     ),
@@ -175,6 +175,13 @@ module.exports = grammar({
     block: $ => seq(
       '{',
       repeat($._statement),
+      '}',
+    ),
+
+    function_block: $ => seq(
+      '{',
+      repeat($._statement),
+      optional(field('tail', $.expression)),
       '}',
     ),
 
