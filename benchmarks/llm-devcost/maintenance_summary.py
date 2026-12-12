@@ -1,0 +1,92 @@
+"""Summarize checkpointed model trials, retaining failures in the denominators."""
+
+import argparse
+from collections import defaultdict
+import json
+from pathlib import Path
+import random
+
+
+def costs(row):
+    usage = [step.get("tokens", {}) for attempt in row["attempts"]
+             for step in attempt["generation"].get("usage", ())]
+    complete = all(attempt["generation"].get("usage") for attempt in row["attempts"])
+    values = {key: sum(tokens.get(key) or 0 for tokens in usage)
+              for key in ("input", "output", "reasoning")}
+    values["reasoning_complete"] = complete and all(tokens.get("reasoning") is not None for tokens in usage)
+    return {**values, "wall_ms": row["wall_ms"], "completed": int(row["solved"]),
+            "attempts": len(row["attempts"])}
+
+
+def percent(delta, baseline):
+    return 100 * delta / baseline if baseline else None
+
+
+def compare(results, baseline, lane, metric):
+    pairs = defaultdict(dict)
+    for row in results:
+        if row["lane"] in (baseline, lane):
+            pairs[row["task"], row["repetition"]][row["lane"]] = costs(row)
+    tasks = defaultdict(list)
+    for (task, _), lanes in pairs.items():
+        if lanes.keys() == {baseline, lane}:
+            tasks[task].append((lanes[baseline], lanes[lane]))
+    paired = [pair for group in tasks.values() for pair in group]
+    if not paired:
+        return {"paired": 0}
+    before = sum(a[metric] for a, _ in paired)
+    after = sum(b[metric] for _, b in paired)
+    answer = {"paired": len(paired), "task_clusters": len(tasks),
+              "baseline_validated": sum(a["completed"] for a, _ in paired),
+              "candidate_validated": sum(b["completed"] for _, b in paired),
+              "baseline": before, "candidate": after, "reduction_pct": percent(before - after, before)}
+    if metric == "reasoning":
+        answer["coverage_complete"] = all(a["reasoning_complete"] and b["reasoning_complete"] for a, b in paired)
+        if not answer["coverage_complete"]:
+            return answer
+    if len(tasks) > 1 and before:
+        rng = random.Random(20251225)
+        totals = [(sum(a[metric] for a, _ in group), sum(b[metric] for _, b in group))
+                  for group in tasks.values()]
+        draws = []
+        for _ in range(4000):
+            sample = rng.choices(totals, k=len(totals))
+            a, b = (sum(column) for column in zip(*sample))
+            if a:
+                draws.append(percent(a - b, a))
+        draws.sort()
+        answer["cluster_bootstrap_95_pct"] = [draws[len(draws) * 25 // 1000],
+                                               draws[len(draws) * 975 // 1000]]
+    return answer
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("report", type=Path)
+    args = parser.parse_args()
+    report = json.loads(args.report.read_text())
+    metadata, results = report["metadata"], report["results"]
+    planned = len(metadata["tasks"]) * metadata["repeats"]
+    for lane in metadata["lanes"]:
+        measured = [costs(row) for row in results if row["lane"] == lane]
+        total_ms = sum(row["wall_ms"] for row in measured)
+        successes = sum(row["completed"] for row in measured)
+        per_validated = f"{total_ms / successes / 1000:.2f}" if successes else "unavailable"
+        print(f"{lane}: {successes}/{len(measured)} validated ({planned} planned); "
+              f"{total_ms / 1000:.2f} s total; "
+              f"{per_validated} s per validated task; "
+              f"{sum(row['attempts'] for row in measured)} attempts; "
+              f"reported tokens {sum(row['input'] for row in measured)} input, "
+              f"{sum(row['output'] for row in measured)} output, "
+              f"{sum(row['reasoning'] for row in measured)} reasoning")
+    if "rust-source" in metadata["lanes"]:
+        for lane in metadata["lanes"]:
+            if lane != "rust-source":
+                for metric in ("wall_ms", "reasoning"):
+                    print(lane, metric, json.dumps(compare(results, "rust-source", lane, metric)))
+    print(f"Setup {report.get('setup_ms', 0):.1f} ms; interruptions {len(report.get('interruptions', []))}. "
+          f"Stopped: {report.get('stopped', 'none recorded')}.")
+
+
+if __name__ == "__main__":
+    main()
