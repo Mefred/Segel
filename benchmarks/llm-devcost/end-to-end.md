@@ -373,6 +373,65 @@ language in one matched segment-window block.
 [Packed-record Qwen screen](results/qwen25-coder-3b-records-current-surface.json) ·
 [DeepSeek screen](results/deepseek-coder-1-3b-records-current-surface.json)
 
+### Broader Qwen 3B comparison
+
+The next block used all five scalar and eight packed-record tasks,
+plus the existing VM maintenance task. It used one repetition, holdout
+seed 63149, a 192-token output allowance, and up to two requests per
+task. Both Segel lanes received identical first prompts. They compiled
+with `372fc72` and the frozen `4044594` respectively. The model weights,
+CPU inference settings, deadlines, and holdouts were shared across
+lanes. All failed requests contribute to the totals.
+
+| Source workflow | Validated | First attempt | Requests | Evaluated input | Output | Inference | Other elapsed | Time per validated task |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Rust | 6 / 14 | 6 | 22 | 5,637 | 3,161 | 304.93 s | 1.66 s | 51.10 s |
+| Segel at `372fc72` | 1 / 14 | 1 | 27 | 7,940 | 2,439 | 251.52 s | 0.32 s | 251.84 s |
+| Segel at `4044594` | 0 / 14 | 0 | 28 | 8,345 | 2,518 | 236.94 s | 0.23 s | — |
+
+The Segel completion was VM maintenance. The separate named-body VM
+control failed both attempts. None of the Segel responses in the broad
+block reached the generation allowance. Eleven Rust responses did.
+Shorter Segel responses did not improve overall validated development
+cost. These are single repetitions with a fixed task set, and some
+verification builds ran concurrently with local inference. Timings
+describe these executions. A snapshot near the end of the block
+observed an Ollama worker high-water RSS of 2,275,832 KiB. The native
+check records include subprocess RSS and elapsed time, including
+sandbox overhead.
+[Scalar traces](results/qwen-3b-matched-current-and-frozen-scalar.json) ·
+[Packed-record traces](results/qwen-3b-matched-current-and-frozen-records.json) ·
+[VM traces](results/qwen-3b-matched-current-and-frozen-vm.json)
+
+Three scalar trajectories used Rust-style mutable bindings or counted
+loops. Accepting `let mut`, a bare `for` header, and an unused `_`
+index recovered both exact decimal-digit responses. Both passed
+development and held-out cases. The same change let two normalized
+remainder and two centered-distance responses compile. Those still
+failed their development oracles. The clamped-sum and interval responses
+also used Rust integer methods, with errors in their algorithms.
+[Scalar replay](results/qwen-3b-loop-and-binding-replay.json)
+
+The 256- and 384-token polynomial blocks each produced two complete
+Segel responses and one complete Rust response. Rust's complete
+response failed the oracle. At 384, the Rust repair introduced duplicate
+`main` declarations and still reached the output limit. The new mutable-binding and loop syntax advanced both Segel
+replays to a type error where an eight-bit byte was shifted and combined
+with a wider accumulator. The compiled language still requires the
+bitwise operands to agree in type. The earlier 128-token block used a
+45-second timeout. The larger budgets used 60 seconds and each request
+finished inside the shorter deadline.
+[256-token block](results/qwen-3b-polynomial-budget-256.json) ·
+[384-token block](results/qwen-3b-polynomial-budget-384.json) ·
+[Polynomial replay](results/qwen-3b-polynomial-language-replay.json)
+
+The application replay now recognizes literal payloads such as `.Ok(0)`.
+All three historical edits using only `.Ok(0)`, `.Ok(1)`, and
+`.Ok(2)` still leave the other `.Ok` values uncovered. The diagnostic
+points to the missing fallback. The compiler does not assume the
+buffer length restricts the range of a callee's integer result.
+[Application replay](results/project-seven-bit-literal-pattern-replay.json)
+
 ### Hosted authoring and maintenance
 
 In the first recorded autonomous maintenance block, both lanes timed out
@@ -478,6 +537,24 @@ and reasoning.
 [Magnitude replay](results/project-signed-center-abs-replay.json)
 
 ## Reproduce and resume
+
+The local comparison uses the installed Qwen model and the Ollama loopback
+endpoint. Use the compiler revisions in the report to repeat the frozen
+comparison. Each corpus checkpoints independently. Run with the same
+arguments and `--resume` to continue an incomplete checkpoint.
+
+```sh
+python3 benchmarks/llm-devcost/matched.py \
+  --segel /tmp/segel-showcase-language --compiler-revision 372fc72 \
+  --historical-segel /tmp/segel-showcase-compiler --historical-revision 4044594 \
+  --model qwen2.5-coder:3b --context focused --corpus records --tasks 8 \
+  --workflow rust segel-source segel-historical --seed 63149 --trials 1 \
+  --attempts 2 --max-output 192 --threads 8 --timeout 60 \
+  --out /tmp/segel-qwen-matched-records.json
+python3 benchmarks/llm-devcost/project_local.py \
+  --segel target/release/segel --model qwen2.5-coder:3b \
+  --task seven_bit_groups --out /tmp/segel-qwen-local-maintenance.json
+```
 
 Use the authorized NVIDIA configuration in the
 [OpenCode setup guide](opencode.md#reproduction). Run one model

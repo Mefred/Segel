@@ -1,0 +1,348 @@
+{
+  "results": [
+    {
+      "task": "clamped_sum",
+      "repetition": 0,
+      "original_solved": false,
+      "attempts": [
+        {
+          "attempt": 1,
+          "development": {
+            "command": [
+              "/toolchain/segel",
+              "build",
+              "candidate.sg",
+              "-o",
+              "program"
+            ],
+            "build": {
+              "status": 1,
+              "timed_out": false,
+              "wall_ns": 8602999,
+              "cpu_seconds": 0.0024619999999999998,
+              "max_rss_kib": 21064,
+              "output": "candidate.sg:2:28: [S0002] expected `;`\n"
+            }
+          }
+        },
+        {
+          "attempt": 2,
+          "development": {
+            "command": [
+              "/toolchain/segel",
+              "build",
+              "candidate.sg",
+              "-o",
+              "program"
+            ],
+            "build": {
+              "status": 1,
+              "timed_out": false,
+              "wall_ns": 9288099,
+              "cpu_seconds": 0.0038039999999999997,
+              "max_rss_kib": 21068,
+              "output": "candidate.sg:2:28: [S0002] expected `;`\n"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "task": "normalized_remainder",
+      "repetition": 0,
+      "original_solved": false,
+      "attempts": [
+        {
+          "attempt": 1,
+          "development": {
+            "command": [
+              "/toolchain/segel",
+              "build",
+              "candidate.sg",
+              "-o",
+              "program"
+            ],
+            "build": {
+              "status": 0,
+              "timed_out": false,
+              "wall_ns": 35207919,
+              "cpu_seconds": 0.0045579999999999996,
+              "max_rss_kib": 21072,
+              "output": ""
+            },
+            "executable_bytes": 5912,
+            "validate": {
+              "status": 2,
+              "timed_out": false,
+              "wall_ns": 7294084,
+              "cpu_seconds": 0.002595,
+              "max_rss_kib": 21072,
+              "output": ""
+            }
+          }
+        },
+        {
+          "attempt": 2,
+          "development": {
+            "command": [
+              "/toolchain/segel",
+              "build",
+              "candidate.sg",
+              "-o",
+              "program"
+            ],
+            "build": {
+              "status": 0,
+              "timed_out": false,
+              "wall_ns": 32127392,
+              "cpu_seconds": 0.003675,
+              "max_rss_kib": 21072,
+              "output": ""
+            },
+            "executable_bytes": 5912,
+            "validate": {
+              "status": 2,
+              "timed_out": false,
+              "wall_ns": 7527512,
+              "cpu_seconds": 0.003763,
+              "max_rss_kib": 21076,
+              "output": ""
+            }
+          }
+        }
+      ]
+    },
+    {
+      "task": "decimal_digit",
+      "repetition": 0,
+      "original_solved": false,
+      "attempts": [
+        {
+          "attempt": 1,
+          "development": {
+            "command": [
+              "/toolchain/segel",
+              "build",
+              "candidate.sg",
+              "-o",
+              "program"
+            ],
+            "build": {
+              "status": 0,
+              "timed_out": false,
+              "wall_ns": 27870070,
+              "cpu_seconds": 0.002984,
+              "max_rss_kib": 21080,
+              "output": ""
+            },
+            "executable_bytes": 5784,
+            "validate": {
+              "status": 0,
+              "timed_out": false,
+              "wall_ns": 10045207,
+              "cpu_seconds": 0.004229,
+              "max_rss_kib": 21080,
+              "output": ""
+            }
+          },
+          "holdout": {
+            "command": [
+              "/toolchain/segel",
+              "build",
+              "candidate.sg",
+              "-o",
+              "program"
+            ],
+            "build": {
+              "status": 0,
+              "timed_out": false,
+              "wall_ns": 32856460,
+              "cpu_seconds": 0.004679,
+              "max_rss_kib": 21084,
+              "output": ""
+            },
+            "executable_bytes": 6424,
+            "validate": {
+              "status": 0,
+              "timed_out": false,
+              "wall_ns": 10201589,
+              "cpu_seconds": 0.004591,
+              "max_rss_kib": 21084,
+              "output": ""
+            }
+          }
+        },
+        {
+          "attempt": 2,
+          "development": {
+            "command": [
+              "/toolchain/segel",
+              "build",
+              "candidate.sg",
+              "-o",
+              "program"
+            ],
+            "build": {
+              "status": 0,
+              "timed_out": false,
+              "wall_ns": 32722188,
+              "cpu_seconds": 0.004044,
+              "max_rss_kib": 21092,
+              "output": ""
+            },
+            "executable_bytes": 5784,
+            "validate": {
+              "status": 0,
+              "timed_out": false,
+              "wall_ns": 8264733,
+              "cpu_seconds": 0.004163,
+              "max_rss_kib": 21092,
+              "output": ""
+            }
+          },
+          "holdout": {
+            "command": [
+              "/toolchain/segel",
+              "build",
+              "candidate.sg",
+              "-o",
+              "program"
+            ],
+            "build": {
+              "status": 0,
+              "timed_out": false,
+              "wall_ns": 30339186,
+              "cpu_seconds": 0.003789,
+              "max_rss_kib": 21092,
+              "output": ""
+            },
+            "executable_bytes": 6424,
+            "validate": {
+              "status": 0,
+              "timed_out": false,
+              "wall_ns": 7140169,
+              "cpu_seconds": 0.002796,
+              "max_rss_kib": 21092,
+              "output": ""
+            }
+          }
+        }
+      ]
+    },
+    {
+      "task": "integer_intersection",
+      "repetition": 0,
+      "original_solved": false,
+      "attempts": [
+        {
+          "attempt": 1,
+          "development": {
+            "command": [
+              "/toolchain/segel",
+              "build",
+              "candidate.sg",
+              "-o",
+              "program"
+            ],
+            "build": {
+              "status": 1,
+              "timed_out": false,
+              "wall_ns": 9630387,
+              "cpu_seconds": 0.003979,
+              "max_rss_kib": 21092,
+              "output": "candidate.sg:2:22: [S0002] expected `;`\n"
+            }
+          }
+        },
+        {
+          "attempt": 2,
+          "development": {
+            "command": [
+              "/toolchain/segel",
+              "build",
+              "candidate.sg",
+              "-o",
+              "program"
+            ],
+            "build": {
+              "status": 1,
+              "timed_out": false,
+              "wall_ns": 9826594,
+              "cpu_seconds": 0.0039369999999999995,
+              "max_rss_kib": 21096,
+              "output": "candidate.sg:2:22: [S0002] expected `;`\n"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "task": "centered_distance",
+      "repetition": 0,
+      "original_solved": false,
+      "attempts": [
+        {
+          "attempt": 1,
+          "development": {
+            "command": [
+              "/toolchain/segel",
+              "build",
+              "candidate.sg",
+              "-o",
+              "program"
+            ],
+            "build": {
+              "status": 0,
+              "timed_out": false,
+              "wall_ns": 24806971,
+              "cpu_seconds": 0.004203,
+              "max_rss_kib": 21096,
+              "output": ""
+            },
+            "executable_bytes": 5968,
+            "validate": {
+              "status": 1,
+              "timed_out": false,
+              "wall_ns": 8070587,
+              "cpu_seconds": 0.0037609999999999996,
+              "max_rss_kib": 20904,
+              "output": ""
+            }
+          }
+        },
+        {
+          "attempt": 2,
+          "development": {
+            "command": [
+              "/toolchain/segel",
+              "build",
+              "candidate.sg",
+              "-o",
+              "program"
+            ],
+            "build": {
+              "status": 0,
+              "timed_out": false,
+              "wall_ns": 28065904,
+              "cpu_seconds": 0.002918,
+              "max_rss_kib": 21096,
+              "output": ""
+            },
+            "executable_bytes": 5968,
+            "validate": {
+              "status": 1,
+              "timed_out": false,
+              "wall_ns": 10337728,
+              "cpu_seconds": 0.005125,
+              "max_rss_kib": 21096,
+              "output": ""
+            }
+          }
+        }
+      ]
+    }
+  ],
+  "trace": "qwen-3b-matched-current-and-frozen-scalar.json",
+  "trace_sha256": "200d2d8d1fb24d7215f357fafc7a7cb788359839fc0396db36374698330ec64e",
+  "compiler_sha256": "9c22330229662fbffce6f3d9c7e00fc4f2a3142805a191dff41ad859ab86b0e3"
+}

@@ -1,0 +1,857 @@
+{
+  "metadata": {
+    "model": "qwen2.5-coder:3b",
+    "base_url": "http://127.0.0.1:11434",
+    "platform": "Linux-7.2.11-arch1-1-x86_64-with-glibc2.44",
+    "compiler_sha256": "e3205acdc3b2cb895c774f2abc3d32014ff8927a0f82ce2fe5098a5929218c6e",
+    "compiler_revision": "372fc72",
+    "seed": 28463,
+    "temperature": 0.15,
+    "attempt_limit": 2,
+    "workflows": [
+      "rust",
+      "segel-source"
+    ],
+    "task_limit": 5,
+    "context": "focused",
+    "trial_limit": 1,
+    "timeout_seconds": 60,
+    "inference_threads": 8,
+    "gpu_layers": 0,
+    "max_output_tokens": 256,
+    "named_body": false,
+    "compact_feedback": false,
+    "corpus": "records",
+    "vm_example": false,
+    "schema": null,
+    "cpu": "Intel(R) Core(TM) Ultra 5 125H",
+    "toolchains": {
+      "rustc": "rustc 1.99.0 (b940084d7 2026-09-28)",
+      "gcc": "gcc (GCC) 16.2.1 20260810",
+      "g++": "g++ (GCC) 16.2.1 20260810",
+      "bwrap": "bubblewrap 0.13.1",
+      "ollama": "ollama version is 0.24.0"
+    },
+    "task_names": [
+      "polynomial_update"
+    ],
+    "model_details": {
+      "name": "qwen2.5-coder:3b",
+      "model": "qwen2.5-coder:3b",
+      "modified_at": "2026-12-08T22:34:27.132798305-08:00",
+      "size": 1929912626,
+      "digest": "f72c60cabf6237b07f6e632b2c48d533cef25eda2efbd34bed21c5e9c01e6225",
+      "details": {
+        "parent_model": "",
+        "format": "gguf",
+        "family": "qwen2",
+        "families": [
+          "qwen2"
+        ],
+        "parameter_size": "3.1B",
+        "quantization_level": "Q4_K_M"
+      }
+    },
+    "server": {
+      "version": "0.24.0"
+    }
+  },
+  "controls": {
+    "rust": {
+      "command": [
+        "/toolchain/rust/bin/rustc",
+        "--edition=2024",
+        "-O",
+        "-C",
+        "overflow-checks=yes",
+        "candidate.rs",
+        "-o",
+        "program"
+      ],
+      "build": {
+        "status": 0,
+        "timed_out": false,
+        "wall_ns": 96987263,
+        "cpu_seconds": 0.003979,
+        "max_rss_kib": 17864,
+        "output": ""
+      },
+      "executable_bytes": 4529008,
+      "validate": {
+        "status": 0,
+        "timed_out": false,
+        "wall_ns": 9404033,
+        "cpu_seconds": 0.0041459999999999995,
+        "max_rss_kib": 17708,
+        "output": ""
+      }
+    },
+    "segel-source": {
+      "command": [
+        "/toolchain/segel",
+        "build",
+        "candidate.sg",
+        "-o",
+        "program"
+      ],
+      "build": {
+        "status": 0,
+        "timed_out": false,
+        "wall_ns": 28175925,
+        "cpu_seconds": 0.003502,
+        "max_rss_kib": 17688,
+        "output": ""
+      },
+      "executable_bytes": 5264,
+      "validate": {
+        "status": 0,
+        "timed_out": false,
+        "wall_ns": 7114964,
+        "cpu_seconds": 0.003068,
+        "max_rss_kib": 17708,
+        "output": ""
+      }
+    }
+  },
+  "results": [
+    {
+      "task": "polynomial_update",
+      "spec": "x is a 16-bit accumulator and y is an unsigned byte. XOR y into the accumulator's high byte. Repeat 8 times: shift the 16-bit accumulator one bit to the left, discarding bit 16, and XOR with 0x1021 if bit 15 before shifting was 1. Return the updated accumulator as an i32.",
+      "cases": [
+        [
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          128,
+          37256
+        ],
+        [
+          32768,
+          0,
+          37256
+        ],
+        [
+          65535,
+          255,
+          65280
+        ],
+        [
+          65535,
+          0,
+          57840
+        ],
+        [
+          25839,
+          215,
+          30904
+        ],
+        [
+          45050,
+          225,
+          21258
+        ],
+        [
+          4586,
+          224,
+          5438
+        ],
+        [
+          16319,
+          10,
+          55798
+        ],
+        [
+          35721,
+          68,
+          41379
+        ],
+        [
+          5734,
+          133,
+          54746
+        ],
+        [
+          6900,
+          40,
+          57873
+        ],
+        [
+          26111,
+          252,
+          60816
+        ],
+        [
+          20654,
+          181,
+          907
+        ],
+        [
+          36909,
+          8,
+          12209
+        ],
+        [
+          41410,
+          26,
+          54448
+        ],
+        [
+          7271,
+          118,
+          43756
+        ],
+        [
+          15422,
+          61,
+          11809
+        ],
+        [
+          32137,
+          58,
+          45347
+        ],
+        [
+          8453,
+          212,
+          47802
+        ],
+        [
+          1358,
+          233,
+          29346
+        ],
+        [
+          59784,
+          226,
+          14699
+        ],
+        [
+          45059,
+          192,
+          32151
+        ],
+        [
+          64342,
+          133,
+          51545
+        ],
+        [
+          33249,
+          91,
+          35639
+        ],
+        [
+          42487,
+          161,
+          46980
+        ],
+        [
+          6250,
+          116,
+          50986
+        ],
+        [
+          65463,
+          90,
+          21071
+        ],
+        [
+          51186,
+          27,
+          63729
+        ],
+        [
+          30568,
+          49,
+          16386
+        ],
+        [
+          15126,
+          189,
+          59214
+        ],
+        [
+          27470,
+          4,
+          54089
+        ],
+        [
+          8867,
+          201,
+          61253
+        ],
+        [
+          9609,
+          138,
+          52485
+        ],
+        [
+          12879,
+          16,
+          19232
+        ],
+        [
+          16396,
+          137,
+          17509
+        ],
+        [
+          13887,
+          243,
+          46825
+        ],
+        [
+          28471,
+          200,
+          61965
+        ],
+        [
+          48490,
+          240,
+          62313
+        ],
+        [
+          34086,
+          198,
+          24231
+        ],
+        [
+          36685,
+          182,
+          60026
+        ],
+        [
+          25612,
+          172,
+          21572
+        ],
+        [
+          63457,
+          172,
+          2718
+        ],
+        [
+          32763,
+          185,
+          17034
+        ],
+        [
+          57446,
+          87,
+          45372
+        ],
+        [
+          46005,
+          68,
+          11000
+        ],
+        [
+          51462,
+          16,
+          23636
+        ],
+        [
+          33029,
+          23,
+          59007
+        ],
+        [
+          21374,
+          175,
+          20627
+        ],
+        [
+          14795,
+          42,
+          59730
+        ],
+        [
+          40317,
+          173,
+          19283
+        ],
+        [
+          40756,
+          59,
+          49518
+        ],
+        [
+          35191,
+          121,
+          38943
+        ]
+      ],
+      "workflow": "rust",
+      "repetition": 0,
+      "wall_ms": 38907.025455,
+      "solved": false,
+      "attempts": [
+        {
+          "attempt": 1,
+          "prompt": "Return only Rust code defining `fn solve(x: i32, y: i32) -> i32`. Omit main.\n\nTask\nx is a 16-bit accumulator and y is an unsigned byte. XOR y into the accumulator's high byte. Repeat 8 times: shift the 16-bit accumulator one bit to the left, discarding bit 16, and XOR with 0x1021 if bit 15 before shifting was 1. Return the updated accumulator as an i32.\n\nReference\nStable Rust, edition 2024. Signed integers use i32. Overflow checks are enabled.\n",
+          "generation": {
+            "ok": true,
+            "wall_ms": 18167.297388,
+            "error": null,
+            "observed": {
+              "model": "qwen2.5-coder:3b",
+              "created_at": "2026-12-12T20:38:59.3840352Z",
+              "done": true,
+              "done_reason": "stop",
+              "total_duration": 18156357604,
+              "load_duration": 1779810646,
+              "prompt_eval_count": 165,
+              "prompt_eval_duration": 3931042488,
+              "eval_count": 190,
+              "eval_duration": 12170767879
+            },
+            "text": "```rust\nfn solve(x: i32, y: u8) -> i32 {\n    let mut acc = x;\n    \n    for _ in 0..8 {\n        // XOR the high byte of the accumulator with y\n        acc ^= (acc >> 16) as i32 & 0xFF;\n        \n        // Shift the accumulator left by one bit and discard the new bit 16\n        acc <<= 1;\n        \n        // If the original high bit was 1, XOR with 0x1021\n        if (acc >> 15) & 1 == 1 {\n            acc ^= 0x1021;\n        }\n    }\n    \n    acc\n}\n```\n\nThis function takes a 16-bit accumulator `x` and an unsigned byte `y`, performs the specified operations, and returns the updated accumulator as an i32.",
+            "thinking_chars": 0
+          },
+          "output": "fn solve(x: i32, y: u8) -> i32 {\n    let mut acc = x;\n    \n    for _ in 0..8 {\n        // XOR the high byte of the accumulator with y\n        acc ^= (acc >> 16) as i32 & 0xFF;\n        \n        // Shift the accumulator left by one bit and discard the new bit 16\n        acc <<= 1;\n        \n        // If the original high bit was 1, XOR with 0x1021\n        if (acc >> 15) & 1 == 1 {\n            acc ^= 0x1021;\n        }\n    }\n    \n    acc\n}",
+          "development_native": {
+            "command": [
+              "/toolchain/rust/bin/rustc",
+              "--edition=2024",
+              "-O",
+              "-C",
+              "overflow-checks=yes",
+              "candidate.rs",
+              "-o",
+              "program"
+            ],
+            "build": {
+              "status": 0,
+              "timed_out": false,
+              "wall_ns": 92665084,
+              "cpu_seconds": 0.003022,
+              "max_rss_kib": 20100,
+              "output": "warning: unused variable: `y`\n --> candidate.rs:1:18\n  |\n1 | fn solve(x: i32, y: u8) -> i32 {\n  |                  ^ help: if this is intentional, prefix it with an underscore: `_y`\n  |\n  = note: `#[warn(unused_variables)]` (part of `#[warn(unused)]`) on by default\n\nwarning: 1 warning emitted\n\n"
+            },
+            "executable_bytes": 4529784,
+            "validate": {
+              "status": 2,
+              "timed_out": false,
+              "wall_ns": 10594471,
+              "cpu_seconds": 0.0039689999999999994,
+              "max_rss_kib": 20116,
+              "output": ""
+            }
+          },
+          "diagnostic": "solve(0, 128) should return 37256."
+        },
+        {
+          "attempt": 2,
+          "prompt": "Return only Rust code defining `fn solve(x: i32, y: i32) -> i32`. Omit main.\n\nTask\nx is a 16-bit accumulator and y is an unsigned byte. XOR y into the accumulator's high byte. Repeat 8 times: shift the 16-bit accumulator one bit to the left, discarding bit 16, and XOR with 0x1021 if bit 15 before shifting was 1. Return the updated accumulator as an i32.\n\nReference\nStable Rust, edition 2024. Signed integers use i32. Overflow checks are enabled.\n\nPrevious code\nfn solve(x: i32, y: u8) -> i32 {\n    let mut acc = x;\n    \n    for _ in 0..8 {\n        // XOR the high byte of the accumulator with y\n        acc ^= (acc >> 16) as i32 & 0xFF;\n        \n        // Shift the accumulator left by one bit and discard the new bit 16\n        acc <<= 1;\n        \n        // If the original high bit was 1, XOR with 0x1021\n        if (acc >> 15) & 1 == 1 {\n            acc ^= 0x1021;\n        }\n    }\n    \n    acc\n}\n\nValidation failure\nsolve(0, 128) should return 37256.\nRepair the previous code.\n",
+          "generation": {
+            "ok": true,
+            "wall_ms": 20610.440717,
+            "error": null,
+            "observed": {
+              "model": "qwen2.5-coder:3b",
+              "created_at": "2026-12-12T20:39:20.100397292Z",
+              "done": true,
+              "done_reason": "length",
+              "total_duration": 20598063938,
+              "load_duration": 161628351,
+              "prompt_eval_count": 343,
+              "prompt_eval_duration": 4393214728,
+              "eval_count": 256,
+              "eval_duration": 15670761680
+            },
+            "text": "To repair the previous code and ensure it returns the correct result for `solve(0, 128)`, we need to address a few issues:\n\n1. The XOR operation with `0x1021` should be applied correctly when the high bit of the accumulator is set.\n2. The shift operation should handle the overflow correctly.\n\nHere's the corrected Rust code:\n\n```rust\nfn solve(x: i32, y: u8) -> i32 {\n    let mut acc = x;\n    \n    for _ in 0..8 {\n        // XOR the high byte of the accumulator with y\n        acc ^= (acc >> 16) as i32 & 0xFF;\n        \n        // Shift the accumulator left by one bit and discard the new bit 16\n        acc <<= 1;\n        \n        // If the original high bit was 1, XOR with 0x1021\n        if (acc >> 15) & 1 == 1 {\n            acc ^= 0x1021;\n        }\n    }\n    \n    acc\n}\n\nfn main() {\n    println!(\"{}\", solve(0, 128)); // Output should be 37256",
+            "thinking_chars": 0
+          },
+          "output": "fn solve(x: i32, y: u8) -> i32 {\n    let mut acc = x;\n    \n    for _ in 0..8 {\n        // XOR the high byte of the accumulator with y\n        acc ^= (acc >> 16) as i32 & 0xFF;\n        \n        // Shift the accumulator left by one bit and discard the new bit 16\n        acc <<= 1;\n        \n        // If the original high bit was 1, XOR with 0x1021\n        if (acc >> 15) & 1 == 1 {\n            acc ^= 0x1021;\n        }\n    }\n    \n    acc\n}\n\nfn main() {\n    println!(\"{}\", solve(0, 128)); // Output should be 37256",
+          "development_native": {
+            "command": [
+              "/toolchain/rust/bin/rustc",
+              "--edition=2024",
+              "-O",
+              "-C",
+              "overflow-checks=yes",
+              "candidate.rs",
+              "-o",
+              "program"
+            ],
+            "build": {
+              "status": 1,
+              "timed_out": false,
+              "wall_ns": 23096146,
+              "cpu_seconds": 0.0030039999999999997,
+              "max_rss_kib": 20800,
+              "output": "error: this file contains an unclosed delimiter\n  --> candidate.rs:39:3\n   |\n20 | fn main() {\n   |           - unclosed delimiter\n...\n39 | }\n   |  ^\n\nerror: aborting due to 1 previous error\n\n"
+            }
+          },
+          "diagnostic": "error: this file contains an unclosed delimiter\n  --> candidate.rs:39:3\n   |\n20 | fn main() {\n   |           - unclosed delimiter\n...\n39 | }\n   |  ^\n\nerror: aborting due to 1 previous error\n\n"
+        }
+      ],
+      "session_open": null
+    },
+    {
+      "task": "polynomial_update",
+      "spec": "x is a 16-bit accumulator and y is an unsigned byte. XOR y into the accumulator's high byte. Repeat 8 times: shift the 16-bit accumulator one bit to the left, discarding bit 16, and XOR with 0x1021 if bit 15 before shifting was 1. Return the updated accumulator as an i32.",
+      "cases": [
+        [
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          128,
+          37256
+        ],
+        [
+          32768,
+          0,
+          37256
+        ],
+        [
+          65535,
+          255,
+          65280
+        ],
+        [
+          65535,
+          0,
+          57840
+        ],
+        [
+          25839,
+          215,
+          30904
+        ],
+        [
+          45050,
+          225,
+          21258
+        ],
+        [
+          4586,
+          224,
+          5438
+        ],
+        [
+          16319,
+          10,
+          55798
+        ],
+        [
+          35721,
+          68,
+          41379
+        ],
+        [
+          5734,
+          133,
+          54746
+        ],
+        [
+          6900,
+          40,
+          57873
+        ],
+        [
+          26111,
+          252,
+          60816
+        ],
+        [
+          20654,
+          181,
+          907
+        ],
+        [
+          36909,
+          8,
+          12209
+        ],
+        [
+          41410,
+          26,
+          54448
+        ],
+        [
+          7271,
+          118,
+          43756
+        ],
+        [
+          15422,
+          61,
+          11809
+        ],
+        [
+          32137,
+          58,
+          45347
+        ],
+        [
+          8453,
+          212,
+          47802
+        ],
+        [
+          1358,
+          233,
+          29346
+        ],
+        [
+          59784,
+          226,
+          14699
+        ],
+        [
+          45059,
+          192,
+          32151
+        ],
+        [
+          64342,
+          133,
+          51545
+        ],
+        [
+          33249,
+          91,
+          35639
+        ],
+        [
+          42487,
+          161,
+          46980
+        ],
+        [
+          6250,
+          116,
+          50986
+        ],
+        [
+          65463,
+          90,
+          21071
+        ],
+        [
+          51186,
+          27,
+          63729
+        ],
+        [
+          30568,
+          49,
+          16386
+        ],
+        [
+          15126,
+          189,
+          59214
+        ],
+        [
+          27470,
+          4,
+          54089
+        ],
+        [
+          8867,
+          201,
+          61253
+        ],
+        [
+          9609,
+          138,
+          52485
+        ],
+        [
+          12879,
+          16,
+          19232
+        ],
+        [
+          16396,
+          137,
+          17509
+        ],
+        [
+          13887,
+          243,
+          46825
+        ],
+        [
+          28471,
+          200,
+          61965
+        ],
+        [
+          48490,
+          240,
+          62313
+        ],
+        [
+          34086,
+          198,
+          24231
+        ],
+        [
+          36685,
+          182,
+          60026
+        ],
+        [
+          25612,
+          172,
+          21572
+        ],
+        [
+          63457,
+          172,
+          2718
+        ],
+        [
+          32763,
+          185,
+          17034
+        ],
+        [
+          57446,
+          87,
+          45372
+        ],
+        [
+          46005,
+          68,
+          11000
+        ],
+        [
+          51462,
+          16,
+          23636
+        ],
+        [
+          33029,
+          23,
+          59007
+        ],
+        [
+          21374,
+          175,
+          20627
+        ],
+        [
+          14795,
+          42,
+          59730
+        ],
+        [
+          40317,
+          173,
+          19283
+        ],
+        [
+          40756,
+          59,
+          49518
+        ],
+        [
+          35191,
+          121,
+          38943
+        ]
+      ],
+      "workflow": "segel-source",
+      "repetition": 0,
+      "wall_ms": 28424.258678,
+      "solved": false,
+      "attempts": [
+        {
+          "attempt": 1,
+          "prompt": "Return only a Segel function beginning with `fn solve(x: i32, y: i32) -> i32 {` and ending with `}`. Use a block body, omit main and Markdown.\n\nTask\nx is a 16-bit accumulator and y is an unsigned byte. XOR y into the accumulator's high byte. Repeat 8 times: shift the 16-bit accumulator one bit to the left, discarding bit 16, and XOR with 0x1021 if bit 15 before shifting was 1. Return the updated accumulator as an i32.\n\nReference\nSegel uses explicit return statements with semicolons, and parentheses around conditions. Use let for immutable locals and var for mutable locals. Operators +, -, *, /, %, < and > use their ordinary signed-integer meaning. Follow this exact shape for the answer (this is an unrelated example):\nfn smaller(x: i32, y: i32) -> i32 {\n    if (x < y) { return x; }\n    return y;\n}\n",
+          "generation": {
+            "ok": true,
+            "wall_ms": 14610.195094,
+            "error": null,
+            "observed": {
+              "model": "qwen2.5-coder:3b",
+              "created_at": "2026-12-12T20:39:34.735264645Z",
+              "done": true,
+              "done_reason": "stop",
+              "total_duration": 14600162578,
+              "load_duration": 157655722,
+              "prompt_eval_count": 255,
+              "prompt_eval_duration": 5395298384,
+              "eval_count": 157,
+              "eval_duration": 8831993280
+            },
+            "text": "```rust\nfn solve(x: i32, y: i32) -> i32 {\n    let mut accumulator = x;\n    let mut byte_y = y as u8;\n\n    for _ in 0..8 {\n        // XOR y into the high byte of the accumulator\n        accumulator |= (byte_y << 8);\n\n        // Shift the accumulator one bit to the left and discard bit 16\n        accumulator <<= 1;\n        if accumulator & 0x8000 != 0 {\n            // If bit 15 before shifting was 1, XOR with 0x1021\n            accumulator ^= 0x1021;\n        }\n    }\n\n    accumulator as i32\n}\n```",
+            "thinking_chars": 0
+          },
+          "output": "fn solve(x: i32, y: i32) -> i32 {\n    let mut accumulator = x;\n    let mut byte_y = y as u8;\n\n    for _ in 0..8 {\n        // XOR y into the high byte of the accumulator\n        accumulator |= (byte_y << 8);\n\n        // Shift the accumulator one bit to the left and discard bit 16\n        accumulator <<= 1;\n        if accumulator & 0x8000 != 0 {\n            // If bit 15 before shifting was 1, XOR with 0x1021\n            accumulator ^= 0x1021;\n        }\n    }\n\n    accumulator as i32\n}",
+          "development_native": {
+            "command": [
+              "/toolchain/segel",
+              "build",
+              "candidate.sg",
+              "-o",
+              "program"
+            ],
+            "build": {
+              "status": 1,
+              "timed_out": false,
+              "wall_ns": 8867894,
+              "cpu_seconds": 0.003539,
+              "max_rss_kib": 21492,
+              "output": "candidate.sg:2:9: [S0002] expected an identifier\n"
+            }
+          },
+          "diagnostic": "candidate.sg:2:9: [S0002] expected an identifier\n"
+        },
+        {
+          "attempt": 2,
+          "prompt": "Return only a Segel function beginning with `fn solve(x: i32, y: i32) -> i32 {` and ending with `}`. Use a block body, omit main and Markdown.\n\nTask\nx is a 16-bit accumulator and y is an unsigned byte. XOR y into the accumulator's high byte. Repeat 8 times: shift the 16-bit accumulator one bit to the left, discarding bit 16, and XOR with 0x1021 if bit 15 before shifting was 1. Return the updated accumulator as an i32.\n\nReference\nSegel uses explicit return statements with semicolons, and parentheses around conditions. Use let for immutable locals and var for mutable locals. Operators +, -, *, /, %, < and > use their ordinary signed-integer meaning. Follow this exact shape for the answer (this is an unrelated example):\nfn smaller(x: i32, y: i32) -> i32 {\n    if (x < y) { return x; }\n    return y;\n}\n\nPrevious code\nfn solve(x: i32, y: i32) -> i32 {\n    let mut accumulator = x;\n    let mut byte_y = y as u8;\n\n    for _ in 0..8 {\n        // XOR y into the high byte of the accumulator\n        accumulator |= (byte_y << 8);\n\n        // Shift the accumulator one bit to the left and discard bit 16\n        accumulator <<= 1;\n        if accumulator & 0x8000 != 0 {\n            // If bit 15 before shifting was 1, XOR with 0x1021\n            accumulator ^= 0x1021;\n        }\n    }\n\n    accumulator as i32\n}\n\nValidation failure\ncandidate.sg:2:9: [S0002] expected an identifier\n\nRepair the previous code.\n",
+          "generation": {
+            "ok": true,
+            "wall_ms": 13791.487156,
+            "error": null,
+            "observed": {
+              "model": "qwen2.5-coder:3b",
+              "created_at": "2026-12-12T20:39:48.535976951Z",
+              "done": true,
+              "done_reason": "stop",
+              "total_duration": 13781690165,
+              "load_duration": 155173928,
+              "prompt_eval_count": 436,
+              "prompt_eval_duration": 4574877963,
+              "eval_count": 148,
+              "eval_duration": 8838501993
+            },
+            "text": "fn solve(x: i32, y: u8) -> i32 {\n    let mut accumulator = x;\n    let byte_y = y;\n\n    for _ in 0..8 {\n        // XOR y into the high byte of the accumulator\n        accumulator |= (byte_y << 8);\n\n        // Shift the accumulator one bit to the left and discard bit 16\n        accumulator <<= 1;\n        if accumulator & 0x8000 != 0 {\n            // If bit 15 before shifting was 1, XOR with 0x1021\n            accumulator ^= 0x1021;\n        }\n    }\n\n    accumulator as i32\n}",
+            "thinking_chars": 0
+          },
+          "output": "fn solve(x: i32, y: u8) -> i32 {\n    let mut accumulator = x;\n    let byte_y = y;\n\n    for _ in 0..8 {\n        // XOR y into the high byte of the accumulator\n        accumulator |= (byte_y << 8);\n\n        // Shift the accumulator one bit to the left and discard bit 16\n        accumulator <<= 1;\n        if accumulator & 0x8000 != 0 {\n            // If bit 15 before shifting was 1, XOR with 0x1021\n            accumulator ^= 0x1021;\n        }\n    }\n\n    accumulator as i32\n}",
+          "development_native": {
+            "command": [
+              "/toolchain/segel",
+              "build",
+              "candidate.sg",
+              "-o",
+              "program"
+            ],
+            "build": {
+              "status": 1,
+              "timed_out": false,
+              "wall_ns": 11709881,
+              "cpu_seconds": 0.0043619999999999996,
+              "max_rss_kib": 22204,
+              "output": "candidate.sg:2:9: [S0002] expected an identifier\n"
+            }
+          },
+          "diagnostic": "candidate.sg:2:9: [S0002] expected an identifier\n"
+        }
+      ],
+      "session_open": null
+    }
+  ]
+}

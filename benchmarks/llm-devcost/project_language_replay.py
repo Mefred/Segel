@@ -60,6 +60,28 @@ def replay(trace, compiler, reference, rust):
     return {"results": results, "reference_compiler_sha256": hosted.authoring.sha256(reference)}
 
 
+def replay_functions(trace, compiler, rust):
+    matched = hosted.agent.matched
+    args = SimpleNamespace(segel=compiler, rust=rust, goose=None, zig=None,
+                           corpus=trace["metadata"]["corpus"])
+    results = []
+    for row in trace["results"]:
+        if row["workflow"] != "segel-source":
+            continue
+        attempts = []
+        for attempt in row["attempts"]:
+            if not (source := attempt.get("output")):
+                continue
+            development = matched.native(args, "segel-source", source, row["cases"][:16])
+            result = {"attempt": attempt["attempt"], "development": development}
+            if matched.pilot.passed(development):
+                result["holdout"] = matched.native(args, "segel-source", source, row["cases"][16:])
+            attempts.append(result)
+        results.append({"task": row["task"], "repetition": row["repetition"],
+                        "original_solved": row["solved"], "attempts": attempts})
+    return {"results": results}
+
+
 def profile(trace, compiler, rust):
     rows = {row["lane"]: row for row in trace["results"]}
     batched = RESULTS / "signed-center-batched-prototype.sg"
@@ -100,7 +122,9 @@ def profile(trace, compiler, rust):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--segel", required=True, type=Path)
-    parser.add_argument("--reference", type=Path, help="compare all submitted edits with this compiler")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--reference", type=Path, help="compare all submitted application edits with this compiler")
+    mode.add_argument("--function-trace", action="store_true", help="replay source submissions from matched.py")
     parser.add_argument("--trace", required=True, type=Path, help="use the signed-center max trace for a native profile")
     parser.add_argument("--out", required=True, type=Path)
     args = parser.parse_args()
@@ -109,7 +133,9 @@ def main():
     compiler = args.segel.resolve(strict=True)
     trace = json.loads(args.trace.read_text())
     rust = Path(subprocess.check_output(["rustup", "which", "rustc"], text=True).strip()).resolve().parent.parent
-    if args.reference:
+    if args.function_trace:
+        result = replay_functions(trace, compiler, rust)
+    elif args.reference:
         result = replay(trace, compiler, args.reference.resolve(strict=True), rust)
     else:
         result = profile(trace, compiler, rust)

@@ -1,0 +1,362 @@
+{
+  "results": [
+    {
+      "edit": 1,
+      "reference": {
+        "build": {
+          "status": 1,
+          "timed_out": false,
+          "wall_ns": 10305804,
+          "cpu_seconds": 0.004542,
+          "max_rss_kib": 20976,
+          "output": "/work/root.sg:23:17: [S0002] bind the variant payload and compare it inside the arm\n"
+        },
+        "root_bytes": 944
+      },
+      "candidate": {
+        "build": {
+          "status": 1,
+          "timed_out": false,
+          "wall_ns": 12685944,
+          "cpu_seconds": 0.0052759999999999994,
+          "max_rss_kib": 20976,
+          "output": "/work/root.sg:22:9: [S0122] non-exhaustive match, use `.Ok(_)` or a final wildcard for remaining values\n"
+        },
+        "root_bytes": 944
+      }
+    },
+    {
+      "edit": 2,
+      "reference": {
+        "build": {
+          "status": 1,
+          "timed_out": false,
+          "wall_ns": 9748657,
+          "cpu_seconds": 0.004092999999999999,
+          "max_rss_kib": 20988,
+          "output": "/work/root.sg:23:17: [S0002] bind the variant payload and compare it inside the arm\n"
+        },
+        "root_bytes": 950
+      },
+      "candidate": {
+        "build": {
+          "status": 1,
+          "timed_out": false,
+          "wall_ns": 9711267,
+          "cpu_seconds": 0.00397,
+          "max_rss_kib": 20988,
+          "output": "/work/root.sg:22:9: [S0122] non-exhaustive match, use `.Ok(_)` or a final wildcard for remaining values\n"
+        },
+        "root_bytes": 950
+      }
+    },
+    {
+      "edit": 3,
+      "reference": {
+        "build": {
+          "status": 1,
+          "timed_out": false,
+          "wall_ns": 11772673,
+          "cpu_seconds": 0.004665,
+          "max_rss_kib": 20996,
+          "output": "/work/root.sg:23:17: [S0002] bind the variant payload and compare it inside the arm\n"
+        },
+        "root_bytes": 952
+      },
+      "candidate": {
+        "build": {
+          "status": 1,
+          "timed_out": false,
+          "wall_ns": 8663570,
+          "cpu_seconds": 0.003345,
+          "max_rss_kib": 20996,
+          "output": "/work/root.sg:22:9: [S0122] non-exhaustive match, use `.Ok(_)` or a final wildcard for remaining values\n"
+        },
+        "root_bytes": 952
+      }
+    },
+    {
+      "edit": 4,
+      "reference": {
+        "build": {
+          "status": 0,
+          "timed_out": false,
+          "wall_ns": 48913178,
+          "cpu_seconds": 0.0038909999999999995,
+          "max_rss_kib": 20996,
+          "output": ""
+        },
+        "root_bytes": 1030,
+        "holdouts": [
+          {
+            "passed": true,
+            "status": 0,
+            "actual": "ffffffff6f000000ffffffffffffffff71300000ffffffffffffffffffffffff4d620000ffffffff53620000ffffffffffffffff2b180000ffffffffffffffffcb610000ffffffffffffffff2d010000ffffffffffffffff2f21000047780000ffffffff31790000ffffffffffffffffffffffffffffffffffffffff2772000015130000ffffffff71500000ffffffffffffffff4d150000fb480000ffffffffffffffffbd390000ffffffffc3560000f1690000ffffffffffffffffffffffff",
+            "expected": "ffffffff6f000000ffffffffffffffff71300000ffffffffffffffffffffffff4d620000ffffffff53620000ffffffffffffffff2b180000ffffffffffffffffcb610000ffffffffffffffff2d010000ffffffffffffffff2f21000047780000ffffffff31790000ffffffffffffffffffffffffffffffffffffffff2772000015130000ffffffff71500000ffffffffffffffff4d150000fb480000ffffffffffffffffbd390000ffffffffc3560000f1690000ffffffffffffffffffffffff",
+            "wall_ns": 12607675
+          },
+          {
+            "passed": true,
+            "status": 0,
+            "actual": "",
+            "expected": "",
+            "wall_ns": 11133406
+          },
+          {
+            "passed": true,
+            "status": 1,
+            "actual": "ffffffff6f000000",
+            "expected": "ffffffff6f000000",
+            "wall_ns": 11245359
+          }
+        ],
+        "executable_sha256": "4525b2b39274986da9a7762d58362a6c6f35b4fb764fbfbb8ff9de2be4b1f50e",
+        "executable_bytes": 9368,
+        "bounded_stack": {
+          "stack_kib": 512,
+          "records": 65536,
+          "expected_bytes": 262144,
+          "passed": true,
+          "status": 0,
+          "actual_bytes": 262144,
+          "wall_ns": 33271191
+        }
+      },
+      "candidate": {
+        "build": {
+          "status": 0,
+          "timed_out": false,
+          "wall_ns": 49842263,
+          "cpu_seconds": 0.004498,
+          "max_rss_kib": 23304,
+          "output": ""
+        },
+        "root_bytes": 1030,
+        "holdouts": [
+          {
+            "passed": true,
+            "status": 0,
+            "actual": "ffffffff6f000000ffffffffffffffff71300000ffffffffffffffffffffffff4d620000ffffffff53620000ffffffffffffffff2b180000ffffffffffffffffcb610000ffffffffffffffff2d010000ffffffffffffffff2f21000047780000ffffffff31790000ffffffffffffffffffffffffffffffffffffffff2772000015130000ffffffff71500000ffffffffffffffff4d150000fb480000ffffffffffffffffbd390000ffffffffc3560000f1690000ffffffffffffffffffffffff",
+            "expected": "ffffffff6f000000ffffffffffffffff71300000ffffffffffffffffffffffff4d620000ffffffff53620000ffffffffffffffff2b180000ffffffffffffffffcb610000ffffffffffffffff2d010000ffffffffffffffff2f21000047780000ffffffff31790000ffffffffffffffffffffffffffffffffffffffff2772000015130000ffffffff71500000ffffffffffffffff4d150000fb480000ffffffffffffffffbd390000ffffffffc3560000f1690000ffffffffffffffffffffffff",
+            "wall_ns": 11510629
+          },
+          {
+            "passed": true,
+            "status": 0,
+            "actual": "",
+            "expected": "",
+            "wall_ns": 12565822
+          },
+          {
+            "passed": true,
+            "status": 1,
+            "actual": "ffffffff6f000000",
+            "expected": "ffffffff6f000000",
+            "wall_ns": 10400306
+          }
+        ],
+        "executable_sha256": "4525b2b39274986da9a7762d58362a6c6f35b4fb764fbfbb8ff9de2be4b1f50e",
+        "executable_bytes": 9368,
+        "bounded_stack": {
+          "stack_kib": 512,
+          "records": 65536,
+          "expected_bytes": 262144,
+          "passed": true,
+          "status": 0,
+          "actual_bytes": 262144,
+          "wall_ns": 41546338
+        }
+      }
+    },
+    {
+      "edit": 5,
+      "reference": {
+        "build": {
+          "status": 0,
+          "timed_out": false,
+          "wall_ns": 45710064,
+          "cpu_seconds": 0.004465,
+          "max_rss_kib": 28716,
+          "output": ""
+        },
+        "root_bytes": 1122,
+        "holdouts": [
+          {
+            "passed": true,
+            "status": 0,
+            "actual": "ffffffff6f000000ffffffffffffffff71300000ffffffffffffffffffffffff4d620000ffffffff53620000ffffffffffffffff2b180000ffffffffffffffffcb610000ffffffffffffffff2d010000ffffffffffffffff2f21000047780000ffffffff31790000ffffffffffffffffffffffffffffffffffffffff2772000015130000ffffffff71500000ffffffffffffffff4d150000fb480000ffffffffffffffffbd390000ffffffffc3560000f1690000ffffffffffffffffffffffff",
+            "expected": "ffffffff6f000000ffffffffffffffff71300000ffffffffffffffffffffffff4d620000ffffffff53620000ffffffffffffffff2b180000ffffffffffffffffcb610000ffffffffffffffff2d010000ffffffffffffffff2f21000047780000ffffffff31790000ffffffffffffffffffffffffffffffffffffffff2772000015130000ffffffff71500000ffffffffffffffff4d150000fb480000ffffffffffffffffbd390000ffffffffc3560000f1690000ffffffffffffffffffffffff",
+            "wall_ns": 11492480
+          },
+          {
+            "passed": true,
+            "status": 0,
+            "actual": "",
+            "expected": "",
+            "wall_ns": 12818760
+          },
+          {
+            "passed": true,
+            "status": 1,
+            "actual": "ffffffff6f000000",
+            "expected": "ffffffff6f000000",
+            "wall_ns": 10941488
+          }
+        ],
+        "executable_sha256": "4bcec078a47dcf00676908fcdfaf94e94455c63313753291fad5c4d5938bceb9",
+        "executable_bytes": 9368,
+        "bounded_stack": {
+          "stack_kib": 512,
+          "records": 65536,
+          "expected_bytes": 262144,
+          "passed": true,
+          "status": 0,
+          "actual_bytes": 262144,
+          "wall_ns": 59065386
+        }
+      },
+      "candidate": {
+        "build": {
+          "status": 0,
+          "timed_out": false,
+          "wall_ns": 50284975,
+          "cpu_seconds": 0.004919,
+          "max_rss_kib": 28720,
+          "output": ""
+        },
+        "root_bytes": 1122,
+        "holdouts": [
+          {
+            "passed": true,
+            "status": 0,
+            "actual": "ffffffff6f000000ffffffffffffffff71300000ffffffffffffffffffffffff4d620000ffffffff53620000ffffffffffffffff2b180000ffffffffffffffffcb610000ffffffffffffffff2d010000ffffffffffffffff2f21000047780000ffffffff31790000ffffffffffffffffffffffffffffffffffffffff2772000015130000ffffffff71500000ffffffffffffffff4d150000fb480000ffffffffffffffffbd390000ffffffffc3560000f1690000ffffffffffffffffffffffff",
+            "expected": "ffffffff6f000000ffffffffffffffff71300000ffffffffffffffffffffffff4d620000ffffffff53620000ffffffffffffffff2b180000ffffffffffffffffcb610000ffffffffffffffff2d010000ffffffffffffffff2f21000047780000ffffffff31790000ffffffffffffffffffffffffffffffffffffffff2772000015130000ffffffff71500000ffffffffffffffff4d150000fb480000ffffffffffffffffbd390000ffffffffc3560000f1690000ffffffffffffffffffffffff",
+            "wall_ns": 11646892
+          },
+          {
+            "passed": true,
+            "status": 0,
+            "actual": "",
+            "expected": "",
+            "wall_ns": 11675810
+          },
+          {
+            "passed": true,
+            "status": 1,
+            "actual": "ffffffff6f000000",
+            "expected": "ffffffff6f000000",
+            "wall_ns": 11558415
+          }
+        ],
+        "executable_sha256": "4bcec078a47dcf00676908fcdfaf94e94455c63313753291fad5c4d5938bceb9",
+        "executable_bytes": 9368,
+        "bounded_stack": {
+          "stack_kib": 512,
+          "records": 65536,
+          "expected_bytes": 262144,
+          "passed": true,
+          "status": 0,
+          "actual_bytes": 262144,
+          "wall_ns": 35789602
+        }
+      }
+    },
+    {
+      "edit": 6,
+      "reference": {
+        "build": {
+          "status": 0,
+          "timed_out": false,
+          "wall_ns": 46486874,
+          "cpu_seconds": 0.003568,
+          "max_rss_kib": 28724,
+          "output": ""
+        },
+        "root_bytes": 1136,
+        "holdouts": [
+          {
+            "passed": true,
+            "status": 0,
+            "actual": "ffffffff6f000000ffffffffffffffff71300000ffffffffffffffffffffffff4d620000ffffffff53620000ffffffffffffffff2b180000ffffffffffffffffcb610000ffffffffffffffff2d010000ffffffffffffffff2f21000047780000ffffffff31790000ffffffffffffffffffffffffffffffffffffffff2772000015130000ffffffff71500000ffffffffffffffff4d150000fb480000ffffffffffffffffbd390000ffffffffc3560000f1690000ffffffffffffffffffffffff",
+            "expected": "ffffffff6f000000ffffffffffffffff71300000ffffffffffffffffffffffff4d620000ffffffff53620000ffffffffffffffff2b180000ffffffffffffffffcb610000ffffffffffffffff2d010000ffffffffffffffff2f21000047780000ffffffff31790000ffffffffffffffffffffffffffffffffffffffff2772000015130000ffffffff71500000ffffffffffffffff4d150000fb480000ffffffffffffffffbd390000ffffffffc3560000f1690000ffffffffffffffffffffffff",
+            "wall_ns": 11762646
+          },
+          {
+            "passed": true,
+            "status": 0,
+            "actual": "",
+            "expected": "",
+            "wall_ns": 13666033
+          },
+          {
+            "passed": true,
+            "status": 1,
+            "actual": "ffffffff6f000000",
+            "expected": "ffffffff6f000000",
+            "wall_ns": 12063864
+          }
+        ],
+        "executable_sha256": "3e62528207be144b3a7325e4d5eeddc244a3300e2228630e7d6d8a9550e878ae",
+        "executable_bytes": 9368,
+        "bounded_stack": {
+          "stack_kib": 512,
+          "records": 65536,
+          "expected_bytes": 262144,
+          "passed": true,
+          "status": 0,
+          "actual_bytes": 262144,
+          "wall_ns": 56645599
+        }
+      },
+      "candidate": {
+        "build": {
+          "status": 0,
+          "timed_out": false,
+          "wall_ns": 45669679,
+          "cpu_seconds": 0.005209,
+          "max_rss_kib": 28732,
+          "output": ""
+        },
+        "root_bytes": 1136,
+        "holdouts": [
+          {
+            "passed": true,
+            "status": 0,
+            "actual": "ffffffff6f000000ffffffffffffffff71300000ffffffffffffffffffffffff4d620000ffffffff53620000ffffffffffffffff2b180000ffffffffffffffffcb610000ffffffffffffffff2d010000ffffffffffffffff2f21000047780000ffffffff31790000ffffffffffffffffffffffffffffffffffffffff2772000015130000ffffffff71500000ffffffffffffffff4d150000fb480000ffffffffffffffffbd390000ffffffffc3560000f1690000ffffffffffffffffffffffff",
+            "expected": "ffffffff6f000000ffffffffffffffff71300000ffffffffffffffffffffffff4d620000ffffffff53620000ffffffffffffffff2b180000ffffffffffffffffcb610000ffffffffffffffff2d010000ffffffffffffffff2f21000047780000ffffffff31790000ffffffffffffffffffffffffffffffffffffffff2772000015130000ffffffff71500000ffffffffffffffff4d150000fb480000ffffffffffffffffbd390000ffffffffc3560000f1690000ffffffffffffffffffffffff",
+            "wall_ns": 11822971
+          },
+          {
+            "passed": true,
+            "status": 0,
+            "actual": "",
+            "expected": "",
+            "wall_ns": 11472852
+          },
+          {
+            "passed": true,
+            "status": 1,
+            "actual": "ffffffff6f000000",
+            "expected": "ffffffff6f000000",
+            "wall_ns": 7104212
+          }
+        ],
+        "executable_sha256": "3e62528207be144b3a7325e4d5eeddc244a3300e2228630e7d6d8a9550e878ae",
+        "executable_bytes": 9368,
+        "bounded_stack": {
+          "stack_kib": 512,
+          "records": 65536,
+          "expected_bytes": 262144,
+          "passed": true,
+          "status": 0,
+          "actual_bytes": 262144,
+          "wall_ns": 57816067
+        }
+      }
+    }
+  ],
+  "reference_compiler_sha256": "e3205acdc3b2cb895c774f2abc3d32014ff8927a0f82ce2fe5098a5929218c6e",
+  "trace": "glm-53-flash-application-seven-bit-widening-low.json",
+  "trace_sha256": "e1573b66a259e89cf25f7a23532294b224614de44075e5f35e0a8c000a095314",
+  "compiler_sha256": "9c22330229662fbffce6f3d9c7e00fc4f2a3142805a191dff41ad859ab86b0e3"
+}

@@ -1,0 +1,54 @@
+{
+  "results": [
+    {
+      "task": "polynomial_update",
+      "repetition": 0,
+      "original_solved": false,
+      "attempts": [
+        {
+          "attempt": 1,
+          "development": {
+            "command": [
+              "/toolchain/segel",
+              "build",
+              "candidate.sg",
+              "-o",
+              "program"
+            ],
+            "build": {
+              "status": 1,
+              "timed_out": false,
+              "wall_ns": 10047785,
+              "cpu_seconds": 0.003985,
+              "max_rss_kib": 20864,
+              "output": "candidate.sg:7:25: [S0102] expected i32, found u8 (convert with `as i32`)\n"
+            }
+          }
+        },
+        {
+          "attempt": 2,
+          "development": {
+            "command": [
+              "/toolchain/segel",
+              "build",
+              "candidate.sg",
+              "-o",
+              "program"
+            ],
+            "build": {
+              "status": 1,
+              "timed_out": false,
+              "wall_ns": 9268204,
+              "cpu_seconds": 0.0034519999999999998,
+              "max_rss_kib": 20868,
+              "output": "candidate.sg:7:25: [S0102] expected i32, found u8 (convert with `as i32`)\n"
+            }
+          }
+        }
+      ]
+    }
+  ],
+  "trace": "qwen-3b-polynomial-budget-256.json",
+  "trace_sha256": "9bb23bd11498968dbd9bef98f639d3c3909b03f999246f48abe9294e99d0dfb1",
+  "compiler_sha256": "9c22330229662fbffce6f3d9c7e00fc4f2a3142805a191dff41ad859ab86b0e3"
+}
