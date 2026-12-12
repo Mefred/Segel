@@ -241,23 +241,23 @@ module.exports = grammar({
       $._braced_if,
       seq(
         'if',
-        $._if_condition,
+        $._control_condition,
         $._control_transfer,
       ),
     ),
 
     _braced_if: $ => seq(
       'if',
-      $._if_condition,
+      $._control_condition,
       field('then', $.block),
       optional(seq('else', field('else', choice($.block, alias($._braced_if, $.if_statement))))),
     ),
 
-    _if_condition: $ => choice(prec.dynamic(1, $.condition), $.expression),
+    _control_condition: $ => choice(prec.dynamic(1, $.condition), $.expression),
 
     while_statement: $ => seq(
       'while',
-      $.condition,
+      $._control_condition,
       field('body', $.block),
     ),
 
@@ -577,7 +577,7 @@ module.exports = grammar({
 
     if_expression: $ => seq(
       'if',
-      $._if_condition,
+      $._control_condition,
       field('then', $.value_block),
       'else',
       field('else', choice($.value_block, $.if_expression)),

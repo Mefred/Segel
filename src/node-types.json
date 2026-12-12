@@ -1966,6 +1966,10 @@
         {
           "type": "condition",
           "named": true
+        },
+        {
+          "type": "expression",
+          "named": true
         }
       ]
     }
