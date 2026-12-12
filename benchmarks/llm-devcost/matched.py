@@ -1,6 +1,7 @@
 """Compare model development workflows against independent matched tests."""
 
 import argparse
+import fcntl
 import hashlib
 import importlib.util
 import json
@@ -395,9 +396,14 @@ def main():
     parser.add_argument("--historical-segel", type=lambda p: Path(p).resolve(strict=True))
     parser.add_argument("--historical-revision")
     parser.add_argument("--controls-only", action="store_true")
+    parser.add_argument("--resume", action="store_true", help="continue a matching checkpoint")
     args = parser.parse_args()
+    if args.resume and args.controls_only:
+        parser.error("resume requires model evaluation")
     if HISTORICAL in args.workflow and not args.historical_segel:
         parser.error("segel-historical requires --historical-segel")
+    if SOURCE_FIRST in args.workflow and args.context != "focused":
+        parser.error("segel-source-first uses the single-function focused prompt")
     for endpoint in (args.base_url, args.llama_url):
         if endpoint is not None:
             url = urlparse(endpoint)
@@ -486,13 +492,39 @@ def main():
     controls = {}
     results = []
     report = {"metadata": metadata, "controls": controls, "results": results}
-    if any(lane in PILOT_WORKFLOWS + LLAMA_WORKFLOWS for lane in args.workflow):
+    if not args.controls_only and not args.opencode and any(lane not in LLAMA_WORKFLOWS for lane in args.workflow):
+        models = pilot.api(args.base_url, "/api/tags")["models"]
+        metadata["model_details"] = next(item for item in models if item["name"] == args.model)
+        metadata["server"] = pilot.api(args.base_url, "/api/version")
+    if args.llama_url and not args.controls_only:
+        metadata["llama_models"] = pilot.api(args.llama_url, "/v1/models")
+        metadata["llama_url"] = args.llama_url
+        metadata["grammar"] = args.grammar if "segel-grammar" in args.workflow else None
+    lock = args.out.with_suffix(args.out.suffix + ".lock").open("a")
+    try:
+        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except BlockingIOError:
+        parser.error("another process owns this checkpoint")
+    if args.resume:
+        report = json.loads(args.out.read_text())
+        if args.opencode:
+            metadata["experiment_date"] = report["metadata"].get("experiment_date")
+        if report["metadata"] != metadata:
+            parser.error("resume requires the same compiler, model, and trial configuration")
+        results = report["results"]
+        if any(row["attempts"][0]["prompt"] != prompt_for(
+                row["workflow"], row["spec"], None, args.context) for row in results):
+            parser.error("resume requires the same first-round prompts")
+        report.pop("stopped", None)
+    elif args.out.exists():
+        parser.error("choose a new output path or use --resume")
+    if not args.resume and any(lane in PILOT_WORKFLOWS + LLAMA_WORKFLOWS for lane in args.workflow):
         example = scalar_driver("segel", HEADER + EXAMPLE_BODY, [(2, 3, 8), (99, 2, 100), (3, 0, 3)])
         report["example_control"] = pilot.build_and_test(args, "segel", example, timeout=30, cpu_seconds=20)
         save_report(args.out, report)
         if not pilot.passed(report["example_control"]):
             raise SystemExit(f"example control failed: {report['example_control']}")
-    for workflow in args.workflow:
+    for workflow in [] if args.resume else args.workflow:
         lane = target_lane(workflow)
         source = control_sources[lane]
         control_cases = [(-3, 10, 7), (4, -10, -6)]
@@ -506,15 +538,8 @@ def main():
             raise SystemExit(f"control failed: {workflow}: {controls[workflow]}")
     if args.controls_only:
         return
-    if not args.opencode and any(lane not in LLAMA_WORKFLOWS for lane in args.workflow):
-        models = pilot.api(args.base_url, "/api/tags")["models"]
-        metadata["model_details"] = next(item for item in models if item["name"] == args.model)
-        metadata["server"] = pilot.api(args.base_url, "/api/version")
-    if args.llama_url:
-        metadata["llama_models"] = pilot.api(args.llama_url, "/v1/models")
-        metadata["llama_url"] = args.llama_url
-        metadata["grammar"] = args.grammar if "segel-grammar" in args.workflow else None
     order = random.Random(args.seed)
+    done = {(row["task"], row["workflow"], row["repetition"]) for row in results}
     transport_timeouts = 0
     task_sets = {"scalar": corpus, "vm": vm_maintenance.corpus, "records": packed_records.corpus}
     tasks = list(task_sets[args.corpus](args.seed))
@@ -533,6 +558,8 @@ def main():
             workflows = list(args.workflow)
             order.shuffle(workflows)
             for workflow in workflows:
+                if (name, workflow, repetition) in done:
+                    continue
                 measured = trial(args, workflow, spec, cases, args.seed + repetition)
                 results.append({"task": name, "spec": spec, "cases": cases, "workflow": workflow,
                                 "repetition": repetition, **measured})
