@@ -66,6 +66,8 @@ Each suite invokes one IR function by qualified name.
   empty list returns up to 32 names and the available suites. Add an
   optional qualified `prefix` to narrow discovery. Responses
   identify the current revision and include the selected headers and bodies.
+  Set `bodies: false` with a list of names to retrieve checked signatures and
+  contracts for dependencies without their implementations.
 - `edit` takes that revision and a list of changes. Use
   `{"function":"app::decode","body":"{ return low + high; }"}` for a body.
   A transaction of named edits accepts blocks, expression bodies, and

@@ -51,6 +51,9 @@ PROJECT_TOOLS = [
 PROJECT_TOOLS[0]["inputSchema"]["properties"]["prefix"] = {
     "type": "string", "description": "Qualified name prefix when names is empty."
 }
+PROJECT_TOOLS[0]["inputSchema"]["properties"]["bodies"] = {
+    "type": "boolean", "description": "Set false to return checked headers without bodies."
+}
 PROJECT_TOOLS[1]["inputSchema"]["properties"]["suite"] = {
     **STRING, "description": "Visible suite to run immediately after accepting the edit."
 }
@@ -125,14 +128,19 @@ class Project:
             raise ValueError("the project must open as a checked project")
 
     def call(self, name, arguments):
-        if name == "context" and arguments.keys() in ({"names"}, {"names", "prefix"}):
+        if name == "context" and "names" in arguments and arguments.keys() <= {"names", "prefix", "bodies"}:
             names = arguments["names"]
             if not isinstance(names, list) or len(names) > 32 or not all(isinstance(n, str) for n in names):
                 raise ValueError("supply at most 32 function names")
             if names:
                 if "prefix" in arguments:
                     raise ValueError("use prefix with an empty names list")
-                return self.send("context", names=names, bodies=True)
+                bodies = arguments.get("bodies", True)
+                if not isinstance(bodies, bool):
+                    raise ValueError("bodies must be a boolean")
+                return self.send("context", names=names, bodies=bodies)
+            if "bodies" in arguments:
+                raise ValueError("use bodies with selected names")
             prefix = arguments.get("prefix", "")
             if not isinstance(prefix, str):
                 raise ValueError("prefix must be a string")

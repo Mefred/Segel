@@ -119,6 +119,12 @@ def mcp_control(command, *, limits=None):
         assert scoped["functions"] == ["wire::word"] and scoped["function_count"] == 1, scoped
         views = call("context", names=["app::decode", "wire::word"])
         assert views["functions"][1]["body"] == "= high + low;"
+        signatures = call("context", names=["app::decode", "wire::word"], bodies=False)
+        assert signatures["revision"] == views["revision"]
+        assert signatures["functions"] == [
+            {key: value for key, value in entry.items() if key != "body"}
+            for entry in views["functions"]
+        ], signatures
         first = call("test", revision=1, suite="decode")
         assert first["failure"]["input"]["args"] == [1, 2], first
         edits = [{"function": "wire::word", "body": "= low | (high << 8);"},
