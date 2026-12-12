@@ -28,7 +28,11 @@ module.exports = grammar({
   // of failing to generate the parser when two rules share a prefix.
   // `generic_type` and `named_type` share the `identifier <` prefix, so
   // Tree-sitter tries both interpretations at that point.
-  conflicts: $ => [[$.generic_type, $.named_type]],
+  conflicts: $ => [
+    [$.generic_type, $.named_type],
+    [$.condition, $.parenthesized_expression],
+    [$.primary_expression, $.struct_expression],
+  ],
 
   rules: {
     source_file: $ => seq(
@@ -179,6 +183,7 @@ module.exports = grammar({
       $.assert_statement,
       $.if_statement,
       $.while_statement,
+      $.loop_statement,
       $.for_statement,
       $.split_view_statement,
       $.allocation_scope,
@@ -229,23 +234,27 @@ module.exports = grammar({
       $._braced_if,
       seq(
         'if',
-        $.condition,
+        $._if_condition,
         $._control_transfer,
       ),
     ),
 
     _braced_if: $ => seq(
       'if',
-      $.condition,
+      $._if_condition,
       field('then', $.block),
       optional(seq('else', field('else', choice($.block, alias($._braced_if, $.if_statement))))),
     ),
+
+    _if_condition: $ => choice(prec.dynamic(1, $.condition), $.expression),
 
     while_statement: $ => seq(
       'while',
       $.condition,
       field('body', $.block),
     ),
+
+    loop_statement: $ => seq('loop', field('body', $.block)),
 
     for_statement: $ => seq(
       'for',

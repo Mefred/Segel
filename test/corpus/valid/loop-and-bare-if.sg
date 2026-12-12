@@ -1,0 +1,7 @@
+fn choose(active: bool) -> i32 {
+    loop {
+        if active { break; }
+        else if (true) && !active { return 0; }
+    }
+    return 1;
+}
