@@ -470,6 +470,19 @@ retain source behavior on these tasks.
 [VM trace](results/qwen-3b-source-first-vm.json) ·
 [Segment-window trace](results/qwen-3b-source-first-record.json)
 
+### Local multi-module maintenance
+
+The two-module seven-bit decoder exercise gave Qwen 3B two requests per
+lane and a 384-token output allowance. No lane validated. Both Rust
+responses used a malformed JSON envelope. The Segel source lane reached
+native execution and failed visible tests. The Segel statement lane
+returned complete declarations despite the instruction to return
+statements. Replaying those declarations as atomic named edits accepted
+both submissions. The IR oracle then showed that both still used the old
+wire layout, producing 513 where input `[1, 2]` required 257.
+[Local maintenance trace](results/qwen-3b-multi-module-seven-bit.json) ·
+[Named transaction replay](results/qwen-3b-multi-module-source-replay.json)
+
 ### Hosted authoring and maintenance
 
 In the first recorded autonomous maintenance block, both lanes timed out
@@ -593,6 +606,9 @@ python3 benchmarks/llm-devcost/project_local.py \
   --segel target/release/segel --model qwen2.5-coder:3b \
   --task seven_bit_groups --out /tmp/segel-qwen-local-maintenance.json
 ```
+
+Add `--constrain-envelope` and choose a fresh output path to apply the
+same two-string JSON schema to each lane.
 
 Use the authorized NVIDIA configuration in the
 [OpenCode setup guide](opencode.md#reproduction). Run one model

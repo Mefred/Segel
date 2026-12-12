@@ -1,0 +1,1522 @@
+{
+  "metadata": {
+    "model": "qwen2.5-coder:3b",
+    "task": "seven_bit_groups",
+    "options": {
+      "temperature": 0.15,
+      "seed": 39014,
+      "num_predict": 384,
+      "num_thread": 8,
+      "num_gpu": 0
+    },
+    "attempts": 2,
+    "timeout": 60,
+    "lanes": [
+      "rust-source",
+      "segel-source",
+      "segel-statements"
+    ],
+    "endpoint": "http://127.0.0.1:11434",
+    "platform": "Linux-7.2.11-arch1-1-x86_64-with-glibc2.44",
+    "rustc": "rustc 1.99.0 (b940084d7 2026-09-28)",
+    "digests": {
+      "segel-literalloops": "9c22330229662fbffce6f3d9c7e00fc4f2a3142805a191dff41ad859ab86b0e3",
+      "project_maintenance.py": "09ef9f713ef67e008a32439602f4d2d05ab536fceadea185eb7514d0247a61a3",
+      "project_local.py": "276baf53c6b96d8891e668e2cf75fc1e3b3da7cc5dbef1ffafe666099131d08a"
+    },
+    "model_details": {
+      "name": "qwen2.5-coder:3b",
+      "model": "qwen2.5-coder:3b",
+      "modified_at": "2026-12-08T22:34:27.132798305-08:00",
+      "size": 1929912626,
+      "digest": "f72c60cabf6237b07f6e632b2c48d533cef25eda2efbd34bed21c5e9c01e6225",
+      "details": {
+        "parent_model": "",
+        "format": "gguf",
+        "family": "qwen2",
+        "families": [
+          "qwen2"
+        ],
+        "parameter_size": "3.1B",
+        "quantization_level": "Q4_K_M"
+      }
+    },
+    "server": {
+      "version": "0.24.0"
+    }
+  },
+  "controls": {
+    "seven_bit_groups/rust-body": {
+      "build": {
+        "status": 0,
+        "timed_out": false,
+        "wall_ns": 61924977,
+        "cpu_seconds": 0.002217,
+        "max_rss_kib": 21284,
+        "output": "warning: unnecessary parentheses around `if` condition\n --> wire.rs:2:4\n  |\n2 | if (first >= 128 || second >= 128) { return -1; } return first | (second << 7);\n  |    ^                             ^\n  |\n  = note: `#[warn(unused_parens)]` (part of `#[warn(unused)]`) on by default\nhelp: remove these parentheses\n  |\n2 - if (first >= 128 || second >= 128) { return -1; } return first | (second << 7);\n2 + if first >= 128 || second >= 128 { return -1; } return first | (second << 7);\n  |\n\nwarning: unnecessary parentheses around `if` condition\n --> app.rs:3:37\n  |\n3 | let value = word(first, second); if (value < 0) { return -1; } return 2 * value + 1;\n  |                                     ^         ^\n  |\nhelp: remove these parentheses\n  |\n3 - let value = word(first, second); if (value < 0) { return -1; } return 2 * value + 1;\n3 + let value = word(first, second); if value < 0 { return -1; } return 2 * value + 1;\n  |\n\nwarning: 2 warnings emitted\n\n"
+      },
+      "validate": {
+        "status": 0,
+        "timed_out": false,
+        "wall_ns": 5951116,
+        "cpu_seconds": 0.002126,
+        "max_rss_kib": 21292,
+        "output": ""
+      }
+    },
+    "seven_bit_groups/segel-statements": {
+      "build": {
+        "status": 0,
+        "timed_out": false,
+        "wall_ns": 22052842,
+        "cpu_seconds": 0.0019279999999999998,
+        "max_rss_kib": 21308,
+        "output": ""
+      },
+      "validate": {
+        "status": 0,
+        "timed_out": false,
+        "wall_ns": 5596444,
+        "cpu_seconds": 0.001588,
+        "max_rss_kib": 21312,
+        "output": ""
+      }
+    }
+  },
+  "results": [
+    {
+      "lane": "rust-source",
+      "task": "seven_bit_groups",
+      "cases": [
+        [
+          0,
+          0,
+          0,
+          1
+        ],
+        [
+          1,
+          2,
+          257,
+          515
+        ],
+        [
+          255,
+          0,
+          -1,
+          -1
+        ],
+        [
+          0,
+          255,
+          -1,
+          -1
+        ],
+        [
+          127,
+          128,
+          -1,
+          -1
+        ],
+        [
+          128,
+          127,
+          -1,
+          -1
+        ],
+        [
+          160,
+          0,
+          -1,
+          -1
+        ],
+        [
+          191,
+          255,
+          -1,
+          -1
+        ],
+        [
+          18,
+          153,
+          -1,
+          -1
+        ],
+        [
+          153,
+          153,
+          -1,
+          -1
+        ],
+        [
+          127,
+          255,
+          -1,
+          -1
+        ],
+        [
+          255,
+          255,
+          -1,
+          -1
+        ],
+        [
+          39,
+          170,
+          -1,
+          -1
+        ],
+        [
+          170,
+          71,
+          -1,
+          -1
+        ],
+        [
+          16,
+          38,
+          4880,
+          9761
+        ],
+        [
+          249,
+          104,
+          -1,
+          -1
+        ],
+        [
+          175,
+          206,
+          -1,
+          -1
+        ],
+        [
+          55,
+          0,
+          55,
+          111
+        ],
+        [
+          206,
+          141,
+          -1,
+          -1
+        ],
+        [
+          178,
+          182,
+          -1,
+          -1
+        ],
+        [
+          56,
+          48,
+          6200,
+          12401
+        ],
+        [
+          226,
+          24,
+          -1,
+          -1
+        ],
+        [
+          191,
+          135,
+          -1,
+          -1
+        ],
+        [
+          152,
+          18,
+          -1,
+          -1
+        ],
+        [
+          38,
+          98,
+          12582,
+          25165
+        ],
+        [
+          167,
+          249,
+          -1,
+          -1
+        ],
+        [
+          41,
+          98,
+          12585,
+          25171
+        ],
+        [
+          23,
+          172,
+          -1,
+          -1
+        ],
+        [
+          191,
+          148,
+          -1,
+          -1
+        ],
+        [
+          21,
+          24,
+          3093,
+          6187
+        ],
+        [
+          141,
+          226,
+          -1,
+          -1
+        ],
+        [
+          165,
+          180,
+          -1,
+          -1
+        ],
+        [
+          101,
+          97,
+          12517,
+          25035
+        ],
+        [
+          40,
+          161,
+          -1,
+          -1
+        ],
+        [
+          175,
+          41,
+          -1,
+          -1
+        ],
+        [
+          22,
+          1,
+          150,
+          301
+        ],
+        [
+          186,
+          225,
+          -1,
+          -1
+        ],
+        [
+          171,
+          20,
+          -1,
+          -1
+        ],
+        [
+          23,
+          33,
+          4247,
+          8495
+        ],
+        [
+          35,
+          120,
+          15395,
+          30791
+        ],
+        [
+          172,
+          142,
+          -1,
+          -1
+        ],
+        [
+          24,
+          121,
+          15512,
+          31025
+        ],
+        [
+          215,
+          88,
+          -1,
+          -1
+        ],
+        [
+          176,
+          23,
+          -1,
+          -1
+        ],
+        [
+          36,
+          133,
+          -1,
+          -1
+        ],
+        [
+          82,
+          201,
+          -1,
+          -1
+        ],
+        [
+          185,
+          23,
+          -1,
+          -1
+        ],
+        [
+          19,
+          114,
+          14611,
+          29223
+        ],
+        [
+          10,
+          19,
+          2442,
+          4885
+        ],
+        [
+          189,
+          83,
+          -1,
+          -1
+        ],
+        [
+          56,
+          80,
+          10296,
+          20593
+        ],
+        [
+          243,
+          242,
+          -1,
+          -1
+        ],
+        [
+          160,
+          25,
+          -1,
+          -1
+        ],
+        [
+          38,
+          21,
+          2726,
+          5453
+        ],
+        [
+          125,
+          72,
+          9341,
+          18683
+        ],
+        [
+          167,
+          50,
+          -1,
+          -1
+        ],
+        [
+          97,
+          132,
+          -1,
+          -1
+        ],
+        [
+          94,
+          57,
+          7390,
+          14781
+        ],
+        [
+          168,
+          182,
+          -1,
+          -1
+        ],
+        [
+          97,
+          86,
+          11105,
+          22211
+        ],
+        [
+          120,
+          105,
+          13560,
+          27121
+        ],
+        [
+          175,
+          181,
+          -1,
+          -1
+        ],
+        [
+          72,
+          136,
+          -1,
+          -1
+        ],
+        [
+          0,
+          168,
+          -1,
+          -1
+        ]
+      ],
+      "attempts": [
+        {
+          "prompt": "Maintain a binary decoder for a new record format. Both inputs are bytes in 0..255. Change word in wire and decode in app. Keep both signatures and call word from decode. New format: Decode an unsigned base-128 word, first byte least significant. Both bytes must be below 128. Return -1 from both functions for an invalid input. Otherwise return the decoded word from word and twice the word plus one from decode.\nRust edition 2024; overflow checks are enabled.\nReturn both complete updated module files as JSON strings. Keys wire and app only.\nwire:\npub fn word(first: i32, second: i32) -> i32 {\nreturn first | (second << 8);\n}\n\napp:\nuse crate::wire::word;\npub fn decode(first: i32, second: i32) -> i32 {\nreturn word(first, second);\n}\n\nVisible rows [first, second, word, decode]: [[0,0,0,1],[1,2,257,515],[255,0,-1,-1],[0,255,-1,-1],[127,128,-1,-1],[128,127,-1,-1],[160,0,-1,-1],[191,255,-1,-1],[18,153,-1,-1],[153,153,-1,-1],[127,255,-1,-1],[255,255,-1,-1],[39,170,-1,-1],[170,71,-1,-1],[16,38,4880,9761],[249,104,-1,-1]]",
+          "generation": {
+            "ok": true,
+            "wall_ms": 15426.629582,
+            "error": null,
+            "observed": {
+              "model": "qwen2.5-coder:3b",
+              "created_at": "2026-12-12T20:57:38.869700569Z",
+              "done": true,
+              "done_reason": "stop",
+              "total_duration": 15419602646,
+              "load_duration": 93114599,
+              "prompt_eval_count": 418,
+              "prompt_eval_duration": 9551756852,
+              "eval_count": 93,
+              "eval_duration": 5663465150
+            },
+            "text": "```json\n{\n  \"wire\": {\n    \"pub fn word(first: i32, second: i32) -> i32 { return first | (second << 8); }\"\n  },\n  \"app\": {\n    \"use crate::wire::word;\",\n    \"pub fn decode(first: i32, second: i32) -> i32 { return word(first, second); }\"\n  }\n}\n```",
+            "thinking_chars": 0,
+            "evaluated_prompt": "Maintain a binary decoder for a new record format. Both inputs are bytes in 0..255. Change word in wire and decode in app. Keep both signatures and call word from decode. New format: Decode an unsigned base-128 word, first byte least significant. Both bytes must be below 128. Return -1 from both functions for an invalid input. Otherwise return the decoded word from word and twice the word plus one from decode.\nRust edition 2024; overflow checks are enabled.\nReturn both complete updated module files as JSON strings. Keys wire and app only.\nwire:\npub fn word(first: i32, second: i32) -> i32 {\nreturn first | (second << 8);\n}\n\napp:\nuse crate::wire::word;\npub fn decode(first: i32, second: i32) -> i32 {\nreturn word(first, second);\n}\n\nVisible rows [first, second, word, decode]: [[0,0,0,1],[1,2,257,515],[255,0,-1,-1],[0,255,-1,-1],[127,128,-1,-1],[128,127,-1,-1],[160,0,-1,-1],[191,255,-1,-1],[18,153,-1,-1],[153,153,-1,-1],[127,255,-1,-1],[255,255,-1,-1],[39,170,-1,-1],[170,71,-1,-1],[16,38,4880,9761],[249,104,-1,-1]]"
+          },
+          "diagnostic": "Repair the response. Return a JSON object with exactly two string keys, wire and app."
+        },
+        {
+          "prompt": "Repair the response. Return a JSON object with exactly two string keys, wire and app.",
+          "generation": {
+            "ok": true,
+            "wall_ms": 9351.657006,
+            "error": null,
+            "observed": {
+              "model": "qwen2.5-coder:3b",
+              "created_at": "2026-12-12T20:57:48.22157473Z",
+              "done": true,
+              "done_reason": "stop",
+              "total_duration": 9343663725,
+              "load_duration": 103661108,
+              "prompt_eval_count": 532,
+              "prompt_eval_duration": 2991334199,
+              "eval_count": 100,
+              "eval_duration": 6125407286
+            },
+            "text": "```json\n{\n  \"wire\": {\n    \"pub fn word(first: u8, second: u8) -> i32 { return (first as i32) | ((second as i32) << 8); }\"\n  },\n  \"app\": {\n    \"use crate::wire::word;\",\n    \"pub fn decode(first: u8, second: u8) -> i32 { return word(first, second); }\"\n  }\n}\n```",
+            "thinking_chars": 0,
+            "evaluated_prompt": "Maintain a binary decoder for a new record format. Both inputs are bytes in 0..255. Change word in wire and decode in app. Keep both signatures and call word from decode. New format: Decode an unsigned base-128 word, first byte least significant. Both bytes must be below 128. Return -1 from both functions for an invalid input. Otherwise return the decoded word from word and twice the word plus one from decode.\nRust edition 2024; overflow checks are enabled.\nReturn both complete updated module files as JSON strings. Keys wire and app only.\nwire:\npub fn word(first: i32, second: i32) -> i32 {\nreturn first | (second << 8);\n}\n\napp:\nuse crate::wire::word;\npub fn decode(first: i32, second: i32) -> i32 {\nreturn word(first, second);\n}\n\nVisible rows [first, second, word, decode]: [[0,0,0,1],[1,2,257,515],[255,0,-1,-1],[0,255,-1,-1],[127,128,-1,-1],[128,127,-1,-1],[160,0,-1,-1],[191,255,-1,-1],[18,153,-1,-1],[153,153,-1,-1],[127,255,-1,-1],[255,255,-1,-1],[39,170,-1,-1],[170,71,-1,-1],[16,38,4880,9761],[249,104,-1,-1]]\nPrevious output\n```json\n{\n  \"wire\": {\n    \"pub fn word(first: i32, second: i32) -> i32 { return first | (second << 8); }\"\n  },\n  \"app\": {\n    \"use crate::wire::word;\",\n    \"pub fn decode(first: i32, second: i32) -> i32 { return word(first, second); }\"\n  }\n}\n```\nRepair the response. Return a JSON object with exactly two string keys, wire and app."
+          },
+          "diagnostic": "Repair the response. Return a JSON object with exactly two string keys, wire and app."
+        }
+      ],
+      "context": null,
+      "wall_ms": 24778.90073,
+      "solved": false
+    },
+    {
+      "lane": "segel-source",
+      "task": "seven_bit_groups",
+      "cases": [
+        [
+          0,
+          0,
+          0,
+          1
+        ],
+        [
+          1,
+          2,
+          257,
+          515
+        ],
+        [
+          255,
+          0,
+          -1,
+          -1
+        ],
+        [
+          0,
+          255,
+          -1,
+          -1
+        ],
+        [
+          127,
+          128,
+          -1,
+          -1
+        ],
+        [
+          128,
+          127,
+          -1,
+          -1
+        ],
+        [
+          160,
+          0,
+          -1,
+          -1
+        ],
+        [
+          191,
+          255,
+          -1,
+          -1
+        ],
+        [
+          18,
+          153,
+          -1,
+          -1
+        ],
+        [
+          153,
+          153,
+          -1,
+          -1
+        ],
+        [
+          127,
+          255,
+          -1,
+          -1
+        ],
+        [
+          255,
+          255,
+          -1,
+          -1
+        ],
+        [
+          39,
+          170,
+          -1,
+          -1
+        ],
+        [
+          170,
+          71,
+          -1,
+          -1
+        ],
+        [
+          16,
+          38,
+          4880,
+          9761
+        ],
+        [
+          249,
+          104,
+          -1,
+          -1
+        ],
+        [
+          175,
+          206,
+          -1,
+          -1
+        ],
+        [
+          55,
+          0,
+          55,
+          111
+        ],
+        [
+          206,
+          141,
+          -1,
+          -1
+        ],
+        [
+          178,
+          182,
+          -1,
+          -1
+        ],
+        [
+          56,
+          48,
+          6200,
+          12401
+        ],
+        [
+          226,
+          24,
+          -1,
+          -1
+        ],
+        [
+          191,
+          135,
+          -1,
+          -1
+        ],
+        [
+          152,
+          18,
+          -1,
+          -1
+        ],
+        [
+          38,
+          98,
+          12582,
+          25165
+        ],
+        [
+          167,
+          249,
+          -1,
+          -1
+        ],
+        [
+          41,
+          98,
+          12585,
+          25171
+        ],
+        [
+          23,
+          172,
+          -1,
+          -1
+        ],
+        [
+          191,
+          148,
+          -1,
+          -1
+        ],
+        [
+          21,
+          24,
+          3093,
+          6187
+        ],
+        [
+          141,
+          226,
+          -1,
+          -1
+        ],
+        [
+          165,
+          180,
+          -1,
+          -1
+        ],
+        [
+          101,
+          97,
+          12517,
+          25035
+        ],
+        [
+          40,
+          161,
+          -1,
+          -1
+        ],
+        [
+          175,
+          41,
+          -1,
+          -1
+        ],
+        [
+          22,
+          1,
+          150,
+          301
+        ],
+        [
+          186,
+          225,
+          -1,
+          -1
+        ],
+        [
+          171,
+          20,
+          -1,
+          -1
+        ],
+        [
+          23,
+          33,
+          4247,
+          8495
+        ],
+        [
+          35,
+          120,
+          15395,
+          30791
+        ],
+        [
+          172,
+          142,
+          -1,
+          -1
+        ],
+        [
+          24,
+          121,
+          15512,
+          31025
+        ],
+        [
+          215,
+          88,
+          -1,
+          -1
+        ],
+        [
+          176,
+          23,
+          -1,
+          -1
+        ],
+        [
+          36,
+          133,
+          -1,
+          -1
+        ],
+        [
+          82,
+          201,
+          -1,
+          -1
+        ],
+        [
+          185,
+          23,
+          -1,
+          -1
+        ],
+        [
+          19,
+          114,
+          14611,
+          29223
+        ],
+        [
+          10,
+          19,
+          2442,
+          4885
+        ],
+        [
+          189,
+          83,
+          -1,
+          -1
+        ],
+        [
+          56,
+          80,
+          10296,
+          20593
+        ],
+        [
+          243,
+          242,
+          -1,
+          -1
+        ],
+        [
+          160,
+          25,
+          -1,
+          -1
+        ],
+        [
+          38,
+          21,
+          2726,
+          5453
+        ],
+        [
+          125,
+          72,
+          9341,
+          18683
+        ],
+        [
+          167,
+          50,
+          -1,
+          -1
+        ],
+        [
+          97,
+          132,
+          -1,
+          -1
+        ],
+        [
+          94,
+          57,
+          7390,
+          14781
+        ],
+        [
+          168,
+          182,
+          -1,
+          -1
+        ],
+        [
+          97,
+          86,
+          11105,
+          22211
+        ],
+        [
+          120,
+          105,
+          13560,
+          27121
+        ],
+        [
+          175,
+          181,
+          -1,
+          -1
+        ],
+        [
+          72,
+          136,
+          -1,
+          -1
+        ],
+        [
+          0,
+          168,
+          -1,
+          -1
+        ]
+      ],
+      "attempts": [
+        {
+          "prompt": "Maintain a binary decoder for a new record format. Both inputs are bytes in 0..255. Change word in wire and decode in app. Keep both signatures and call word from decode. New format: Decode an unsigned base-128 word, first byte least significant. Both bytes must be below 128. Return -1 from both functions for an invalid input. Otherwise return the decoded word from word and twice the word plus one from decode.\nSegel uses var for mutable bindings, explicit return and semicolons. Conditionals use parentheses. Integers have no methods. Call the imported helper as word(first, second).\nReturn both complete updated module files as JSON strings. Keys wire and app only.\nwire:\npub fn word(first: i32, second: i32) -> i32 {\nreturn first | (second << 8);\n}\n\napp:\nuse wire::word;\npub fn decode(first: i32, second: i32) -> i32 {\nreturn word(first, second);\n}\n\nVisible rows [first, second, word, decode]: [[0,0,0,1],[1,2,257,515],[255,0,-1,-1],[0,255,-1,-1],[127,128,-1,-1],[128,127,-1,-1],[160,0,-1,-1],[191,255,-1,-1],[18,153,-1,-1],[153,153,-1,-1],[127,255,-1,-1],[255,255,-1,-1],[39,170,-1,-1],[170,71,-1,-1],[16,38,4880,9761],[249,104,-1,-1]]",
+          "generation": {
+            "ok": true,
+            "wall_ms": 12979.681967,
+            "error": null,
+            "observed": {
+              "model": "qwen2.5-coder:3b",
+              "created_at": "2026-12-12T20:58:01.201633089Z",
+              "done": true,
+              "done_reason": "stop",
+              "total_duration": 12970858740,
+              "load_duration": 109056909,
+              "prompt_eval_count": 438,
+              "prompt_eval_duration": 7688727656,
+              "eval_count": 84,
+              "eval_duration": 5069332972
+            },
+            "text": "```json\n{\n  \"wire\": \"pub fn word(first: i32, second: i32) -> i32 {\\nreturn first | (second << 8);\\n}\",\n  \"app\": \"use wire::word;\\npub fn decode(first: i32, second: i32) -> i32 {\\nreturn word(first, second);\\n}\"\n}\n```",
+            "thinking_chars": 0,
+            "evaluated_prompt": "Maintain a binary decoder for a new record format. Both inputs are bytes in 0..255. Change word in wire and decode in app. Keep both signatures and call word from decode. New format: Decode an unsigned base-128 word, first byte least significant. Both bytes must be below 128. Return -1 from both functions for an invalid input. Otherwise return the decoded word from word and twice the word plus one from decode.\nSegel uses var for mutable bindings, explicit return and semicolons. Conditionals use parentheses. Integers have no methods. Call the imported helper as word(first, second).\nReturn both complete updated module files as JSON strings. Keys wire and app only.\nwire:\npub fn word(first: i32, second: i32) -> i32 {\nreturn first | (second << 8);\n}\n\napp:\nuse wire::word;\npub fn decode(first: i32, second: i32) -> i32 {\nreturn word(first, second);\n}\n\nVisible rows [first, second, word, decode]: [[0,0,0,1],[1,2,257,515],[255,0,-1,-1],[0,255,-1,-1],[127,128,-1,-1],[128,127,-1,-1],[160,0,-1,-1],[191,255,-1,-1],[18,153,-1,-1],[153,153,-1,-1],[127,255,-1,-1],[255,255,-1,-1],[39,170,-1,-1],[170,71,-1,-1],[16,38,4880,9761],[249,104,-1,-1]]"
+          },
+          "development_native": {
+            "build": {
+              "status": 0,
+              "timed_out": false,
+              "wall_ns": 22910181,
+              "cpu_seconds": 0.002807,
+              "max_rss_kib": 23380,
+              "output": ""
+            },
+            "validate": {
+              "status": 2,
+              "timed_out": false,
+              "wall_ns": 5799931,
+              "cpu_seconds": 0.001995,
+              "max_rss_kib": 23384,
+              "output": ""
+            }
+          },
+          "diagnostic": "decode(0, 0) must return 1."
+        },
+        {
+          "prompt": "Repair both entries and return the JSON object. Development failure: decode(0, 0) must return 1.",
+          "generation": {
+            "ok": true,
+            "wall_ms": 14364.048605,
+            "error": null,
+            "observed": {
+              "model": "qwen2.5-coder:3b",
+              "created_at": "2026-12-12T20:58:15.596137511Z",
+              "done": true,
+              "done_reason": "stop",
+              "total_duration": 14356467888,
+              "load_duration": 106465198,
+              "prompt_eval_count": 549,
+              "prompt_eval_duration": 2929368101,
+              "eval_count": 178,
+              "eval_duration": 11101032981
+            },
+            "text": "```json\n{\n  \"wire\": \"pub fn word(first: u8, second: u8) -> i32 {\\n    if first >= 128 || second >= 128 {\\n        return -1;\\n    }\\n    return (first as i32) | ((second as i32) << 8);\\n}\",\n  \"app\": \"use wire::word;\\npub fn decode(first: u8, second: u8) -> i32 {\\n    if first >= 128 || second >= 128 {\\n        return -1;\\n    }\\n    let decoded_word = (first as i32) | ((second as i32) << 8);\\n    return decoded_word | (decoded_word * 2 + 1);\\n}\"\n}\n```",
+            "thinking_chars": 0,
+            "evaluated_prompt": "Maintain a binary decoder for a new record format. Both inputs are bytes in 0..255. Change word in wire and decode in app. Keep both signatures and call word from decode. New format: Decode an unsigned base-128 word, first byte least significant. Both bytes must be below 128. Return -1 from both functions for an invalid input. Otherwise return the decoded word from word and twice the word plus one from decode.\nSegel uses var for mutable bindings, explicit return and semicolons. Conditionals use parentheses. Integers have no methods. Call the imported helper as word(first, second).\nReturn both complete updated module files as JSON strings. Keys wire and app only.\nwire:\npub fn word(first: i32, second: i32) -> i32 {\nreturn first | (second << 8);\n}\n\napp:\nuse wire::word;\npub fn decode(first: i32, second: i32) -> i32 {\nreturn word(first, second);\n}\n\nVisible rows [first, second, word, decode]: [[0,0,0,1],[1,2,257,515],[255,0,-1,-1],[0,255,-1,-1],[127,128,-1,-1],[128,127,-1,-1],[160,0,-1,-1],[191,255,-1,-1],[18,153,-1,-1],[153,153,-1,-1],[127,255,-1,-1],[255,255,-1,-1],[39,170,-1,-1],[170,71,-1,-1],[16,38,4880,9761],[249,104,-1,-1]]\nPrevious output\n```json\n{\n  \"wire\": \"pub fn word(first: i32, second: i32) -> i32 {\\nreturn first | (second << 8);\\n}\",\n  \"app\": \"use wire::word;\\npub fn decode(first: i32, second: i32) -> i32 {\\nreturn word(first, second);\\n}\"\n}\n```\nRepair both entries and return the JSON object. Development failure: decode(0, 0) must return 1."
+          },
+          "development_native": {
+            "build": {
+              "status": 0,
+              "timed_out": false,
+              "wall_ns": 21426001,
+              "cpu_seconds": 0.003531,
+              "max_rss_kib": 24092,
+              "output": ""
+            },
+            "validate": {
+              "status": 3,
+              "timed_out": false,
+              "wall_ns": 6098991,
+              "cpu_seconds": 0.002545,
+              "max_rss_kib": 24096,
+              "output": ""
+            }
+          },
+          "diagnostic": "word(1, 2) must return 257."
+        }
+      ],
+      "context": null,
+      "wall_ms": 27402.032552,
+      "solved": false
+    },
+    {
+      "lane": "segel-statements",
+      "task": "seven_bit_groups",
+      "cases": [
+        [
+          0,
+          0,
+          0,
+          1
+        ],
+        [
+          1,
+          2,
+          257,
+          515
+        ],
+        [
+          255,
+          0,
+          -1,
+          -1
+        ],
+        [
+          0,
+          255,
+          -1,
+          -1
+        ],
+        [
+          127,
+          128,
+          -1,
+          -1
+        ],
+        [
+          128,
+          127,
+          -1,
+          -1
+        ],
+        [
+          160,
+          0,
+          -1,
+          -1
+        ],
+        [
+          191,
+          255,
+          -1,
+          -1
+        ],
+        [
+          18,
+          153,
+          -1,
+          -1
+        ],
+        [
+          153,
+          153,
+          -1,
+          -1
+        ],
+        [
+          127,
+          255,
+          -1,
+          -1
+        ],
+        [
+          255,
+          255,
+          -1,
+          -1
+        ],
+        [
+          39,
+          170,
+          -1,
+          -1
+        ],
+        [
+          170,
+          71,
+          -1,
+          -1
+        ],
+        [
+          16,
+          38,
+          4880,
+          9761
+        ],
+        [
+          249,
+          104,
+          -1,
+          -1
+        ],
+        [
+          175,
+          206,
+          -1,
+          -1
+        ],
+        [
+          55,
+          0,
+          55,
+          111
+        ],
+        [
+          206,
+          141,
+          -1,
+          -1
+        ],
+        [
+          178,
+          182,
+          -1,
+          -1
+        ],
+        [
+          56,
+          48,
+          6200,
+          12401
+        ],
+        [
+          226,
+          24,
+          -1,
+          -1
+        ],
+        [
+          191,
+          135,
+          -1,
+          -1
+        ],
+        [
+          152,
+          18,
+          -1,
+          -1
+        ],
+        [
+          38,
+          98,
+          12582,
+          25165
+        ],
+        [
+          167,
+          249,
+          -1,
+          -1
+        ],
+        [
+          41,
+          98,
+          12585,
+          25171
+        ],
+        [
+          23,
+          172,
+          -1,
+          -1
+        ],
+        [
+          191,
+          148,
+          -1,
+          -1
+        ],
+        [
+          21,
+          24,
+          3093,
+          6187
+        ],
+        [
+          141,
+          226,
+          -1,
+          -1
+        ],
+        [
+          165,
+          180,
+          -1,
+          -1
+        ],
+        [
+          101,
+          97,
+          12517,
+          25035
+        ],
+        [
+          40,
+          161,
+          -1,
+          -1
+        ],
+        [
+          175,
+          41,
+          -1,
+          -1
+        ],
+        [
+          22,
+          1,
+          150,
+          301
+        ],
+        [
+          186,
+          225,
+          -1,
+          -1
+        ],
+        [
+          171,
+          20,
+          -1,
+          -1
+        ],
+        [
+          23,
+          33,
+          4247,
+          8495
+        ],
+        [
+          35,
+          120,
+          15395,
+          30791
+        ],
+        [
+          172,
+          142,
+          -1,
+          -1
+        ],
+        [
+          24,
+          121,
+          15512,
+          31025
+        ],
+        [
+          215,
+          88,
+          -1,
+          -1
+        ],
+        [
+          176,
+          23,
+          -1,
+          -1
+        ],
+        [
+          36,
+          133,
+          -1,
+          -1
+        ],
+        [
+          82,
+          201,
+          -1,
+          -1
+        ],
+        [
+          185,
+          23,
+          -1,
+          -1
+        ],
+        [
+          19,
+          114,
+          14611,
+          29223
+        ],
+        [
+          10,
+          19,
+          2442,
+          4885
+        ],
+        [
+          189,
+          83,
+          -1,
+          -1
+        ],
+        [
+          56,
+          80,
+          10296,
+          20593
+        ],
+        [
+          243,
+          242,
+          -1,
+          -1
+        ],
+        [
+          160,
+          25,
+          -1,
+          -1
+        ],
+        [
+          38,
+          21,
+          2726,
+          5453
+        ],
+        [
+          125,
+          72,
+          9341,
+          18683
+        ],
+        [
+          167,
+          50,
+          -1,
+          -1
+        ],
+        [
+          97,
+          132,
+          -1,
+          -1
+        ],
+        [
+          94,
+          57,
+          7390,
+          14781
+        ],
+        [
+          168,
+          182,
+          -1,
+          -1
+        ],
+        [
+          97,
+          86,
+          11105,
+          22211
+        ],
+        [
+          120,
+          105,
+          13560,
+          27121
+        ],
+        [
+          175,
+          181,
+          -1,
+          -1
+        ],
+        [
+          72,
+          136,
+          -1,
+          -1
+        ],
+        [
+          0,
+          168,
+          -1,
+          -1
+        ]
+      ],
+      "attempts": [
+        {
+          "prompt": "Maintain a binary decoder for a new record format. Both inputs are bytes in 0..255. Change word in wire and decode in app. Keep both signatures and call word from decode. New format: Decode an unsigned base-128 word, first byte least significant. Both bytes must be below 128. Return -1 from both functions for an invalid input. Otherwise return the decoded word from word and twice the word plus one from decode.\nSegel uses var for mutable bindings, explicit return and semicolons. Conditionals use parentheses. Integers have no methods. Call the imported helper as word(first, second).\nReturn only statements for each function as JSON strings; the tool adds the outer braces. Keys wire and app only.\nwire:\npub fn word(first: i32, second: i32) -> i32 {\nreturn first | (second << 8);\n}\napp:\npub fn decode(first: i32, second: i32) -> i32 {\nreturn word(first, second);\n}\nVisible rows [first, second, word, decode]: [[0,0,0,1],[1,2,257,515],[255,0,-1,-1],[0,255,-1,-1],[127,128,-1,-1],[128,127,-1,-1],[160,0,-1,-1],[191,255,-1,-1],[18,153,-1,-1],[153,153,-1,-1],[127,255,-1,-1],[255,255,-1,-1],[39,170,-1,-1],[170,71,-1,-1],[16,38,4880,9761],[249,104,-1,-1]]",
+          "generation": {
+            "ok": true,
+            "wall_ms": 11676.431787,
+            "error": null,
+            "observed": {
+              "model": "qwen2.5-coder:3b",
+              "created_at": "2026-12-12T20:58:27.302430427Z",
+              "done": true,
+              "done_reason": "stop",
+              "total_duration": 11668513726,
+              "load_duration": 100008375,
+              "prompt_eval_count": 440,
+              "prompt_eval_duration": 6884336547,
+              "eval_count": 76,
+              "eval_duration": 4595861962
+            },
+            "text": "```json\n{\n  \"wire\": \"pub fn word(first: i32, second: i32) -> i32 { return first | (second << 8); }\",\n  \"app\": \"pub fn decode(first: i32, second: i32) -> i32 { return word(first, second); }\"\n}\n```",
+            "thinking_chars": 0,
+            "evaluated_prompt": "Maintain a binary decoder for a new record format. Both inputs are bytes in 0..255. Change word in wire and decode in app. Keep both signatures and call word from decode. New format: Decode an unsigned base-128 word, first byte least significant. Both bytes must be below 128. Return -1 from both functions for an invalid input. Otherwise return the decoded word from word and twice the word plus one from decode.\nSegel uses var for mutable bindings, explicit return and semicolons. Conditionals use parentheses. Integers have no methods. Call the imported helper as word(first, second).\nReturn only statements for each function as JSON strings; the tool adds the outer braces. Keys wire and app only.\nwire:\npub fn word(first: i32, second: i32) -> i32 {\nreturn first | (second << 8);\n}\napp:\npub fn decode(first: i32, second: i32) -> i32 {\nreturn word(first, second);\n}\nVisible rows [first, second, word, decode]: [[0,0,0,1],[1,2,257,515],[255,0,-1,-1],[0,255,-1,-1],[127,128,-1,-1],[128,127,-1,-1],[160,0,-1,-1],[191,255,-1,-1],[18,153,-1,-1],[153,153,-1,-1],[127,255,-1,-1],[255,255,-1,-1],[39,170,-1,-1],[170,71,-1,-1],[16,38,4880,9761],[249,104,-1,-1]]"
+          },
+          "edit": {
+            "wall_ms": 0.117944,
+            "input_bytes": 428,
+            "output_bytes": 172,
+            "reply": {
+              "candidate_diagnostic": {
+                "code": "S0002",
+                "message": "expected a scalar expression",
+                "module": "app",
+                "span": {
+                  "end": 67,
+                  "start": 64
+                }
+              },
+              "protocol": 1,
+              "status": "rejected",
+              "version": 1
+            }
+          },
+          "diagnostic": "{'code': 'S0002', 'message': 'expected a scalar expression', 'module': 'app', 'span': {'end': 67, 'start': 64}}"
+        },
+        {
+          "prompt": "Repair both entries and return the JSON object. Development failure: {'code': 'S0002', 'message': 'expected a scalar expression', 'module': 'app', 'span': {'end': 67, 'start': 64}}",
+          "generation": {
+            "ok": true,
+            "wall_ms": 9850.89476,
+            "error": null,
+            "observed": {
+              "model": "qwen2.5-coder:3b",
+              "created_at": "2026-12-12T20:58:37.152923333Z",
+              "done": true,
+              "done_reason": "stop",
+              "total_duration": 9842003904,
+              "load_duration": 107484348,
+              "prompt_eval_count": 573,
+              "prompt_eval_duration": 3487445426,
+              "eval_count": 99,
+              "eval_duration": 6127260071
+            },
+            "text": "```json\n{\n  \"wire\": \"pub fn word(first: i32, second: i32) -> i32 { return first | (second << 8); }\",\n  \"app\": \"pub fn decode(first: i32, second: i32) -> i32 { if first < 128 && second < 128 { return word(first, second); } else { return -1; } }\"\n}\n```",
+            "thinking_chars": 0,
+            "evaluated_prompt": "Maintain a binary decoder for a new record format. Both inputs are bytes in 0..255. Change word in wire and decode in app. Keep both signatures and call word from decode. New format: Decode an unsigned base-128 word, first byte least significant. Both bytes must be below 128. Return -1 from both functions for an invalid input. Otherwise return the decoded word from word and twice the word plus one from decode.\nSegel uses var for mutable bindings, explicit return and semicolons. Conditionals use parentheses. Integers have no methods. Call the imported helper as word(first, second).\nReturn only statements for each function as JSON strings; the tool adds the outer braces. Keys wire and app only.\nwire:\npub fn word(first: i32, second: i32) -> i32 {\nreturn first | (second << 8);\n}\napp:\npub fn decode(first: i32, second: i32) -> i32 {\nreturn word(first, second);\n}\nVisible rows [first, second, word, decode]: [[0,0,0,1],[1,2,257,515],[255,0,-1,-1],[0,255,-1,-1],[127,128,-1,-1],[128,127,-1,-1],[160,0,-1,-1],[191,255,-1,-1],[18,153,-1,-1],[153,153,-1,-1],[127,255,-1,-1],[255,255,-1,-1],[39,170,-1,-1],[170,71,-1,-1],[16,38,4880,9761],[249,104,-1,-1]]\nPrevious output\n```json\n{\n  \"wire\": \"pub fn word(first: i32, second: i32) -> i32 { return first | (second << 8); }\",\n  \"app\": \"pub fn decode(first: i32, second: i32) -> i32 { return word(first, second); }\"\n}\n```\nRepair both entries and return the JSON object. Development failure: {'code': 'S0002', 'message': 'expected a scalar expression', 'module': 'app', 'span': {'end': 67, 'start': 64}}"
+          },
+          "edit": {
+            "wall_ms": 0.229944,
+            "input_bytes": 483,
+            "output_bytes": 172,
+            "reply": {
+              "candidate_diagnostic": {
+                "code": "S0002",
+                "message": "expected a scalar expression",
+                "module": "app",
+                "span": {
+                  "end": 67,
+                  "start": 64
+                }
+              },
+              "protocol": 1,
+              "status": "rejected",
+              "version": 1
+            }
+          },
+          "diagnostic": "{'code': 'S0002', 'message': 'expected a scalar expression', 'module': 'app', 'span': {'end': 67, 'start': 64}}"
+        }
+      ],
+      "context": {
+        "wall_ms": 0.740926,
+        "input_bytes": 93,
+        "output_bytes": 399,
+        "reply": {
+          "functions": [
+            {
+              "body": "{\nreturn first | (second << 8);\n}",
+              "body_span": {
+                "end": 77,
+                "start": 44
+              },
+              "header": "pub fn word(first: i32, second: i32) -> i32",
+              "module": "wire",
+              "name": "wire::word"
+            },
+            {
+              "body": "{\nreturn word(first, second);\n}",
+              "body_span": {
+                "end": 93,
+                "start": 62
+              },
+              "header": "pub fn decode(first: i32, second: i32) -> i32",
+              "module": "app",
+              "name": "app::decode"
+            }
+          ],
+          "protocol": 1,
+          "status": "ok",
+          "version": 1
+        }
+      },
+      "wall_ms": 21529.858813,
+      "solved": false
+    }
+  ]
+}

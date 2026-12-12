@@ -25,6 +25,8 @@ def main():
     parser.add_argument("--task", choices=tuple(project.FORMATS), default="seven_bit_groups")
     parser.add_argument("--seed", type=int, default=39014)
     parser.add_argument("--max-output", type=int, default=384)
+    parser.add_argument("--constrain-envelope", action="store_true",
+                        help="require the same two-string JSON object in every lane")
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--controls-only", action="store_true")
     mode.add_argument("--resume", action="store_true")
@@ -36,10 +38,15 @@ def main():
     args.rust = Path(subprocess.check_output(["rustup", "which", "rustc"], text=True).strip()).resolve().parent.parent
     options = {"temperature": 0.15, "seed": args.seed, "num_predict": args.max_output,
                "num_thread": 8, "num_gpu": 0}
+    schema = {
+        "type": "object", "properties": {name: {"type": "string"} for name in project.FUNCTIONS},
+        "required": list(project.FUNCTIONS), "additionalProperties": False,
+    } if args.constrain_envelope else None
     metadata = {"model": args.model, "task": args.task, "options": options, "attempts": args.attempts,
                 "timeout": args.timeout, "lanes": list(LANES), "endpoint": ENDPOINT,
                 "platform": platform.platform(),
                 "rustc": subprocess.check_output([args.rust / "bin/rustc", "--version"], text=True).strip(),
+                "response_format": schema,
                 "digests": {path.name: hashlib.sha256(path.read_bytes()).hexdigest()
                             for path in (args.segel, Path(project.__file__), Path(__file__))}}
     if not args.controls_only:
@@ -58,7 +65,8 @@ def main():
                 self.original = evaluated = prompt
             else:
                 evaluated = f"{self.original}\nPrevious output\n{self.previous}\n{prompt}"
-            result = MATCHED.ollama_generate(ENDPOINT, self.model, evaluated, options, timeout)
+            result = MATCHED.ollama_generate(ENDPOINT, self.model, evaluated, options, timeout,
+                                             response_format=schema)
             self.previous = result.get("text", "")
             return {**result, "evaluated_prompt": evaluated}
 
