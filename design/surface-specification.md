@@ -143,3 +143,13 @@ A single-byte literal such as `b'A'` has type `u8`. It uses the printable ASCII 
 ### Explicit integer conversions
 
 `value as T` and `core::checked_cast::<T>(value)` preserve the numeric value or trap with `ConversionOutOfRange`. `core::trunc_cast::<T>(value)` requires a narrower integer target and keeps its number of low bits. `core::bit_cast::<T>(value)` requires equal-width integers and preserves their full bit pattern. The target signedness determines how subsequent operations interpret the bits. The representation conversions evaluate their input once and add no range trap. The current target uses 64-bit `usize` and `isize`.
+
+### Integer widening at value boundaries
+
+A typed local initializer, plain assignment, scalar call argument, or function
+return can accept an already-typed narrower integer if its entire range fits
+the destination. The operand runs once and the conversion preserves its
+numeric value. Signed values widen to signed types. Unsigned values can
+widen to a wider unsigned or signed type. Same-width conversions and
+narrowing use explicit casts. Operator operands and compound assignments
+retain the ordinary same-type rules.

@@ -180,6 +180,10 @@ core::len(data)                   // length query
 `as` is a checked conversion between concrete integer types; range failure
 traps at the cast site.
 
+Typed local initializers, plain assignments, scalar arguments, and returns
+accept lossless widening, as in `let value: i32 = word;` for an `i16`
+word. Use explicit casts for narrowing or same-width changes.
+
 ## 10. Current limitations
 
 - External packages and grouped imports
@@ -205,6 +209,13 @@ the manifest. `read_up_to(input, &mut bytes)` returns the count at EOF
 or when the buffer is full. `write_all(output, &bytes)` completes
 partial writes. Both retry interruptions.
 [Stream example](../examples/stream-project/main.sg)
+
+To batch fixed-size records, add [the records module](../stdlib/records.sg).
+`read_records(input, &mut buffer, width)` fills the largest whole-record
+prefix of caller storage. Process `batch.records` records before checking
+`record_stop(batch)` for `.Filled`, `.Eof`, or `.Error(error)`.
+`batch.trailing` counts incomplete record bytes after that prefix.
+`width` must be nonzero and fit in the buffer.
 
 If a program needs any of these, document the limitation instead of forcing
 the example.

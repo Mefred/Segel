@@ -30,6 +30,18 @@ and `Write::write_all` reports a non-empty zero-byte write as
 [Rust Read](https://doc.rust-lang.org/std/io/trait.Read.html#method.read_exact) ·
 [Rust Write](https://doc.rust-lang.org/std/io/trait.Write.html#method.write_all)
 
+The [records module](../stdlib/records.sg) batches fixed-width records
+into caller-owned storage. `read_records` requires a positive record
+width and room for at least one record. It retries interrupted reads,
+stops at EOF or the next other error, and leaves the bytes already read
+in the buffer. The result gives a count of complete records and a
+trailing-byte count. `record_stop` exposes whether the aligned prefix
+filled, EOF arrived, or the host returned an error. Consumers can drain
+the complete prefix before handling either terminal case. Reads never
+touch the unused suffix past the aligned capacity. A full batch can be
+followed by a zero-record EOF batch. Callers opt into filling the batch
+and choose when to publish the transformed output.
+
 - **Core.** Fixed-size layout values, arrays, bounded views, checked integer operations and explicit wrapping intrinsics, tagged results, pure parsing and byte algorithms, and operations that write into caller-provided storage. Provide a tiny reviewed target ABI for traps and compiler-required low-level helpers. Inspect linked imports and relocations for unexpected dependencies, math helpers, initialization code, or allocator or scheduler symbols.
 - **Hosted adapter.** Trusted startup handles process entry and supplies only the resources configured for that program. Thin target-specific wrappers implement operations on explicit authority handles, translate partial I/O and stable error classes, and prevent raw handles from crossing into safe code. Ordinary core code stays independent of process environment, clocks, filesystem, randomness and networking. Expose those services selectively in future milestones. A trap terminates without unwinding. Recoverable failures return tagged results. Final I/O such as delivering buffered output or recording a close error belongs to an explicit fallible operation.
 - **Storage extension.** Start with caller buffers, then add fixed-capacity containers and fallible owned buffers with visible capacity, allocation, and growth. Choose trustworthy deallocation metadata that lives with owned storage and cannot grant general allocation authority. Require checks for allocation size, alignment, initialization, and overflow before calling the provider. A failed reserve leaves the original buffer intact. Calls that can reallocate take exclusive access to the owner. Preserve visible failures and budget charges when optimizing a reserve. Delay arenas requiring reference storage or returned borrows until type-system support or safe bounded-handle APIs exist. See [memory design](memory-efficiency.md).

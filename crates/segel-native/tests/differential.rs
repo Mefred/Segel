@@ -203,6 +203,24 @@ fn array_addresses_are_guarded_and_compound_traps_are_ordered() {
 }
 
 #[test]
+fn contextual_integer_widening_preserves_signed_and_unsigned_extremes() {
+    compare(
+        "fn signed(x: i16) -> i32 = x;
+         fn unsigned(x: i32) -> i32 = x;
+         pub fn main() -> i32 {
+             let low: i16 = -32768;
+             let high: u16 = 65535;
+             var sum: i32 = low;
+             sum = high;
+             if signed(low) != -32768 || unsigned(high) != 65535 || sum != 65535 {
+                 return 1 / 0;
+             }
+             return 0;
+         }",
+    );
+}
+
+#[test]
 fn function_tail_expressions_use_the_regular_checked_return_path() {
     compare(
         r#"

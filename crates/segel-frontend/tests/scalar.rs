@@ -91,7 +91,7 @@ fn stable_rejections_cover_names_types_and_flow() {
 
 #[test]
 fn integer_type_errors_offer_only_lossless_casts() {
-    let widening = check("fn f(word: i16) -> i32 = word;").err().unwrap();
+    let widening = check("fn f(word: i16) -> i32 = word + 1;").err().unwrap();
     assert!(widening.message.contains("convert with `as i32`"));
 
     let narrowing = check("fn f(word: i32) -> i16 = word;").err().unwrap();
@@ -101,6 +101,29 @@ fn integer_type_errors_offer_only_lossless_casts() {
         .err()
         .unwrap();
     assert_eq!(mixed.code, "S0102");
+}
+
+#[test]
+fn wider_value_boundaries_preserve_integer_ranges_and_operator_width() {
+    let source = "
+        fn narrow() -> i16 = -42;
+        fn wide(word: i32) -> i64 = word;
+        fn main() -> i32 {
+            var value: i32 = 1u8;
+            value = narrow();
+            assert(wide(value) == -42);
+            assert(wide(255u8) == 255);
+            return 0u8;
+        }";
+    assert_eq!(execute(source), Ok(Value::Int(Type::I32, 0)));
+    for source in [
+        "fn f(word: i16) -> u32 = word;",
+        "fn f(word: u16) -> i16 = word;",
+        "fn f(word: i64) -> isize = word;",
+        "fn f(word: i16) -> i32 { var x = 0i32; x += word; return x; }",
+    ] {
+        assert_eq!(check(source).err().unwrap().code, "S0102", "{source}");
+    }
 }
 
 #[test]
@@ -936,7 +959,11 @@ fn a_byte_literal_produces_exactly_one_u8() {
             .unwrap();
         assert_eq!(diagnostic.code, "S0001", "{literal}");
     }
-    let diagnostic = segel_frontend::check("fn f() -> u16 = b'A';")
+    assert_eq!(
+        execute("fn main() -> i32 = b'A';"),
+        Ok(Value::Int(Type::I32, 65))
+    );
+    let diagnostic = segel_frontend::check("fn f() -> u16 = b'A' + 1u16;")
         .err()
         .unwrap();
     assert_eq!(diagnostic.code, "S0102");

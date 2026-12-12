@@ -753,7 +753,7 @@ impl<'f, 's> Body<'f, 's> {
                     }
                 },
                 Source::Return(value) => {
-                    let (value, _) = self.expr(value, Some(self.result))?;
+                    let (value, _) = self.value_at_boundary(value, Some(self.result))?;
                     self.consume_local(&value);
                     falls_through = false;
                     StmtKind::Return { value }
@@ -1111,7 +1111,7 @@ impl<'f, 's> Body<'f, 's> {
                         ));
                     }
                 };
-                let (value, ty) = self.expr(value, expected)?;
+                let (value, ty) = self.value_at_boundary(value, expected)?;
                 self.consume_local(&value);
                 let slot = self.bind(name, LocalType::Scalar(ty), mutable, span)?;
                 return Ok(StmtKind::Set { slot, value });
@@ -1175,14 +1175,11 @@ impl<'f, 's> Body<'f, 's> {
         ty: Type,
         span: Span,
     ) -> Result<Expr> {
-        if let Some(op) = op {
-            inferred_operator_type(op, ty, span)?;
-        }
-        let expected = if op.is_some_and(is_shift) {
-            Type::Usize
-        } else {
-            ty
+        let Some(op) = op else {
+            return self.value_at_boundary(value, Some(ty)).map(|v| v.0);
         };
+        inferred_operator_type(op, ty, span)?;
+        let expected = if is_shift(op) { Type::Usize } else { ty };
         self.expr(value, Some(expected)).map(|v| v.0)
     }
 
@@ -1259,6 +1256,23 @@ impl<'f, 's> Body<'f, 's> {
     }
 
     fn expr(&mut self, source: &parse::Expr<'s>, expected: Option<Type>) -> Result<(Expr, Type)> {
+        self.expression(source, expected, false)
+    }
+
+    fn value_at_boundary(
+        &mut self,
+        source: &parse::Expr<'s>,
+        expected: Option<Type>,
+    ) -> Result<(Expr, Type)> {
+        self.expression(source, expected, true)
+    }
+
+    fn expression(
+        &mut self,
+        source: &parse::Expr<'s>,
+        expected: Option<Type>,
+        widen: bool,
+    ) -> Result<(Expr, Type)> {
         use parse::ExprKind as Ast;
         let span = source.span;
         let (kind, ty) = match &source.kind {
@@ -1658,7 +1672,7 @@ impl<'f, 's> Body<'f, 's> {
                     .zip(&signature.parameters)
                     .map(|(arg, &ty)| match ty {
                         Parameter::Scalar(ty) => {
-                            let (expr, _) = self.expr(arg, Some(ty))?;
+                            let (expr, _) = self.value_at_boundary(arg, Some(ty))?;
                             self.consume_local(&expr);
                             Ok(Argument::Scalar(expr))
                         }
@@ -1680,12 +1694,27 @@ impl<'f, 's> Body<'f, 's> {
                 )
             }
         };
+        let value = Expr { span, kind };
+        if widen
+            && let Some(target) = expected
+            && lossless_widening(ty, target)
+        {
+            return Ok((
+                Expr {
+                    span,
+                    kind: ExprKind::Cast {
+                        target,
+                        input: Box::new(value),
+                        mode: CastMode::Checked,
+                    },
+                },
+                target,
+            ));
+        }
         self.expect_type(ty, expected, span)
             .map_err(|mut diagnostic| {
                 if let Some(target) = expected
-                    && let (Some(source_width), Some(target_width)) = (ty.width(), target.width())
-                    && (!ty.signed() || target.signed())
-                    && source_width + u32::from(!ty.signed() && target.signed()) <= target_width
+                    && lossless_widening(ty, target)
                 {
                     diagnostic
                         .message
@@ -1693,7 +1722,7 @@ impl<'f, 's> Body<'f, 's> {
                 }
                 diagnostic
             })?;
-        Ok((Expr { span, kind }, ty))
+        Ok((value, ty))
     }
 
     fn iteration_item(&self, name: &str, span: Span) -> Result<(ArrayBase, usize, Type)> {
@@ -2165,6 +2194,13 @@ fn check_word_type(ty: Type, span: Span) -> Result<()> {
             "word access requires a fixed-width 16-, 32-, or 64-bit integer",
         )
     })
+}
+
+fn lossless_widening(source: Type, target: Type) -> bool {
+    match (source.width(), target.width()) {
+        (Some(from), Some(to)) => from < to && (!source.signed() || target.signed()),
+        _ => false,
+    }
 }
 
 fn check_unary_type(operator: Unary, ty: Type, span: Span) -> Result<()> {

@@ -31,6 +31,103 @@ fn example() -> Module {
 }
 
 #[test]
+fn record_batches_preserve_complete_and_partial_input_on_each_stop() {
+    let units = [
+        ProjectSource {
+            module: "app",
+            source: r#"
+                use records::read_records;
+                use records::record_stop;
+                fn main(input: &mut host::Reader) -> i32 effects(io) {
+                    var bytes = [0u8; 5];
+                    let batch = read_records(input, &mut bytes, 2);
+                    assert(bytes[0] == 97 && bytes[1] == 98 && bytes[2] == 99 && bytes[4] == 0);
+                    return match (record_stop(batch)) {
+                        .Filled => filled(batch.records, batch.trailing),
+                        .Eof => partial(batch.records, batch.trailing, 1),
+                        .Error(error) => retryable(error, batch.records, batch.trailing),
+                    };
+                }
+                fn filled(records: usize, trailing: usize) -> i32 {
+                    assert(records == 2 && trailing == 0);
+                    return 0;
+                }
+                fn partial(records: usize, trailing: usize, status: i32) -> i32 {
+                    assert(records == 1 && trailing == 1);
+                    return status;
+                }
+                fn retryable(error: host::IoError, records: usize, trailing: usize) -> i32 {
+                    assert(error == .WouldBlock);
+                    return partial(records, trailing, 2);
+                }
+            "#,
+        },
+        ProjectSource {
+            module: "records",
+            source: include_str!("../../../stdlib/records.sg"),
+        },
+    ];
+    let streams = [Stream::Stdin];
+    let module = check_project_with_streams(&units, "app", &streams).unwrap();
+    let entry = module.entry().unwrap();
+    let ir = segel_native::lower_to_ir(&module).unwrap();
+    for (last, status) in [
+        (Ok(b"d".to_vec()), 0),
+        (Ok(Vec::new()), 1),
+        (Err(IoError::WouldBlock), 2),
+    ] {
+        let script = || {
+            Script(VecDeque::from([
+                Event::Read(4, Err(IoError::Interrupted)),
+                Event::Read(4, Ok(b"abc".to_vec())),
+                Event::Read(1, last.clone()),
+            ]))
+        };
+        let mut host = script();
+        assert_eq!(
+            evaluate_hosted(
+                module.program(),
+                entry,
+                &streams,
+                &mut host,
+                Limits::default()
+            ),
+            Ok(Value::Int(Type::I32, status as u64))
+        );
+        assert!(host.0.is_empty());
+        for optimize in [false, true] {
+            let mut ir = ir.clone();
+            if optimize {
+                segel_ir::optimize::functions(&mut ir, |_| true);
+            }
+            let interpreter = Interpreter::new(ir, 200_000, 32);
+            let mut host = script();
+            let (outcome, _) = interpreter.invoke_hosted(
+                entry,
+                vec![Input::Capability(Stream::Stdin)],
+                &mut host,
+                None,
+            );
+            assert_eq!(
+                outcome.result,
+                ExecResult::Return(RuntimeValue::I32(status))
+            );
+            assert!(host.0.is_empty());
+        }
+    }
+    let directory = tempfile::tempdir().unwrap();
+    let binary = directory.path().join("records");
+    for profile in profiles(Some("records::read_records")) {
+        executable_with_options(&module, profile, &binary).unwrap();
+        for (input, status) in [(b"abc".as_slice(), 1), (b"abcd".as_slice(), 0)] {
+            let mut child = Command::new(&binary).stdin(Stdio::piped()).spawn().unwrap();
+            child.stdin.take().unwrap().write_all(input).unwrap();
+            assert_eq!(child.wait().unwrap().code(), Some(status));
+        }
+    }
+}
+
+#[test]
 fn stream_helpers_preserve_partial_transfers_and_no_progress() {
     let source = r#"
         use stream::read_up_to;

@@ -1,0 +1,44 @@
+// The prefix contains complete records. Any trailing bytes remain in the buffer.
+pub enum RecordStop { Filled, Eof, Error(host::IoError) }
+
+pub struct RecordBatch {
+    records: usize,
+    trailing: usize,
+    code: u8,
+}
+
+pub fn record_stop(batch: RecordBatch) -> RecordStop {
+    if batch.code == 0 return .Filled;
+    if batch.code == 1 return .Eof;
+    if batch.code == 2 return .Error(.Denied);
+    if batch.code == 3 return .Error(.WouldBlock);
+    if batch.code == 4 return .Error(.Closed);
+    return .Error(.Other);
+}
+
+pub fn read_records(input: &mut host::Reader, buffer: &mut [u8], width: usize)
+    -> RecordBatch effects(io) requires(width > 0 && buffer.len >= width) {
+    let limit = buffer.len - buffer.len % width;
+    var used: usize = 0;
+    while (used < limit) {
+        match (host::read(input, &mut buffer[used..limit])) {
+            .Ok(count) => {
+                if count == 0 {
+                    return RecordBatch { records: used / width, trailing: used % width, code: 1 };
+                }
+                used += count;
+            },
+            .Err(error) => {
+                if error == .Interrupted continue;
+                let code: u8 = match (error) {
+                    .Denied => 2,
+                    .WouldBlock => 3,
+                    .Closed => 4,
+                    _ => 5,
+                };
+                return RecordBatch { records: used / width, trailing: used % width, code: code };
+            },
+        }
+    }
+    return RecordBatch { records: used / width, trailing: 0, code: 0 };
+}
