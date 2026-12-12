@@ -132,6 +132,17 @@ replays of five responses from two trials of one task. Fresh paired trials
 are needed to estimate any effect on model reasoning, completion, or cost.
 [Replay harness](project_authoring.py) · [Raw replay](results/project-authoring-replay.json)
 
+The bundled workflow runs the visible checks and native build within the
+edit call for either language. The same five responses passed the
+independent stream oracle in a local replay. A successful path requires
+two tool calls including context, down from four. Compiler failures leave
+the old revision intact. A type-correct change with a failed visible case
+keeps the new revision available for repair and skips the native build.
+Both screening lanes report function, input, expected result, and
+observed result for a scalar mismatch. The Rust lane captures the
+observed value with a bounded native probe. Segel uses its IR test
+result. Hosted measurements are needed to quantify the effect on cost.
+
 OpenCode's Agent Client Protocol supports separate sessions inside a
 persistent process. The existing offline probe measured median cold
 initialization and session setup of 287 ms and 409 ms, respectively, and
@@ -185,6 +196,10 @@ python3 benchmarks/llm-devcost/project_authoring.py \
   --baseline-segel /tmp/segel-showcase-compiler --segel target/release/segel \
   --opencode "$(command -v opencode)" --out /tmp/segel-authoring-screen.json
 ```
+
+Use `--bundled` and a fresh checkpoint to compare named and bundled
+authoring. Both variants use the same compiler binary and failure witness
+format in that comparison.
 
 Use `maintenance_summary.py REPORT.json` for balanced and all-recorded
 totals, observed token usage, tool actions, and local timings. Hosted

@@ -14,12 +14,20 @@ from types import SimpleNamespace
 from unittest.mock import patch
 
 import project_agent as frozen
+import project_repair_replay as repair
 
 
 class NamedTools(frozen.Tools):
     """Use the named transaction for Segel, with equivalent Rust input forms."""
 
     def call(self, name, arguments, log):
+        if name == "test" and self.args.bundled:
+            reply = super().call(name, arguments, log)
+            if reply.get("passed") is False:
+                observed = self.observe_failure(log)
+                if observed:
+                    reply["diagnostic"] = observed
+            return reply
         if (name != "edit" or self.application or arguments.keys() != {"revision", *frozen.KEYS}
                 or type(arguments["revision"]) is not int or arguments["revision"] != self.revision):
             return super().call(name, arguments, log)
@@ -52,6 +60,44 @@ class NamedTools(frozen.Tools):
                         if module["name"] in frozen.KEYS}
         return {"revision": self.revision, "accepted": True}
 
+    def observe_failure(self, log):
+        if self.session:
+            for column, ((module, name), test) in enumerate(zip(
+                    frozen.project.FUNCTIONS.items(), log["tests"]), start=2):
+                if failure := test["reply"].get("failure"):
+                    row = self.visible[failure["index"]]
+                    result = failure["case"]["result"]
+                    return {"function": f"{module}::{name}", "input": row[:2], "expected": row[column],
+                            "actual": result["value"]["value"] if result["status"] == "return" else result}
+        elif failure := log["tests"].get("validate"):
+            witness = repair.rust_witness(self.args, self.sources, self.visible, failure["status"])
+            if witness is not None:
+                log["witness"] = witness
+                return witness.get("feedback")
+        return None
+
+
+class BundledTools(NamedTools):
+    """Validate and build the accepted revision in the edit call."""
+
+    def __init__(self, *args):
+        super().__init__(*args)
+        self.schemas = [frozen.TOOLS[0], frozen.tool(
+            "edit", "Edit both bodies, run visible checks, and build if the checks pass.",
+            revision=frozen.REV, wire=frozen.TEXT, app=frozen.TEXT)]
+
+    def call(self, name, arguments, log):
+        if name not in ("context", "edit"):
+            raise ValueError("the bundled workflow accepts context and edit")
+        reply = super().call(name, arguments, log)
+        if name != "edit" or not reply.get("accepted"):
+            return reply
+        revision = {"revision": self.revision}
+        test = super().call("test", revision, log.setdefault("after_edit", {}))
+        if not test["passed"]:
+            return {**reply, **test}
+        return {**reply, **test, **super().call("build", revision, log.setdefault("after_test", {}))}
+
 
 def replay(args, trace):
     records = []
@@ -67,22 +113,26 @@ def replay(args, trace):
             inputs = state["input"]
             result = {"task": trial["task"], "lane": lane, "inputs": inputs,
                       "recorded_reply": recorded_reply}
-            for name, tools_class, compiler in (
-                    ("frozen", frozen.Tools, args.baseline_segel), ("named", NamedTools, args.segel)):
+            variants = [("named", NamedTools, args.segel)]
+            if args.bundled:
+                variants.append(("bundled", BundledTools, args.segel))
+            else:
+                variants.insert(0, ("frozen", frozen.Tools, args.baseline_segel))
+            for name, tools_class, compiler in variants:
                 with tempfile.TemporaryDirectory(prefix="segel-authoring-replay-") as directory, ExitStack() as stack:
                     tools = tools_class(SimpleNamespace(**{**vars(args), "segel": compiler}),
                                         lane, Path(directory), rows[:16], stack)
                     log = {}
                     reply = tools.call("edit", inputs, log)
                     outcome = {"edit": reply, "trace": log}
-                    if reply.get("accepted"):
+                    if reply.get("accepted") and name != "bundled":
                         revision = {"revision": reply["revision"]}
                         outcome["test"] = tools.call("test", revision, log)
                         outcome["build"] = tools.call("build", revision, log)
-                        if outcome["build"].get("built"):
-                            outcome["holdouts"] = [frozen.oracle(tools.executable, rows[16:]),
-                                                   frozen.oracle(tools.executable, []),
-                                                   frozen.oracle(tools.executable, rows[16:18], truncated=True)]
+                    if tools.built_revision == tools.revision:
+                        outcome["holdouts"] = [frozen.oracle(tools.executable, rows[16:]),
+                                               frozen.oracle(tools.executable, []),
+                                               frozen.oracle(tools.executable, rows[16:18], truncated=True)]
                     result[name] = outcome
             records.append(result)
     return records
@@ -93,7 +143,7 @@ def sha256(path):
 
 
 def screen(args, report, repetitions):
-    """Keep prompts and schemas identical and interleave the two edit implementations."""
+    """Interleave the edit implementations in both matched language lanes."""
     rng = random.Random(args.seed)
     done = {(row["repetition"], row["task"], row["variant"], row["lane"]) for row in report["results"]}
     if report.get("resume_after_unix", 0) > time.time():
@@ -104,16 +154,17 @@ def screen(args, report, repetitions):
     for repetition in range(repetitions):
         for task in args.tasks:
             rows = frozen.project.cases(task, args.seed + repetition)
-            variants = [(variant, lane) for variant in ("frozen", "named") for lane in frozen.LANES]
+            implementations = {"named": NamedTools}
+            implementations.update({"bundled": BundledTools} if args.bundled else {"frozen": frozen.Tools})
+            variants = [(variant, lane) for variant in implementations for lane in frozen.LANES]
             rng.shuffle(variants)
             for variant, lane in variants:
                 if (repetition, task, variant, lane) in done:
                     continue
                 old = variant == "frozen"
                 config = SimpleNamespace(**{**vars(args), "segel": args.baseline_segel if old else args.segel})
-                implementation = frozen.Tools if old else NamedTools
-                with patch.object(frozen, "Tools", implementation):
-                    result = frozen.trial(config, lane, task, rows)
+                with patch.object(frozen, "Tools", implementations[variant]):
+                    result = screen_trial(config, lane, task, rows, variant)
                 report["results"].append({"repetition": repetition, "task": task, "variant": variant,
                                           "lane": lane, "cases": rows, **result})
                 failure = result["generation"].get("failure")
@@ -130,6 +181,24 @@ def screen(args, report, repetitions):
                     return
 
 
+def screen_trial(config, lane, task, rows, variant):
+    if variant != "bundled":
+        return frozen.trial(config, lane, task, rows)
+    prompts = []
+
+    class BundledSession(frozen.provider.Session):
+        def generate(self, prompt, *args, **kwargs):
+            prompt = prompt.replace("Inspect context, atomically edit both bodies, run visible tests, and build.",
+                                    "Inspect context and edit both bodies. The edit checks, tests, and builds "
+                                    "the revision when the preceding steps pass.")
+            prompts.append(prompt)
+            return super().generate(prompt, *args, **kwargs)
+
+    with patch.object(frozen.provider, "Session", BundledSession):
+        result = frozen.trial(config, lane, task, rows)
+    return {**result, "prompt": prompts[0]}
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--baseline-segel", type=Path, required=True)
@@ -142,6 +211,7 @@ def main():
     parser.add_argument("--seed", type=int, default=48157)
     parser.add_argument("--repeats", type=int, default=1)
     parser.add_argument("--timeout", type=int, default=160)
+    parser.add_argument("--bundled", action="store_true", help="compare named editing with automatic test and build")
     args = parser.parse_args()
     if args.timeout < 1 or args.repeats < 1 or len(set(args.tasks)) != len(args.tasks):
         parser.error("provide positive repeat and timeout limits and unique tasks")
@@ -149,7 +219,7 @@ def main():
     args.baseline_segel = args.baseline_segel.resolve(strict=True)
     args.rust = Path(subprocess.check_output(["rustup", "which", "rustc"], text=True).strip()).resolve().parent.parent
     args.model, args.scenario = frozen.provider.MODEL, "maintenance"
-    metadata = {key: getattr(args, key) for key in ("tasks", "seed", "repeats", "timeout", "model")}
+    metadata = {key: getattr(args, key) for key in ("tasks", "seed", "repeats", "timeout", "model", "bundled")}
     metadata.update(compiler_sha256={key: sha256(path) for key, path in
                                      (("frozen", args.baseline_segel), ("named", args.segel))},
                     rustc=subprocess.check_output([args.rust / "bin/rustc", "--version"], text=True).strip())
@@ -166,7 +236,8 @@ def main():
     args.opencode = args.opencode.resolve(strict=True)
     metadata.update(opencode=subprocess.check_output([args.opencode, "--version"], text=True).strip(),
                     harness_sha256={Path(file).name: sha256(file) for file in
-                                    (__file__, frozen.__file__, frozen.project.__file__, frozen.provider.__file__)})
+                                    (__file__, frozen.__file__, frozen.project.__file__, frozen.provider.__file__,
+                                     repair.__file__)})
     with args.out.with_suffix(args.out.suffix + ".lock").open("a") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         report = json.loads(args.out.read_text()) if args.out.exists() else {"metadata": metadata, "results": []}

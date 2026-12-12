@@ -124,19 +124,22 @@ def mcp_control(command, *, limits=None):
         edits = [{"function": "wire::word", "body": "= low | (high << 8);"},
                  {"function": "app::decode", "body":
                   "{ let value = word(low, high); if (value < 500) { return 0; } return value - 500; }"}]
-        rejected = call("edit", revision=1, changes=[edits[0], {**edits[1], "body": "= missing;"}])
-        assert rejected["revision"] == 1 and "candidate_diagnostic" in rejected, rejected
+        rejected = call("edit", revision=1, suite="decode",
+                        changes=[edits[0], {**edits[1], "body": "= missing;"}])
+        assert rejected["revision"] == 1 and "candidate_diagnostic" in rejected and "test" not in rejected, rejected
         assert call("context", names=["wire::word"])["functions"][0]["body"] == "= high + low;"
-        accepted = call("edit", revision=1, changes=edits)
-        assert accepted["revision"] == 2 and accepted["valid"], accepted
+        wrong = call("edit", revision=1, suite="decode", changes=[edits[0], {**edits[1], "body": "= 0;"}])
+        assert wrong["revision"] == 2 and wrong["valid"] and not wrong["test"]["passed"], wrong
+        accepted = call("edit", revision=2, suite="decode", changes=[edits[1]])
+        assert accepted["revision"] == 3 and accepted["valid"] and accepted["test"]["passed"], accepted
         assert call("test", revision=1, suite="decode")["error"] == "stale_revision"
-        repeat = call("test", revision=2, suite="decode")
+        repeat = call("test", revision=3, suite="decode")
         assert repeat["passed"], repeat
-        result = call("build", revision=2)
+        result = call("build", revision=3)
         assert result["built"], result
         process.stdin.close()
         assert process.wait(timeout=5) == 0
-        return {"first_failure": first["failure"], "rejected": rejected, "accepted": accepted,
+        return {"first_failure": first["failure"], "rejected": rejected, "wrong": wrong, "accepted": accepted,
                 "visible_validation": repeat, "build": result}
 
 

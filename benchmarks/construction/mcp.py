@@ -51,6 +51,9 @@ PROJECT_TOOLS = [
 PROJECT_TOOLS[0]["inputSchema"]["properties"]["prefix"] = {
     "type": "string", "description": "Qualified name prefix when names is empty."
 }
+PROJECT_TOOLS[1]["inputSchema"]["properties"]["suite"] = {
+    **STRING, "description": "Visible suite to run immediately after accepting the edit."
+}
 BUILD = tool("build", "Compile the current revision to the configured native artifact.",
              revision=REVISION)
 
@@ -137,17 +140,15 @@ class Project:
         revision = arguments.get("revision")
         if type(revision) is not int or revision != self.session.revision:
             return {"error": "stale_revision", "revision": self.session.revision}
-        if name == "edit" and arguments.keys() == {"revision", "changes"}:
-            return self.edit(arguments["changes"])
-        if name == "test" and arguments.keys() == {"revision", "suite"}:
-            suite = self.suites[arguments["suite"]]
-            reply = self.send("test_ir", **suite, first_failure=True)
-            if failure := reply.get("failure"):
-                expected = suite["cases"][failure["index"]]
-                failure["input"] = {key: expected[key] for key in ("args", "host") if key in expected}
-                failure["expected"] = {key: value for key, value in expected.items()
-                                       if key.startswith("expect")}
+        if name == "edit" and arguments.keys() in (
+                {"revision", "changes"}, {"revision", "changes", "suite"}):
+            suite = self.suites[arguments["suite"]] if "suite" in arguments else None
+            reply = self.edit(arguments["changes"])
+            if suite is not None and reply.get("valid"):
+                reply["test"] = self.test(suite)
             return reply
+        if name == "test" and arguments.keys() == {"revision", "suite"}:
+            return self.test(self.suites[arguments["suite"]])
         if name == "build" and self.output and arguments.keys() == {"revision"}:
             return self.build()
         raise ValueError("unknown tool or invalid arguments")
@@ -157,6 +158,15 @@ class Project:
         return {"revision": reply["version"], **{
             key: value for key, value in reply.items() if key not in ("protocol", "version")
         }}
+
+    def test(self, suite):
+        reply = self.send("test_ir", **suite, first_failure=True)
+        if failure := reply.get("failure"):
+            expected = suite["cases"][failure["index"]]
+            failure["input"] = {key: expected[key] for key in ("args", "host") if key in expected}
+            failure["expected"] = {key: value for key, value in expected.items()
+                                   if key.startswith("expect")}
+        return reply
 
     def edit(self, changes):
         if not isinstance(changes, list) or not 1 <= len(changes) <= 16:

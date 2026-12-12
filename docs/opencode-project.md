@@ -72,7 +72,9 @@ Each suite invokes one IR function by qualified name.
   declarations that repeat the exact header from `context`. To change a
   declaration header, pass the module, UTF-8 byte `start` and `end` offsets,
   `expected` text and `replacement`. Transactions can span modules.
-  Failed checks leave the accepted revision intact.
+  Failed compiler checks leave the accepted revision intact. Pass an optional
+  `suite` to test the checked edit in the same tool call. A test failure
+  keeps the checked revision available for inspection and repair.
 - `test` takes a revision and suite name. On failure it returns the failed
   case, input, expected value, and actual interpreter outcome.
 - `build` takes a revision and reports the published artifact size and
