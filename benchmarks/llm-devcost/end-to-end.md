@@ -263,7 +263,12 @@ profile. Tracee RSS is a separate probe.
 
 The LLVM profiles recovered most of the gap to Rust on this candidate.
 The island took slightly longer to build than whole LLVM in this
-small project. Each profile has only one build and RSS sample.
+small project. Disassembly showed two calls per input in the shared
+Cranelift loop and seven overflow branches across the two helpers.
+LLVM inlined the helpers, removed the overflow branches from the loop,
+and emitted a conditional move for the floor at zero. The experiment
+does not isolate the cost of each change. Each profile has only one
+build and RSS sample.
 [Raw results](results/project-packed-decimal-backends.json)
 
 ```sh

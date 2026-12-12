@@ -214,6 +214,11 @@ target/release/segel build file.sg -o /tmp/prog
 
 Use `core::extract_bits(word, 12, 4)` for a four-bit unsigned field, or `core::insert_bits(word, field, 12, 4)` to replace it with the low four bits of a same-typed value. Offset and width must be literals and the field must fit. Use `core::rotate_left(word, count)` and `core::rotate_right(word, count)` with a `usize` count, `core::pop_count(word)` for population count, and `core::saturating_add` or `core::saturating_sub` for clamped arithmetic. These calls are also available in scalar construction fragments.
 
+Saturating arithmetic clamps at the integer type's bounds. A signed
+saturating subtraction can return a negative value. To floor at zero
+when subtracting 500 from a known nonnegative `i32`, check
+`if (value < 500) { return 0; }` before `return value - 500;`.
+
 ### Copyable structs
 
 ```segel
