@@ -96,11 +96,44 @@ def workloads():
             return digest;
         }}
     """
+    variant_count = 1 << 20
+    variant_digest = 0
+    state = 1
+    for i in range(variant_count):
+        state = ((state ^ i) * 6364136223846793005) & MASK64
+        state = ((state >> 17) | (state << 47)) & MASK64
+        value = state & MASK16
+        if value & 15:
+            variant_digest += 2 * value + 7
+    variants = f"""
+        struct Packet {{
+            a: u64, b: u64, c: u64, d: u64, e: u64, f: u64, g: u64, h: u64
+        }}
+        enum Reading {{ Full(Packet), Empty }}
+        fn make(i: u64) -> Reading {{
+            if (i & 15) == 0 {{ return .Empty; }}
+            return .Full(Packet {{
+                a: i, b: i + 1, c: i + 2, d: i + 3, e: i + 4, f: i + 5, g: i + 6, h: i + 7
+            }});
+        }}
+        fn kernel() -> u64 {{
+            var result: u64 = 0;
+            var state: u64 = 1;
+            var reading: Reading = .Empty;
+            for i in 0u64..{variant_count} {{
+                state = core::rotate_right(core::wrapping_mul(state ^ i, 6364136223846793005), 17);
+                reading = make(state & 65535);
+                result += match reading {{ .Full(packet) => packet.a + packet.h, .Empty => 0 }};
+            }}
+            return result;
+        }}
+    """
     return {
         "scalar": (scalar_source, scalar_result, "u32"),
         "fixed_frame": (frame, digest, "u64"),
         "packed_records": (packed, packed_digest, "u64"),
         "scoped_arena": (arena, arena_digest, "u64"),
+        "wide_variants": (variants, variant_digest, "u64"),
     }
 
 

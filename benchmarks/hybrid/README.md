@@ -50,3 +50,35 @@ python3 benchmarks/hybrid/run.py --segel target/release/segel \
 Use `--workload scalar`, `--workload fixed_frame`, or `--workload packed_records`
 to select another fixture. See the [packet-table experiments](../structs/README.md)
 for bounded caller-aware LLVM islands and process-local object reuse.
+
+## Wide enum return storage
+
+The `wide_variants` fixture snapshots and consumes 1,048,576 enum results
+with a 64-byte active payload and an independent checksum. A loop-carried
+recurrence determines each input. Two consecutive runs used CPU 0, one
+warm-up and 16 measured blocks per compiler, with randomized backend
+order within each block.
+
+| Native route | Baseline build | Updated build | Baseline runtime | Updated runtime |
+| --- | ---: | ---: | ---: | ---: |
+| Shared Cranelift | 9.17 ms | 8.75 ms | 44.50 ms | 32.15 ms |
+| Shared Cranelift, no optimization | 8.65 ms | 8.55 ms | 43.20 ms | 26.91 ms |
+| LLVM | 28.27 ms | 27.88 ms | 1.56 ms | 1.56 ms |
+| LLVM, no optimization | 22.37 ms | 22.10 ms | 49.56 ms | 38.62 ms |
+| LLVM kernel with Cranelift entry | 26.62 ms | 26.71 ms | 24.84 ms | 13.59 ms |
+
+A single counter observation per compiler counted 171.7 million retired
+instructions for baseline shared Cranelift and 148.7 million after the
+change. The default route also uses shared Cranelift for these wide enums.
+This workload measures aggregate return traffic. An initial closed-form
+input let LLVM eliminate almost the entire loop. The recurrence supplies
+the input for the table.
+
+```sh
+python3 benchmarks/hybrid/run.py --segel target/release/segel \
+  --compiler-revision "$(git rev-parse --short HEAD)" --workload wide_variants \
+  --samples 16 --cpu 0 --perf --output /tmp/segel-wide-variants.json
+```
+
+[Baseline samples](wide-variant-return-before.json) · [Updated samples](wide-variant-return-after.json) ·
+[Closed-form control](wide-variant-closed-form-control.json)

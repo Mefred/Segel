@@ -80,7 +80,6 @@ pub struct Module {
     symbols: Vec<Symbol>,
     streams: Vec<Stream>,
     capabilities: Capabilities,
-    wide_enums: std::collections::BTreeMap<u32, Layout>,
     imports: std::collections::HashMap<String, std::collections::HashMap<String, usize>>,
     type_scopes:
         std::collections::HashMap<String, std::collections::HashMap<String, segel_core::Type>>,
@@ -109,7 +108,7 @@ impl Module {
     }
 
     pub fn wide_enums(&self) -> &std::collections::BTreeMap<u32, Layout> {
-        &self.wide_enums
+        &self.program.wide_enums
     }
 
     /// Resolve a checked module constant, including a module's visible imports.

@@ -361,16 +361,17 @@ pub struct BasicBlock {
 
 impl BasicBlock {
     /// Recognize a constructor whose value is used immediately by the return.
-    /// Earlier instructions have already evaluated all field expressions.
-    pub fn returned_struct(&self) -> Option<(Value, &[Value])> {
-        match (self.instructions.last(), self.terminator) {
-            (Some(Instruction::PackStruct { dest, fields }), Terminator::Return { value })
-                if *dest == value =>
-            {
-                Some((value, fields))
-            }
-            _ => None,
-        }
+    /// Earlier instructions have evaluated and captured all operands.
+    pub fn returned_constructor(&self) -> Option<&Instruction> {
+        let inst = self.instructions.last()?;
+        let Terminator::Return { value } = self.terminator else {
+            return None;
+        };
+        (matches!(
+            inst,
+            Instruction::PackStruct { .. } | Instruction::PackVariant { .. }
+        ) && inst.destination() == Some(value))
+        .then_some(inst)
     }
 }
 

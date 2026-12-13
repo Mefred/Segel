@@ -568,6 +568,21 @@ impl Emitter<'_> {
     }
 
     fn body(&mut self) {
+        let indirect_result = self.ir.indirect_layout(self.function.result);
+        let direct_returns: BTreeSet<_> = if indirect_result.is_some() {
+            self.function
+                .blocks
+                .iter()
+                .filter_map(|block| {
+                    block
+                        .returned_constructor()?
+                        .destination()
+                        .map(|value| value.0)
+                })
+                .collect()
+        } else {
+            BTreeSet::new()
+        };
         for (index, block) in self.function.blocks.iter().enumerate() {
             emit!(self, "b{index}:");
             if index == 0 {
@@ -603,6 +618,9 @@ impl Emitter<'_> {
                     );
                 }
                 for (dest, layout) in self.ir.aggregate_temporaries(self.function) {
+                    if direct_returns.contains(&dest.0) {
+                        continue;
+                    }
                     emit!(
                         self,
                         "  %v{} = alloca [{} x i8], align {}",
@@ -622,13 +640,21 @@ impl Emitter<'_> {
                     }
                 }
             }
-            if self.ir.indirect_layout(self.function.result).is_some()
-                && let Some((dest, fields)) = block.returned_struct()
+            if let Some(layout) = indirect_result
+                && let Some(constructor) = block.returned_constructor()
             {
                 for instruction in &block.instructions[..block.instructions.len() - 1] {
                     self.instruction(instruction);
                 }
-                self.pack_struct_at(dest, fields, "%result");
+                match *constructor {
+                    Inst::PackStruct { dest, ref fields } => {
+                        self.pack_struct_at(dest, fields, "%result")
+                    }
+                    Inst::PackVariant { tag, payload, .. } => {
+                        self.wide_variant_at(layout, tag, payload, "%result")
+                    }
+                    _ => unreachable!("verified return constructor"),
+                }
                 emit!(self, "  ret void");
                 continue;
             }

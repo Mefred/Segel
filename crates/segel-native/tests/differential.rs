@@ -2762,6 +2762,7 @@ fn wide_enum_snapshots_match_across_native_and_interpreted_call_boundaries() {
                 .Raw(value) => value as i32,
             };
         }
+        fn advance(reading: Reading) -> Reading = .Raw((unpack(reading) + 1) as u64);
         fn nested(reading: Reading, ok: bool) -> Result<Option<Reading>, Reading> {
             if ok { return .Ok(.Some(reading)); }
             return .Err(reading);
@@ -2779,6 +2780,8 @@ fn wide_enum_snapshots_match_across_native_and_interpreted_call_boundaries() {
             assert(old == make(21) && old != fresh && old != reading);
             assert(unpack(fresh) == 42);
             assert(unpack(reading) == 7);
+            reading = advance(reading);
+            assert(unpack(reading) == 8);
             let error = match relay(old, false) { .Ok(_) => 0, .Err(value) => unpack(value) };
             let success = match relay(old, true) { .Ok(value) => unpack(value), .Err(_) => 0 };
             assert(error == success);

@@ -1,5 +1,14 @@
 # Segel implementation log
 
+## Wide enum destination construction
+
+The shared native adapters build a returned variant directly in
+caller-owned storage. A wide call can write to its destination local
+after its arguments have been captured. The interpreter also uses the
+local destination. On the [wide-variant workload](benchmarks/hybrid/README.md#wide-enum-return-storage),
+shared Cranelift median runtime changed from 44.50 to 32.15 ms over
+16 measured blocks per compiler. Whole-program LLVM remained at 1.56 ms.
+
 ## Unified struct and enum layout
 
 Structs can contain enum fields with inline or wide payloads. Checking

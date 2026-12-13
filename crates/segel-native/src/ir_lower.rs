@@ -149,12 +149,20 @@ pub(crate) fn lower(
             emitter.builder.switch_to_block(emitter.blocks[index]);
         }
         if let Some(destination) = return_ptr
-            && let Some((dest, fields)) = block.returned_struct()
+            && let Some(constructor) = block.returned_constructor()
         {
             for instruction in &block.instructions[..block.instructions.len() - 1] {
                 emitter.instruction(instruction);
             }
-            emitter.pack_struct_at(dest, fields, destination);
+            match *constructor {
+                Instruction::PackStruct { dest, ref fields } => {
+                    emitter.pack_struct_at(dest, fields, destination)
+                }
+                Instruction::PackVariant { dest, tag, payload } => {
+                    emitter.wide_variant_at(emitter.ty(dest), tag, payload, destination)
+                }
+                _ => unreachable!("verified return constructor"),
+            }
             emitter.builder.ins().return_(&[]);
             continue;
         }

@@ -3,6 +3,7 @@
 //! The evaluator and native lowering each implement the operations independently.
 
 use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
 
 mod aggregate_layout;
 mod application;
@@ -690,6 +691,8 @@ pub struct Program {
     pub enums: Vec<EnumType>,
     #[serde(default, alias = "records", skip_serializing_if = "Vec::is_empty")]
     pub structs: Vec<StructType>,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub wide_enums: BTreeMap<u32, Layout>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub heap_limit: Option<u64>,
     pub functions: Vec<Function>,
@@ -699,14 +702,20 @@ pub const DEFAULT_HEAP_LIMIT: u64 = 1 << 20;
 
 impl Program {
     pub fn layout(&self, ty: Type) -> Layout {
-        if let Type::Struct(id) = ty {
-            let structure = &self.structs[id as usize];
-            Layout {
-                size: structure.size,
-                align: structure.align,
+        match ty {
+            Type::Struct(id) => {
+                let structure = &self.structs[id as usize];
+                Layout {
+                    size: structure.size,
+                    align: structure.align,
+                }
             }
-        } else {
-            Layout::scalar(ty)
+            Type::Enum(id) => self
+                .wide_enums
+                .get(&id)
+                .copied()
+                .unwrap_or(Layout::INLINE_ENUM_STORAGE),
+            _ => Layout::scalar(ty),
         }
     }
 

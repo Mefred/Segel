@@ -59,6 +59,7 @@ pub(crate) fn evaluate_constant(
         version: FORMAT_VERSION,
         enums: Vec::new(),
         structs: Vec::new(),
+        wide_enums: Default::default(),
         heap_limit: None,
         functions: vec![Function {
             name: String::new(),
@@ -341,6 +342,7 @@ pub(crate) fn check(
             version: FORMAT_VERSION,
             enums,
             structs,
+            wide_enums,
             heap_limit: None,
             functions,
         },
@@ -348,7 +350,6 @@ pub(crate) fn check(
         symbols,
         streams: streams.to_vec(),
         capabilities: grants.clone(),
-        wide_enums,
         imports,
         type_scopes,
         constant_scopes,

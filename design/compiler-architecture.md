@@ -53,6 +53,9 @@ and wide elements retain canonical zeroed padding.
 The frontend and verifier derive layouts for structs and enums with the
 same bounded graph evaluator. It checks cycles that cross both types and
 derives copyability and physical field offsets throughout the graph.
+Wide enum construction can write directly into the caller's return
+storage. Assigning a wide call result can target the local slot once
+evaluation of all arguments is complete.
 
 Start with CFG simplification, constant folding, removal of dead total operations, scalar replacement of local aggregates, bounded range proofs for checks, and redundant copy elimination. Implement reusable intraprocedural proofs before interprocedural search. A fast fallback retains checks or uses scalar code when proof budgets are exhausted. Treat checked arithmetic, allocation failure, and externally observable actions according to the formal specification. Surface optimization evidence through reproducible remarks and disassembly, separate from the correctness diagnostics used in the edit loop.
 

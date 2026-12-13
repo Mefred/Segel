@@ -959,9 +959,11 @@ impl<'a> Lower<'a> {
                     function,
                     arguments,
                 } = &value.kind
-                    && self
-                        .struct_type(ty)
-                        .is_some_and(|layout| layout.packed_size().is_none())
+                    && match ty {
+                        Type::Enum(id) => self.program.wide_enums.contains_key(&id),
+                        Type::Struct(_) => !self.packed(ty),
+                        _ => false,
+                    }
                 {
                     let arguments = self.call_arguments(arguments)?;
                     self.emit(Inst::CallInto {
