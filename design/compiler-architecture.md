@@ -55,6 +55,9 @@ elements and follows the allocation origin through borrows and
 checked addresses, requires the owner to be live at each use, and checks
 for outstanding allocations at each return. Release is idempotent so that
 one scope exit can cover paths with and without an early `free`.
+Recoverable allocations branch immediately on their checked success result.
+The ownership verifier admits the allocation and its derived views only
+along the successful edge.
 
 Native compilation assigns verified functions to objects by backend and
 optimization level. A direct call across objects adds an import to the

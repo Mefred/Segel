@@ -33,6 +33,16 @@
           }
         ]
       },
+      "on_failure": {
+        "multiple": false,
+        "required": false,
+        "types": [
+          {
+            "type": "block",
+            "named": true
+          }
+        ]
+      },
       "size": {
         "multiple": false,
         "required": true,

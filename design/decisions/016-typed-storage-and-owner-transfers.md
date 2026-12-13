@@ -1,6 +1,6 @@
 # ADR 016 · Typed storage and owner transfers
 
-**Implemented** — Scoped typed storage and wide copyable enum values.
+**Implemented** — Recoverable scoped typed storage and wide copyable enum values.
 Transferable owners remain a separate implementation gate.
 
 Reuse the checked slice layout for an allocation of integers, booleans, or
@@ -10,7 +10,8 @@ then uses the exact byte count for allocation and release. The view retains
 the element count. A scope owns the allocation and loans borrow from that
 owner. The checked IR tracks the allocation through loans and projections
 and requires release at every normal exit. Zero initialization avoids a
-partially initialized state in this profile.
+partially initialized state in this profile. The optional failure block
+receives no owner. The verifier distinguishes that edge from success.
 
 Use fixed-size tagged storage for wide copyable variants. Shared native
 adapters use immutable argument snapshots and caller-owned return slots.

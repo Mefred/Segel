@@ -1051,6 +1051,7 @@ impl<'f, 's> Body<'f, 's> {
                     element,
                     view,
                     body,
+                    on_failure,
                 } => {
                     let (size, _) = self.expr(size, Some(Type::Usize))?;
                     if segel_core::zeroed_storage_layout(*element, |id| {
@@ -1075,12 +1076,17 @@ impl<'f, 's> Body<'f, 's> {
                     self.owned_views.pop();
                     self.scopes.pop();
                     let (body, falls) = lowered?;
-                    falls_through &= falls;
+                    let on_failure = on_failure
+                        .as_ref()
+                        .map(|body| self.scoped(body))
+                        .transpose()?;
+                    falls_through &= falls || on_failure.as_ref().is_some_and(|(_, falls)| *falls);
                     StmtKind::AllocScope {
                         size,
                         element: *element,
                         view: slot,
                         body,
+                        on_failure: on_failure.map(|(body, _)| body),
                     }
                 }
                 Source::Free { target } => {

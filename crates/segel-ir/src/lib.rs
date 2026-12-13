@@ -193,11 +193,14 @@ pub enum Instruction {
         argument: Option<Value>,
         buffer: Option<Value>,
     },
-    /// Allocate a zeroed byte buffer, trapping on a per-buffer limit or failure.
+    /// Allocate a zeroed typed buffer. Recoverable allocation ends its block
+    /// with a branch on success, and the view is available on the true edge.
     Allocate {
         dest: Value,
         size: Value,
         span: Span,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        success: Option<Value>,
     },
     /// End the lifetime of the original allocation. Repeated cleanup is benign.
     Release {

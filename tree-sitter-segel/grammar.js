@@ -240,6 +240,7 @@ module.exports = grammar({
       optional(seq('<', field('element', $.type), '>')),
       '(', field('size', $.expression), ')',
       'as', field('buffer', $.identifier), field('body', $.block),
+      optional(seq('else', field('on_failure', $.block))),
     ),
 
     free_statement: $ => seq('free', field('buffer', $.expression), ';'),

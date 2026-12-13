@@ -18,22 +18,25 @@ impl Heap {
         address & HEAP_ADDRESS != 0
     }
 
-    pub fn allocate(&mut self, size: usize) -> Result<u64, ExecResult> {
+    pub fn allocate(&mut self, size: usize) -> Result<Option<u64>, ExecResult> {
         if self.next >= (HEAP_ADDRESS >> 32) as u32 {
             return Err(ExecResult::MemoryLimitExceeded);
         }
         let mut bytes = Vec::new();
-        bytes
-            .try_reserve_exact(size)
-            .map_err(|_| ExecResult::MemoryLimitExceeded)?;
+        if bytes.try_reserve_exact(size).is_err() {
+            return Ok(None);
+        }
         bytes.resize(size, 0);
         let region = self.next;
         self.next += 1;
         self.regions.insert(region, bytes);
-        Ok(HEAP_ADDRESS | (u64::from(region) << 32))
+        Ok(Some(HEAP_ADDRESS | (u64::from(region) << 32)))
     }
 
     pub fn release(&mut self, address: u64) -> usize {
+        if address == 0 {
+            return 0;
+        }
         debug_assert!(Self::contains_address(address) && address as u32 == 0);
         self.regions
             .remove(&Self::region(address))

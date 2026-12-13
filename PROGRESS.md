@@ -1,5 +1,20 @@
 # Segel implementation log
 
+## Recoverable scoped allocation
+
+A scoped allocation can use `else` to handle a failed request.
+The shared IR verifier makes the owner available only on the successful
+edge, so failure paths can recover without accessing or releasing a live
+buffer. The native differential suite covers configured limits, genuine
+allocator failure under a 12,000 KiB process memory limit, mixed-backend
+calls, and traps that occur while evaluating the count.
+
+The [headless comparison](benchmarks/application/allocation-recovery-headless.json)
+measured the typed-allocation and recovery changes together against
+`bd79d6d`. Both control executables were byte-identical. Median build
+times changed from 16.76 to 17.19 ms for the scalar control and from
+18.47 to 18.30 ms for the stdio control.
+
 ## Typed scoped storage
 
 `with core::alloc<T>(count)` allocates zero-initialized typed scratch

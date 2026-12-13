@@ -931,7 +931,12 @@ impl Emitter<'_, '_> {
                     },
                 )
             }
-            Instruction::Allocate { dest, size, span } => {
+            Instruction::Allocate {
+                dest,
+                size,
+                span,
+                success,
+            } => {
                 let length = self.get(size);
                 let stride = u64::from(self.ir.storage_size(self.ty(dest)));
                 let within = self.builder.ins().icmp_imm_u(
@@ -939,7 +944,9 @@ impl Emitter<'_, '_> {
                     length,
                     (self.ir.heap_limit() / stride) as i64,
                 );
-                self.guard(within, ALLOCATION_FAILURE, span);
+                if success.is_none() {
+                    self.guard(within, ALLOCATION_FAILURE, span);
+                }
                 let bytes = if stride == 1 {
                     length
                 } else {
@@ -948,10 +955,30 @@ impl Emitter<'_, '_> {
                 let handle = self
                     .module
                     .declare_func_in_func(self.runtime.allocator[0], self.builder.func);
+                let join = success.map(|_| {
+                    let allocate = self.builder.create_block();
+                    let join = self.builder.create_block();
+                    self.builder.append_block_param(join, types::I64);
+                    let null = self.builder.ins().iconst(types::I64, 0);
+                    self.builder
+                        .ins()
+                        .brif(within, allocate, &[], join, &[null.into()]);
+                    self.builder.switch_to_block(allocate);
+                    join
+                });
                 let call = self.builder.ins().call(handle, &[bytes]);
-                let pointer = self.builder.inst_results(call)[0];
+                let mut pointer = self.builder.inst_results(call)[0];
+                if let Some(join) = join {
+                    self.builder.ins().jump(join, &[pointer.into()]);
+                    self.builder.switch_to_block(join);
+                    pointer = self.builder.block_params(join)[0];
+                }
                 let valid = self.builder.ins().icmp_imm_u(IntCC::NotEqual, pointer, 0);
-                self.guard(valid, ALLOCATION_FAILURE, span);
+                if let Some(success) = success {
+                    self.set(success, valid);
+                } else {
+                    self.guard(valid, ALLOCATION_FAILURE, span);
+                }
                 let active = self.builder.declare_var(types::I64);
                 self.builder.def_var(active, pointer);
                 self.owners.insert(dest, (active, bytes));

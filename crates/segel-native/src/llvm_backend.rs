@@ -1164,6 +1164,7 @@ impl Emitter<'_> {
                 dest: Value(dest),
                 size: Value(size),
                 span,
+                success,
             } => {
                 let stride = u64::from(self.ir.storage_size(self.ty(Value(dest))));
                 self.intrinsics
@@ -1173,24 +1174,48 @@ impl Emitter<'_> {
                     "  %within{dest} = icmp ule i64 %v{size}, {}",
                     self.ir.heap_limit() / stride
                 );
-                self.guard(
-                    &format!("%within{dest}"),
-                    segel_ir::ALLOCATION_FAILURE,
-                    span,
-                );
+                if success.is_none() {
+                    self.guard(
+                        &format!("%within{dest}"),
+                        segel_ir::ALLOCATION_FAILURE,
+                        span,
+                    );
+                }
                 let bytes = if stride == 1 {
                     format!("%v{size}")
                 } else {
                     emit!(self, "  %bytes{dest} = mul i64 %v{size}, {stride}");
                     format!("%bytes{dest}")
                 };
-                emit!(self, "  %v{dest} = call ptr @__segel_alloc(i64 {bytes})");
-                emit!(self, "  %allocated{dest} = icmp ne ptr %v{dest}, null");
-                self.guard(
-                    &format!("%allocated{dest}"),
-                    segel_ir::ALLOCATION_FAILURE,
-                    span,
-                );
+                if let Some(Value(success)) = success {
+                    emit!(
+                        self,
+                        "  br i1 %within{dest}, label %allocate{dest}, label %limit{dest}"
+                    );
+                    emit!(self, "allocate{dest}:");
+                    emit!(
+                        self,
+                        "  %raw_alloc{dest} = call ptr @__segel_alloc(i64 {bytes})"
+                    );
+                    emit!(self, "  br label %allocation_join{dest}");
+                    emit!(self, "limit{dest}:");
+                    emit!(self, "  br label %allocation_join{dest}");
+                    emit!(self, "allocation_join{dest}:");
+                    emit!(
+                        self,
+                        "  %v{dest} = phi ptr [ %raw_alloc{dest}, %allocate{dest} ], [ null, %limit{dest} ]"
+                    );
+                    emit!(self, "  %allocated{dest} = icmp ne ptr %v{dest}, null");
+                    emit!(self, "  %v{success} = zext i1 %allocated{dest} to i8");
+                } else {
+                    emit!(self, "  %v{dest} = call ptr @__segel_alloc(i64 {bytes})");
+                    emit!(self, "  %allocated{dest} = icmp ne ptr %v{dest}, null");
+                    self.guard(
+                        &format!("%allocated{dest}"),
+                        segel_ir::ALLOCATION_FAILURE,
+                        span,
+                    );
+                }
                 emit!(self, "  store ptr %v{dest}, ptr %owner{dest}, align 8");
                 emit!(self, "  %l{dest} = add i64 %v{size}, 0");
             }

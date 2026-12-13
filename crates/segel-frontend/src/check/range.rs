@@ -318,10 +318,17 @@ impl<'s> Constraints<'_, '_, 's> {
                     result?;
                 }
                 StmtKind::Alloc {
-                    size, view, body, ..
+                    size,
+                    view,
+                    body,
+                    on_failure,
+                    ..
                 } => {
                     self.expression(size, Some(Type::Usize))?;
                     self.scoped(body, Some(view.0))?;
+                    if let Some(on_failure) = on_failure {
+                        self.scoped(on_failure, None)?;
+                    }
                 }
                 StmtKind::Free { target } => self.expression(target, None)?,
                 StmtKind::Break | StmtKind::Continue => {}

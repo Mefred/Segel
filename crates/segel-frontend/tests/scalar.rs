@@ -1423,6 +1423,22 @@ fn typed_allocations_follow_scoped_ownership_and_require_zeroable_elements() {
 }
 
 #[test]
+fn failed_allocations_have_no_buffer_and_merge_outer_owner_state() {
+    for (source, code) in [
+        (
+            "fn f() -> usize { with core::alloc<u64>(1) as b { return b.len; } else { return b.len; } }",
+            "S0100",
+        ),
+        (
+            "fn f(n: usize) -> u8 { with core::alloc(1) as b { with core::alloc(n) as inner {} else { free(b); } return b[0]; } }",
+            "S0116",
+        ),
+    ] {
+        assert_eq!(check(source).err().unwrap().code, code, "{source}");
+    }
+}
+
+#[test]
 fn scoped_buffer_liveness_tracks_branches_loops_and_loans() {
     for (source, code) in [
         ("fn f(data: &mut [u8]) -> () { free(data); }", "S0114"),

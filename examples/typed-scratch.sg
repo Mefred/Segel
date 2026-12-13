@@ -39,5 +39,7 @@ pub fn main() -> i32 {
         free(buckets);
         assert(result == 2);
         return 0;
+    } else {
+        return 1;
     }
 }

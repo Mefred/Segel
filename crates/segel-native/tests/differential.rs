@@ -2212,6 +2212,83 @@ fn typed_scoped_storage_preserves_snapshots_and_checks_byte_limits() {
 }
 
 #[test]
+fn recoverable_typed_storage_branches_on_allocation_failure() {
+    let source = r#"
+        fn attempt(count: usize) -> i32 {
+            with core::alloc<u64>(count) as words {
+                if words.len == 0 { return 0; }
+                words[0] = 7;
+                return words[0] as i32;
+            } else {
+                return 42;
+            }
+        }
+        pub fn main() -> i32 {
+            assert(attempt(0) == 0);
+            assert(attempt(1) == 7);
+            assert(attempt(131072) == 7);
+            assert(attempt(131073) == 42);
+            return attempt(18446744073709551615);
+        }
+    "#;
+    compare(source);
+    if cfg!(feature = "llvm") {
+        compare_shared(
+            source,
+            vec![BuildOptions {
+                function_backend: [("attempt".to_owned(), segel_native::Backend::Llvm)].into(),
+                use_ir_lowering: true,
+                ..BuildOptions::new(Optimization::Speed)
+            }],
+        );
+    }
+    compare(
+        r#"
+        pub fn main() -> i32 {
+            with core::alloc<u64>(1 / 0) as words {
+                return words[0] as i32;
+            } else {
+                return 42;
+            }
+        }
+    "#,
+    );
+}
+
+#[test]
+fn native_allocator_failure_is_recoverable_under_memory_pressure() {
+    let source = r#"
+        fn probe(depth: i32) -> i32 {
+            if depth == 0 { return 1; }
+            with core::alloc<u64>(131072) as words {
+                let result = probe(depth - 1);
+                assert(words[0] == 0);
+                return result;
+            } else {
+                return 42;
+            }
+        }
+        pub fn main() -> i32 = probe(32);
+    "#;
+    let checked = segel_frontend::check(source).unwrap();
+    let tmp = tempfile::tempdir().unwrap();
+    let exe = tmp.path().join("pressure");
+    for mode in shared_profiles()
+        .into_iter()
+        .chain([BuildOptions::default()])
+    {
+        executable_with_options(&checked, mode.clone(), &exe).unwrap();
+        let output = Command::new("bash")
+            .args(["-c", "ulimit -v 12000 && exec \"$1\"", "pressure"])
+            .arg(&exe)
+            .output()
+            .unwrap();
+        assert_eq!(output.status.code(), Some(42), "{mode:?} {output:?}");
+        assert!(output.stderr.is_empty(), "{mode:?} {output:?}");
+    }
+}
+
+#[test]
 fn owned_buffer_errors_have_the_allocation_or_access_site() {
     for source in [
         "pub fn main() -> i32 { with core::alloc(18446744073709551615) as b { return b[0] as i32; } }",

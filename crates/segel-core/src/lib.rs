@@ -12,7 +12,7 @@ pub use application::{
 };
 pub use enum_layout::{ENUM_PAYLOAD_OFFSET, EnumLayoutError, wide_enum_layouts};
 
-pub const FORMAT_VERSION: u32 = 17;
+pub const FORMAT_VERSION: u32 = 18;
 
 fn byte_element() -> Type {
     Type::U8
@@ -334,6 +334,8 @@ pub enum StmtKind {
         element: Type,
         view: usize,
         body: Vec<Stmt>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        on_failure: Option<Vec<Stmt>>,
     },
     /// Unscoped allocation retained for checked-core versions 11 and 12.
     Alloc {

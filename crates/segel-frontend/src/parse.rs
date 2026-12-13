@@ -181,6 +181,7 @@ pub(crate) enum StmtKind<'s> {
         element: Type,
         view: (&'s str, Span),
         body: Vec<Stmt<'s>>,
+        on_failure: Option<Vec<Stmt<'s>>>,
     },
     Free {
         target: Expr<'s>,
@@ -1087,11 +1088,14 @@ impl<'s> Parser<'_, 's> {
                 self.expect(")")?;
                 self.expect("as")?;
                 let view = self.ident()?;
+                let body = self.block()?;
+                let on_failure = self.take("else").then(|| self.block()).transpose()?;
                 StmtKind::Alloc {
                     size,
                     element,
                     view,
-                    body: self.block()?,
+                    body,
+                    on_failure,
                 }
             } else {
                 return Err(self.error("expected split_at_mut or alloc"));

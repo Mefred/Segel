@@ -107,6 +107,13 @@ multiplying. Integers start at zero, booleans at false, and copyable
 structs at the recursive zero values of their fields. The exclusive view
 tracks elements, while allocation and release use bytes.
 
+Core format 18 adds an optional allocation failure block. If the count
+exceeds the byte limit or the allocator cannot acquire storage, only the
+failure block executes, without a view or a cleanup obligation. Failure
+while evaluating the count takes its original control path. Interpreter
+fuel, memory and call-depth exhaustion terminate validation independently
+of program-level allocation recovery.
+
 `free(buffer)` releases the original buffer early. The checker rejects a
 release through a borrowed view and any access or release on a path where
 the buffer may already have been released. Normal completion, return,

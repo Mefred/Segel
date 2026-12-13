@@ -132,11 +132,18 @@ fn statement(item: &Stmt, mut state: Freed) -> Result<Flow> {
             return sequence(body, state);
         }
         StmtKind::AllocScope {
-            size, view, body, ..
+            size,
+            view,
+            body,
+            on_failure,
+            ..
         } => {
             loans.expression(size)?;
-            let mut flow = sequence(body, state)?;
+            let mut flow = sequence(body, state.clone())?;
             flow.close_scope(*view);
+            if let Some(on_failure) = on_failure {
+                flow.merge(sequence(on_failure, state)?);
+            }
             return Ok(flow);
         }
         StmtKind::Alloc { size, view } => {

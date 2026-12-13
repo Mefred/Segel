@@ -180,6 +180,13 @@ impl Frame<'_> {
     }
 }
 
+fn alloc_failed(span: Span) -> Failure {
+    Failure::Trap {
+        kind: Trap::IoError(IoError::Other),
+        span,
+    }
+}
+
 fn zero_value(program: &Program, ty: Type) -> Value {
     match ty {
         Type::Unit => Value::Unit,
@@ -205,41 +212,37 @@ impl Evaluator<'_, '_> {
     fn allocate(
         &mut self,
         frame: &mut Frame<'_>,
-        size: &Expr,
+        count: usize,
         element: Type,
         view: usize,
-        span: Span,
-    ) -> Evaluation<()> {
-        let size = index_value(self.expr(size, frame)?)?;
-        let failed = || Failure::Trap {
-            kind: Trap::IoError(IoError::Other),
-            span,
-        };
+    ) -> Evaluation<bool> {
         let layout =
             segel_core::zeroed_storage_layout(element, |id| self.program.structs.get(id as usize))
                 .ok_or(Failure::InvalidCore("invalid allocation element type"))?;
-        if size > self.program.heap_limit() / layout.size as usize {
-            return Err(failed().into());
+        if count > self.program.heap_limit() / layout.size as usize {
+            return Ok(false);
         }
         if frame.views.get(view).is_some() || frame.split_views.contains_key(&view) {
             return Err(Failure::InvalidCore("allocation reuses a live view slot").into());
         }
         let mut elements = Vec::new();
-        elements.try_reserve_exact(size).map_err(|_| failed())?;
-        elements.resize(size, zero_value(self.program, element));
+        if elements.try_reserve_exact(count).is_err() {
+            return Ok(false);
+        }
+        elements.resize(count, zero_value(self.program, element));
         frame.allocated.insert(view);
         frame.split_views.insert(
             view,
             View {
                 memory: Rc::new(RefCell::new(elements)),
-                range: 0..size,
+                range: 0..count,
                 ty: ViewType {
                     element,
                     mutable: true,
                 },
             },
         );
-        Ok(())
+        Ok(true)
     }
 
     fn call(&mut self, id: usize, args: &[RuntimeArg]) -> Result<Value, Failure> {
@@ -394,18 +397,29 @@ impl Evaluator<'_, '_> {
                     element,
                     view,
                     body,
+                    on_failure,
                 } => {
-                    self.allocate(frame, size, *element, *view, span)?;
-                    let flow = self.block(body, frame);
-                    frame.allocated.remove(view);
-                    frame.split_views.remove(view);
+                    let count = index_value(self.expr(size, frame)?)?;
+                    let flow = if self.allocate(frame, count, *element, *view)? {
+                        let flow = self.block(body, frame);
+                        frame.allocated.remove(view);
+                        frame.split_views.remove(view);
+                        flow
+                    } else if let Some(on_failure) = on_failure {
+                        self.block(on_failure, frame)
+                    } else {
+                        Err(alloc_failed(span).into())
+                    };
                     match flow? {
                         Flow::Next => {}
                         exit => return Ok(exit),
                     }
                 }
                 StmtKind::Alloc { size, view } => {
-                    self.allocate(frame, size, Type::U8, *view, span)?
+                    let count = index_value(self.expr(size, frame)?)?;
+                    if !self.allocate(frame, count, Type::U8, *view)? {
+                        return Err(alloc_failed(span).into());
+                    }
                 }
                 StmtKind::Free { view } => {
                     if !frame.allocated.remove(view) {

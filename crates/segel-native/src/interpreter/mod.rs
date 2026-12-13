@@ -869,17 +869,19 @@ impl Interpreter {
                                 })
                             }
                         }
-                        Instruction::Allocate { dest, size, span } => {
+                        Instruction::Allocate {
+                            dest,
+                            size,
+                            span,
+                            success,
+                        } => {
                             let count = frame.get(size);
                             let ValueType::View(view) = code.values[dest.0 as usize] else {
                                 unreachable!("verified allocation view");
                             };
                             let stride = u64::from(self.module.storage_size(view.element));
-                            if count > self.module.heap_limit() / stride {
-                                Err(ExecResult::Trap {
-                                    kind: ALLOCATION_FAILURE,
-                                    span,
-                                })
+                            let address = if count > self.module.heap_limit() / stride {
+                                Ok(None)
                             } else {
                                 let bytes = count * stride;
                                 if bytes > (limits.memory_bytes - used) as u64
@@ -890,15 +892,28 @@ impl Interpreter {
                                     fuel.checked_sub(bytes.div_ceil(4096))
                                 {
                                     fuel = remaining;
-                                    heap.allocate(bytes as usize).map(|address| {
-                                        used += bytes as usize;
-                                        frame.set(dest, address);
-                                        frame.set_extra(dest, count);
+                                    heap.allocate(bytes as usize).inspect(|address| {
+                                        if address.is_some() {
+                                            used += bytes as usize;
+                                        }
                                     })
                                 } else {
                                     Err(ExecResult::OutOfFuel)
                                 }
-                            }
+                            };
+                            address.and_then(|address| {
+                                if let Some(success) = success {
+                                    frame.set(success, u64::from(address.is_some()));
+                                } else if address.is_none() {
+                                    return Err(ExecResult::Trap {
+                                        kind: ALLOCATION_FAILURE,
+                                        span,
+                                    });
+                                }
+                                frame.set(dest, address.unwrap_or(0));
+                                frame.set_extra(dest, count);
+                                Ok(())
+                            })
                         }
                         Instruction::Release { owner } => {
                             used -= heap.release(frame.get(owner));

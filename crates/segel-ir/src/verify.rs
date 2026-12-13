@@ -278,6 +278,19 @@ impl<'a> Verifier<'a> {
                 if let Inst::Overflow { overflow, .. } = *instruction {
                     self.define(overflow, definition)?;
                 }
+                if let Inst::Allocate {
+                    success: Some(success),
+                    ..
+                } = *instruction
+                {
+                    self.define(success, definition)?;
+                    self.expect_type(success, ValueType::Scalar(Type::Bool))?;
+                    self.require(
+                        index + 1 == body.instructions.len()
+                            && matches!(body.terminator, Terminator::Branch { condition, yes, no } if condition == success && yes != no),
+                        "recoverable allocation must branch immediately on success",
+                    )?;
+                }
                 allocates |= matches!(instruction, Inst::Allocate { .. });
             }
         }
@@ -1235,6 +1248,32 @@ mod tests {
             })
             .unwrap();
         branch.instructions.push(Inst::Release { owner });
+        assert_eq!(
+            module.verify().unwrap_err().message,
+            "allocation is not live on every incoming path"
+        );
+    }
+
+    #[test]
+    fn rejects_recovery_branches_using_the_failed_allocation() {
+        let mut module = lowered(
+            "fn f(n: usize) -> usize {
+            with core::alloc<u64>(n) as b { return b.len; } else { return 0; }
+        }",
+        );
+        let function = &mut module.functions[0];
+        let Inst::Allocate { dest: owner, .. } = *function.blocks[0].instructions.last().unwrap()
+        else {
+            panic!("expected an allocation");
+        };
+        let Terminator::Branch { no, .. } = function.blocks[0].terminator else {
+            panic!("expected a recovery branch");
+        };
+        let dest = Value(function.values.len() as u32);
+        function.values.push(ValueType::Scalar(Type::Usize));
+        function.blocks[no.0 as usize]
+            .instructions
+            .push(Inst::ViewLength { dest, view: owner });
         assert_eq!(
             module.verify().unwrap_err().message,
             "allocation is not live on every incoming path"

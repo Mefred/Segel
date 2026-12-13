@@ -163,8 +163,9 @@ The source borrow is suspended through the block. The two child views are disjoi
 `bool`, or a copyable struct with zero-initializable fields.
 `with core::alloc(count)` uses `u8`. Length and indices count elements.
 Allocation checks the total byte size against the configured per-buffer limit
-before entering the block. A request that cannot be satisfied traps at the
-allocation site. The buffer supports shared and exclusive reborrows with
+before entering the block. An optional `else { ... }` handles an allocation
+that exceeds the limit or fails to acquire storage. Without that block,
+failure traps at the allocation site. The buffer supports shared and exclusive reborrows with
 the ordinary slice rules. Normal block exits release it, and
 `free(buffer)` releases it early. The original view and its reborrows
 cannot escape the scope.

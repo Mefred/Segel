@@ -23,7 +23,7 @@ Local projects build multi-module native applications and support revision-check
 The next general-purpose storage gate is transferable typed ownership. It
 requires explicit move and cleanup verification for returned values, aggregate
 fields, and active variant payloads. Scoped allocation supports integers,
-booleans, and copyable structs today.
+booleans, and copyable structs with an optional failure handler.
 General generics, growable collections, owned and borrowed UTF-8 text, and
 floating point follow as independently tested slices. Returned views require
 an explicit checked lifetime relationship to their source. The graphics engine

@@ -349,6 +349,7 @@ impl<'a, 'm> Lower<'a, 'm> {
                     element,
                     view,
                     body,
+                    on_failure,
                 } => {
                     let length = self.expr(size).0;
                     let stride = u64::from(self.program.layout(*element).size);
@@ -357,7 +358,14 @@ impl<'a, 'm> Lower<'a, 'm> {
                         length,
                         (self.program.heap_limit() as u64 / stride) as i64,
                     );
-                    self.guard(oversized, Trap::IoError(IoError::Other), stmt.span);
+                    let failure = on_failure.as_ref().map(|_| self.ir.create_block());
+                    if let Some(failure) = failure {
+                        let allocate = self.ir.create_block();
+                        self.ir.ins().brif(oversized, failure, &[], allocate, &[]);
+                        self.ir.switch_to_block(allocate);
+                    } else {
+                        self.guard(oversized, Trap::IoError(IoError::Other), stmt.span);
+                    }
                     let bytes = if stride == 1 {
                         length
                     } else {
@@ -369,7 +377,13 @@ impl<'a, 'm> Lower<'a, 'm> {
                     let call = self.ir.ins().call(handle, &[bytes]);
                     let address = self.ir.inst_results(call)[0];
                     let failed = self.ir.ins().icmp_imm_u(IntCC::Equal, address, 0);
-                    self.guard(failed, Trap::IoError(IoError::Other), stmt.span);
+                    if let Some(failure) = failure {
+                        let success = self.ir.create_block();
+                        self.ir.ins().brif(failed, failure, &[], success, &[]);
+                        self.ir.switch_to_block(success);
+                    } else {
+                        self.guard(failed, Trap::IoError(IoError::Other), stmt.span);
+                    }
                     self.views.resize(self.views.len().max(*view + 1), None);
                     self.views[*view] = Some(View {
                         address,
@@ -387,11 +401,28 @@ impl<'a, 'm> Lower<'a, 'm> {
                     let falls = self.statements(body);
                     let buffer = self.owned.pop().unwrap();
                     self.views[*view] = None;
-                    if !falls {
+                    if falls {
+                        self.release_buffer(buffer);
+                    }
+                    self.index_bound = None;
+                    if let Some(failure) = failure {
+                        let join = self.ir.create_block();
+                        if falls {
+                            self.ir.ins().jump(join, &[]);
+                        }
+                        self.ir.switch_to_block(failure);
+                        let failed_falls = self.statements(on_failure.as_ref().unwrap());
+                        if failed_falls {
+                            self.ir.ins().jump(join, &[]);
+                        }
+                        if !(falls || failed_falls) {
+                            return false;
+                        }
+                        self.ir.switch_to_block(join);
+                        self.index_bound = None;
+                    } else if !falls {
                         return false;
                     }
-                    self.release_buffer(buffer);
-                    self.index_bound = None;
                 }
                 StmtKind::Alloc { .. } => unreachable!("source lowering emits scoped allocations"),
                 StmtKind::Free { view } => {

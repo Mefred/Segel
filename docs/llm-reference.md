@@ -316,6 +316,8 @@ of zero-initialized integers, booleans, or copyable structs. Omitting
 `<T>` selects `u8`. The count is in elements. The default per-buffer
 limit is 1 MiB, including padding. Reborrow with `&*buffer` or
 `&mut *buffer`. Normal scope exits and `free(buffer)` release it.
+Add `else { ... }` after the allocation body to handle a size-limit or
+allocator failure. The buffer name is only in scope in the success body.
 [Typed scratch example](../examples/typed-scratch.sg).
 
 

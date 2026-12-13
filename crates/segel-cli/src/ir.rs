@@ -181,6 +181,13 @@ fn write_function(out: &mut String, ir: &IrModule, index: usize, function: &IrFu
                 if let Inst::Overflow { overflow, .. } = *instruction {
                     write!(out, ", %{}: Bool", overflow.0).unwrap();
                 }
+                if let Inst::Allocate {
+                    success: Some(success),
+                    ..
+                } = *instruction
+                {
+                    write!(out, ", %{}: Bool", success.0).unwrap();
+                }
                 out.push_str(" = ");
             }
             match *instruction {

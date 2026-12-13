@@ -1092,16 +1092,27 @@ impl<'a> Lower<'a> {
                 element,
                 view,
                 body,
+                on_failure,
             } => {
                 let size = self.expr(size)?;
                 let owner = self.value(ValueType::View(ViewType {
                     element: *element,
                     mutable: true,
                 }));
+                let success = on_failure.as_ref().map(|_| self.scalar(Type::Bool));
                 self.emit(Inst::Allocate {
                     dest: owner,
                     size,
                     span,
+                    success,
+                });
+                let failure_and_join = success.map(|condition| {
+                    let yes = self.block();
+                    let no = self.block();
+                    let join = self.block();
+                    self.end(Term::Branch { condition, yes, no });
+                    self.current = Some(yes);
+                    (no, join)
                 });
                 self.views.resize(self.views.len().max(*view + 1), None);
                 self.views[*view] = Some(owner);
@@ -1111,6 +1122,19 @@ impl<'a> Lower<'a> {
                 self.views[*view] = None;
                 if self.current.is_some() {
                     self.emit(Inst::Release { owner });
+                }
+                if let Some((failure, join)) = failure_and_join {
+                    let success_falls = self.current.is_some();
+                    if success_falls {
+                        self.jump(join);
+                    }
+                    self.current = Some(failure);
+                    self.statements(on_failure.as_ref().unwrap())?;
+                    let failure_falls = self.current.is_some();
+                    if failure_falls {
+                        self.jump(join);
+                    }
+                    self.current = (success_falls || failure_falls).then_some(join);
                 }
             }
             StmtKind::Free { view } => {

@@ -121,10 +121,25 @@ pub(crate) fn verify(function: &IrFunction) -> Result<(), VerifyError> {
         }
         for successor in body.terminator.successors() {
             let successor = successor.0 as usize;
+            let mut failed = None;
+            if let Some(Inst::Allocate {
+                dest,
+                success: Some(_),
+                ..
+            }) = body.instructions.last()
+                && let Terminator::Branch { no, .. } = body.terminator
+                && no.0 as usize == successor
+            {
+                let mut edge = live.clone();
+                edge.may.remove(&dest.0);
+                edge.must.remove(&dest.0);
+                failed = Some(edge);
+            }
+            let edge = failed.as_ref().unwrap_or(&live);
             let changed = match &mut entries[successor] {
-                Some(entry) => entry.merge(&live),
+                Some(entry) => entry.merge(edge),
                 slot @ None => {
-                    *slot = Some(live.clone());
+                    *slot = Some(edge.clone());
                     true
                 }
             };
