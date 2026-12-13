@@ -1,0 +1,10 @@
+{
+  "format": 1,
+  "root": "app",
+  "modules": [
+    {"name": "app", "path": "headless.sg"},
+    {"name": "cpu", "path": "cpu.sg"},
+    {"name": "rom", "path": "rom.sg"}
+  ],
+  "streams": ["stdin", "stdout"]
+}

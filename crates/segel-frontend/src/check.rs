@@ -1620,7 +1620,7 @@ impl<'f, 's> Body<'f, 's> {
                     .argument()
                     .map(|ty| {
                         let arg = input.as_ref().expect("parsed host operand");
-                        if !operation.takes_action() {
+                        if !operation.takes_input_name() {
                             return self
                                 .value_at_boundary(arg, Some(ty))
                                 .map(|(expr, _)| Box::new(expr));
@@ -1634,24 +1634,26 @@ impl<'f, 's> Body<'f, 's> {
                             return Err(error(
                                 "S0133",
                                 arg.span,
-                                "expected a manifest action, for example `.jump`",
+                                "expected a named manifest action or group, for example `.jump`",
                             ));
                         };
                         if !arguments.is_empty() {
                             return Err(error(
                                 "S0133",
                                 arg.span,
-                                "manifest actions take no payload",
+                                "manifest input names take no payload",
                             ));
                         }
-                        let index = self
-                            .grants
-                            .input
-                            .as_ref()
-                            .and_then(|input| input.action(name))
-                            .ok_or_else(|| {
+                        let config = self.grants.input.as_ref().expect("checked input grant");
+                        let index = if *operation == segel_core::ApplicationOp::HeldMask {
+                            config.group(name).ok_or_else(|| {
+                                error("S0133", arg.span, format!("unknown input group `.{name}`"))
+                            })?
+                        } else {
+                            config.action(name).ok_or_else(|| {
                                 error("S0133", arg.span, format!("unknown input action `.{name}`"))
-                            })?;
+                            })?
+                        };
                         Ok(Box::new(Expr {
                             span: arg.span,
                             kind: ExprKind::Const {

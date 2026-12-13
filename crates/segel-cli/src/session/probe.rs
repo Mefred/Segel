@@ -42,6 +42,7 @@ enum KeyChange {
 
 struct InputSimulation {
     config: ApplicationInput,
+    groups: Vec<Vec<u32>>,
     events: VecDeque<KeyEvent>,
     down: HashSet<String>,
     held: u64,
@@ -207,6 +208,16 @@ impl<'a> Streams<'a> {
             frame_hashes: Vec::new(),
             input: grants.input.as_ref().map(|config| InputSimulation {
                 config: config.clone(),
+                groups: config
+                    .groups
+                    .values()
+                    .map(|group| {
+                        group
+                            .iter()
+                            .map(|action| config.action(action).expect("checked input group"))
+                            .collect()
+                    })
+                    .collect(),
                 events: spec.keys.iter().cloned().collect(),
                 down: HashSet::new(),
                 held: 0,
@@ -286,6 +297,15 @@ impl Host for Streams<'_> {
             ApplicationOp::Held => (app.input.as_ref()?.held >> value) & 1,
             ApplicationOp::Pressed => (app.input.as_ref()?.pressed >> value) & 1,
             ApplicationOp::Released => (app.input.as_ref()?.released >> value) & 1,
+            ApplicationOp::HeldMask => {
+                let input = app.input.as_ref()?;
+                input.groups[value as usize]
+                    .iter()
+                    .enumerate()
+                    .fold(0, |mask, (bit, action)| {
+                        mask | (((input.held >> action) & 1) << bit)
+                    })
+            }
             ApplicationOp::SubmitPcm => {
                 let audio = app.audio.as_mut()?;
                 let frames = bytes.len() as u64 / audio.config.bytes_per_frame();

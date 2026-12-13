@@ -36,6 +36,7 @@ presentation call.
 | `timing.sleep` | `host::sleep_ms(u32) -> bool` | Sleep for at least the requested interval when successful. Each request is limited to 1,000 ms. Larger requests and host errors return false. |
 | `input` | `host::held(.left) -> bool` | Query the current state of a declared keyboard action. |
 | `input` | `host::pressed(.left) -> bool`, `host::released(.left) -> bool` | Query transitions accumulated by the latest poll. A tap within one poll can set both flags. |
+| `input.groups` | `host::held_mask(.movement) -> u32` | Read a group's held actions as bits in the order declared in its manifest array, starting at bit 0. |
 | `audio` | `host::submit_pcm(&[u8]) -> bool` | Queue complete frames of interleaved signed 16-bit little-endian PCM. Returns false for a partial sample frame, a full queue, or a backend error. Submission is all-or-nothing. |
 | `audio` | `host::queued_pcm_frames() -> u32` | Report pending input frames, excluding device-side latency. A backend error returns the maximum `u32`. |
 
@@ -50,6 +51,11 @@ Key aliases use OR semantics. Repeats do not produce new edges. Losing
 focus releases held keys. Available keys are `KeyA`–`KeyZ`,
 `Digit0`–`Digit9`, the four `Arrow` directions, `Space`, `Escape`,
 `Enter`, `Tab`, `Backspace`, `ShiftLeft`, and `ShiftRight`.
+
+Add `"groups": {"movement": ["left", "right"]}` inside `input` to read
+multiple actions in one call. A group accepts up to 32 distinct
+declared actions. For example, the CHIP-8 project declares its guest
+keypad order in the manifest and reads it directly as a bitmask.
 
 Audio supports 8,000–96,000 Hz mono or stereo. Choose a queue capacity
 up to one second. The SDL playback device drains the queue independently.

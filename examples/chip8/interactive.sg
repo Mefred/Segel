@@ -1,0 +1,63 @@
+use cpu::start;
+use cpu::step;
+use cpu::tick;
+use cpu::cycles_per_frame;
+use rom::load;
+
+fn render(pixel: &[u8], rgba: &mut [u8]) -> bool effects(io) {
+    for at in 0usize..pixel.len {
+        let tint: u32 = if pixel[at] != 0 { 0xffb6f65e } else { 0xff18120d };
+        core::store_le(rgba, at * 4, tint);
+    }
+    return host::present(rgba);
+}
+
+fn beep(pcm: &mut [u8], phase: usize) -> usize {
+    var current = phase;
+    for at in 0usize..800 {
+        let sample: i16 = if current < 24 { 768 } else { -768 };
+        core::store_le(pcm, at * 2, sample);
+        current = (current + 1) % 48;
+    }
+    return current;
+}
+
+pub fn main(input: &mut host::Reader) -> i32 effects(io) {
+    var memory = [0u8; 4096], stack = [0u16; 16], regs = [0u8; 16];
+    var pixels = [0u8; 2048], rgba = [0u8; 8192], pcm = [0u8; 1600];
+    if !load(input, &mut memory) { return 10; }
+    var state = start();
+    var frame = 0usize, phase = 0usize;
+    var deadline = host::monotonic_ms();
+    if deadline == 0xffffffffffffffff { return 11; }
+    while host::poll() {
+        if host::pressed(.quit) { return 0; }
+        let keys = host::held_mask(.keypad) as u16;
+        for _ in 0usize..cycles_per_frame() {
+            state = step(state, &mut regs, &mut memory, &mut stack, &mut pixels, keys);
+            if state.fault != 0 { return state.fault as i32; }
+        }
+        if state.dirty {
+            if !render(&pixels, &mut rgba) { return 12; }
+            state.dirty = false;
+        }
+        if state.sound != 0 {
+            let queued = host::queued_pcm_frames();
+            if queued == 0xffffffff { return 13; }
+            if queued <= 800 {
+                phase = beep(&mut pcm, phase);
+                if !host::submit_pcm(&pcm) { return 13; }
+            }
+        }
+        state = tick(state);
+        let now = host::monotonic_ms();
+        if now == 0xffffffffffffffff { return 11; }
+        if now > deadline && now - deadline > 250 { deadline = now; }
+        deadline += if frame == 0 { 16 } else { 17 };
+        frame = (frame + 1) % 3;
+        if deadline > now {
+            if !host::sleep_ms((deadline - now) as u32) { return 11; }
+        }
+    }
+    return 0;
+}

@@ -1,0 +1,45 @@
+use cpu::start;
+use cpu::step;
+use cpu::tick;
+use cpu::cycles_per_frame;
+use rom::load;
+
+fn write(output: &mut host::Writer, bytes: &[u8]) -> bool effects(io) {
+    var cursor = 0usize;
+    let limit = bytes.len;
+    while cursor < limit {
+        match host::write(output, &*bytes[cursor..limit]) {
+            .Ok(count) => { cursor += count; },
+            .Err(error) => {
+                match error { .Interrupted => {}, _ => { return false; }, }
+            },
+        }
+    }
+    return true;
+}
+
+pub fn main(input: &mut host::Reader, output: &mut host::Writer) -> i32 effects(io) {
+    var memory = [0u8; 4096], stack = [0u16; 16], regs = [0u8; 16], pixels = [0u8; 2048];
+    if !load(input, &mut memory) { return 10; }
+    var state = start();
+    for _ in 0usize..120 {
+        for _ in 0usize..cycles_per_frame() {
+            state = step(state, &mut regs, &mut memory, &mut stack, &mut pixels, 0);
+            if state.fault != 0 { break; }
+        }
+        if state.fault != 0 { break; }
+        state = tick(state);
+    }
+    var header = [0u8; 12];
+    core::store_le(header, 0, state.pc);
+    core::store_le(header, 2, state.index);
+    header[4] = state.depth;
+    header[5] = state.delay;
+    header[6] = state.sound;
+    header[7] = state.fault;
+    core::store_le(header, 8, state.random);
+    if !write(output, &header) { return 11; }
+    if !write(output, &regs) { return 11; }
+    if !write(output, &pixels) { return 11; }
+    return state.fault as i32;
+}

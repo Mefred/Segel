@@ -141,14 +141,16 @@ pub fn check_project_with_capabilities(
     capabilities
         .validate()
         .map_err(|message| project_error("S0133", message))?;
-    if capabilities
-        .input
-        .as_ref()
-        .is_some_and(|input| input.bindings.keys().any(|name| parse::reserved(name)))
-    {
+    if capabilities.input.as_ref().is_some_and(|input| {
+        input
+            .bindings
+            .keys()
+            .chain(input.groups.keys())
+            .any(|name| parse::reserved(name))
+    }) {
         return Err(project_error(
             "S0133",
-            "input action names cannot be reserved keywords",
+            "input action and group names cannot be reserved keywords",
         ));
     }
     if streams.iter().collect::<HashSet<_>>().len() != streams.len() {

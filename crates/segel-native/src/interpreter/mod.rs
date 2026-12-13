@@ -823,6 +823,9 @@ impl Interpreter {
                                 segel_core::ApplicationOp::SubmitPcm => {
                                     !grants.audio.unwrap().valid_submission(len)
                                 }
+                                segel_core::ApplicationOp::HeldMask => {
+                                    value >= grants.input.as_ref().unwrap().groups.len() as u64
+                                }
                                 _ => false,
                             };
                             if invalid {

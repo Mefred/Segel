@@ -1,0 +1,512 @@
+{
+  "model": "nvidia/z-ai/glm-5.3-flash",
+  "reasoning_effort": "low",
+  "timeout_s": 75,
+  "opencode_version": "opencode v2.5.1",
+  "compiler_sha256": "b43cb17aeb3ba3278413b3b41e1b26b67aa3a6348077a8dd5f03ac69af346e47",
+  "rust_version": "rustc 1.99.0 (b940084d7 2026-09-28)",
+  "results": [
+    {
+      "lane": "segel-actions",
+      "prompt": "Compute a u32 controller state from seven held actions. If pause is held, return 128 and suppress the other actions. Otherwise map left, right, up, down, jump, and fire in that order to bits 0 through 5. Return only the function body, including braces. Segel signature: fn snapshot() -> u32 effects(io). Use host::held(.left) to query action left, and analogously for the others.",
+      "generation": {
+        "ok": true,
+        "text": "```rust\n{\n    if host::held(.pause) {\n        return 128;\n    }\n    let mut state: u32 = 0;\n    if host::held(.left) { state |= 1 << 0; }\n    if host::held(.right) { state |= 1 << 1; }\n    if host::held(.up) { state |= 1 << 2; }\n    if host::held(.down) { state |= 1 << 3; }\n    if host::held(.jump) { state |= 1 << 4; }\n    if host::held(.fire) { state |= 1 << 5; }\n    state\n}\n```",
+        "events": [
+          {
+            "type": "step_start",
+            "timestamp": 1797123221284,
+            "sessionID": "ses_d931bddc6ffe2aJY4Rev4fMk5a",
+            "part": {
+              "id": "prt_26ce42724001ocE1jI7c1hdE0n",
+              "sessionID": "ses_d931bddc6ffe2aJY4Rev4fMk5a",
+              "messageID": "msg_26ce4236b001HlYo8tvVWiNoTc",
+              "type": "step-start"
+            }
+          },
+          {
+            "type": "text",
+            "timestamp": 1797123223722,
+            "sessionID": "ses_d931bddc6ffe2aJY4Rev4fMk5a",
+            "part": {
+              "id": "prt_26ce427290026Kdv22pNcAomTP",
+              "sessionID": "ses_d931bddc6ffe2aJY4Rev4fMk5a",
+              "messageID": "msg_26ce4236b001HlYo8tvVWiNoTc",
+              "type": "text",
+              "text": "```rust\n{\n    if host::held(.pause) {\n        return 128;\n    }\n    let mut state: u32 = 0;\n    if host::held(.left) { state |= 1 << 0; }\n    if host::held(.right) { state |= 1 << 1; }\n    if host::held(.up) { state |= 1 << 2; }\n    if host::held(.down) { state |= 1 << 3; }\n    if host::held(.jump) { state |= 1 << 4; }\n    if host::held(.fire) { state |= 1 << 5; }\n    state\n}\n```",
+              "time": {
+                "start": 1797123221289,
+                "end": 1797123223722
+              }
+            }
+          },
+          {
+            "type": "step_finish",
+            "timestamp": 1797123223725,
+            "sessionID": "ses_d931bddc6ffe2aJY4Rev4fMk5a",
+            "part": {
+              "id": "prt_26ce430ad001XeMTMtn0nlQDfG",
+              "sessionID": "ses_d931bddc6ffe2aJY4Rev4fMk5a",
+              "messageID": "msg_26ce4236b001HlYo8tvVWiNoTc",
+              "type": "step-finish",
+              "reason": "stop",
+              "cost": 0,
+              "tokens": {
+                "input": 239,
+                "output": 144,
+                "reasoning": 12,
+                "cache": {
+                  "read": 0,
+                  "write": 0
+                }
+              }
+            }
+          }
+        ],
+        "usage": [
+          {
+            "tokens": {
+              "input": 239,
+              "output": 144,
+              "reasoning": 12,
+              "cache": {
+                "read": 0,
+                "write": 0
+              }
+            },
+            "cost": 0,
+            "reason": "stop"
+          }
+        ],
+        "session_id": "ses_d931bddc6ffe2aJY4Rev4fMk5a",
+        "status": 0,
+        "timed_out": false,
+        "malformed_events": 0,
+        "failure": null,
+        "error": null,
+        "provider_error": {},
+        "stderr": "",
+        "wall_ms": 4073.063206,
+        "transmissions": [
+          {
+            "ok": true,
+            "text": "```rust\n{\n    if host::held(.pause) {\n        return 128;\n    }\n    let mut state: u32 = 0;\n    if host::held(.left) { state |= 1 << 0; }\n    if host::held(.right) { state |= 1 << 1; }\n    if host::held(.up) { state |= 1 << 2; }\n    if host::held(.down) { state |= 1 << 3; }\n    if host::held(.jump) { state |= 1 << 4; }\n    if host::held(.fire) { state |= 1 << 5; }\n    state\n}\n```",
+            "events": [
+              {
+                "type": "step_start",
+                "timestamp": 1797123221284,
+                "sessionID": "ses_d931bddc6ffe2aJY4Rev4fMk5a",
+                "part": {
+                  "id": "prt_26ce42724001ocE1jI7c1hdE0n",
+                  "sessionID": "ses_d931bddc6ffe2aJY4Rev4fMk5a",
+                  "messageID": "msg_26ce4236b001HlYo8tvVWiNoTc",
+                  "type": "step-start"
+                }
+              },
+              {
+                "type": "text",
+                "timestamp": 1797123223722,
+                "sessionID": "ses_d931bddc6ffe2aJY4Rev4fMk5a",
+                "part": {
+                  "id": "prt_26ce427290026Kdv22pNcAomTP",
+                  "sessionID": "ses_d931bddc6ffe2aJY4Rev4fMk5a",
+                  "messageID": "msg_26ce4236b001HlYo8tvVWiNoTc",
+                  "type": "text",
+                  "text": "```rust\n{\n    if host::held(.pause) {\n        return 128;\n    }\n    let mut state: u32 = 0;\n    if host::held(.left) { state |= 1 << 0; }\n    if host::held(.right) { state |= 1 << 1; }\n    if host::held(.up) { state |= 1 << 2; }\n    if host::held(.down) { state |= 1 << 3; }\n    if host::held(.jump) { state |= 1 << 4; }\n    if host::held(.fire) { state |= 1 << 5; }\n    state\n}\n```",
+                  "time": {
+                    "start": 1797123221289,
+                    "end": 1797123223722
+                  }
+                }
+              },
+              {
+                "type": "step_finish",
+                "timestamp": 1797123223725,
+                "sessionID": "ses_d931bddc6ffe2aJY4Rev4fMk5a",
+                "part": {
+                  "id": "prt_26ce430ad001XeMTMtn0nlQDfG",
+                  "sessionID": "ses_d931bddc6ffe2aJY4Rev4fMk5a",
+                  "messageID": "msg_26ce4236b001HlYo8tvVWiNoTc",
+                  "type": "step-finish",
+                  "reason": "stop",
+                  "cost": 0,
+                  "tokens": {
+                    "input": 239,
+                    "output": 144,
+                    "reasoning": 12,
+                    "cache": {
+                      "read": 0,
+                      "write": 0
+                    }
+                  }
+                }
+              }
+            ],
+            "usage": [
+              {
+                "tokens": {
+                  "input": 239,
+                  "output": 144,
+                  "reasoning": 12,
+                  "cache": {
+                    "read": 0,
+                    "write": 0
+                  }
+                },
+                "cost": 0,
+                "reason": "stop"
+              }
+            ],
+            "session_id": "ses_d931bddc6ffe2aJY4Rev4fMk5a",
+            "status": 0,
+            "timed_out": false,
+            "malformed_events": 0,
+            "failure": null,
+            "error": null,
+            "provider_error": {},
+            "stderr": "",
+            "wall_ms": 4072.984304
+          }
+        ]
+      },
+      "validation": {
+        "passed": true,
+        "stdout": "{\"failure\":null,\"passed\":true,\"tested\":128}\n",
+        "stderr": ""
+      }
+    },
+    {
+      "lane": "rust-group",
+      "prompt": "Compute a u32 controller state from seven held actions. If pause is held, return 128 and suppress the other actions. Otherwise map left, right, up, down, jump, and fire in that order to bits 0 through 5. Return only the function body, including braces. Rust signature: fn snapshot(host: &Host) -> u32. Use host.held(Action::Pause) for pause. host.held_mask(Group::Controls) gives a u32 whose bits 0 through 5 are preconfigured in exactly the required order.",
+      "generation": {
+        "ok": true,
+        "text": "```rust\nfn snapshot(host: &Host) -> u32 {\n    if host.held(Action::Pause) {\n        128\n    } else {\n        host.held_mask(Group::Controls) & 0x3F\n    }\n}\n```",
+        "events": [
+          {
+            "type": "step_start",
+            "timestamp": 1797123225122,
+            "sessionID": "ses_d931bcdd4ffepdlh5zD9pL3cZn",
+            "part": {
+              "id": "prt_26ce43622001BA2aHljAsHJ9bk",
+              "sessionID": "ses_d931bcdd4ffepdlh5zD9pL3cZn",
+              "messageID": "msg_26ce43361001R9udSOPHUJ59O0",
+              "type": "step-start"
+            }
+          },
+          {
+            "type": "text",
+            "timestamp": 1797123225264,
+            "sessionID": "ses_d931bcdd4ffepdlh5zD9pL3cZn",
+            "part": {
+              "id": "prt_26ce43626001fUFazKzKu3F60r",
+              "sessionID": "ses_d931bcdd4ffepdlh5zD9pL3cZn",
+              "messageID": "msg_26ce43361001R9udSOPHUJ59O0",
+              "type": "text",
+              "text": "```rust\nfn snapshot(host: &Host) -> u32 {\n    if host.held(Action::Pause) {\n        128\n    } else {\n        host.held_mask(Group::Controls) & 0x3F\n    }\n}\n```",
+              "time": {
+                "start": 1797123225126,
+                "end": 1797123225264
+              }
+            }
+          },
+          {
+            "type": "step_finish",
+            "timestamp": 1797123225267,
+            "sessionID": "ses_d931bcdd4ffepdlh5zD9pL3cZn",
+            "part": {
+              "id": "prt_26ce436b300107I1PN0OyACr70",
+              "sessionID": "ses_d931bcdd4ffepdlh5zD9pL3cZn",
+              "messageID": "msg_26ce43361001R9udSOPHUJ59O0",
+              "type": "step-finish",
+              "reason": "stop",
+              "cost": 0,
+              "tokens": {
+                "input": 260,
+                "output": 54,
+                "reasoning": 0,
+                "cache": {
+                  "read": 0,
+                  "write": 0
+                }
+              }
+            }
+          }
+        ],
+        "usage": [
+          {
+            "tokens": {
+              "input": 260,
+              "output": 54,
+              "reasoning": 0,
+              "cache": {
+                "read": 0,
+                "write": 0
+              }
+            },
+            "cost": 0,
+            "reason": "stop"
+          }
+        ],
+        "session_id": "ses_d931bcdd4ffepdlh5zD9pL3cZn",
+        "status": 0,
+        "timed_out": false,
+        "malformed_events": 0,
+        "failure": null,
+        "error": null,
+        "provider_error": {},
+        "stderr": "",
+        "wall_ms": 1518.352028,
+        "transmissions": [
+          {
+            "ok": true,
+            "text": "```rust\nfn snapshot(host: &Host) -> u32 {\n    if host.held(Action::Pause) {\n        128\n    } else {\n        host.held_mask(Group::Controls) & 0x3F\n    }\n}\n```",
+            "events": [
+              {
+                "type": "step_start",
+                "timestamp": 1797123225122,
+                "sessionID": "ses_d931bcdd4ffepdlh5zD9pL3cZn",
+                "part": {
+                  "id": "prt_26ce43622001BA2aHljAsHJ9bk",
+                  "sessionID": "ses_d931bcdd4ffepdlh5zD9pL3cZn",
+                  "messageID": "msg_26ce43361001R9udSOPHUJ59O0",
+                  "type": "step-start"
+                }
+              },
+              {
+                "type": "text",
+                "timestamp": 1797123225264,
+                "sessionID": "ses_d931bcdd4ffepdlh5zD9pL3cZn",
+                "part": {
+                  "id": "prt_26ce43626001fUFazKzKu3F60r",
+                  "sessionID": "ses_d931bcdd4ffepdlh5zD9pL3cZn",
+                  "messageID": "msg_26ce43361001R9udSOPHUJ59O0",
+                  "type": "text",
+                  "text": "```rust\nfn snapshot(host: &Host) -> u32 {\n    if host.held(Action::Pause) {\n        128\n    } else {\n        host.held_mask(Group::Controls) & 0x3F\n    }\n}\n```",
+                  "time": {
+                    "start": 1797123225126,
+                    "end": 1797123225264
+                  }
+                }
+              },
+              {
+                "type": "step_finish",
+                "timestamp": 1797123225267,
+                "sessionID": "ses_d931bcdd4ffepdlh5zD9pL3cZn",
+                "part": {
+                  "id": "prt_26ce436b300107I1PN0OyACr70",
+                  "sessionID": "ses_d931bcdd4ffepdlh5zD9pL3cZn",
+                  "messageID": "msg_26ce43361001R9udSOPHUJ59O0",
+                  "type": "step-finish",
+                  "reason": "stop",
+                  "cost": 0,
+                  "tokens": {
+                    "input": 260,
+                    "output": 54,
+                    "reasoning": 0,
+                    "cache": {
+                      "read": 0,
+                      "write": 0
+                    }
+                  }
+                }
+              }
+            ],
+            "usage": [
+              {
+                "tokens": {
+                  "input": 260,
+                  "output": 54,
+                  "reasoning": 0,
+                  "cache": {
+                    "read": 0,
+                    "write": 0
+                  }
+                },
+                "cost": 0,
+                "reason": "stop"
+              }
+            ],
+            "session_id": "ses_d931bcdd4ffepdlh5zD9pL3cZn",
+            "status": 0,
+            "timed_out": false,
+            "malformed_events": 0,
+            "failure": null,
+            "error": null,
+            "provider_error": {},
+            "stderr": "",
+            "wall_ms": 1518.287774
+          }
+        ]
+      }
+    },
+    {
+      "lane": "segel-group",
+      "prompt": "Compute a u32 controller state from seven held actions. If pause is held, return 128 and suppress the other actions. Otherwise map left, right, up, down, jump, and fire in that order to bits 0 through 5. Return only the function body, including braces. Segel signature: fn snapshot() -> u32 effects(io). Use host::held(.pause) for pause. host::held_mask(.controls) gives a u32 whose bits 0 through 5 are preconfigured in exactly the required order.",
+      "generation": {
+        "ok": true,
+        "text": "```segel\n{\n    if host::held(.pause) {\n        return 128;\n    }\n    host::held_mask(.controls)\n}\n```",
+        "events": [
+          {
+            "type": "step_start",
+            "timestamp": 1797123231430,
+            "sessionID": "ses_d931bc7dcffeLmgYx1fLLQQz5k",
+            "part": {
+              "id": "prt_26ce44ec600178xPDFB6xvkhXO",
+              "sessionID": "ses_d931bc7dcffeLmgYx1fLLQQz5k",
+              "messageID": "msg_26ce43959001ykOehPfZegVeUL",
+              "type": "step-start"
+            }
+          },
+          {
+            "type": "text",
+            "timestamp": 1797123231749,
+            "sessionID": "ses_d931bc7dcffeLmgYx1fLLQQz5k",
+            "part": {
+              "id": "prt_26ce44efd001HJQR9v0p1zGDwe",
+              "sessionID": "ses_d931bc7dcffeLmgYx1fLLQQz5k",
+              "messageID": "msg_26ce43959001ykOehPfZegVeUL",
+              "type": "text",
+              "text": "```segel\n{\n    if host::held(.pause) {\n        return 128;\n    }\n    host::held_mask(.controls)\n}\n```",
+              "time": {
+                "start": 1797123231485,
+                "end": 1797123231749
+              }
+            }
+          },
+          {
+            "type": "step_finish",
+            "timestamp": 1797123231752,
+            "sessionID": "ses_d931bc7dcffeLmgYx1fLLQQz5k",
+            "part": {
+              "id": "prt_26ce45008001HMnn0b0MvMNPYB",
+              "sessionID": "ses_d931bc7dcffeLmgYx1fLLQQz5k",
+              "messageID": "msg_26ce43959001ykOehPfZegVeUL",
+              "type": "step-finish",
+              "reason": "stop",
+              "cost": 0,
+              "tokens": {
+                "input": 257,
+                "output": 31,
+                "reasoning": 11,
+                "cache": {
+                  "read": 0,
+                  "write": 0
+                }
+              }
+            }
+          }
+        ],
+        "usage": [
+          {
+            "tokens": {
+              "input": 257,
+              "output": 31,
+              "reasoning": 11,
+              "cache": {
+                "read": 0,
+                "write": 0
+              }
+            },
+            "cost": 0,
+            "reason": "stop"
+          }
+        ],
+        "session_id": "ses_d931bc7dcffeLmgYx1fLLQQz5k",
+        "status": 0,
+        "timed_out": false,
+        "malformed_events": 0,
+        "failure": null,
+        "error": null,
+        "provider_error": {},
+        "stderr": "",
+        "wall_ms": 6479.073357,
+        "transmissions": [
+          {
+            "ok": true,
+            "text": "```segel\n{\n    if host::held(.pause) {\n        return 128;\n    }\n    host::held_mask(.controls)\n}\n```",
+            "events": [
+              {
+                "type": "step_start",
+                "timestamp": 1797123231430,
+                "sessionID": "ses_d931bc7dcffeLmgYx1fLLQQz5k",
+                "part": {
+                  "id": "prt_26ce44ec600178xPDFB6xvkhXO",
+                  "sessionID": "ses_d931bc7dcffeLmgYx1fLLQQz5k",
+                  "messageID": "msg_26ce43959001ykOehPfZegVeUL",
+                  "type": "step-start"
+                }
+              },
+              {
+                "type": "text",
+                "timestamp": 1797123231749,
+                "sessionID": "ses_d931bc7dcffeLmgYx1fLLQQz5k",
+                "part": {
+                  "id": "prt_26ce44efd001HJQR9v0p1zGDwe",
+                  "sessionID": "ses_d931bc7dcffeLmgYx1fLLQQz5k",
+                  "messageID": "msg_26ce43959001ykOehPfZegVeUL",
+                  "type": "text",
+                  "text": "```segel\n{\n    if host::held(.pause) {\n        return 128;\n    }\n    host::held_mask(.controls)\n}\n```",
+                  "time": {
+                    "start": 1797123231485,
+                    "end": 1797123231749
+                  }
+                }
+              },
+              {
+                "type": "step_finish",
+                "timestamp": 1797123231752,
+                "sessionID": "ses_d931bc7dcffeLmgYx1fLLQQz5k",
+                "part": {
+                  "id": "prt_26ce45008001HMnn0b0MvMNPYB",
+                  "sessionID": "ses_d931bc7dcffeLmgYx1fLLQQz5k",
+                  "messageID": "msg_26ce43959001ykOehPfZegVeUL",
+                  "type": "step-finish",
+                  "reason": "stop",
+                  "cost": 0,
+                  "tokens": {
+                    "input": 257,
+                    "output": 31,
+                    "reasoning": 11,
+                    "cache": {
+                      "read": 0,
+                      "write": 0
+                    }
+                  }
+                }
+              }
+            ],
+            "usage": [
+              {
+                "tokens": {
+                  "input": 257,
+                  "output": 31,
+                  "reasoning": 11,
+                  "cache": {
+                    "read": 0,
+                    "write": 0
+                  }
+                },
+                "cost": 0,
+                "reason": "stop"
+              }
+            ],
+            "session_id": "ses_d931bc7dcffeLmgYx1fLLQQz5k",
+            "status": 0,
+            "timed_out": false,
+            "malformed_events": 0,
+            "failure": null,
+            "error": null,
+            "provider_error": {},
+            "stderr": "",
+            "wall_ms": 6478.995036
+          }
+        ]
+      },
+      "validation": {
+        "passed": true,
+        "stdout": "{\"failure\":null,\"passed\":true,\"tested\":128}\n",
+        "stderr": ""
+      }
+    }
+  ]
+}

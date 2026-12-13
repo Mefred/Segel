@@ -1,0 +1,30 @@
+{
+  "format": 1,
+  "root": "app",
+  "modules": [
+    {"name": "app", "path": "interactive.sg"},
+    {"name": "cpu", "path": "cpu.sg"},
+    {"name": "rom", "path": "rom.sg"}
+  ],
+  "streams": ["stdin"],
+  "capabilities": {
+    "window": {"title": "Segel CHIP-8", "width": 640, "height": 320, "resizable": true},
+    "graphics": {"width": 64, "height": 32},
+    "input": {
+      "keyboard": true,
+      "bindings": {
+        "key0": ["KeyX"], "key1": ["Digit1"], "key2": ["Digit2"], "key3": ["Digit3"],
+        "key4": ["KeyQ"], "key5": ["KeyW"], "key6": ["KeyE"], "key7": ["KeyA"],
+        "key8": ["KeyS"], "key9": ["KeyD"], "keya": ["KeyZ"], "keyb": ["KeyC"],
+        "keyc": ["Digit4"], "keyd": ["KeyR"], "keye": ["KeyF"], "keyf": ["KeyV"],
+        "quit": ["Escape"]
+      },
+      "groups": {
+        "keypad": ["key0", "key1", "key2", "key3", "key4", "key5", "key6", "key7",
+                   "key8", "key9", "keya", "keyb", "keyc", "keyd", "keye", "keyf"]
+      }
+    },
+    "timing": {"monotonic": true, "sleep": true},
+    "audio": {"sample_rate": 48000, "channels": 1, "queue_frames": 1600}
+  }
+}

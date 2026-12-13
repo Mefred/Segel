@@ -1,0 +1,29 @@
+fn install_font(memory: &mut [u8]) -> () {
+    let font = b"\xf0\x90\x90\x90\xf0\x20\x60\x20\x20\x70\xf0\x10\xf0\x80\xf0\xf0\x10\xf0\x10\xf0\x90\x90\xf0\x10\x10\xf0\x80\xf0\x10\xf0\xf0\x80\xf0\x90\xf0\xf0\x10\x20\x40\x40\xf0\x90\xf0\x90\xf0\xf0\x90\xf0\x10\xf0\xf0\x90\xf0\x90\x90\xe0\x90\xe0\x90\xe0\xf0\x80\x80\x80\xf0\xe0\x90\x90\x90\xe0\xf0\x80\xf0\x80\xf0\xf0\x80\xf0\x80\x80";
+    for index in 0usize..font.len { memory[0x50 + index] = font[index]; }
+}
+
+pub fn load(input: &mut host::Reader, memory: &mut [u8]) -> bool effects(io) {
+    install_font(memory);
+    var cursor = 0x200usize;
+    let limit = memory.len;
+    while cursor < limit {
+        match host::read(input, &mut *memory[cursor..limit]) {
+            .Ok(0) => { return cursor >= 0x202; },
+            .Ok(count) => { cursor += count; },
+            .Err(error) => {
+                match error { .Interrupted => {}, _ => { return false; }, }
+            },
+        }
+    }
+    // An extra byte would exceed the guest's address or load limits.
+    var overflow = [0u8; 1];
+    loop {
+        match host::read(input, &mut overflow) {
+            .Ok(count) => { return count == 0; },
+            .Err(error) => {
+                match error { .Interrupted => {}, _ => { return false; }, }
+            },
+        }
+    }
+}

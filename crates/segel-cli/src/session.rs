@@ -19,6 +19,31 @@ const PROTOCOL: u32 = 1;
 pub(crate) const MAX_REQUEST_BYTES: usize = 8 * MAX_SOURCE_BYTES;
 const MAX_EDITS: usize = 256;
 
+fn application_context(module: &Module, mut context: Value) -> Value {
+    use segel_core::ApplicationOp::*;
+    let caps = module.capabilities();
+    if !caps.is_empty() {
+        let operations: Vec<_> = [
+            (Poll, "host::poll() -> bool"),
+            (Present, "host::present(&[u8]) -> bool"),
+            (MonotonicMs, "host::monotonic_ms() -> u64"),
+            (SleepMs, "host::sleep_ms(u32) -> bool"),
+            (Held, "host::held(.action) -> bool"),
+            (Pressed, "host::pressed(.action) -> bool"),
+            (Released, "host::released(.action) -> bool"),
+            (HeldMask, "host::held_mask(.group) -> u32"),
+            (SubmitPcm, "host::submit_pcm(&[u8]) -> bool"),
+            (QueuedPcmFrames, "host::queued_pcm_frames() -> u32"),
+        ]
+        .into_iter()
+        .filter_map(|(op, signature)| op.granted(caps).then_some(signature))
+        .collect();
+        context["application"] =
+            json!({"capabilities": caps, "operations": operations, "effect": "io"});
+    }
+    context
+}
+
 #[derive(Deserialize)]
 struct Request {
     protocol: u32,
@@ -392,8 +417,11 @@ impl Session {
             .iter()
             .map(|&slot| &symbols[slot].name)
             .collect();
-        json!({"protocol": PROTOCOL, "version": self.version, "status": "ok",
-               "functions": names, "function_count": count})
+        application_context(
+            module,
+            json!({"protocol": PROTOCOL, "version": self.version, "status": "ok",
+               "functions": names, "function_count": count}),
+        )
     }
 
     fn project_snapshot(&self) -> Value {
@@ -518,28 +546,10 @@ impl Session {
             }
             functions.push(function);
         }
-        let mut context = json!({"protocol": PROTOCOL, "version": self.version, "status": "ok", "functions": functions});
-        let caps = module.capabilities();
-        if !caps.is_empty() {
-            use segel_core::ApplicationOp::*;
-            let operations: Vec<_> = [
-                (Poll, "host::poll() -> bool"),
-                (Present, "host::present(&[u8]) -> bool"),
-                (MonotonicMs, "host::monotonic_ms() -> u64"),
-                (SleepMs, "host::sleep_ms(u32) -> bool"),
-                (Held, "host::held(.action) -> bool"),
-                (Pressed, "host::pressed(.action) -> bool"),
-                (Released, "host::released(.action) -> bool"),
-                (SubmitPcm, "host::submit_pcm(&[u8]) -> bool"),
-                (QueuedPcmFrames, "host::queued_pcm_frames() -> u32"),
-            ]
-            .into_iter()
-            .filter_map(|(op, signature)| op.granted(caps).then_some(signature))
-            .collect();
-            context["application"] =
-                json!({"capabilities": caps, "operations": operations, "effect": "io"});
-        }
-        context
+        application_context(
+            module,
+            json!({"protocol": PROTOCOL, "version": self.version, "status": "ok", "functions": functions}),
+        )
     }
 
     fn edit(&mut self, edits: Vec<Edit>) -> Value {

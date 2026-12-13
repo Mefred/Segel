@@ -31,6 +31,7 @@ pub(crate) fn link(link: &mut Command, staging: &Path, caps: &Capabilities) -> R
         ("RELEASED", ApplicationOp::Released),
         ("SUBMIT_PCM", ApplicationOp::SubmitPcm),
         ("QUEUED_PCM_FRAMES", ApplicationOp::QueuedPcmFrames),
+        ("HELD_MASK", ApplicationOp::HeldMask),
     ] {
         writeln!(config, "#define OP_{name} {}", op as u32)?;
         if op.granted(caps) {
@@ -76,6 +77,22 @@ pub(crate) fn link(link: &mut Command, staging: &Path, caps: &Capabilities) -> R
             writeln!(config, "}},")?;
         }
         writeln!(config, "}};")?;
+        if !input.groups.is_empty() {
+            writeln!(config, "#define INPUT_GROUPS {}", input.groups.len())?;
+            writeln!(config, "static const uint8_t groups[INPUT_GROUPS][32] = {{")?;
+            for members in input.groups.values() {
+                write!(config, "    {{")?;
+                for action in members {
+                    write!(
+                        config,
+                        "{},",
+                        1 + input.action(action).expect("checked input group")
+                    )?;
+                }
+                writeln!(config, "}},")?;
+            }
+            writeln!(config, "}};")?;
+        }
     }
     if let Some(audio) = caps.audio {
         writeln!(config, "#define AUDIO_RATE {}", audio.sample_rate)?;

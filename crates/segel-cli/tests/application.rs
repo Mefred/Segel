@@ -114,7 +114,10 @@ fn scripted_actions_track_short_taps_aliases_and_focus_loss() {
         dir.path(),
         json!({
             "window": {"title": "test", "width": 16, "height": 16},
-            "input": {"keyboard": true, "bindings": {"left": ["KeyA", "ArrowLeft"]}}
+            "input": {
+                "keyboard": true, "bindings": {"left": ["KeyA", "ArrowLeft"], "jump": ["Space"]},
+                "groups": {"movement": ["left", "jump"], "reversed": ["jump", "left"]}
+            }
         }),
         r#"
         pub fn main() -> i32 effects(io) {
@@ -123,6 +126,7 @@ fn scripted_actions_track_short_taps_aliases_and_focus_loss() {
             assert(host::pressed(.left) && host::released(.left) && !host::held(.left));
             assert(host::poll());
             assert(host::pressed(.left) && host::held(.left) && !host::released(.left));
+            assert(host::held_mask(.movement) == 1 && host::held_mask(.reversed) == 2);
             assert(host::poll());
             assert(!host::pressed(.left) && host::held(.left) && !host::released(.left));
             assert(host::poll());

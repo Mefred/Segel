@@ -1,0 +1,195 @@
+pub struct State {
+    pc: u16,
+    index: u16,
+    depth: u8,
+    delay: u8,
+    sound: u8,
+    fault: u8,
+    random: u32,
+    dirty: bool,
+}
+
+pub fn start() -> State = State {
+    pc: 0x200, index: 0, depth: 0, delay: 0, sound: 0,
+    fault: 0, random: 0x81ca6513, dirty: true,
+};
+
+pub fn cycles_per_frame() -> usize = 12;
+
+pub fn tick(state: State) -> State {
+    var next = state;
+    next.delay = core::saturating_sub(next.delay, 1);
+    next.sound = core::saturating_sub(next.sound, 1);
+    return next;
+}
+
+fn key_down(keys: u16, key: u8) -> bool {
+    if key >= 16 { return false; }
+    return ((keys >> (key as usize)) & 1) != 0;
+}
+
+fn alu(regs: &mut [u8], x: usize, y: usize, op: u8) -> bool {
+    let a = regs[x], b = regs[y];
+    match op {
+        0 => { regs[x] = b; },
+        1 => { regs[x] = a | b; regs[15] = 0; },
+        2 => { regs[x] = a & b; regs[15] = 0; },
+        3 => { regs[x] = a ^ b; regs[15] = 0; },
+        4 => {
+            regs[x] = core::wrapping_add(a, b);
+            regs[15] = if (a as u16) + (b as u16) > 255 { 1 } else { 0 };
+        },
+        5 => {
+            regs[x] = core::wrapping_sub(a, b);
+            regs[15] = if a >= b { 1 } else { 0 };
+        },
+        6 => { regs[x] = b >> 1; regs[15] = b & 1; },
+        7 => {
+            regs[x] = core::wrapping_sub(b, a);
+            regs[15] = if b >= a { 1 } else { 0 };
+        },
+        14 => { regs[x] = core::wrapping_add(b, b); regs[15] = b >> 7; },
+        _ => { return false; },
+    }
+    return true;
+}
+
+fn draw(pixel: &mut [u8], memory: &[u8], index: usize, x: u8, y: u8, rows: usize) -> u8 {
+    let left = (x as usize) % 64, top = (y as usize) % 32;
+    var collision = 0u8;
+    for row in 0usize..rows {
+        let py = top + row;
+        if py >= 32 { break; }
+        let sprite = memory[index + row];
+        for col in 0usize..8 {
+            let px = left + col;
+            if px >= 64 { break; }
+            if (sprite & (128 >> col)) != 0 {
+                let at = py * 64 + px;
+                if pixel[at] != 0 { collision = 1; }
+                pixel[at] ^= 1;
+            }
+        }
+    }
+    return collision;
+}
+
+fn extension(state: State, regs: &mut [u8], memory: &mut [u8],
+             keys: u16, x: usize, op: u8) -> State {
+    var next = state;
+    let index = next.index as usize;
+    match op {
+        0x07 => { regs[x] = next.delay; },
+        0x0a => {
+            if keys == 0 {
+                next.pc -= 2;
+            } else {
+                var key = 0u8;
+                while !key_down(keys, key) { key += 1; }
+                regs[x] = key;
+            }
+        },
+        0x15 => { next.delay = regs[x]; },
+        0x18 => { next.sound = regs[x]; },
+        0x1e => { next.index = (next.index + (regs[x] as u16)) & 0x0fff; },
+        0x29 => { next.index = 0x50 + ((regs[x] & 15) as u16) * 5; },
+        0x33 => {
+            if index + 3 > memory.len { next.fault = 2; return next; }
+            let value = regs[x];
+            memory[index] = value / 100;
+            memory[index + 1] = (value / 10) % 10;
+            memory[index + 2] = value % 10;
+        },
+        0x55 => {
+            let count = x + 1;
+            if index + count > memory.len { next.fault = 2; return next; }
+            for reg in 0usize..count { memory[index + reg] = regs[reg]; }
+            next.index = ((index + count) & 0x0fff) as u16;
+        },
+        0x65 => {
+            let count = x + 1;
+            if index + count > memory.len { next.fault = 2; return next; }
+            for reg in 0usize..count { regs[reg] = memory[index + reg]; }
+            next.index = ((index + count) & 0x0fff) as u16;
+        },
+        _ => { next.fault = 1; },
+    }
+    return next;
+}
+
+pub fn step(state: State, regs: &mut [u8], memory: &mut [u8],
+            stack: &mut [u16], pixel: &mut [u8], keys: u16) -> State {
+    if state.fault != 0 { return state; }
+    var next = state;
+    let pc = next.pc as usize;
+    if (pc + 1 >= memory.len) || (pc >= 0x0fff) { next.fault = 2; return next; }
+    let word: u16 = core::load_be(memory, pc);
+    next.pc += 2;
+    let opcode: u8 = core::extract_bits(word, 12, 4);
+    let x: usize = core::extract_bits(word, 8, 4), y: usize = core::extract_bits(word, 4, 4);
+    let nibble: u8 = core::extract_bits(word, 0, 4);
+    let byte: u8 = core::extract_bits(word, 0, 8);
+    let address = word & 0x0fff;
+    match opcode {
+        0 => {
+            match word {
+                0x00e0 => {
+                    for at in 0usize..pixel.len { pixel[at] = 0; }
+                    next.dirty = true;
+                },
+                0x00ee => {
+                    if next.depth == 0 { next.fault = 3; return next; }
+                    next.depth -= 1;
+                    next.pc = stack[next.depth as usize];
+                },
+                _ => { next.fault = 1; },
+            }
+        },
+        1 => { next.pc = address; },
+        2 => {
+            if (next.depth as usize) >= stack.len { next.fault = 3; return next; }
+            stack[next.depth as usize] = next.pc;
+            next.depth += 1;
+            next.pc = address;
+        },
+        3 => { if regs[x] == byte { next.pc += 2; } },
+        4 => { if regs[x] != byte { next.pc += 2; } },
+        5 => {
+            if nibble != 0 { next.fault = 1; }
+            else if regs[x] == regs[y] { next.pc += 2; }
+        },
+        6 => { regs[x] = byte; },
+        7 => { regs[x] = core::wrapping_add(regs[x], byte); },
+        8 => { if !alu(regs, x, y, nibble) { next.fault = 1; } },
+        9 => {
+            if nibble != 0 { next.fault = 1; }
+            else if regs[x] != regs[y] { next.pc += 2; }
+        },
+        10 => { next.index = address; },
+        11 => { next.pc = address + (regs[0] as u16); },
+        12 => {
+            next.random = core::wrapping_add(core::wrapping_mul(next.random, 1664525), 1013904223);
+            let random: u8 = core::extract_bits(next.random, 24, 8);
+            regs[x] = random & byte;
+        },
+        13 => {
+            let index = next.index as usize, rows = nibble as usize;
+            if index + rows > memory.len { next.fault = 2; return next; }
+            let x_pos = regs[x], y_pos = regs[y];
+            let collision = draw(pixel, memory, index, x_pos, y_pos, rows);
+            regs[15] = collision;
+            next.dirty = true;
+        },
+        14 => {
+            let pressed = key_down(keys, regs[x]);
+            match byte {
+                0x9e => { if pressed { next.pc += 2; } },
+                0xa1 => { if !pressed { next.pc += 2; } },
+                _ => { next.fault = 1; },
+            }
+        },
+        15 => { return extension(next, regs, memory, keys, x, byte); },
+        _ => { assert(false); },
+    }
+    return next;
+}

@@ -192,6 +192,16 @@ uint64_t __segel_application(uint32_t op, uint64_t value, const uint8_t *bytes, 
         case OP_RELEASED:
             return value < INPUT_ACTIONS && ((released >> value) & 1);
 #endif
+#ifdef INPUT_GROUPS
+        case OP_HELD_MASK: {
+            if (value >= INPUT_GROUPS) return 0;
+            uint32_t mask = 0;
+            const uint8_t *members = groups[value];
+            for (unsigned bit = 0; bit < 32 && members[bit]; ++bit)
+                mask |= ((held >> (members[bit] - 1)) & UINT32_C(1)) << bit;
+            return mask;
+        }
+#endif
 #ifdef SEGEL_SUBMIT_PCM
         case OP_SUBMIT_PCM: {
             if (count > AUDIO_QUEUE_BYTES || count % AUDIO_FRAME_BYTES != 0) return false;

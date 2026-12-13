@@ -64,6 +64,8 @@ pub struct Timing {
 pub struct Input {
     pub keyboard: bool,
     pub bindings: BTreeMap<String, Vec<String>>,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub groups: BTreeMap<String, Vec<String>>,
 }
 
 /// Resolve a supported physical key to the corresponding SDL scancode suffix.
@@ -97,6 +99,22 @@ impl Input {
             .position(|key| key == name)
             .map(|index| index as u32)
     }
+
+    pub fn group(&self, name: &str) -> Option<u32> {
+        self.groups
+            .keys()
+            .position(|key| key == name)
+            .map(|index| index as u32)
+    }
+}
+
+fn valid_input_name(name: &str) -> bool {
+    name.len() <= 32
+        && name
+            .bytes()
+            .next()
+            .is_some_and(|c| c.is_ascii_alphabetic() || c == b'_')
+        && name.bytes().all(|c| c.is_ascii_alphanumeric() || c == b'_')
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -163,13 +181,7 @@ impl Capabilities {
                 return Err("keyboard input requires 1–32 named bindings");
             }
             for (name, keys) in &input.bindings {
-                if name.len() > 32
-                    || !name
-                        .bytes()
-                        .next()
-                        .is_some_and(|c| c.is_ascii_alphabetic() || c == b'_')
-                    || !name.bytes().all(|c| c.is_ascii_alphanumeric() || c == b'_')
-                {
+                if !valid_input_name(name) {
                     return Err("an input action must be a 1–32 byte identifier");
                 }
                 if !(1..=8).contains(&keys.len())
@@ -179,6 +191,21 @@ impl Capabilities {
                         .any(|(i, key)| physical_key(key).is_none() || keys[..i].contains(key))
                 {
                     return Err("an input action needs 1–8 distinct supported physical keys");
+                }
+            }
+            if input.groups.len() > 16 {
+                return Err("keyboard input supports at most 16 action groups");
+            }
+            for (name, actions) in &input.groups {
+                if !valid_input_name(name) || input.bindings.contains_key(name) {
+                    return Err("an input group needs a distinct 1–32 byte identifier");
+                }
+                if !(1..=32).contains(&actions.len())
+                    || actions.iter().enumerate().any(|(i, action)| {
+                        !input.bindings.contains_key(action) || actions[..i].contains(action)
+                    })
+                {
+                    return Err("an input group needs 1–32 distinct declared actions");
                 }
             }
         }
@@ -215,6 +242,7 @@ pub enum ApplicationOp {
     Released = 6,
     SubmitPcm = 7,
     QueuedPcmFrames = 8,
+    HeldMask = 9,
 }
 
 impl ApplicationOp {
@@ -229,6 +257,7 @@ impl ApplicationOp {
             "released" => Some(Self::Released),
             "submit_pcm" => Some(Self::SubmitPcm),
             "queued_pcm_frames" => Some(Self::QueuedPcmFrames),
+            "held_mask" => Some(Self::HeldMask),
             _ => None,
         }
     }
@@ -240,6 +269,7 @@ impl ApplicationOp {
             Self::MonotonicMs => "timing.monotonic",
             Self::SleepMs => "timing.sleep",
             Self::Held | Self::Pressed | Self::Released => "input",
+            Self::HeldMask => "input.groups",
             Self::SubmitPcm | Self::QueuedPcmFrames => "audio",
         }
     }
@@ -251,13 +281,19 @@ impl ApplicationOp {
             Self::MonotonicMs => caps.timing.is_some_and(|timing| timing.monotonic),
             Self::SleepMs => caps.timing.is_some_and(|timing| timing.sleep),
             Self::Held | Self::Pressed | Self::Released => caps.input.is_some(),
+            Self::HeldMask => caps
+                .input
+                .as_ref()
+                .is_some_and(|input| !input.groups.is_empty()),
             Self::SubmitPcm | Self::QueuedPcmFrames => caps.audio.is_some(),
         }
     }
 
     pub fn argument(self) -> Option<Type> {
         match self {
-            Self::SleepMs | Self::Held | Self::Pressed | Self::Released => Some(Type::U32),
+            Self::SleepMs | Self::Held | Self::Pressed | Self::Released | Self::HeldMask => {
+                Some(Type::U32)
+            }
             _ => None,
         }
     }
@@ -266,14 +302,17 @@ impl ApplicationOp {
         matches!(self, Self::Present | Self::SubmitPcm)
     }
 
-    pub fn takes_action(self) -> bool {
-        matches!(self, Self::Held | Self::Pressed | Self::Released)
+    pub fn takes_input_name(self) -> bool {
+        matches!(
+            self,
+            Self::Held | Self::Pressed | Self::Released | Self::HeldMask
+        )
     }
 
     pub fn result(self) -> Type {
         match self {
             Self::MonotonicMs => Type::U64,
-            Self::QueuedPcmFrames => Type::U32,
+            Self::QueuedPcmFrames | Self::HeldMask => Type::U32,
             _ => Type::Bool,
         }
     }

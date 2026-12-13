@@ -89,9 +89,11 @@ matching on a contextually constructed `Result`.
 [Language reference](docs/llm-reference.md) · [Surface grammar](design/surface-specification.md) ·
 [Execution semantics](design/language-specification.md) · [Examples](examples/)
 
-The manifest can also configure a window, RGBA8 framebuffer, and timing.
-Applications can exercise the same rendering loop through deterministic
-headless tests or build a native window with SDL3. [Application capabilities](docs/application-capabilities.md)
+The manifest can also configure a window, RGBA8 framebuffer, keyboard
+actions, timing, and PCM audio. The CHIP-8 example runs as an SDL3
+application and can validate its frames and audio through the persistent
+interpreter. [Application capabilities](docs/application-capabilities.md) ·
+[CHIP-8 emulator](examples/chip8/)
 
 ## Develop against a checked revision
 

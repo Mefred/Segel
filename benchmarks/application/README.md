@@ -1,0 +1,68 @@
+# Application capability measurements
+
+## Headless cost
+
+Two release compilers built the same freestanding programs. The baseline
+is `de8567f`, before application grants. The comparison is `af66590`,
+with windowing, graphics, input, timing, and audio. Both compilers had
+the LLVM feature enabled and used the default Cranelift build for these
+fixtures. The script checks output, exit status, and executable SHA-256.
+
+| Fixture | Executable bytes in both builds | Build baseline / current | Startup baseline / current | Peak RSS baseline / current |
+| --- | ---: | ---: | ---: | ---: |
+| Scalar frame decoder | 5,928 | 8.55 / 8.47 ms | 156.20 / 159.29 µs | 12 / 12 KiB |
+| Hosted uppercase filter | 9,296 | 12.70 / 12.74 ms | 175.16 / 174.03 µs | 32 / 32 KiB |
+
+Each executable was byte-identical between builds. The latency medians
+use 30 warm paired trials on CPU 0 with randomized within-pair order.
+Startup includes process launch and wait. Peak RSS uses eight separate
+samples of the tracee's Linux `VmHWM` at exit. These results cover
+the two fixtures and the tested host.
+
+```sh
+python3 benchmarks/application/measure_headless.py /path/to/baseline/segel /path/to/current/segel
+```
+
+[Raw comparison](headless-comparison.json)
+
+The interactive CHIP-8 executable with an LLVM sprite function was
+31,400 bytes. It dynamically requires SDL3 and libc. The installed
+SDL 3.4.18 shared object is 3,316,184 bytes on the measurement host,
+before any transitive platform libraries. The freestanding CHIP-8
+headless executable was 17,912 bytes. Native desktop validation used
+SDL's X11 software renderer under XWayland and PipeWire audio.
+
+## Ordered input authoring
+
+The CHIP-8 keyboard mapping originally required 16 queries and manually
+associated each with a bit. The current program names one ordered group in
+the manifest and reads it through `host::held_mask(.keypad)`. Both produce
+the same bits on the independently validated demo.
+
+Two exploratory GLM-5.3-Flash blocks used the free NVIDIA route through
+OpenCode 2.5.1, low reasoning effort, a 75-second request limit, and one
+request per lane. The model generated a function body that summarizes
+six actions with a pause override. Each accepted body was checked against
+all 128 possible input states. Rust received the same grouped abstraction
+through a trusted API. This measured small-fragment authoring with
+restricted provider tools.
+
+| Block | Workflow | Validated | Input | Output | Reported reasoning | Request elapsed |
+| --- | --- | --- | ---: | ---: | ---: | ---: |
+| Body | Segel per-action | Yes | 239 | 144 | 12 | 4.07 s |
+| Body | Segel ordered group | Yes | 257 | 31 | 11 | 6.48 s |
+| Body | Rust ordered group | Envelope | 260 | 54 | 0 | 1.52 s |
+| Body or declaration | Segel per-action | Yes | 251 | 148 | 681 | 11.84 s |
+| Body or declaration | Segel ordered group | Parse | 269 | 47 | 0 | 2.02 s |
+| Body or declaration | Rust ordered group | Envelope | 272 | 32 | 16 | 1.82 s |
+
+The first grouped Segel response used 78% fewer output tokens than the
+per-action response. It took longer to arrive. In the second block,
+the grouped Segel draft used a bare final conditional with expression
+branches. Rust supplied a declaration in the body-only block and a bare
+expression in the declaration-compatible block. The samples establish the
+observed behavior of these prompts and formats. A full application-level
+comparison with Rust remains open.
+
+[Body-only trace](input-authoring.json) ·
+[Declaration-compatible trace](input-authoring-declaration.json)
