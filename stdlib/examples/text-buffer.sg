@@ -1,0 +1,36 @@
+use text::EditError;
+use text::replace;
+
+fn edit(buffer: &mut [u8]) -> Result<usize, EditError> {
+    let initial = b"welcome, cafe!\n";
+    let accent = b"\xc3\xa9";
+    let empty = b"";
+    let closing = b".\n";
+    let loaded = replace(buffer, 0, 0, 0, &initial)?;
+    let corrected = replace(buffer, loaded, 12, 13, &accent)?;
+    let trimmed = replace(buffer, corrected, 0, 9, &empty)?;
+    return replace(buffer, trimmed, 5, trimmed, &closing);
+}
+
+pub fn main(output: &mut host::Writer) -> i32 effects(io) {
+    with core::alloc(64) as buffer {
+        match edit(&mut *buffer) {
+            .Ok(used) => {
+                var sent: usize = 0;
+                while sent < used {
+                    match host::write(output, &buffer[sent..used]) {
+                        .Ok(count) => { sent += count; },
+                        .Err(error) => {
+                            if error == .Interrupted { continue; }
+                            return 2;
+                        },
+                    }
+                }
+                return 0;
+            },
+            .Err(_) => { return 1; },
+        }
+    } else {
+        return 3;
+    }
+}

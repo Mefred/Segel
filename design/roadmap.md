@@ -32,6 +32,10 @@ and IDE remain separate projects beyond this language stabilization cycle.
 The [standalone engine boundary](graphics-engine-integration.md) defines the
 ABI, lifetime, and validation requirements for that integration.
 
+The [text module](../stdlib/text.sg) edits UTF-8 in caller buffers. Its
+offsets count bytes, and edits validate both UTF-8 inputs and scalar
+boundaries before mutation. Applications can use it with scoped or fixed storage.
+
 ## Semantic construction research track
 
 Run these gates in parallel with maintenance of the existing native baseline.

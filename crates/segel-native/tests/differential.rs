@@ -2640,6 +2640,127 @@ fn scoped_enum_storage_uses_the_first_variant_and_preserves_snapshots() {
 }
 
 #[test]
+fn utf8_buffer_edits_match_rust_and_reject_invalid_edits_without_writing() {
+    use segel_frontend::{ProjectSource, check_project};
+
+    fn bytes(data: &[u8]) -> String {
+        let mut literal = String::from("b\"");
+        for byte in data {
+            write!(literal, "\\x{byte:02x}").unwrap();
+        }
+        literal.push('"');
+        literal
+    }
+
+    let mut source = String::from(
+        r#"
+        use text::replace;
+        use text::EditError;
+
+        fn edit(old: &[u8], start: usize, end: usize, insert: &[u8], expected: &[u8]) -> () {
+            with core::alloc(24, 0xff) as buffer {
+                for i in 0usize..old.len { buffer[i] = old[i]; }
+                assert(replace(&mut *buffer, old.len, start, end, insert) == .Ok(expected.len));
+                for i in 0usize..expected.len { assert(buffer[i] == expected[i]); }
+                for i in core::max(old.len, expected.len)..buffer.len { assert(buffer[i] == 0xff); }
+            }
+        }
+
+        fn reject(old: &[u8], used: usize, start: usize, end: usize, insert: &[u8], reason: EditError) -> () {
+            var buffer: [u8; 6] = [0xff; 6];
+            for i in 0usize..old.len { buffer[i] = old[i]; }
+            assert(replace(&mut buffer, used, start, end, insert) == .Err(reason));
+            for i in 0usize..old.len { assert(buffer[i] == old[i]); }
+            for i in old.len..buffer.len { assert(buffer[i] == 0xff); }
+        }
+
+        pub fn main() -> i32 {
+        "#,
+    );
+    for text in ["", "end", "a¢雪💡", "e\u{301}\0"] {
+        let boundaries = text
+            .char_indices()
+            .map(|(index, _)| index)
+            .chain([text.len()])
+            .collect::<Vec<_>>();
+        for (index, &start) in boundaries.iter().enumerate() {
+            for &end in &boundaries[index..] {
+                for insert in ["", "!", "β🔔"] {
+                    let mut expected = text.to_owned();
+                    expected.replace_range(start..end, insert);
+                    writeln!(
+                        source,
+                        "{{ let old = {}; let insert = {}; let expected = {}; edit(&old, {start}, {end}, &insert, &expected); }}",
+                        bytes(text.as_bytes()),
+                        bytes(insert.as_bytes()),
+                        bytes(expected.as_bytes()),
+                    )
+                    .unwrap();
+                }
+            }
+        }
+    }
+    source.push_str(
+        r#"
+        let abc = b"abc";
+        let empty = b"";
+        let incomplete = b"\xf0\x9f";
+        let overlong = b"\xc0\x80";
+        let multibyte = b"a\xc2\xa2";
+        let hello = b"hello";
+        reject(&abc, 7, 0, 0, &empty, .Range);
+        reject(&abc, 3, 2, 1, &empty, .Range);
+        reject(&abc, 3, 0, 4, &empty, .Range);
+        reject(&incomplete, 2, 0, 0, &empty, .InvalidText);
+        reject(&abc, 3, 0, 0, &overlong, .InvalidText);
+        reject(&multibyte, 3, 2, 3, &empty, .Boundary);
+        reject(&multibyte, 3, 1, 2, &empty, .Boundary);
+        reject(&abc, 3, 1, 2, &hello, .Capacity);
+        return 42;
+        }
+        "#,
+    );
+
+    let module = check_project(
+        &[
+            ProjectSource {
+                module: "app",
+                source: &source,
+            },
+            ProjectSource {
+                module: "utf8",
+                source: include_str!("../../../stdlib/utf8.sg"),
+            },
+            ProjectSource {
+                module: "text",
+                source: include_str!("../../../stdlib/text.sg"),
+            },
+        ],
+        "app",
+    )
+    .unwrap();
+    let expected = evaluate(
+        module.program(),
+        module.entry().unwrap(),
+        &[],
+        Limits {
+            fuel: 2_000_000,
+            ..Limits::default()
+        },
+    );
+    assert_eq!(expected, Ok(Value::Int(segel_core::Type::I32, 42)));
+    let mut modes = shared_profiles();
+    if cfg!(feature = "llvm") {
+        modes.push(BuildOptions {
+            function_backend: [("text::replace".to_owned(), segel_native::Backend::Llvm)].into(),
+            use_ir_lowering: true,
+            ..BuildOptions::new(Optimization::Speed)
+        });
+    }
+    compare_lowered(&source, &module, expected, modes);
+}
+
+#[test]
 fn scoped_allocation_initializer_runs_once_on_success_and_cleans_up_on_failure() {
     let source = r#"
         enum Fault { Stop }

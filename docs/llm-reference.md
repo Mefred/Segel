@@ -264,6 +264,14 @@ an out-of-range offset, invalid UTF-8, and an incomplete final sequence.
 validated prefix. An incomplete final scalar remains in the unconsumed
 suffix. Malformed sequences return `.Err(.Invalid)`.
 
+`text::replace(buffer, used, start, end, replacement)` edits the initialized
+prefix of a caller-owned byte buffer. It replaces a half-open range at
+Unicode scalar boundaries and returns the new byte length. Pass an empty
+range to insert, or an empty replacement to delete. It validates both
+inputs and checks capacity before changing the buffer. The operation scans
+the text and shifts the affected suffix using fixed-size scratch storage.
+[Bounded text buffer example](../stdlib/text-buffer.sgproject)
+
 The stdin validator carries up to three trailing bytes between reads in a
 1,024-byte window. It exits with status 0 for valid input, 1 for malformed
 input, 2 for an incomplete final scalar, and 3 for an I/O failure.

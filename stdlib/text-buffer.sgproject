@@ -1,0 +1,11 @@
+{
+  "format": 1,
+  "root": "app",
+  "streams": ["stdout"],
+  "heap_budget": 64,
+  "modules": [
+    { "name": "app", "path": "examples/text-buffer.sg" },
+    { "name": "utf8", "path": "utf8.sg" },
+    { "name": "text", "path": "text.sg" }
+  ]
+}

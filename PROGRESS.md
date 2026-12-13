@@ -1,5 +1,14 @@
 # Segel implementation log
 
+## UTF-8 text buffer edits
+
+`text::replace` inserts, deletes, and replaces UTF-8 in caller-owned storage.
+It validates both byte sequences, scalar boundaries, and capacity before
+writing. A `String::replace_range` oracle covers 108 successful edits, and
+eight rejected edits preserve every byte. The [three-module text buffer](stdlib/text-buffer.sgproject)
+passes on the native routes and under one-byte interpreter writes. Separating
+the editing library from `utf8` keeps the standalone validator byte-identical.
+
 ## Explicit allocation initializers
 
 `with core::alloc<T>(count, initial)` fills scoped storage with a copyable

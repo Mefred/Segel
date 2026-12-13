@@ -1,0 +1,39 @@
+use utf8::complete_prefix;
+
+pub enum EditError { Range, InvalidText, Boundary, Capacity }
+
+fn valid(bytes: &[u8]) -> bool = match complete_prefix(bytes) {
+    .Ok(prefix) => prefix.byte_len == bytes.len,
+    .Err(_) => false,
+};
+
+// Replace a byte range on scalar boundaries in the initialized prefix.
+// Validate both inputs and capacity before writing any bytes.
+pub fn replace(
+    buffer: &mut [u8], used: usize, start: usize, end: usize, replacement: &[u8],
+) -> Result<usize, EditError> {
+    if used > buffer.len || start > end || end > used { return .Err(.Range); }
+    if !valid(&buffer[0..used]) || !valid(replacement) { return .Err(.InvalidText); }
+    if (start < used && (buffer[start] & 0xc0) == 0x80)
+        || (end < used && (buffer[end] & 0xc0) == 0x80) {
+        return .Err(.Boundary);
+    }
+    let kept = used - (end - start);
+    if replacement.len > buffer.len - kept { return .Err(.Capacity); }
+    let tail = start + replacement.len;
+    if tail > end {
+        var index = used;
+        while index > end {
+            index -= 1;
+            buffer[tail + (index - end)] = buffer[index];
+        }
+    } else if tail < end {
+        for index in end..used {
+            buffer[tail + (index - end)] = buffer[index];
+        }
+    }
+    for index in 0usize..replacement.len {
+        buffer[start + index] = replacement[index];
+    }
+    return .Ok(kept + replacement.len);
+}
