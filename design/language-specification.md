@@ -104,7 +104,9 @@ Core format 17 adds an optional allocation element type, with `u8` as the
 default. The size expression is an element count. The allocator rejects
 counts greater than the byte limit divided by element stride before
 multiplying. Integers start at zero, booleans at false, and copyable
-structs at the recursive zero values of their fields. The exclusive view
+structs at the recursive zero values of their fields. Copyable enums start
+in the first declared variant, with a recursively zero-initialized payload
+if present. The exclusive view
 tracks elements, while allocation and release use bytes.
 
 Core format 18 adds an optional allocation failure block. If the count

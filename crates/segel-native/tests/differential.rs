@@ -2592,6 +2592,54 @@ fn typed_scoped_storage_preserves_snapshots_and_checks_byte_limits() {
 }
 
 #[test]
+fn scoped_enum_storage_uses_the_first_variant_and_preserves_snapshots() {
+    let source = r#"
+        struct Pair { marker: u8, count: u64 }
+        enum Entry { Ready(Pair), Missing }
+        struct Record { tiny: Option<u8>, entry: Entry }
+
+        fn change(records: &mut [Record]) -> i32 {
+            records[0].tiny = .None;
+            records[0].entry = .Missing;
+            return 40;
+        }
+        fn score(old: Record, bonus: i32) -> i32 {
+            assert(old.tiny == .Some(0));
+            return match old.entry {
+                .Ready(p) => (p.marker as i32) + (p.count as i32) + bonus,
+                .Missing => 0,
+            };
+        }
+        pub fn main() -> i32 {
+            with core::alloc<Record>(2) as records {
+                let total = score(records[0], change(&mut records[0..1]));
+                assert(records[0].tiny == .None);
+                assert(records[0].entry == .Missing);
+                assert(records[1].entry == .Ready(Pair { marker: 0, count: 0 }));
+                assert(total == 40);
+                with core::alloc<Entry>(2) as items {
+                    assert(items[1] == .Ready(Pair { marker: 0, count: 0 }));
+                    items[0] = .Missing;
+                    assert(items[0] == .Missing);
+                }
+                return total + 2;
+            }
+        }
+    "#;
+    compare(source);
+    if cfg!(feature = "llvm") {
+        compare_shared(
+            source,
+            vec![BuildOptions {
+                function_backend: [("change".to_owned(), segel_native::Backend::Llvm)].into(),
+                use_ir_lowering: true,
+                ..BuildOptions::new(Optimization::Speed)
+            }],
+        );
+    }
+}
+
+#[test]
 fn recoverable_typed_storage_branches_on_allocation_failure() {
     let source = r#"
         fn attempt(count: usize) -> i32 {

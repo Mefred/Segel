@@ -169,11 +169,14 @@ The source borrow is suspended through the block. The two child views are disjoi
 
 The source borrow is suspended through the block. The two child views are disjoint by construction and may be passed together or split again. Each child has the usual exclusive view permissions within its own window. The child names expire on every block exit. User-defined storage of references and returned views remain open.
 
-### Fallible owned byte buffers
+### Fallible scoped buffers
 
 `with core::alloc<T>(count) as buffer { ... }` binds an exclusive view of
 `count` zero-initialized elements for the block. `T` may be an integer,
-`bool`, or a copyable struct with zero-initializable fields.
+`bool`, or a copyable struct or enum with a zero-initializable value.
+Struct fields start at their zero values. Enums start in their first
+variant with a zero-initialized payload, if present. For example,
+`Option<u32>` starts at `.Some(0)`.
 `with core::alloc(count)` uses `u8`. Length and indices count elements.
 Allocation checks the total byte size against the configured per-buffer limit
 before entering the block. An optional `else { ... }` handles an allocation

@@ -189,6 +189,13 @@ fn zero_value(program: &Program, ty: Type) -> Value {
     match ty {
         Type::Unit => Value::Unit,
         Type::Bool => Value::Bool(false),
+        Type::Enum(id) => Value::Enum {
+            ty: id,
+            tag: 0,
+            payload: program.enums[id as usize].variants[0]
+                .payload
+                .map(|ty| Box::new(zero_value(program, ty))),
+        },
         Type::Struct(id) => Value::Struct {
             ty: id,
             fields: program.structs[id as usize]
@@ -214,9 +221,17 @@ impl Evaluator<'_, '_> {
         element: Type,
         view: usize,
     ) -> Evaluation<bool> {
-        let layout =
-            segel_core::zeroed_storage_layout(element, |id| self.program.structs.get(id as usize))
-                .ok_or(Failure::InvalidCore("invalid allocation element type"))?;
+        let layout = segel_core::zeroed_storage_layout(
+            element,
+            |id| self.program.structs.get(id as usize),
+            |id| {
+                Some((
+                    self.program.enums.get(id as usize)?,
+                    self.program.layout(Type::Enum(id)),
+                ))
+            },
+        )
+        .ok_or(Failure::InvalidCore("invalid allocation element type"))?;
         if count > self.program.heap_limit() / layout.size as usize {
             return Ok(false);
         }

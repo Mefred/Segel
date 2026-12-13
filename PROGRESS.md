@@ -1,5 +1,14 @@
 # Segel implementation log
 
+## Scoped enum storage
+
+Typed scratch buffers accept copyable enums and copyable structs containing
+enums. Zero-initialization selects each enum's first variant and recursively
+initializes its payload. Differential tests cover inline and wide layouts,
+by-value snapshots during mutation, and borrowed access across a mixed
+Cranelift and LLVM call. The [paired headless controls](benchmarks/application/scoped-enum-storage-headless.json)
+emitted byte-identical executables.
+
 ## Project heap budgets
 
 The optional `.sgproject` `heap_budget` limits simultaneous live
@@ -585,7 +594,7 @@ Byte-string literals initialize fixed-size local arrays. Small literals use imme
 
 ## Fallible owned byte buffers
 
-`with core::alloc(size) as buffer { ... }` allocates a mutable heap buffer of `size` bytes and binds it as an exclusive `u8` view inside the block. The buffer is freed on every block exit. `free(buffer)` releases it early. A size beyond the configured heap limit traps with `IoError::Other`. Borrows can access a live buffer, and allocated memory cannot escape its scope. [Example](examples/alloc-demo.sg), [allocated memory](design/surface-specification.md#fallible-owned-byte-buffers).
+`with core::alloc(size) as buffer { ... }` allocates a mutable heap buffer of `size` bytes and binds it as an exclusive `u8` view inside the block. The buffer is freed on every block exit. `free(buffer)` releases it early. A size beyond the configured heap limit traps with `IoError::Other`. Borrows can access a live buffer, and allocated memory cannot escape its scope. [Example](examples/alloc-demo.sg), [allocated memory](design/surface-specification.md#fallible-scoped-buffers).
 
 ## Non-copyable aggregates
 

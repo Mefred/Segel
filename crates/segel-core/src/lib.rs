@@ -618,15 +618,17 @@ pub struct Layout {
     pub align: u32,
 }
 
-/// A zero-filled allocation can hold primitive elements and finite copyable
-/// structs composed of those elements. The caller supplies checked layouts.
+/// A zero-filled allocation can hold copyable types whose all-zero bit
+/// pattern is a valid value. Enum tag zero selects the first variant.
 pub fn zeroed_storage_layout<'a>(
     ty: Type,
     structure: impl Fn(u32) -> Option<&'a StructType>,
+    enumeration: impl Fn(u32) -> Option<(&'a EnumType, Layout)>,
 ) -> Option<Layout> {
     fn resolve<'a>(
         ty: Type,
         structure: &impl Fn(u32) -> Option<&'a StructType>,
+        enumeration: &impl Fn(u32) -> Option<(&'a EnumType, Layout)>,
         depth: u8,
     ) -> Option<Layout> {
         match ty {
@@ -636,12 +638,22 @@ pub fn zeroed_storage_layout<'a>(
                     return None;
                 }
                 for field in &ty.fields {
-                    resolve(field.ty, structure, depth + 1)?;
+                    resolve(field.ty, structure, enumeration, depth + 1)?;
                 }
                 Some(Layout {
                     size: ty.size,
                     align: ty.align,
                 })
+            }
+            Type::Enum(id) if depth < 32 => {
+                let (ty, layout) = enumeration(id)?;
+                if !ty.copyable {
+                    return None;
+                }
+                if let Some(payload) = ty.variants.first()?.payload {
+                    resolve(payload, structure, enumeration, depth + 1)?;
+                }
+                Some(layout)
             }
             Type::Struct(_) | Type::Enum(_) => None,
             _ => Some(Layout::scalar(ty)),
@@ -650,7 +662,7 @@ pub fn zeroed_storage_layout<'a>(
     if ty == Type::Unit {
         return None;
     }
-    resolve(ty, &structure, 0)
+    resolve(ty, &structure, &enumeration, 0)
 }
 
 impl Layout {

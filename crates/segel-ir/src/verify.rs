@@ -853,9 +853,14 @@ impl<'a> Verifier<'a> {
                 };
                 self.require(view.mutable, "allocation requires a mutable view")?;
                 self.require(
-                    segel_core::zeroed_storage_layout(view.element, |id| {
-                        self.module.struct_type(Type::Struct(id))
-                    })
+                    segel_core::zeroed_storage_layout(
+                        view.element,
+                        |id| self.module.struct_type(Type::Struct(id)),
+                        |id| {
+                            let ty = Type::Enum(id);
+                            Some((self.module.enum_type(ty)?, self.module.storage_layout(ty)))
+                        },
+                    )
                     .is_some(),
                     "allocation requires a zero-initializable copyable element",
                 )

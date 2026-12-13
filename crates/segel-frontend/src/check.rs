@@ -1066,9 +1066,19 @@ impl<'f, 's> Body<'f, 's> {
                     on_failure,
                 } => {
                     let (size, _) = self.expr(size, Some(Type::Usize))?;
-                    if segel_core::zeroed_storage_layout(*element, |id| {
-                        self.structs.get(id as usize)
-                    })
+                    if segel_core::zeroed_storage_layout(
+                        *element,
+                        |id| self.structs.get(id as usize),
+                        |id| {
+                            let layout = self.wide_enums.and_then(|layouts| layouts.get(&id));
+                            Some((
+                                self.enums.get(id as usize)?,
+                                layout
+                                    .copied()
+                                    .unwrap_or(segel_core::Layout::INLINE_ENUM_STORAGE),
+                            ))
+                        },
+                    )
                     .is_none()
                     {
                         return Err(error(

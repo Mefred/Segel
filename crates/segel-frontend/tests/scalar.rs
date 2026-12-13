@@ -1413,7 +1413,11 @@ fn hosted_streams_check_manifest_authority_effects_and_exclusive_loans() {
 fn typed_allocations_follow_scoped_ownership_and_require_zeroable_elements() {
     for (source, code) in [
         (
-            "fn f() -> () { with core::alloc<Option<u8>>(1) as b {} }",
+            "struct noncopy Node { id: u64 } fn f() -> () { with core::alloc<Option<Node>>(1) as b {} }",
+            "S0114",
+        ),
+        (
+            "struct noncopy Node { id: u64 } enum Entry { Empty, Full(Node) } fn f() -> () { with core::alloc<Entry>(1) as b {} }",
             "S0114",
         ),
         (

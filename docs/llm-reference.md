@@ -345,7 +345,9 @@ words use two's-complement bits. Offsets are `usize`. An out-of-bounds
 store traps before evaluating its value. [Byte buffer example](../examples/byte-buffer.sg).
 
 `with core::alloc<T>(count) as buffer { ... }` opens a scoped mutable view
-of zero-initialized integers, booleans, or copyable structs. Omitting
+of zero-initialized integers, booleans, copyable structs, or copyable
+enums. An enum starts in its first variant with a zeroed payload if present
+(`Option<u32>` starts at `.Some(0)`). Omitting
 `<T>` selects `u8`. The count is in elements. The default per-buffer
 limit is 1 MiB, including padding. Reborrow with `&*buffer` or
 `&mut *buffer`. Normal scope exits and `free(buffer)` release it.
