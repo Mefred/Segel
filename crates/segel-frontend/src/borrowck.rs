@@ -1,4 +1,4 @@
-//! Conflicts involving temporary whole-array/view loans.
+//! Check temporary loans and value availability on normal control paths.
 
 use std::collections::BTreeSet;
 
@@ -8,27 +8,42 @@ use segel_core::{
 
 use crate::{Diagnostic, Result};
 
-pub(crate) fn check(body: &[Stmt]) -> Result<()> {
-    sequence(body, Freed::new()).map(|_| ())
+pub(crate) fn check(body: &[Stmt], affine: &[bool]) -> Result<()> {
+    sequence(body, State::default(), affine).map(|_| ())
 }
 
-type Freed = BTreeSet<usize>;
+#[derive(Clone, Default)]
+struct State {
+    freed: BTreeSet<usize>,
+    moved: BTreeSet<usize>,
+}
+
+impl State {
+    fn extend(&mut self, other: Self) {
+        self.freed.extend(other.freed);
+        self.moved.extend(other.moved);
+    }
+
+    fn len(&self) -> usize {
+        self.freed.len() + self.moved.len()
+    }
+}
 
 #[derive(Default)]
 struct Flow {
-    next: Option<Freed>,
-    breaks: Option<Freed>,
-    continues: Option<Freed>,
+    next: Option<State>,
+    breaks: Option<State>,
+    continues: Option<State>,
 }
 
-fn merge(target: &mut Option<Freed>, incoming: Option<Freed>) {
+fn merge(target: &mut Option<State>, incoming: Option<State>) {
     if let Some(incoming) = incoming {
-        target.get_or_insert_with(Freed::new).extend(incoming);
+        target.get_or_insert_with(State::default).extend(incoming);
     }
 }
 
 impl Flow {
-    fn next(state: Freed) -> Self {
+    fn next(state: State) -> Self {
         Self {
             next: Some(state),
             ..Self::default()
@@ -46,28 +61,32 @@ impl Flow {
             .into_iter()
             .flatten()
         {
-            state.remove(&view);
+            state.freed.remove(&view);
         }
     }
 }
 
-fn sequence(body: &[Stmt], state: Freed) -> Result<Flow> {
+fn sequence(body: &[Stmt], state: State, affine: &[bool]) -> Result<Flow> {
     let mut flow = Flow::next(state);
     for item in body {
         let Some(state) = flow.next.take() else {
             break;
         };
-        flow.merge(statement(item, state)?);
+        flow.merge(statement(item, state, affine)?);
     }
     Ok(flow)
 }
 
-fn statement(item: &Stmt, mut state: Freed) -> Result<Flow> {
-    let mut loans = Loans::new(&state);
+fn statement(item: &Stmt, state: State, affine: &[bool]) -> Result<Flow> {
+    let mut loans = Loans::new(state, affine);
     match &item.kind {
-        StmtKind::Set { value, .. }
-        | StmtKind::Evaluate { value }
-        | StmtKind::FillArray { value, .. } => {
+        StmtKind::Set { slot, value } => {
+            loans.expression(value)?;
+            if !affine.is_empty() {
+                loans.state.moved.remove(slot);
+            }
+        }
+        StmtKind::Evaluate { value } | StmtKind::FillArray { value, .. } => {
             loans.expression(value)?;
         }
         StmtKind::Return { value } => {
@@ -95,7 +114,11 @@ fn statement(item: &Stmt, mut state: Freed) -> Result<Flow> {
             ..
         } => loans.assignment(*array, index, value, item.span)?,
         StmtKind::SetField { place, value, .. } => match place {
-            StructPlace::Local { .. } => loans.expression(value)?,
+            StructPlace::Local { slot } => {
+                loans.local(*slot, item.span, false)?;
+                loans.expression(value)?;
+                loans.local(*slot, item.span, false)?;
+            }
             StructPlace::Element { array, index, span } => {
                 loans.assignment(*array, index, value, *span)?
             }
@@ -109,27 +132,27 @@ fn statement(item: &Stmt, mut state: Freed) -> Result<Flow> {
             else_body,
         } => {
             loans.expression(condition)?;
-            let mut flow = sequence(then_body, state.clone())?;
-            flow.merge(sequence(else_body, state)?);
+            let mut flow = sequence(then_body, loans.state.clone(), affine)?;
+            flow.merge(sequence(else_body, loans.state, affine)?);
             return Ok(flow);
         }
         StmtKind::Match { input, arms } => {
             loans.expression(input)?;
             let mut flow = Flow::default();
             for arm in arms {
-                flow.merge(sequence(&arm.body, state.clone())?);
+                flow.merge(sequence(&arm.body, loans.state.clone(), affine)?);
             }
             return Ok(flow);
         }
         StmtKind::While { condition, body } => {
-            return while_flow(condition.as_ref(), body, state);
+            return while_flow(condition.as_ref(), body, loans.state, affine);
         }
         StmtKind::SplitView {
             parent, at, body, ..
         } => {
             loans.borrow(parent)?;
             loans.expression(at)?;
-            return sequence(body, state);
+            return sequence(body, loans.state, affine);
         }
         StmtKind::AllocScope {
             size,
@@ -139,47 +162,63 @@ fn statement(item: &Stmt, mut state: Freed) -> Result<Flow> {
             ..
         } => {
             loans.expression(size)?;
-            let mut flow = sequence(body, state.clone())?;
+            let (mut flow, failure) = if let Some(on_failure) = on_failure {
+                (
+                    sequence(body, loans.state.clone(), affine)?,
+                    Some(sequence(on_failure, loans.state, affine)?),
+                )
+            } else {
+                (sequence(body, loans.state, affine)?, None)
+            };
             flow.close_scope(*view);
-            if let Some(on_failure) = on_failure {
-                flow.merge(sequence(on_failure, state)?);
+            if let Some(failure) = failure {
+                flow.merge(failure);
             }
             return Ok(flow);
         }
         StmtKind::Alloc { size, view } => {
             loans.expression(size)?;
-            state.remove(view);
+            loans.state.freed.remove(view);
         }
         StmtKind::Free { view } => {
             loans.check(ArrayBase::View { slot: *view }, true, item.span)?;
-            state.insert(*view);
+            loans.state.freed.insert(*view);
         }
         StmtKind::Break => {
             return Ok(Flow {
-                breaks: Some(state),
+                breaks: Some(loans.state),
                 ..Flow::default()
             });
         }
         StmtKind::Continue => {
             return Ok(Flow {
-                continues: Some(state),
+                continues: Some(loans.state),
                 ..Flow::default()
             });
         }
         StmtKind::InitBytes { .. } => {}
     }
-    Ok(Flow::next(state))
+    Ok(Flow::next(loans.state))
 }
 
-fn while_flow(condition: Option<&Expr>, body: &[Stmt], mut head: Freed) -> Result<Flow> {
+fn while_flow(
+    condition: Option<&Expr>,
+    body: &[Stmt],
+    mut head: State,
+    affine: &[bool],
+) -> Result<Flow> {
     loop {
+        let mut evaluated = head.clone();
         if let Some(condition) = condition {
-            Loans::new(&head).expression(condition)?;
+            let mut loans = Loans::new(evaluated, affine);
+            loans.expression(condition)?;
+            evaluated = loans.state;
         }
-        let flow = sequence(body, head.clone())?;
+        let flow = sequence(body, evaluated.clone(), affine)?;
         let old_size = head.len();
-        head.extend(flow.next.into_iter().flatten());
-        head.extend(flow.continues.into_iter().flatten());
+        for state in flow.next.into_iter().chain(flow.continues) {
+            head.extend(state);
+        }
         if head.len() == old_size {
             if condition.is_none() {
                 return Ok(Flow {
@@ -187,8 +226,10 @@ fn while_flow(condition: Option<&Expr>, body: &[Stmt], mut head: Freed) -> Resul
                     ..Flow::default()
                 });
             }
-            head.extend(flow.breaks.into_iter().flatten());
-            return Ok(Flow::next(head));
+            if let Some(state) = flow.breaks {
+                evaluated.extend(state);
+            }
+            return Ok(Flow::next(evaluated));
         }
     }
 }
@@ -198,16 +239,18 @@ struct Loans<'a> {
     active: Vec<(ArrayBase, bool)>,
     destination: Option<ArrayBase>,
     streams: [bool; 2],
-    freed: &'a Freed,
+    state: State,
+    affine: &'a [bool],
 }
 
 impl<'a> Loans<'a> {
-    fn new(freed: &'a Freed) -> Self {
+    fn new(state: State, affine: &'a [bool]) -> Self {
         Self {
             active: Vec::new(),
             destination: None,
             streams: [false; 2],
-            freed,
+            state,
+            affine,
         }
     }
 
@@ -228,7 +271,7 @@ impl<'a> Loans<'a> {
 
     fn check(&self, base: ArrayBase, exclusive: bool, span: Span) -> Result<()> {
         if let ArrayBase::View { slot } = base
-            && self.freed.contains(&slot)
+            && self.state.freed.contains(&slot)
         {
             return Err(Diagnostic::new(
                 "S0116",
@@ -275,6 +318,30 @@ impl<'a> Loans<'a> {
         Ok(())
     }
 
+    fn local(&mut self, slot: usize, span: Span, consume: bool) -> Result<()> {
+        if self.affine.get(slot) == Some(&true) {
+            if self.state.moved.contains(&slot) {
+                return Err(Diagnostic::new(
+                    "S0115",
+                    span,
+                    "use of a possibly moved value",
+                ));
+            }
+            if consume {
+                self.state.moved.insert(slot);
+            }
+        }
+        Ok(())
+    }
+
+    fn projection(&mut self, expr: &Expr) -> Result<()> {
+        match &expr.kind {
+            ExprKind::Local { slot } => self.local(*slot, expr.span, false),
+            ExprKind::Field { base, .. } => self.projection(base),
+            _ => self.expression(expr),
+        }
+    }
+
     fn expression(&mut self, expr: &Expr) -> Result<()> {
         match &expr.kind {
             ExprKind::Call { arguments, .. } => {
@@ -306,8 +373,8 @@ impl<'a> Loans<'a> {
             }
             ExprKind::Unary { input, .. }
             | ExprKind::Cast { input, .. }
-            | ExprKind::Field { base: input, .. }
             | ExprKind::Propagate { input, .. } => self.expression(input)?,
+            ExprKind::Field { base, .. } => self.projection(base)?,
             ExprKind::Struct { fields, .. } => {
                 for (_, value) in fields {
                     self.expression(value)?;
@@ -342,7 +409,8 @@ impl<'a> Loans<'a> {
             ExprKind::ViewLength { view } => {
                 self.check(ArrayBase::View { slot: *view }, false, expr.span)?
             }
-            ExprKind::Const { .. } | ExprKind::Local { .. } => {}
+            ExprKind::Local { slot } => self.local(*slot, expr.span, true)?,
+            ExprKind::Const { .. } => {}
         }
         Ok(())
     }
@@ -355,6 +423,7 @@ impl<'a> Loans<'a> {
         for arm in arms {
             let mut lane = original.clone();
             lane.expression(arm)?;
+            self.state.moved.extend(lane.state.moved);
             for (active, used) in self.streams.iter_mut().zip(lane.streams) {
                 *active |= used;
             }

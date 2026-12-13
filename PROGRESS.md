@@ -1,5 +1,14 @@
 # Segel implementation log
 
+## Affine local availability
+
+Non-copyable locals have path-sensitive move checking. A move in one arm
+does not affect a mutually exclusive arm. At joins and loop backedges, a
+use requires an available owner on every incoming normal path. A whole
+assignment can reinitialize a moved local. Copyable field reads leave
+their owner available. Non-copyable elements in arrays and slices and
+non-copyable struct fields are rejected pending partial-move semantics.
+
 ## Recoverable scoped allocation
 
 A scoped allocation can use `else` to handle a failed request.

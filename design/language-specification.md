@@ -123,7 +123,13 @@ mappings. x86-64 Linux uses anonymous mappings and releases them at scope
 exit. The reference evaluator reads the legacy unscoped `alloc` node from
 core formats 11 and 12 for fixture compatibility.
 
-Core format 12 adds a `copyable` flag to `StructType`. Structs are copyable by default; `copyable: false` marks a struct as non-copyable. Non-copyable structs can only be moved, never implicitly copied. The frontend statically tracks moved state and rejects use-after-move.
+Core format 12 adds a `copyable` flag to `StructType`. A `noncopy` struct
+local is consumed when used by value. Reading a copyable field leaves the
+local available. Whole-local assignment can reinitialize a moved local.
+The compiler checks availability at branch joins and loop backedges.
+A local must be live on every incoming normal path before it can be read,
+moved, or modified through a field. Non-copyable fields, array and slice
+elements, and variant payloads require a separate partial-move profile.
 
 An enum value contains a discriminant and at most one active payload.
 Variants can carry scalars, copyable structs, and nested copyable enums,

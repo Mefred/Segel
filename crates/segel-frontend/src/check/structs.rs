@@ -76,6 +76,11 @@ fn layout_struct(
         let member = match field {
             Type::Struct(id) => {
                 let member = layout_struct(id as usize, structs, active, heights, depth + 1)?;
+                if !structs[id as usize].copyable {
+                    return Err(error(
+                        "non-copyable struct fields require partial move tracking",
+                    ));
+                }
                 height = height.max(1 + heights[id as usize]);
                 member
             }

@@ -63,6 +63,9 @@ fn valid_struct_layouts(module: &Module) -> bool {
                 return None;
             }
             if let Type::Struct(member) = field.ty {
+                if !module.struct_type(field.ty)?.copyable {
+                    return None;
+                }
                 height =
                     height.max(1 + verify(module, member as usize, depth + 1, heights, active)?);
             } else if !is_scalar(field.ty) {
@@ -461,7 +464,14 @@ impl<'a> Verifier<'a> {
     }
 
     fn is_element(&self, ty: Type) -> bool {
-        !matches!(ty, Type::Unit | Type::Enum(_)) && self.is_register(ty)
+        match ty {
+            Type::Unit | Type::Enum(_) => false,
+            Type::Struct(_) => self
+                .module
+                .struct_type(ty)
+                .is_some_and(|structure| structure.copyable),
+            _ => is_scalar(ty),
+        }
     }
 
     fn enum_layout(&self, value: ValueType) -> Result<&segel_core::EnumType> {

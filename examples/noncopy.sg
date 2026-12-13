@@ -14,6 +14,6 @@ fn consume(n: Node) -> u32 {
 fn main() -> i32 {
     var a = Node { value: 42, next: 0 };
     var b = a;              // moves `a` into `b`
-    // return a.value as i32;  // error: use of moved value `a` (S0115)
+    // return a.value as i32;  // error S0115 at the use of moved value `a`
     return consume(b) as i32; // moves `b` into `consume`
 }

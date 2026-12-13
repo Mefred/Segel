@@ -807,7 +807,7 @@ fn enum_context_uses_nominal_identity_and_checks_payload_arity() {
         ),
         (
             "struct noncopy Owned { id: u64 } struct Wrapped { inner: Owned } enum A { Some(Wrapped) }",
-            "S0004",
+            "S0125",
         ),
         ("enum A { None, None }", "S0101"),
         ("fn f(xs: &[Option<i32>]) -> () {}", "S0004"),
@@ -1475,6 +1475,38 @@ fn scoped_buffer_liveness_tracks_branches_loops_and_loans() {
         "fn f(c: bool) -> () { while (c) { with core::alloc(8) as b { free(b); } } }",
     ] {
         assert!(segel_frontend::check(source).is_ok(), "{source}");
+    }
+}
+
+#[test]
+fn affine_availability_follows_branches_and_loop_backedges() {
+    let header = "
+        struct noncopy Node { value: i32 }
+        fn take(node: Node) -> i32 = node.value;
+    ";
+    for source in [
+        "fn main() -> i32 { let n = Node { value: 42 }; if n.value == 42 { return take(n); } else { return take(n); } }",
+        "fn main() -> i32 { let n = Node { value: 42 }; return if n.value == 42 { take(n) } else { take(n) }; }",
+        "fn main() -> i32 { var n = Node { value: 42 }; for i in 0..3 { assert(take(n) == 42); n = Node { value: 42 }; } return take(n); }",
+        "fn main() -> i32 { let n = Node { value: 42 }; if n.value == 0 { return take(n); } return n.value; }",
+    ] {
+        assert_eq!(
+            execute(&format!("{header}{source}")),
+            Ok(Value::Int(Type::I32, 42)),
+            "{source}"
+        );
+    }
+    for source in [
+        "fn f(n: Node, condition: bool) -> i32 { if condition { take(n); } return n.value; }",
+        "fn f(n: Node) -> () { for i in 0..2 { take(n); } }",
+        "fn f(n: Node) -> () { while take(n) == 1 {} }",
+        "fn f(n: Node) -> i32 { let a = [n, n]; return a[0].value; }",
+        "fn f(n: &[Node]) -> i32 { return n[0].value; }",
+        "fn f() -> i32 { var n = Node { value: 1 }; take(n); n.value = 42; return n.value; }",
+        "fn f() -> i32 { var n = Node { value: 1 }; n.value = take(n); return n.value; }",
+    ] {
+        let source = format!("{header}{source}");
+        assert_eq!(check(&source).err().unwrap().code, "S0115", "{source}");
     }
 }
 
