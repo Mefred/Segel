@@ -109,6 +109,11 @@ in the first declared variant, with a recursively zero-initialized payload
 if present. The exclusive view
 tracks elements, while allocation and release use bytes.
 
+An explicit surface initializer elaborates to the start of the successful
+allocation block. It captures a copyable value once and stores it over the
+view using a bounded loop before the user body. Existing ordered checks,
+fuel accounting, and cleanup apply to the elaborated statements.
+
 Core format 18 adds an optional allocation failure block. If the count
 exceeds the byte limit or the allocator cannot acquire storage, only the
 failure block executes, without a view or a cleanup obligation. Failure

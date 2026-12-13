@@ -319,12 +319,17 @@ impl<'s> Constraints<'_, '_, 's> {
                 }
                 StmtKind::Alloc {
                     size,
+                    initializer,
+                    element,
                     view,
                     body,
                     on_failure,
                     ..
                 } => {
                     self.expression(size, Some(Type::Usize))?;
+                    if let Some(initializer) = initializer {
+                        self.expression(initializer, Some(*element))?;
+                    }
                     self.scoped(body, Some(view.0))?;
                     if let Some(on_failure) = on_failure {
                         self.scoped(on_failure, None)?;

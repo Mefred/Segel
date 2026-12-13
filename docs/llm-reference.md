@@ -347,7 +347,9 @@ store traps before evaluating its value. [Byte buffer example](../examples/byte-
 `with core::alloc<T>(count) as buffer { ... }` opens a scoped mutable view
 of zero-initialized integers, booleans, copyable structs, or copyable
 enums. An enum starts in its first variant with a zeroed payload if present
-(`Option<u32>` starts at `.Some(0)`). Omitting
+(`Option<u32>` starts at `.Some(0)`). For an explicit value, use
+`with core::alloc<Option<u32>>(count, .None) as entries { ... }`.
+The initializer runs once after a successful allocation. Omitting
 `<T>` selects `u8`. The count is in elements. The default per-buffer
 limit is 1 MiB, including padding. Reborrow with `&*buffer` or
 `&mut *buffer`. Normal scope exits and `free(buffer)` release it.

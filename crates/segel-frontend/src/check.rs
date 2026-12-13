@@ -1060,6 +1060,7 @@ impl<'f, 's> Body<'f, 's> {
                 }
                 Source::Alloc {
                     size,
+                    initializer,
                     element,
                     view,
                     body,
@@ -1091,13 +1092,23 @@ impl<'f, 's> Body<'f, 's> {
                         element: *element,
                         mutable: true,
                     };
+                    let initializer = initializer
+                        .as_ref()
+                        .map(|value| self.expr(value, Some(*element)).map(|(value, _)| value))
+                        .transpose()?;
                     self.scopes.push(HashMap::new());
                     let slot = self.bind(view.0, LocalType::View(ty), true, view.1)?;
                     self.owned_views.push(slot);
                     let lowered = self.statements(body);
                     self.owned_views.pop();
                     self.scopes.pop();
-                    let (body, falls) = lowered?;
+                    let (mut body, falls) = lowered?;
+                    if let Some(initializer) = initializer {
+                        self.reserve_struct(*element, initializer.span)?;
+                        let value = self.slot(*element);
+                        let index = self.slot(Type::Usize);
+                        body.splice(..0, fill_allocation(slot, value, index, initializer));
+                    }
                     let on_failure = on_failure
                         .as_ref()
                         .map(|body| self.scoped(body))
@@ -2668,6 +2679,49 @@ fn binary(operator: Binary, left: Expr, right: Expr, span: Span) -> Expr {
         },
     }
 }
+
+fn fill_allocation(view: usize, value: usize, index: usize, initializer: Expr) -> [Stmt; 3] {
+    let span = initializer.span;
+    let set = |slot, value| stmt(StmtKind::Set { slot, value }, span);
+    let zero = Expr {
+        span,
+        kind: ExprKind::Const {
+            value: Value::Int(Type::Usize, 0),
+        },
+    };
+    let length = Expr {
+        span,
+        kind: ExprKind::ViewLength { view },
+    };
+    let store = stmt(
+        StmtKind::SetElement {
+            array: ArrayBase::View { slot: view },
+            index: local(index, span),
+            value: local(value, span),
+            update: None,
+            place_span: span,
+        },
+        span,
+    );
+    let step = latch(Loop::For {
+        slot: index,
+        ty: Type::Usize,
+        span,
+    })
+    .unwrap();
+    [
+        set(value, initializer),
+        set(index, zero),
+        stmt(
+            StmtKind::While {
+                condition: Some(binary(Binary::Lt, local(index, span), length, span)),
+                body: vec![store, step],
+            },
+            span,
+        ),
+    ]
+}
+
 fn latch(kind: Loop) -> Option<Stmt> {
     let Loop::For { slot, ty, span } = kind else {
         return None;

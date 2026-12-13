@@ -1,5 +1,13 @@
 # Segel implementation log
 
+## Explicit allocation initializers
+
+`with core::alloc<T>(count, initial)` fills scoped storage with a copyable
+value. The initializer runs once on the successful allocation path.
+The existing checked loop and scope cleanup handle filling and early
+propagation, with no new runtime entry point. The [paired headless controls](benchmarks/application/allocation-initializer-headless.json)
+emitted byte-identical executables.
+
 ## Scoped enum storage
 
 Typed scratch buffers accept copyable enums and copyable structs containing

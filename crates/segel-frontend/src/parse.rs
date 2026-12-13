@@ -178,6 +178,7 @@ pub(crate) enum StmtKind<'s> {
     },
     Alloc {
         size: Expr<'s>,
+        initializer: Option<Expr<'s>>,
         element: Type,
         view: (&'s str, Span),
         body: Vec<Stmt<'s>>,
@@ -1083,6 +1084,7 @@ impl<'s> Parser<'_, 's> {
                 };
                 self.expect("(")?;
                 let size = self.expr(0)?;
+                let initializer = self.take(",").then(|| self.expr(0)).transpose()?;
                 self.expect(")")?;
                 self.expect("as")?;
                 let view = self.ident()?;
@@ -1090,6 +1092,7 @@ impl<'s> Parser<'_, 's> {
                 let on_failure = self.take("else").then(|| self.block()).transpose()?;
                 StmtKind::Alloc {
                     size,
+                    initializer,
                     element,
                     view,
                     body,

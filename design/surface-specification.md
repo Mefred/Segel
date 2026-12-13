@@ -178,6 +178,12 @@ Struct fields start at their zero values. Enums start in their first
 variant with a zero-initialized payload, if present. For example,
 `Option<u32>` starts at `.Some(0)`.
 `with core::alloc(count)` uses `u8`. Length and indices count elements.
+`with core::alloc<T>(count, initial)` copies an explicit initial value into
+each element. The count is evaluated first. After successful allocation,
+`initial` is evaluated exactly once, including when the count is zero, then
+the elements are filled before the body runs. The new view is visible only
+in the body. A failure during initialization follows its original control
+path. An early return from the initializer releases the allocation.
 Allocation checks the total byte size against the configured per-buffer limit
 before entering the block. An optional `else { ... }` handles an allocation
 that exceeds the limit or fails to acquire storage. Without that block,

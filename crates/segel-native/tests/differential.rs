@@ -2640,6 +2640,55 @@ fn scoped_enum_storage_uses_the_first_variant_and_preserves_snapshots() {
 }
 
 #[test]
+fn scoped_allocation_initializer_runs_once_on_success_and_cleans_up_on_failure() {
+    let source = r#"
+        enum Fault { Stop }
+        fn bump(counter: &mut [u32]) -> Option<u32> {
+            counter[0] += 1;
+            return .None;
+        }
+        fn reject() -> Result<u64, Fault> = .Err(.Stop);
+        fn probe() -> Result<(), Fault> {
+            with core::alloc<u64>(8, reject()?) as words { assert(false); }
+            return .Ok(());
+        }
+        pub fn main() -> i32 {
+            var counter: [u32; 1] = [0];
+            with core::alloc<Option<u32>>(3, bump(&mut counter)) as values {
+                assert(values[0] == .None && values[2] == .None);
+                assert(counter[0] == 1);
+            }
+            with core::alloc<Option<u32>>(0, bump(&mut counter)) as empty {
+                assert(empty.len == 0);
+                assert(counter[0] == 2);
+            }
+            with core::alloc<Option<u32>>(100000, bump(&mut counter)) as unused {
+                assert(false);
+            } else {
+                assert(counter[0] == 2);
+            }
+            assert(probe() == .Err(.Stop));
+            with core::alloc<u64>(8, 21) as words {
+                return (words[0] + words[7]) as i32;
+            } else {
+                return -1;
+            }
+        }
+    "#;
+    let module = segel_frontend::check(source)
+        .unwrap()
+        .with_heap_budget(Some(64));
+    let expected = evaluate(
+        module.program(),
+        module.entry().unwrap(),
+        &[],
+        Limits::default(),
+    );
+    assert_eq!(expected, Ok(Value::Int(segel_core::Type::I32, 42)));
+    compare_lowered(source, &module, expected, shared_profiles());
+}
+
+#[test]
 fn recoverable_typed_storage_branches_on_allocation_failure() {
     let source = r#"
         fn attempt(count: usize) -> i32 {

@@ -5,14 +5,16 @@ whole-value affine transfers.
 Transferable owners remain a separate implementation gate.
 
 Reuse the checked slice layout for an allocation of integers, booleans, or
-zero-initializable copyable structs. Its stride includes padding. The
+zero-initializable copyable structs and enums. Its stride includes padding. The
 lowering checks the element count against the byte limit divided by stride,
 then uses the exact byte count for allocation and release. The view retains
 the element count. A scope owns the allocation and loans borrow from that
 owner. The checked IR tracks the allocation through loans and projections
 and requires release at every normal exit. Zero initialization avoids a
 partially initialized state in this profile. The optional failure block
-receives no owner. The verifier distinguishes that edge from success.
+receives no owner. The verifier distinguishes that edge from success. An
+explicit initializer runs once inside the successful scope and uses a
+checked fill loop. This adds no new IR operation or runtime entry point.
 
 Use fixed-size tagged storage for wide copyable variants. Shared native
 adapters use immutable argument snapshots and caller-owned return slots.
