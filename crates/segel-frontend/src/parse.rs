@@ -338,6 +338,7 @@ fn expand_enums(mut enums: Vec<EnumType>, applications: Applications) -> Result<
     enums.resize_with(count, || EnumType {
         name: String::new(),
         variants: Vec::new(),
+        copyable: true,
     });
     for ((name, first, second), index) in applications {
         let pairs = if name == "Option" {
@@ -347,6 +348,7 @@ fn expand_enums(mut enums: Vec<EnumType>, applications: Applications) -> Result<
         };
         enums[index as usize] = EnumType {
             name: name.to_owned(),
+            copyable: true,
             variants: pairs
                 .into_iter()
                 .map(|(name, payload)| EnumVariant {
@@ -653,6 +655,7 @@ impl<'s> Parser<'_, 's> {
         self.definitions.push(EnumType {
             name: name.to_owned(),
             variants,
+            copyable: true,
         });
         Ok(())
     }

@@ -500,28 +500,41 @@ impl Emitter<'_> {
         }
     }
 
-    fn project_wide_variant(&mut self, dest: Value, input: Value, tag: u32) {
+    fn project_wide_variant(
+        &mut self,
+        dest: Value,
+        input: Value,
+        tag: u32,
+        move_site: Option<Span>,
+    ) {
         let ty = self.ty(dest);
         let n = dest.0;
         self.enum_tag(&format!("%actual{n}"), input, "");
         emit!(self, "  %variant_eq{n} = icmp eq i64 %actual{n}, {tag}");
         let at = self.field_address(&format!("%v{}", input.0), ENUM_PAYLOAD_OFFSET);
-        let layout = self.ir.storage_layout(ty);
-        let zero = format!("@__segel_zeros_{}", layout.size);
-        self.intrinsics.insert(format!(
-            "{zero} = private unnamed_addr constant [{} x i8] zeroinitializer, align 8",
-            layout.size
-        ));
-        emit!(
-            self,
-            "  %selected{n} = select i1 %variant_eq{n}, ptr {at}, ptr {zero}"
-        );
-        if self.ir.indirect_layout(ty).is_some() {
-            self.copy_aggregate(ty, &format!("%v{n}"), &format!("%selected{n}"));
-        } else if self.ir.is_inline_enum(ty) {
-            emit!(self, "  %v{n} = load i128, ptr %selected{n}, align 8");
+        let address = if let Some(span) = move_site {
+            self.guard(&format!("%variant_eq{n}"), Trap::AssertionFalse, span);
+            at
         } else {
-            self.load_bits(dest, ty, &format!("%selected{n}"), ByteOrder::Little);
+            let layout = self.ir.storage_layout(ty);
+            let zero = format!("@__segel_zeros_{}", layout.size);
+            self.intrinsics.insert(format!(
+                "{zero} = private unnamed_addr constant [{} x i8] zeroinitializer, align 8",
+                layout.size
+            ));
+            let selected = format!("%selected{n}");
+            emit!(
+                self,
+                "  {selected} = select i1 %variant_eq{n}, ptr {at}, ptr {zero}"
+            );
+            selected
+        };
+        if self.ir.indirect_layout(ty).is_some() {
+            self.copy_aggregate(ty, &format!("%v{n}"), &address);
+        } else if self.ir.is_inline_enum(ty) {
+            emit!(self, "  %v{n} = load i128, ptr {address}, align 8");
+        } else {
+            self.load_bits(dest, ty, &address, ByteOrder::Little);
         }
     }
 
@@ -1009,9 +1022,14 @@ impl Emitter<'_> {
             Inst::EnumTag { dest, input } => {
                 self.enum_tag(&format!("%v{}", dest.0), input, &format!("tag{}", dest.0));
             }
-            Inst::VariantPayload { dest, input, tag } => {
+            Inst::VariantPayload {
+                dest,
+                input,
+                tag,
+                move_site,
+            } => {
                 if !self.ir.is_inline_enum(self.ty(input)) {
-                    self.project_wide_variant(dest, input, tag);
+                    self.project_wide_variant(dest, input, tag, move_site);
                     return;
                 }
                 let label = self.fresh();
@@ -1020,6 +1038,9 @@ impl Emitter<'_> {
                     self,
                     "  %variant_eq{label} = icmp eq i64 %tag{label}, {tag}"
                 );
+                if let Some(span) = move_site {
+                    self.guard(&format!("%variant_eq{label}"), Trap::AssertionFalse, span);
+                }
                 let ty = llvm_type(self.ty(dest));
                 if ty == "i64" {
                     emit!(

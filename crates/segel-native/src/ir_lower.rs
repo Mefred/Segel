@@ -320,9 +320,12 @@ impl Emitter<'_, '_> {
         }
     }
 
-    fn project_wide_variant(&mut self, ty: Type, input: Value, matches: Value) -> Value {
+    fn project_wide_variant(&mut self, ty: Type, input: Value, matches: Option<Value>) -> Value {
         let source = self.field_address(input, ENUM_PAYLOAD_OFFSET);
         if self.ir.indirect_layout(ty).is_some() {
+            let Some(matches) = matches else {
+                return self.snapshot(ty, source);
+            };
             let destination = self.allocate_aggregate(ty);
             let active = self.builder.create_block();
             let inactive = self.builder.create_block();
@@ -345,14 +348,24 @@ impl Emitter<'_, '_> {
                 .builder
                 .ins()
                 .load(types::I64, MemFlagsData::new(), source, 8);
-            let zero = self.builder.ins().iconst(types::I64, 0);
-            let payload = self.builder.ins().select(matches, payload, zero);
-            let tag = self.builder.ins().select(matches, tag, zero);
+            let (payload, tag) = if let Some(matches) = matches {
+                let zero = self.builder.ins().iconst(types::I64, 0);
+                (
+                    self.builder.ins().select(matches, payload, zero),
+                    self.builder.ins().select(matches, tag, zero),
+                )
+            } else {
+                (payload, tag)
+            };
             self.builder.ins().iconcat(payload, tag)
         } else {
             let bits = self.load_bits(ty, source, ByteOrder::Little);
-            let zero = self.builder.ins().iconst(ir_type(ty), 0);
-            self.builder.ins().select(matches, bits, zero)
+            if let Some(matches) = matches {
+                let zero = self.builder.ins().iconst(ir_type(ty), 0);
+                self.builder.ins().select(matches, bits, zero)
+            } else {
+                bits
+            }
         }
     }
 
@@ -823,7 +836,12 @@ impl Emitter<'_, '_> {
             Instruction::EnumTag { dest, input } => {
                 (dest, self.tag(self.ty(input), self.get(input)))
             }
-            Instruction::VariantPayload { dest, input, tag } => {
+            Instruction::VariantPayload {
+                dest,
+                input,
+                tag,
+                move_site,
+            } => {
                 let ty = self.ty(input);
                 let input = self.get(input);
                 if !self.ir.is_inline_enum(ty) {
@@ -832,7 +850,14 @@ impl Emitter<'_, '_> {
                         self.builder
                             .ins()
                             .icmp_imm_u(IntCC::Equal, tag_bits, i64::from(tag));
-                    let value = self.project_wide_variant(self.ty(dest), input, matches);
+                    if let Some(span) = move_site {
+                        self.guard(matches, Trap::AssertionFalse, span);
+                    }
+                    let value = self.project_wide_variant(
+                        self.ty(dest),
+                        input,
+                        move_site.is_none().then_some(matches),
+                    );
                     self.set(dest, value);
                     return;
                 }
@@ -841,8 +866,15 @@ impl Emitter<'_, '_> {
                     .builder
                     .ins()
                     .icmp_imm_u(IntCC::Equal, tag_bits, i64::from(tag));
+                if let Some(span) = move_site {
+                    self.guard(matches, Trap::AssertionFalse, span);
+                }
                 let zero = self.builder.ins().iconst(types::I64, 0);
-                let bits = self.builder.ins().select(matches, payload, zero);
+                let bits = if move_site.is_none() {
+                    self.builder.ins().select(matches, payload, zero)
+                } else {
+                    payload
+                };
                 let result = match ir_type(self.ty(dest)) {
                     types::I128 => self.builder.ins().iconcat(zero, bits),
                     types::I64 => bits,

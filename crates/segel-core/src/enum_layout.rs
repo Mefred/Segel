@@ -13,13 +13,18 @@ pub struct EnumLayoutError {
     pub reason: &'static str,
 }
 
+pub struct EnumLayouts {
+    pub wide: BTreeMap<u32, Layout>,
+    pub affine: Vec<u32>,
+}
+
 /// Small sums keep their payload and discriminant words. A wide sum stores
 /// an eight-byte tag followed by the largest payload, rounded to eight bytes.
-pub fn wide_enum_layouts<'a>(
+pub fn enum_layouts<'a>(
     count: usize,
     enums: impl Fn(u32) -> Option<&'a EnumType>,
     structs: impl Fn(u32) -> Option<&'a StructType>,
-) -> Result<BTreeMap<u32, Layout>, EnumLayoutError> {
+) -> Result<EnumLayouts, EnumLayoutError> {
     let mut resolver = Resolver {
         enums,
         structs,
@@ -27,14 +32,20 @@ pub fn wide_enum_layouts<'a>(
         struct_heights: HashMap::new(),
     };
     let mut wide = BTreeMap::new();
+    let mut affine = Vec::new();
     for id in 0..count as u32 {
-        if (resolver.enums)(id).is_some()
-            && let Some(layout) = resolver.resolve(id, 0)?.wide
-        {
+        if (resolver.enums)(id).is_none() {
+            continue;
+        }
+        let profile = resolver.resolve(id, 0)?;
+        if let Some(layout) = profile.wide {
             wide.insert(id, layout);
         }
+        if profile.affine {
+            affine.push(id);
+        }
     }
-    Ok(wide)
+    Ok(EnumLayouts { wide, affine })
 }
 
 #[derive(Clone, Copy)]
@@ -42,6 +53,7 @@ struct Profile {
     wide: Option<Layout>,
     tag_only: bool,
     height: u8,
+    affine: bool,
 }
 
 #[derive(Clone, Copy)]
@@ -85,6 +97,7 @@ where
         let mut indirect = false;
         let mut size = 0;
         let mut height = 1;
+        let mut affine = false;
         for payload in definition
             .variants
             .iter()
@@ -98,12 +111,14 @@ where
                     let nested = self.struct_height(payload, depth + 1).map_err(error)?;
                     height = height.max(1 + nested);
                     indirect |= structure.packed_size().is_none();
+                    affine |= !structure.copyable;
                     structure.size
                 }
                 Type::Enum(payload) => {
                     let nested = self.resolve(payload, depth + 1)?;
                     height = height.max(1 + nested.height);
                     indirect |= !nested.tag_only;
+                    affine |= nested.affine;
                     nested.wide.map_or(16, |layout| layout.size)
                 }
                 _ => Layout::scalar(payload).size,
@@ -123,6 +138,7 @@ where
             wide,
             tag_only,
             height,
+            affine,
         };
         self.states[id as usize] = State::Done(profile);
         Ok(profile)
@@ -139,9 +155,6 @@ where
                 .ok_or(nesting);
         }
         let structure = (self.structs)(id).ok_or("unknown struct payload type")?;
-        if !structure.copyable {
-            return Err("enum payloads must be copyable");
-        }
         let mut height = 1;
         for field in &structure.fields {
             if let Type::Struct(member) = field.ty {

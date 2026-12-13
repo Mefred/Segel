@@ -801,14 +801,6 @@ fn enum_context_uses_nominal_identity_and_checks_payload_arity() {
         ("enum A { None } fn f() -> A = .None(1);", "S0105"),
         ("enum A { Next(A) } fn f() -> () {}", "S0004"),
         ("enum A { Next(Option<A>) }", "S0004"),
-        (
-            "struct noncopy Owned { id: u64 } enum A { Some(Owned), Empty }",
-            "S0004",
-        ),
-        (
-            "struct noncopy Owned { id: u64 } struct Wrapped { inner: Owned } enum A { Some(Wrapped) }",
-            "S0004",
-        ),
         ("enum A { None, None }", "S0101"),
         ("fn f(xs: &[Option<i32>]) -> () {}", "S0004"),
     ];
@@ -1522,6 +1514,24 @@ fn nested_affine_structs_transfer_as_whole_values() {
         "fn f(i: Item) -> i32 { let p = Pair { first: i, second: i }; return consume(p); }",
         "fn f(p: Pair) -> i32 { let v = consume(p); return p.second.id + v; }",
         "fn f(i: Item, p: Pair) -> i32 { var updated = p; updated.second = i; return i.id; }",
+    ] {
+        let source = format!("{header}{source}");
+        assert_eq!(check(&source).err().unwrap().code, "S0115", "{source}");
+    }
+}
+
+#[test]
+fn affine_enums_cannot_be_duplicated_or_compared() {
+    let header = "
+        struct noncopy Item { id: i32 }
+        enum Event { Payload(Item), Empty }
+        fn take(e: Event) -> i32 = match e { .Payload(i) => i.id, .Empty => 0 };
+    ";
+    for source in [
+        "fn f(e: Event) -> bool = e == .Empty;",
+        "fn f(e: Event) -> i32 = take(e) + take(e);",
+        "fn f(e: Option<Event>) -> i32 { let other = e; return match e { .Some(v) => take(v), .None => 0 }; }",
+        "fn f(i: Item) -> i32 { let e: Event = .Payload(i); return i.id; }",
     ] {
         let source = format!("{header}{source}");
         assert_eq!(check(&source).err().unwrap().code, "S0115", "{source}");

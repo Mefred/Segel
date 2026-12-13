@@ -83,6 +83,25 @@ pub(crate) fn verify(module: &Module, function: &IrFunction) -> Result<(), Verif
                         return Err(error(index, "use of a moved affine value"));
                     }
                 }
+                Inst::EnumTag { input, .. }
+                | Inst::VariantPayload {
+                    input,
+                    move_site: None,
+                    ..
+                } => {
+                    if state.values.contains(&input.0) {
+                        return Err(error(index, "use of a moved affine value"));
+                    }
+                }
+                Inst::VariantPayload {
+                    input,
+                    move_site: Some(_),
+                    ..
+                } => consume(&mut state, input)?,
+                Inst::PackVariant {
+                    payload: Some(payload),
+                    ..
+                } => consume(&mut state, payload)?,
                 Inst::WriteLocal { slot, value } => {
                     consume(&mut state, value)?;
                     state.locals.remove(&slot);

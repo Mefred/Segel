@@ -174,9 +174,10 @@ and use the CPU placement and compiler identified in their raw reports.
   258. Segel used more output tokens. [Task, native checks and raw evidence](benchmarks/application/README.md#complete-graphical-application-screen)
 
 Segel is an experimental compiler. Enums and built-in `Result` and `Option`
-can carry nested enums and copyable structs. Heap storage is scoped. General
-generics, dynamic collections, floating point, concurrency, and user FFI
-remain outside the implemented subset.
+can carry nested enums and structs. Affine payloads move through matches
+and error propagation. Heap storage is scoped, with optional failure
+handling. General generics, dynamic collections, floating point,
+concurrency, and user FFI remain outside the implemented subset.
 Current measurements establish workload-specific trade-offs and leave
 general end-to-end development savings unproven.
 

@@ -1350,6 +1350,111 @@ fn nested_affine_fields_can_be_replaced_without_moving_out_of_the_parent() {
 }
 
 #[test]
+fn affine_enum_payloads_move_through_matching_and_error_propagation() {
+    let source = r#"
+        struct noncopy Key { number: u32 }
+        struct Packet { key: Key, count: u64 }
+        enum Event { Data(Packet), Status(u16), Empty }
+        fn make(number: u32) -> Packet = Packet { key: Key { number: number }, count: 10 };
+        fn fetch(packet: Packet, ok: bool) -> Result<Option<Packet>, Packet> {
+            if ok { return .Ok(.Some(packet)); }
+            return .Err(packet);
+        }
+        fn relay(packet: Packet, ok: bool) -> Result<Packet, Packet> {
+            with core::alloc<u64>(1) as counts {
+                counts[0] = 42;
+                let found = fetch(packet, ok)?;
+                assert(counts[0] == 42);
+                return .Ok(match found { .Some(p) => p, .None => make(0) });
+            }
+        }
+        fn status(event: Event) -> u32 = match event {
+            .Status(0) => 9,
+            .Status(n) => n as u32,
+            .Data(packet) => packet.key.number,
+            .Empty => 0,
+        };
+        fn read_key(key: Option<Key>) -> u32 = match key {
+            .Some(k) => k.number,
+            .None => 0,
+        };
+        pub fn main() -> i32 {
+            assert(read_key(.Some(Key { number: 11 })) == 11);
+            assert(status(.Status(0)) == 9);
+            assert(status(.Data(make(7))) == 7);
+            let received = match relay(make(42), true) {
+                .Ok(value) => value.key.number,
+                .Err(_) => 0,
+            };
+            let rejected = match relay(make(42), false) {
+                .Ok(_) => 0,
+                .Err(value) => value.key.number,
+            };
+            assert(received == rejected);
+            return received as i32;
+        }
+    "#;
+    compare(source);
+    if cfg!(feature = "llvm") {
+        compare_shared(
+            source,
+            vec![BuildOptions {
+                function_backend: [("relay".to_owned(), segel_native::Backend::Llvm)].into(),
+                use_ir_lowering: true,
+                ..BuildOptions::new(Optimization::Speed)
+            }],
+        );
+    }
+}
+
+#[test]
+fn interpreter_checks_an_affine_payloads_active_variant_before_moving() {
+    use segel_native::interpreter::{ExecResult, Interpreter};
+
+    let module = segel_frontend::check(
+        r#"
+        struct noncopy Payload { first: u64, second: u64 }
+        enum Choice { Left(Payload), Right(Payload) }
+        pub fn main() -> i32 {
+            let value: Choice = .Left(Payload { first: 42, second: 1 });
+            return match value {
+                .Left(p) => p.first as i32,
+                .Right(p) => p.second as i32,
+            };
+        }
+    "#,
+    )
+    .unwrap();
+    let entry = module.entry().unwrap();
+    let mut ir = segel_native::lower_to_ir(&module).unwrap();
+    let span = ir.functions[entry]
+        .blocks
+        .iter_mut()
+        .flat_map(|block| &mut block.instructions)
+        .find_map(|inst| match inst {
+            segel_ir::Instruction::VariantPayload {
+                tag,
+                move_site: Some(span),
+                ..
+            } if *tag == 0 => {
+                *tag = 1;
+                Some(*span)
+            }
+            _ => None,
+        })
+        .unwrap();
+    ir.verify().unwrap();
+    let vm = Interpreter::new(ir, 1_000, 16);
+    assert_eq!(
+        vm.call(entry, vec![]),
+        ExecResult::Trap {
+            kind: segel_core::Trap::AssertionFalse,
+            span,
+        }
+    );
+}
+
+#[test]
 fn byte_strings_lower_as_fixed_arrays_including_large_and_odd_sized_values() {
     for size in [0, 1, 7, 8, 15, 16, 31, 32, 33, 39, 64, 129, 4097] {
         let contents = (0..size)

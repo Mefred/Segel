@@ -1117,6 +1117,16 @@ impl Evaluator<'_, '_> {
                     _ => {}
                 }
                 let b = self.expr(right, frame)?;
+                if matches!(operator, Binary::Eq | Binary::Ne)
+                    && let Value::Enum { ty, .. } = &a
+                    && self
+                        .program
+                        .enums
+                        .get(*ty as usize)
+                        .is_some_and(|ty| !ty.copyable)
+                {
+                    return Err(Failure::InvalidCore("equality requires copyable enums").into());
+                }
                 Ok(integer::binary(*operator, &a, &b, span)?)
             }
             ExprKind::Cast {

@@ -47,10 +47,11 @@ Nominal enums:
 enum DecodeError { Truncated, BadTag }
 ```
 
-Variants can carry a scalar, a copyable struct, or another enum.
-For example, `Result<Option<Record>, DecodeError>` works in native code
-when `Record` is copyable. Enum values cannot be stored in struct fields,
-arrays, or slices.
+Variants can carry a scalar, a struct, or another enum. For example,
+`Result<Option<Record>, DecodeError>` works in native code.
+An enum with a non-copyable payload moves as a whole. A matching arm
+or `?` can transfer its active payload. Enum values cannot be stored in
+struct fields, arrays, or slices.
 
 ## 4. Functions
 
@@ -411,4 +412,4 @@ each transfer to two. Set `"stdout_closed":true` inside `host` to simulate
 a closed output. Compare captured bytes using `"expect_stdout":[65,90,255]`.
 The reply reports the output, consumed input, and transfer calls. Each case
 gets a fresh simulation with input and output limits of 4,096 bytes.
-Scoped allocations and copyable enum payloads are supported by the IR interpreter.
+The IR interpreter supports scoped allocations and enum payloads, including affine variants.

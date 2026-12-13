@@ -138,12 +138,20 @@ impl Module {
                 message: "invalid inline struct layout".into(),
             });
         }
-        let computed = segel_core::wide_enum_layouts(
+        let computed = segel_core::enum_layouts(
             self.enums.len(),
             |id| self.enum_type(Type::Enum(id)),
             |id| self.struct_type(Type::Struct(id)),
         );
-        if !computed.is_ok_and(|layouts| layouts == self.wide_enums) {
+        if !computed.is_ok_and(|layouts| {
+            layouts.wide == self.wide_enums
+                && layouts.affine.into_iter().eq(self
+                    .enums
+                    .iter()
+                    .enumerate()
+                    .filter(|(_, ty)| ty.as_ref().is_some_and(|ty| !ty.copyable))
+                    .map(|(id, _)| id as u32))
+        }) {
             return Err(VerifyError {
                 function: None,
                 block: None,
@@ -163,6 +171,7 @@ impl Module {
 
     fn has_affine_types(&self) -> bool {
         self.structs.iter().flatten().any(|ty| !ty.copyable)
+            || self.enums.iter().flatten().any(|ty| !ty.copyable)
     }
 
     /// Validate a function whose stable identity and signature keep all call sites valid.
@@ -596,7 +605,7 @@ impl<'a> Verifier<'a> {
                     | Binary::Shl
                     | Binary::Shr => false,
                     Binary::And | Binary::Or => ty == Scalar(Type::Bool),
-                    Binary::Eq | Binary::Ne if matches!(ty, Scalar(Type::Bool | Type::Enum(_))) => {
+                    Binary::Eq | Binary::Ne if matches!(ty, Scalar(t @ (Type::Bool | Type::Enum(_))) if !self.module.is_affine(t)) => {
                         true
                     }
                     _ => matches!(ty, Scalar(t) if t.width().is_some()),
@@ -746,13 +755,22 @@ impl<'a> Verifier<'a> {
                 self.enum_layout(self.operand(input)?)?;
                 self.expect_type(dest, Scalar(Type::U64))
             }
-            Inst::VariantPayload { dest, input, tag } => {
+            Inst::VariantPayload {
+                dest,
+                input,
+                tag,
+                move_site,
+            } => {
                 let layout = self.enum_layout(self.operand(input)?)?;
                 let ty = layout
                     .variants
                     .get(tag as usize)
                     .and_then(|variant| variant.payload)
                     .ok_or_else(|| self.error("variant has no payload"))?;
+                self.require(
+                    move_site.is_some() == self.module.is_affine(ty),
+                    "payload transfer must match its copyability",
+                )?;
                 self.expect_type(dest, Scalar(ty))
             }
             Inst::Call {

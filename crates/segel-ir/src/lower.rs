@@ -202,6 +202,14 @@ impl<'a> Lower<'a> {
             .is_some_and(|layout| layout.packed_size().is_some())
     }
 
+    fn is_affine(&self, ty: Type) -> bool {
+        match ty {
+            Type::Enum(id) => !self.program.enums[id as usize].copyable,
+            Type::Struct(id) => !self.program.structs[id as usize].copyable,
+            _ => false,
+        }
+    }
+
     fn block(&mut self) -> Block {
         let id = Block(self.blocks.len() as u32);
         self.blocks.push(PendingBlock {
@@ -254,10 +262,7 @@ impl<'a> Lower<'a> {
     fn read_local(&mut self, slot: usize) -> Value {
         let ty = self.locals[slot];
         let dest = self.scalar(ty);
-        let inst = if self
-            .struct_type(ty)
-            .is_some_and(|structure| !structure.copyable)
-        {
+        let inst = if self.is_affine(ty) {
             Inst::MoveLocal { dest, slot }
         } else {
             Inst::ReadLocal { dest, slot }
@@ -700,7 +705,7 @@ impl<'a> Lower<'a> {
                 let input = self.expr(input)?;
                 let slot = self.locals.len();
                 self.locals.push(*result);
-                self.match_arms(input, arms, |lower, body| {
+                self.match_arms(input, arms, span, |lower, body| {
                     let value = lower.expr(body)?;
                     lower.emit(Inst::WriteLocal { slot, value });
                     Ok(())
@@ -743,11 +748,11 @@ impl<'a> Lower<'a> {
                     no: exit,
                 });
                 self.current = Some(exit);
-                let error = self.variant_payload(input, 1);
+                let error = self.variant_payload(input, 1, span);
                 let failure = self.pack_variant(Type::Enum(*return_enum), 1, Some(error));
                 self.return_value(failure);
                 self.current = Some(resume);
-                self.variant_payload(input, 0)
+                self.variant_payload(input, 0, span)
             }
         })
     }
@@ -782,7 +787,7 @@ impl<'a> Lower<'a> {
         self.raw_binary(Binary::Eq, discriminant, tag)
     }
 
-    fn variant_payload(&mut self, input: Value, tag: u32) -> Value {
+    fn variant_payload(&mut self, input: Value, tag: u32, span: Span) -> Value {
         let Type::Enum(id) = self.ty(input) else {
             unreachable!("checked enum projection");
         };
@@ -790,7 +795,12 @@ impl<'a> Lower<'a> {
             .payload
             .expect("checked payload");
         let dest = self.scalar(ty);
-        self.emit(Inst::VariantPayload { dest, input, tag });
+        self.emit(Inst::VariantPayload {
+            dest,
+            input,
+            tag,
+            move_site: self.is_affine(ty).then_some(span),
+        });
         dest
     }
 
@@ -798,6 +808,7 @@ impl<'a> Lower<'a> {
         &mut self,
         input: Value,
         arms: &[MatchArm<T>],
+        span: Span,
         mut lower: impl FnMut(&mut Self, &T) -> Result<()>,
     ) -> Result<()> {
         let input_type = self.ty(input);
@@ -819,7 +830,7 @@ impl<'a> Lower<'a> {
                 self.end(Term::Branch { condition, yes, no });
                 self.current = Some(yes);
                 if let (Some(tag), Some(bits)) = (arm.tag, arm.literal) {
-                    let payload = self.variant_payload(input, tag);
+                    let payload = self.variant_payload(input, tag, span);
                     let expected = self.constant(self.ty(payload), bits);
                     let condition = self.raw_binary(Binary::Eq, payload, expected);
                     let yes = self.block();
@@ -831,7 +842,7 @@ impl<'a> Lower<'a> {
                 None
             };
             if let Some(slot) = arm.bind {
-                let value = self.variant_payload(input, arm.tag.expect("checked binder"));
+                let value = self.variant_payload(input, arm.tag.expect("checked binder"), span);
                 self.emit(Inst::WriteLocal { slot, value });
             }
             lower(self, &arm.body)?;
@@ -1214,7 +1225,7 @@ impl<'a> Lower<'a> {
             }
             StmtKind::Match { input, arms } => {
                 let input = self.expr(input)?;
-                self.match_arms(input, arms, |lower, body| lower.statements(body))?;
+                self.match_arms(input, arms, span, |lower, body| lower.statements(body))?;
             }
         }
         Ok(())

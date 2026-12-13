@@ -1,6 +1,7 @@
 # ADR 016 · Typed storage and owner transfers
 
-**Implemented** — Recoverable scoped typed storage and wide copyable enum values.
+**Implemented** — Recoverable scoped typed storage, wide enum values, and
+whole-value affine transfers.
 Transferable owners remain a separate implementation gate.
 
 Reuse the checked slice layout for an allocation of integers, booleans, or

@@ -132,16 +132,18 @@ moved, or modified through a field. A struct with a non-copyable field is
 itself non-copyable. Field initialization and replacement transfer their
 input values. A nested affine field moves together with its enclosing
 struct. Copyable descendants can be read directly. Moving an affine field
-out individually, storing affine array or slice elements, and carrying
-affine variant payloads require a further ownership profile.
+out individually and storing affine array or slice elements require
+further ownership rules.
 
 An enum value contains a discriminant and at most one active payload.
-Variants can carry scalars, copyable structs, and nested copyable enums,
-including applications of the built-in `Option` and `Result`. Inline storage
-must be finite and may contain up to 32 layers of aggregate types. Taking a
-copy captures the complete active value. Equality compares the discriminant
-and active payload recursively. Matching and propagation transfer the
-active payload under ordinary value and evaluation-order rules.
+Variants can carry scalars, structs, and nested enums, including the
+built-in `Option` and `Result` types. Inline storage must be finite and
+may contain up to 32 layers of aggregate types. Core format 19 records
+whether an enum is copyable. An affine payload makes its enclosing enum
+affine. Constructing the variant consumes that payload. Matching and
+propagation consume an affine scrutinee and transfer the selected payload.
+Equality is available for copyable enums and compares the discriminant
+and active payload recursively.
 
 Small enum values use a discriminant word and a payload word. Shared IR
 represents larger enums using fixed-size storage with an eight-byte
@@ -149,8 +151,8 @@ discriminant, space for the largest payload at byte eight, and zeroed
 unused bytes. Wide arguments reference immutable snapshots. The caller
 provides storage for wide returns. This is an internal ABI and exposes no
 language-level padding or addresses. Native projects requiring this ABI use
-shared IR. Non-copyable payloads, enum struct fields, and enum array and slice
-elements are currently outside the implemented subset.
+shared IR. Enum struct fields and enum array and slice elements are
+currently outside the implemented subset.
 
 In core format 7, `init_bytes` initializes a fixed local `u8` array from a constant byte sequence of the exact declared length. The node has the same storage and access semantics as placing each constant byte in order. The independent evaluator charges fuel for the sequence length. Native lowering may initialize it with constant-width stores or a bounded copy from immutable data.
 

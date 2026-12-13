@@ -1319,10 +1319,23 @@ fn execute(
         Instruction::EnumTag { dest, input } => {
             (dest, variant_tag(module, ty(input), input, frame, memory))
         }
-        Instruction::VariantPayload { dest, input, tag } => {
+        Instruction::VariantPayload {
+            dest,
+            input,
+            tag,
+            move_site,
+        } => {
+            let active = variant_tag(module, ty(input), input, frame, memory) == u64::from(tag);
+            if let Some(span) = move_site
+                && !active
+            {
+                return Err(ExecResult::Trap {
+                    kind: Trap::AssertionFalse,
+                    span,
+                });
+            }
             if module.indirect_layout(ty(input)).is_some() {
                 let source = frame.get(input) as usize + ENUM_PAYLOAD_OFFSET as usize;
-                let active = variant_tag(module, ty(input), input, frame, memory) == u64::from(tag);
                 let dest_ty = ty(dest);
                 let bits = if let Some(record) = module.indirect_layout(dest_ty) {
                     let offset = frame.aggregate_offset(layout, dest);
@@ -1354,11 +1367,7 @@ fn execute(
                 frame.set(dest, bits);
                 return Ok(());
             }
-            let bits = if frame.extra(input) == u64::from(tag) {
-                frame.get(input)
-            } else {
-                0
-            };
+            let bits = if active { frame.get(input) } else { 0 };
             if matches!(ty(dest), Type::Enum(_)) {
                 frame.set_extra(dest, bits);
                 (dest, 0)

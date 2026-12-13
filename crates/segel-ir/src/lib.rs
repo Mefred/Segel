@@ -174,6 +174,8 @@ pub enum Instruction {
         dest: Value,
         input: Value,
         tag: u32,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        move_site: Option<Span>,
     },
     Call {
         dest: Value,
@@ -423,8 +425,13 @@ impl Module {
     }
 
     pub fn is_affine(&self, ty: Type) -> bool {
-        self.struct_type(ty)
-            .is_some_and(|structure| !structure.copyable)
+        match ty {
+            Type::Struct(_) => self
+                .struct_type(ty)
+                .is_some_and(|structure| !structure.copyable),
+            Type::Enum(_) => self.enum_type(ty).is_some_and(|variant| !variant.copyable),
+            _ => false,
+        }
     }
 
     pub fn indirect_struct(&self, ty: Type) -> Option<&StructType> {

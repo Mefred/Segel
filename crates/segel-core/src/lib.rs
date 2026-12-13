@@ -10,9 +10,9 @@ pub use application::{
     ApplicationOp, Audio, Capabilities, Framebuffer, Input as ApplicationInput, MAX_SLEEP_MS,
     Timing, Window, physical_key,
 };
-pub use enum_layout::{ENUM_PAYLOAD_OFFSET, EnumLayoutError, wide_enum_layouts};
+pub use enum_layout::{ENUM_PAYLOAD_OFFSET, EnumLayoutError, enum_layouts};
 
-pub const FORMAT_VERSION: u32 = 18;
+pub const FORMAT_VERSION: u32 = 19;
 
 fn byte_element() -> Type {
     Type::U8
@@ -553,6 +553,16 @@ pub struct EnumVariant {
 pub struct EnumType {
     pub name: String,
     pub variants: Vec<EnumVariant>,
+    #[serde(default = "copyable_enum", skip_serializing_if = "is_copyable_enum")]
+    pub copyable: bool,
+}
+
+fn copyable_enum() -> bool {
+    true
+}
+
+fn is_copyable_enum(copyable: &bool) -> bool {
+    *copyable
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]

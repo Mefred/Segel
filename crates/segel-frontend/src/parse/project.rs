@@ -109,6 +109,7 @@ pub(crate) fn parse_project<'s>(
     if hosted {
         enums.push(EnumType {
             name: "host::IoError".into(),
+            copyable: true,
             variants: IoError::NAMES
                 .into_iter()
                 .map(|name| EnumVariant {

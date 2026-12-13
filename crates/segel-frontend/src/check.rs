@@ -131,14 +131,14 @@ pub(crate) fn check(
 ) -> Result<Module> {
     let parse::File {
         functions: syntax,
-        enums,
+        mut enums,
         mut structs,
         namespaces,
         root,
         constants,
     } = file;
     structs::finish(&mut structs)?;
-    let wide_enums = segel_core::wide_enum_layouts(
+    let enum_layouts = segel_core::enum_layouts(
         enums.len(),
         |id| enums.get(id as usize),
         |id| structs.get(id as usize),
@@ -153,6 +153,10 @@ pub(crate) fn check(
             format!("enum `{name}`: {}", error.reason),
         )
     })?;
+    for id in enum_layouts.affine {
+        enums[id as usize].copyable = false;
+    }
+    let wide_enums = enum_layouts.wide;
     let mut signatures = if namespaces.is_empty() {
         vec![HashMap::with_capacity(syntax.len())]
     } else {
@@ -531,14 +535,16 @@ impl<'f, 's> Body<'f, 's> {
                 "the function may end without returning a value",
             ));
         }
-        let affine = if structs.iter().any(|ty| !ty.copyable) {
-            this.locals
-                .iter()
-                .map(|&ty| matches!(ty, Type::Struct(id) if !structs[id as usize].copyable))
-                .collect()
-        } else {
-            Vec::new()
-        };
+        let affine = this
+            .locals
+            .iter()
+            .rposition(|&ty| this.is_affine(ty))
+            .map_or_else(Vec::new, |last| {
+                this.locals[..=last]
+                    .iter()
+                    .map(|&ty| this.is_affine(ty))
+                    .collect()
+            });
         crate::borrowck::check(&body, &affine)?;
         this.callees.sort_unstable();
         this.callees.dedup();
@@ -588,6 +594,14 @@ impl<'f, 's> Body<'f, 's> {
                 .get(id as usize)
                 .map_or(display(ty), |definition| &definition.name),
             _ => display(ty),
+        }
+    }
+
+    fn is_affine(&self, ty: Type) -> bool {
+        match ty {
+            Type::Enum(id) => !self.enums[id as usize].copyable,
+            Type::Struct(id) => !self.structs[id as usize].copyable,
+            _ => false,
         }
     }
 
@@ -2484,6 +2498,9 @@ impl<'f, 's> Body<'f, 's> {
         } else {
             self.expr(left, hint)?
         };
+        if matches!(op, Binary::Eq | Binary::Ne) && self.is_affine(operand) {
+            return Err(error("S0115", span, "equality requires copyable values"));
+        }
         let ty = inferred_operator_type(op, operand, span)?;
         let (right, _) = if bitwise {
             self.value_at_boundary(right, Some(operand))?

@@ -1,5 +1,16 @@
 # Segel implementation log
 
+## Affine variant payloads
+
+`Option`, `Result`, and nominal enums inherit move-only behavior from
+their payloads. Matching and propagation transfer affine payloads after
+checking the active tag. Differential tests cover both register and
+wide aggregate forms, scoped release during propagation, and mixed
+Cranelift and LLVM calls. The [paired headless comparison](benchmarks/application/affine-enum-headless.json)
+against `b058885` includes the affine field and variant changes. The
+control executables were byte-identical, with build medians of
+8.89 versus 8.84 ms for scalar and 13.23 versus 13.34 ms for stdio.
+
 ## Affine fields in structs
 
 A struct inherits move-only behavior from any affine field. Construction,
