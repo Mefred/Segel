@@ -165,6 +165,28 @@ fn value_conditionals_infer_a_matching_primitive_type_and_only_run_one_arm() {
 }
 
 #[test]
+fn a_final_if_infers_the_return_type_and_accepts_an_else_if_chain() {
+    let source = "
+        fn classify(x: u32) -> u32 {
+            if x == 1 { 128 } else if x == 2 { x + 9 } else { 1 / 0 }
+        }
+        fn main() -> i32 {
+            if classify(1) + classify(2) == 139 { 0 } else { 1 }
+        }
+    ";
+    assert_eq!(execute(source), Ok(Value::Int(Type::I32, 0)));
+    for source in [
+        "fn f(x: bool) -> u32 { if x { 128 } }",
+        "fn f(x: bool) -> u32 { if x { 128 } else { 2 } return 0; }",
+        "fn f(x: bool) -> u32 { if x { let a = 1; a } else { 2 } }",
+    ] {
+        let error = check(source).err().unwrap();
+        assert_eq!(error.code, "S0002");
+        assert!(error.message.contains("final `if` value"));
+    }
+}
+
+#[test]
 fn stable_rejections_cover_names_types_and_flow() {
     let negative = [
         ("fn f() -> bool { return 1; }", "S0102"),

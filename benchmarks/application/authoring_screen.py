@@ -111,6 +111,7 @@ def main():
         parser.add_argument(f"--{name}", type=Path, required=True)
     parser.add_argument("--timeout", type=int, default=90)
     parser.add_argument("--accept-declaration", action="store_true")
+    parser.add_argument("--accept-expression", action="store_true")
     args = parser.parse_args()
     if args.out.exists():
         parser.error("output already exists")
@@ -119,6 +120,7 @@ def main():
     report = {
         "model": provider.MODEL, "reasoning_effort": "low", "timeout_s": args.timeout,
         "accept_declaration": args.accept_declaration,
+        "accept_expression": args.accept_expression,
         "opencode_version": subprocess.check_output([args.opencode, "--version"], text=True).strip(),
         "compiler_sha256": hashlib.sha256(args.segel.read_bytes()).hexdigest(),
         "rust_version": subprocess.check_output([rust / "bin/rustc", "--version"], text=True).strip(),
@@ -133,6 +135,7 @@ def main():
             { if host.held(Action::Pause) { 128 } else { host.held_mask(Group::Controls) } }
         """.strip())["passed"]
     order = ("segel-group", "rust-group", "segel-actions") if args.accept_declaration else (
+        "rust-group", "segel-actions", "segel-group") if args.accept_expression else (
         "segel-actions", "rust-group", "segel-group")
     for lane in order:
         with tempfile.TemporaryDirectory() as directory:
@@ -143,6 +146,11 @@ def main():
             }}}
             session.config_path.write_text(json.dumps(session.config))
             prompt = PROMPT + LANES[lane]
+            if args.accept_expression:
+                prompt = prompt.replace(
+                    "Return only the function body, including braces.",
+                    "Return only the function body in braces or a single return-value expression.",
+                )
             if args.accept_declaration:
                 prompt += " You may alternatively include the exact signature above before the body."
             row = {"lane": lane, "prompt": prompt, "generation": session.generate(prompt, args.timeout, 0)}
@@ -151,6 +159,8 @@ def main():
                 body = re.sub(r"\A```[^\n]*\n|\n```\Z", "", body).strip()
                 if args.accept_declaration:
                     body = body.removeprefix(HEADERS[lane]).lstrip()
+                if args.accept_expression and body and not body.startswith("{"):
+                    body = "{ " + body + " }"
                 started = time.monotonic_ns()
                 if body.startswith("{") and body.endswith("}") and len(body) <= 4096:
                     if lane == "rust-group":

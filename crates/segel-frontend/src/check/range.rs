@@ -269,7 +269,9 @@ impl<'s> Constraints<'_, '_, 's> {
                     };
                     self.expression(value, expected)?;
                 }
-                StmtKind::Return(value) => self.expression(value, Some(self.checker.result))?,
+                StmtKind::Return(value) | StmtKind::Tail(value) => {
+                    self.expression(value, Some(self.checker.result))?;
+                }
                 StmtKind::Assert(value) | StmtKind::Evaluate(value) => {
                     self.expression(value, None)?
                 }

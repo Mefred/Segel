@@ -152,6 +152,7 @@ pub(crate) enum StmtKind<'s> {
         value: Expr<'s>,
     },
     Return(Expr<'s>),
+    Tail(Expr<'s>),
     Assert(Expr<'s>),
     Evaluate(Expr<'s>),
     If(Expr<'s>, Vec<Stmt<'s>>, Vec<Stmt<'s>>),
@@ -197,6 +198,14 @@ pub(crate) struct Pattern<'s> {
 enum Arms<'s> {
     Values(Vec<(Pattern<'s>, Expr<'s>)>),
     Blocks(Vec<(Pattern<'s>, Vec<Stmt<'s>>)>),
+}
+
+fn single_tail(body: Vec<Stmt<'_>>) -> Option<Expr<'_>> {
+    let [statement]: [Stmt<'_>; 1] = body.try_into().ok()?;
+    match statement.kind {
+        StmtKind::Tail(value) => Some(value),
+        _ => None,
+    }
 }
 
 pub(crate) struct Function<'s> {
@@ -874,21 +883,40 @@ impl<'s> Parser<'_, 's> {
         condition
     }
 
-    fn if_statement(&mut self, allow_guard: bool) -> Result<StmtKind<'s>> {
+    fn if_statement(&mut self, allow_guard: bool, return_tail: bool) -> Result<StmtKind<'s>> {
+        let start = self.tokens[self.cursor - 1].span;
         let condition = self.control_condition()?;
         if self.at("{") {
-            let yes = self.block()?;
+            let yes = self.body_block(return_tail)?;
             let no = if self.take("else") {
                 let span = self.current().span;
                 if self.take("if") {
-                    let kind = self.nested(|this| this.if_statement(false))?;
+                    let kind = self.nested(|this| this.if_statement(false, return_tail))?;
                     vec![Stmt { span, kind }]
                 } else {
-                    self.block()?
+                    self.body_block(return_tail)?
                 }
             } else {
                 Vec::new()
             };
+            let has_tail = |body: &[Stmt<'s>]| {
+                body.last()
+                    .is_some_and(|stmt| matches!(stmt.kind, StmtKind::Tail(_)))
+            };
+            if has_tail(&yes) || has_tail(&no) {
+                let error = || {
+                    self.error("a final `if` value requires a single expression in each arm and a final `else`")
+                };
+                if !self.at("}") {
+                    return Err(error());
+                }
+                let yes = single_tail(yes).ok_or_else(error)?;
+                let no = single_tail(no).ok_or_else(error)?;
+                return Ok(StmtKind::Tail(Expr::new(
+                    start,
+                    ExprKind::If(Box::new(condition), Box::new(yes), Box::new(no)),
+                )?));
+            }
             return Ok(StmtKind::If(condition, yes, no));
         }
         if !allow_guard {
@@ -928,7 +956,7 @@ impl<'s> Parser<'_, 's> {
 
     fn finish_expression(&mut self, value: Expr<'s>, return_tail: bool) -> Result<StmtKind<'s>> {
         if return_tail && self.at("}") {
-            return Ok(StmtKind::Return(value));
+            return Ok(StmtKind::Tail(value));
         }
         self.expect(";")?;
         Ok(StmtKind::Evaluate(value))
@@ -979,7 +1007,7 @@ impl<'s> Parser<'_, 's> {
             self.expect(";")?;
             StmtKind::Assert(condition)
         } else if self.take("if") {
-            self.if_statement(true)?
+            self.if_statement(true, return_tail)?
         } else if self.take("match") {
             let scrutinee = self.control_condition()?;
             match self.match_arms()? {

@@ -39,7 +39,7 @@ associated each with a bit. The current program names one ordered group in
 the manifest and reads it through `host::held_mask(.keypad)`. Both produce
 the same bits on the independently validated demo.
 
-Two exploratory GLM-5.3-Flash blocks used the free NVIDIA route through
+Three exploratory GLM-5.3-Flash blocks used the free NVIDIA route through
 OpenCode 2.5.1, low reasoning effort, a 75-second request limit, and one
 request per lane. The model generated a function body that summarizes
 six actions with a pause override. Each accepted body was checked against
@@ -55,14 +55,31 @@ restricted provider tools.
 | Body or declaration | Segel per-action | Yes | 251 | 148 | 681 | 11.84 s |
 | Body or declaration | Segel ordered group | Parse | 269 | 47 | 0 | 2.02 s |
 | Body or declaration | Rust ordered group | Envelope | 272 | 32 | 16 | 1.82 s |
+| Body, declaration, or expression | Segel per-action | Type | 256 | 118 | 7 | 4.27 s |
+| Body, declaration, or expression | Segel ordered group | Yes | 274 | 48 | 0 | 2.87 s |
+| Body, declaration, or expression | Rust ordered group | Yes | 277 | 33 | 4 | 2.27 s |
 
 The first grouped Segel response used 78% fewer output tokens than the
 per-action response. It took longer to arrive. In the second block,
 the grouped Segel draft used a bare final conditional with expression
 branches. Rust supplied a declaration in the body-only block and a bare
-expression in the declaration-compatible block. The samples establish the
-observed behavior of these prompts and formats. A full application-level
-comparison with Rust remains open.
+expression in the declaration-compatible block. The compiler now accepts
+an exhaustive final conditional with a single expression in each arm.
+Replaying the unchanged grouped Segel draft passed all 128 cases.
+Both original Rust answers also passed on replay after accepting their
+declaration or expression as a body.
+
+The third block used the updated Segel compiler and allowed bare
+expressions in both languages. The per-action Segel response tried to
+cast a Boolean to an integer and failed type checking. Both grouped
+drafts passed. Their local validation took 8.0 ms for Segel's interpreter
+and 60.6 ms for the sandboxed Rust build and executable. The Rust request
+finished sooner and used fewer input-plus-output tokens in this block.
+The blocks changed response transport and, in the third block, the
+compiler. The development-cost gap and application-level comparison
+remain open.
 
 [Body-only trace](input-authoring.json) ·
-[Declaration-compatible trace](input-authoring-declaration.json)
+[Declaration-compatible trace](input-authoring-declaration.json) ·
+[Exact response replays](input-authoring-replay.json) ·
+[Expression-compatible trace](input-authoring-tail.json)

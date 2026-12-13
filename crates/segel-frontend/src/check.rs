@@ -804,7 +804,7 @@ impl<'f, 's> Body<'f, 's> {
                         ));
                     }
                 },
-                Source::Return(value) => {
+                Source::Return(value) | Source::Tail(value) => {
                     let (value, _) = self.value_at_boundary(value, Some(self.result))?;
                     self.consume_local(&value);
                     falls_through = false;

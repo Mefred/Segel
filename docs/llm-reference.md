@@ -101,6 +101,7 @@ in the function body.
 if cond { ... } else { ... }
 if cond { ... } else if other { ... } // chained braced branches
 let n = if x < 0 { 0 } else { x };  // one primitive expression per arm
+fn magnitude(x: i32) -> i32 { if x < 0 { -x } else { x } } // final conditional value
 if cond return value;       // single-transfer guard without else
 if cond break;
 if cond continue;

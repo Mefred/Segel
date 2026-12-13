@@ -262,6 +262,7 @@ fn function_tail_expressions_use_the_regular_checked_return_path() {
         "#,
     );
     compare("fn main() -> i32 ensures(result < 0) { core::max(1, 2) }");
+    compare("fn main() -> i32 ensures(result == 42) { if false { 1 / 0 } else { 42 } }");
     let invalid = "fn main() -> i32 { if true { 3 } return 0; }";
     assert_eq!(segel_frontend::check(invalid).err().unwrap().code, "S0002");
 }

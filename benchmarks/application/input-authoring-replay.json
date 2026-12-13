@@ -1,0 +1,33 @@
+{
+  "baseline_compiler": "b43cb17aeb3ba3278413b3b41e1b26b67aa3a6348077a8dd5f03ac69af346e47",
+  "candidate_compiler": "909b24258c231cc0428468184de37e8074a3ac5abe3e7154c6fff35f4c5dc433",
+  "results": [
+    {
+      "source": "input-authoring.json",
+      "lane": "rust-group",
+      "change": "Accept the fixed declaration or wrap the returned expression without changing it.",
+      "validated": true
+    },
+    {
+      "source": "input-authoring-declaration.json",
+      "lane": "rust-group",
+      "change": "Accept the fixed declaration or wrap the returned expression without changing it.",
+      "validated": true
+    },
+    {
+      "source": "input-authoring-declaration.json",
+      "lane": "segel-group",
+      "change": "Use the published declaration-compatible transport with the unchanged response.",
+      "baseline": {
+        "passed": false,
+        "stdout": "",
+        "stderr": "/tmp/tmpbxn0fwi6/screen.sg:4:5: [S0002] expected `;`\n"
+      },
+      "candidate": {
+        "passed": true,
+        "stdout": "{\"failure\":null,\"passed\":true,\"tested\":128}\n",
+        "stderr": ""
+      }
+    }
+  ]
+}
