@@ -252,10 +252,14 @@ partial-transfer behavior as `write_all`.
 
 `decode(bytes, offset)` reads one Unicode scalar value and returns its
 numeric value and the byte offset of the next scalar. `count(bytes)`
-validates the whole slice and counts scalar values. No allocation or text
-normalization is performed. The error variants distinguish an end offset,
+validates the whole slice and counts scalar values. Both functions borrow
+the input and use fixed-size local storage. Their error variants distinguish an end offset,
 an out-of-range offset, invalid UTF-8, and an incomplete final sequence.
 [UTF-8 module](../stdlib/utf8.sg) · [RFC 3629 byte grammar](https://www.rfc-editor.org/rfc/rfc3629.html#section-4)
+
+`complete_prefix(bytes)` returns `byte_len` and `scalars` for the
+validated prefix. An incomplete final scalar remains in the unconsumed
+suffix. Malformed sequences return `.Err(.Invalid)`.
 
 The stdin validator carries up to three trailing bytes between reads in a
 1,024-byte window. It exits with status 0 for valid input, 1 for malformed

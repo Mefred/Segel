@@ -6,6 +6,11 @@ pub struct Scalar {
     next: usize,
 }
 
+pub struct Prefix {
+    byte_len: usize,
+    scalars: usize,
+}
+
 pub fn decode(bytes: &[u8], offset: usize) -> Result<Scalar, Error> {
     if offset == bytes.len { return .Err(.End); }
     if offset > bytes.len { return .Err(.OffsetOutOfRange); }
@@ -34,13 +39,34 @@ pub fn decode(bytes: &[u8], offset: usize) -> Result<Scalar, Error> {
     return .Ok(Scalar { value: value, next: offset + width });
 }
 
-pub fn count(bytes: &[u8]) -> Result<usize, Error> {
+// Validate complete scalars and leave an incomplete final scalar unconsumed.
+pub fn complete_prefix(bytes: &[u8]) -> Result<Prefix, Error> {
     var offset: usize = 0;
-    var total: usize = 0;
+    while bytes.len - offset >= 8 {
+        let word = core::load_le::<u64>(bytes, offset);
+        if (word & 0x8080808080808080) != 0 { break; }
+        offset += 8;
+    }
+    var total = offset;
     while offset < bytes.len {
-        let scalar = decode(bytes, offset)?;
-        offset = scalar.next;
+        if bytes[offset] < 0x80 {
+            offset += 1;
+        } else {
+            match decode(bytes, offset) {
+                .Ok(scalar) => { offset = scalar.next; },
+                .Err(error) => {
+                    if error == .Incomplete { break; }
+                    return .Err(error);
+                },
+            }
+        }
         total += 1;
     }
-    return .Ok(total);
+    return .Ok(Prefix { byte_len: offset, scalars: total });
+}
+
+pub fn count(bytes: &[u8]) -> Result<usize, Error> {
+    let prefix = complete_prefix(bytes)?;
+    if prefix.byte_len < bytes.len { return .Err(.Incomplete); }
+    return .Ok(prefix.scalars);
 }

@@ -1,4 +1,4 @@
-use utf8::decode;
+use utf8::complete_prefix;
 
 pub fn main(input: &mut host::Reader) -> i32 effects(io) {
     var window: [u8; 1024] = [0; 1024];
@@ -14,14 +14,9 @@ pub fn main(input: &mut host::Reader) -> i32 effects(io) {
         }
         let end = trailing + received;
         var at: usize = 0;
-        while at < end {
-            match decode(&window[0..end], at) {
-                .Ok(scalar) => { at = scalar.next; },
-                .Err(error) => {
-                    if error == .Incomplete { break; }
-                    return 1;
-                },
-            }
+        match complete_prefix(&window[0..end]) {
+            .Ok(prefix) => { at = prefix.byte_len; },
+            .Err(_) => { return 1; },
         }
         if received == 0 {
             if at == end { return 0; }

@@ -1,5 +1,14 @@
 # Segel implementation log
 
+## UTF-8 prefix scanning
+
+`complete_prefix` validates a stream window and reports the consumed
+bytes and scalar count. It preserves incomplete suffixes for the caller.
+The [paired native comparison](benchmarks/streams/README.md#streaming-utf-8-validation)
+measured shared Cranelift medians of 1.69 ms for ASCII and 11.84 ms for
+mixed text, down from 17.92 and 19.82 ms. The Rust control remained
+faster at 1.01 and 3.10 ms.
+
 ## UTF-8 text processing
 
 The [UTF-8 library](stdlib/utf8.sg) decodes scalar values and counts

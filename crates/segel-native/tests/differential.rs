@@ -1625,6 +1625,8 @@ fn utf8_library_matches_rust_scalar_decoding_and_malformed_input() {
                     text.chars().count()
                 )
                 .unwrap();
+                writeln!(source, "assert(complete_prefix(&bytes) == .Ok(Prefix {{ byte_len: {}, scalars: {} }}));",
+                    bytes.len(), text.chars().count()).unwrap();
                 for (index, scalar) in text.char_indices() {
                     let next = index + scalar.len_utf8();
                     let value = scalar as u32;
@@ -1644,6 +1646,16 @@ fn utf8_library_matches_rust_scalar_decoding_and_malformed_input() {
                     error.valid_up_to()
                 )
                 .unwrap();
+                if error.error_len().is_none() {
+                    let valid = error.valid_up_to();
+                    let count = std::str::from_utf8(&bytes[..valid])
+                        .unwrap()
+                        .chars()
+                        .count();
+                    writeln!(source, "assert(complete_prefix(&bytes) == .Ok(Prefix {{ byte_len: {valid}, scalars: {count} }}));").unwrap();
+                } else {
+                    source.push_str("assert(complete_prefix(&bytes) == .Err(.Invalid));");
+                }
             }
         }
         source.push_str("assert(decode(&bytes, bytes.len) == .Err(.End));");

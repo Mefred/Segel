@@ -48,3 +48,39 @@ Use `--project` to select the primary Segel project and add
 blocks. The four-form comparison combines a conditional or unconditional
 store with subtraction or XOR of 32 for lowercase bytes. The exact commands
 and compiler digests are in the report. [Hosted editing experiments](authoring/README.md)
+
+## Streaming UTF-8 validation
+
+The UTF-8 validator checks complete scalar values across read boundaries
+with a 1,024-byte window. The baseline calls `decode` for each scalar.
+The updated version calls `complete_prefix` once per window and checks
+eight ASCII bytes at a time in its initial run. The Rust control uses
+`std::str::from_utf8` and a locked stdin reader with the same application
+window. The controls passed valid, malformed, and incomplete input before
+timing.
+
+| Validator | ASCII median | Mixed UTF-8 median |
+| --- | ---: | ---: |
+| Segel baseline, shared Cranelift | 17.92 ms | 19.82 ms |
+| Segel prefix scan, shared Cranelift | 1.69 ms | 11.84 ms |
+| Segel baseline, LLVM | 2.22 ms | 3.94 ms |
+| Segel prefix scan, LLVM | 1.56 ms | 3.96 ms |
+| Rust standard library | 1.01 ms | 3.10 ms |
+
+The two inputs contained 4.65 MB of ASCII and 4.42 MB of mixed text.
+The runner pinned CPU 0, discarded one warm-up, and shuffled all five
+lanes in 16 paired blocks. The byte-at-a-time prefix pilot helped mixed
+Cranelift more than the selected word scan in separate runs. The word
+scan improved the ASCII route and recovered the initial LLVM regression.
+Rust had the lowest medians on both inputs.
+
+```sh
+git worktree add --detach /tmp/segel-utf8-before 601338c
+python3 benchmarks/streams/utf8.py --segel target/release/segel \
+  --baseline /tmp/segel-utf8-before/stdlib/utf8-check.sgproject \
+  --samples 16 --cpu 0 --output /tmp/segel-utf8.json
+```
+
+The byte-loop form uses the same prefix implementation with the initial
+word loop removed and `total` initialized to zero.
+[Final paired samples](utf8-prefix-results.json) · [Byte-loop pilot](utf8-prefix-byte-loop.json)
