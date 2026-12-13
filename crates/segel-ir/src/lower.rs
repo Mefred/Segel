@@ -895,6 +895,16 @@ impl<'a> Lower<'a> {
             }
             _ => {
                 let mut value = self.expr(base)?;
+                let ty = self.ty(value);
+                if self
+                    .struct_type(ty)
+                    .is_some_and(|structure| !structure.copyable)
+                {
+                    let slot = self.locals.len();
+                    self.locals.push(ty);
+                    self.emit(Inst::WriteLocal { slot, value });
+                    return Ok(self.read_field(StructBase::Local(slot), ty, path));
+                }
                 for field in path {
                     value = self.extract_field(value, field);
                 }

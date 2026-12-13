@@ -1312,6 +1312,44 @@ fn noncopy_struct_moves_and_use_after_move_match_model() {
 }
 
 #[test]
+fn nested_affine_fields_can_be_replaced_without_moving_out_of_the_parent() {
+    let source = r#"
+        struct noncopy Item { code: u32 }
+        struct Pair { first: Item, second: Item }
+        struct Entry { marker: u8, pair: Pair, serial: u64 }
+        fn new(code: u32) -> Entry = Entry {
+            marker: 9,
+            pair: Pair { first: Item { code: code }, second: Item { code: 0 } },
+            serial: 41
+        };
+        fn relay(entry: Entry) -> Entry = entry;
+        fn consume(entry: Entry) -> u32 {
+            return entry.pair.first.code + entry.pair.second.code;
+        }
+        pub fn main() -> i32 {
+            var entry = new(11);
+            let item = Item { code: 31 };
+            entry.pair.second = item;
+            assert(entry.serial == 41 && entry.marker == 9);
+            assert(new(4).pair.first.code == 4);
+            let updated = relay(entry);
+            return consume(updated) as i32;
+        }
+    "#;
+    compare(source);
+    if cfg!(feature = "llvm") {
+        compare_shared(
+            source,
+            vec![BuildOptions {
+                function_backend: [("relay".to_owned(), segel_native::Backend::Llvm)].into(),
+                use_ir_lowering: true,
+                ..BuildOptions::new(Optimization::Speed)
+            }],
+        );
+    }
+}
+
+#[test]
 fn byte_strings_lower_as_fixed_arrays_including_large_and_odd_sized_values() {
     for size in [0, 1, 7, 8, 15, 16, 31, 32, 33, 39, 64, 129, 4097] {
         let contents = (0..size)

@@ -1,5 +1,15 @@
 # Segel implementation log
 
+## Affine fields in structs
+
+A struct inherits move-only behavior from any affine field. Construction,
+field replacement, and whole-value transfers preserve that behavior in
+shared IR. Copyable descendants can be projected through a local or
+temporary. The compiler rejects extracting an affine field by itself.
+The mixed-backend test transfers a padded nested struct across both call
+directions. The [paired control](benchmarks/application/nested-affine-headless.json)
+against `b058885` emitted byte-identical headless executables.
+
 ## Verified affine transfers
 
 Shared IR represents a consuming local read explicitly. The verifier

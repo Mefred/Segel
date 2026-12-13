@@ -70,7 +70,7 @@ The protocol emits `struct`, `structs`, `declare_struct`, and `inspect_struct`. 
 
 A `struct` expression has a `struct` name and ordered `fields` with `name` and expression `value`. A `field` expression selects a named member from its `value`. Clients can also fill existing struct or field holes with ordinary expressions such as `Pair { count: 8 }` or `read().count`. The same checker validates nominal identity, initialization and projections. A let binding may set `mutable: true`. An `assign` body takes `target`, `value` and `next`, and checks the target for writability. Hole context can include `expected_struct` and the visible mutable bindings in `hole.writable`.
 
-The probe protocol accepts explicit struct values shaped as `{"kind":"struct","value":{"ty":0,"fields":[{"kind":"int","value":["u32",8]}]}}`. Field values are in declaration order. Boundary probes over struct parameters require caller-supplied cases rather than generating an aggregate test input automatically. [Struct semantics](surface-specification.md#copyable-structs).
+The probe protocol accepts explicit struct values shaped as `{"kind":"struct","value":{"ty":0,"fields":[{"kind":"int","value":["u32",8]}]}}`. Field values are in declaration order. Boundary probes over struct parameters require caller-supplied cases rather than generating an aggregate test input automatically. [Struct semantics](surface-specification.md#structs).
 
 ### Byte buffers and word access
 

@@ -74,15 +74,12 @@ fn layout_struct(
     for index in 0..structs[id].fields.len() {
         let field = structs[id].fields[index].ty;
         let member = match field {
-            Type::Struct(id) => {
-                let member = layout_struct(id as usize, structs, active, heights, depth + 1)?;
-                if !structs[id as usize].copyable {
-                    return Err(error(
-                        "non-copyable struct fields require partial move tracking",
-                    ));
-                }
-                height = height.max(1 + heights[id as usize]);
-                member
+            Type::Struct(member) => {
+                let member = member as usize;
+                let layout = layout_struct(member, structs, active, heights, depth + 1)?;
+                structs[id].copyable &= structs[member].copyable;
+                height = height.max(1 + heights[member]);
+                layout
             }
             Type::Enum(_) => {
                 return Err(error(

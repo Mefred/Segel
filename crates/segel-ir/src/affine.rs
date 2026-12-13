@@ -60,13 +60,22 @@ pub(crate) fn verify(module: &Module, function: &IrFunction) -> Result<(), Verif
                 Inst::ReadField {
                     base: StructBase::Local(slot),
                     ..
-                }
-                | Inst::WriteField {
-                    base: StructBase::Local(slot),
-                    ..
                 } => {
                     if state.locals.contains(&slot) {
                         return Err(error(index, "use of a moved affine local"));
+                    }
+                }
+                Inst::WriteField { base, value, .. } => {
+                    if let StructBase::Local(slot) = base
+                        && state.locals.contains(&slot)
+                    {
+                        return Err(error(index, "use of a moved affine local"));
+                    }
+                    consume(&mut state, value)?;
+                }
+                Inst::PackStruct { ref fields, .. } => {
+                    for &field in fields {
+                        consume(&mut state, field)?;
                     }
                 }
                 Inst::ExtractField { base, .. } => {

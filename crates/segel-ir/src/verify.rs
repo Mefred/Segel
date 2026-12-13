@@ -63,7 +63,7 @@ fn valid_struct_layouts(module: &Module) -> bool {
                 return None;
             }
             if let Type::Struct(member) = field.ty {
-                if !module.struct_type(field.ty)?.copyable {
+                if structure.copyable && !module.struct_type(field.ty)?.copyable {
                     return None;
                 }
                 height =
@@ -691,6 +691,10 @@ impl<'a> Verifier<'a> {
                     .fields
                     .get(field)
                     .ok_or_else(|| self.error("unknown struct field"))?;
+                self.require(
+                    !self.module.is_affine(field.ty),
+                    "partial move of an affine field",
+                )?;
                 self.expect_type(dest, Scalar(field.ty))
             }
             Inst::ReplaceField {
@@ -713,7 +717,14 @@ impl<'a> Verifier<'a> {
                 dest,
                 base,
                 ref path,
-            } => self.expect_type(dest, self.field_type(base, path, false)?),
+            } => {
+                let ty = self.field_type(base, path, false)?;
+                self.require(
+                    matches!(ty, Scalar(ty) if !self.module.is_affine(ty)),
+                    "partial move of an affine field",
+                )?;
+                self.expect_type(dest, ty)
+            }
             Inst::WriteField {
                 base,
                 ref path,
@@ -1196,6 +1207,30 @@ mod tests {
         assert_eq!(
             moved_return.verify().unwrap_err().message,
             "return of a moved affine value"
+        );
+    }
+
+    #[test]
+    fn rejects_duplicate_transfers_into_nested_affine_fields() {
+        let mut module = lowered(
+            "
+            struct noncopy Item { id: i32 }
+            struct Pair { first: Item, second: Item }
+            fn pair(first: Item) -> Pair = Pair { first: first, second: Item { id: 7 } };
+        ",
+        );
+        let fields = module.functions[0].blocks[0]
+            .instructions
+            .iter_mut()
+            .find_map(|inst| match inst {
+                Inst::PackStruct { fields, .. } if fields.len() == 2 => Some(fields),
+                _ => None,
+            })
+            .unwrap();
+        fields[1] = fields[0];
+        assert_eq!(
+            module.verify().unwrap_err().message,
+            "use of a moved affine value"
         );
     }
 

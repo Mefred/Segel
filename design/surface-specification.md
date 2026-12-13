@@ -128,11 +128,24 @@ General reduction or bulk-expression syntax, lazy iterator protocols, custom ope
 
 `core::rotate_left(word, count)` and `core::rotate_right(word, count)` rotate the bit pattern by the `usize` count modulo the word width, including for signed input. `core::pop_count(word)` returns the number of set bits in the input integer type. `core::saturating_add(a, b)` and `core::saturating_sub(a, b)` clamp the exact mathematical result to the shared operand type. Ordinary arithmetic, wrapping operations, shifts, and casts retain their existing policies.
 
-### Copyable structs
+### Structs
 
 Declare a finite nominal product with `struct Counter { amount: u32, seen: bool }`. A literal such as `Counter { seen: false, amount: 0 }` initializes exactly one value for each declared field. Evaluation follows the written order. Field reads use `value.field`. Assignment can project through a mutable local, a fixed array or exclusive slice element, or a mutable iteration item written as `(*item).field`. An indexed destination is evaluated and bounds-checked before its right-hand side. Compound field assignments read the old field before evaluating the right-hand side.
 
-This profile supports primitives and nested structs as fields, by-value parameters and returns, fixed arrays of structs, and shared or exclusive slice parameters over struct elements. Structs copy at value boundaries. Reading a struct from an array snapshots it before a later operand can mutate the array. Loans still cover their array or view root. Native layout uses declaration order, natural field alignment and trailing padding for array stride. Padding is inaccessible through the language and copies touch only initialized fields. The internal calling convention passes immutable struct storage and writes returns to caller storage. It has no external ABI commitment.
+This profile supports primitives and nested structs as fields and by-value
+struct parameters and returns. Structs copy at value boundaries by default.
+`struct noncopy` declares an affine type. A struct containing an affine
+field is also affine. Construction and replacement consume affine field
+values. The surrounding struct can move as a whole, and copyable descendants
+remain accessible through projections.
+
+Fixed arrays and shared or exclusive slices accept copyable struct
+elements. Reading a struct from an array snapshots it before a later
+operand can mutate the array. Loans cover their array or view root. Native
+layout uses declaration order, natural field alignment, and trailing padding
+for array stride. Padding is inaccessible through the language. The internal
+calling convention passes immutable struct storage and writes wide returns
+to caller storage.
 
 A struct must have finite inline layout. The compiler limits struct nesting to 32 levels, fields to 64 per declaration, and inline storage to 512 bytes per struct. Frontend storage accounting charges struct locals and temporaries together with fixed arrays against the existing fixed-storage budget. A copyable struct can be an enum payload, including a padded or nested struct. [Storage and ownership rules](language-specification.md#4-storage-references-and-ownership)
 

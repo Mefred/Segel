@@ -128,8 +128,12 @@ local is consumed when used by value. Reading a copyable field leaves the
 local available. Whole-local assignment can reinitialize a moved local.
 The compiler checks availability at branch joins and loop backedges.
 A local must be live on every incoming normal path before it can be read,
-moved, or modified through a field. Non-copyable fields, array and slice
-elements, and variant payloads require a separate partial-move profile.
+moved, or modified through a field. A struct with a non-copyable field is
+itself non-copyable. Field initialization and replacement transfer their
+input values. A nested affine field moves together with its enclosing
+struct. Copyable descendants can be read directly. Moving an affine field
+out individually, storing affine array or slice elements, and carrying
+affine variant payloads require a further ownership profile.
 
 An enum value contains a discriminant and at most one active payload.
 Variants can carry scalars, copyable structs, and nested copyable enums,

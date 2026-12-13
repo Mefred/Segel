@@ -297,6 +297,12 @@ fn add(row: Counter, amount: u32) -> Counter {
 
 Provide every field once. Initializers run in written order. Copyable structs can contain nested structs, be passed by value and form array or slice element types. A projected write needs mutable storage. `data[index].amount` checks the index under the same rules as other array accesses.
 
+Use `struct noncopy` for a value that must move at assignment, call, or
+return. A struct inherits this behavior from any non-copyable field.
+Read a copyable descendant such as `entry.handle.id`, or move the whole
+entry to transfer the handle. Taking the affine field out on its own is
+currently unsupported.
+
 ### Local projects
 
 For a multi-module program, create a `.sgproject` JSON manifest with format 1, a root module name, and module entries with logical names and relative `.sg` paths. Put `use decoder::decode;` before declarations and mark the function in the defining module `pub`. Import a public struct or enum by its name in the same way. Use `segel check`, `eval` or `build` on the manifest. [Packet project](../examples/packet-project/project.sgproject).

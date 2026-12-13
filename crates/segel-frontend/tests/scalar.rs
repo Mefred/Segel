@@ -807,7 +807,7 @@ fn enum_context_uses_nominal_identity_and_checks_payload_arity() {
         ),
         (
             "struct noncopy Owned { id: u64 } struct Wrapped { inner: Owned } enum A { Some(Wrapped) }",
-            "S0125",
+            "S0004",
         ),
         ("enum A { None, None }", "S0101"),
         ("fn f(xs: &[Option<i32>]) -> () {}", "S0004"),
@@ -1504,6 +1504,24 @@ fn affine_availability_follows_branches_and_loop_backedges() {
         "fn f(n: &[Node]) -> i32 { return n[0].value; }",
         "fn f() -> i32 { var n = Node { value: 1 }; take(n); n.value = 42; return n.value; }",
         "fn f() -> i32 { var n = Node { value: 1 }; n.value = take(n); return n.value; }",
+    ] {
+        let source = format!("{header}{source}");
+        assert_eq!(check(&source).err().unwrap().code, "S0115", "{source}");
+    }
+}
+
+#[test]
+fn nested_affine_structs_transfer_as_whole_values() {
+    let header = "
+        struct noncopy Item { id: i32 }
+        struct Pair { first: Item, second: Item }
+        fn consume(p: Pair) -> i32 = p.first.id + p.second.id;
+    ";
+    for source in [
+        "fn f(p: Pair) -> Item = p.first;",
+        "fn f(i: Item) -> i32 { let p = Pair { first: i, second: i }; return consume(p); }",
+        "fn f(p: Pair) -> i32 { let v = consume(p); return p.second.id + v; }",
+        "fn f(i: Item, p: Pair) -> i32 { var updated = p; updated.second = i; return i.id; }",
     ] {
         let source = format!("{header}{source}");
         assert_eq!(check(&source).err().unwrap().code, "S0115", "{source}");

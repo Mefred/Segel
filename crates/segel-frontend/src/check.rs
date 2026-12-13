@@ -1518,7 +1518,7 @@ impl<'f, 's> Body<'f, 's> {
     }
 
     fn expr(&mut self, source: &parse::Expr<'s>, expected: Option<Type>) -> Result<(Expr, Type)> {
-        self.expression(source, expected, false)
+        self.expression(source, expected, false, false)
     }
 
     fn value_at_boundary(
@@ -1526,7 +1526,7 @@ impl<'f, 's> Body<'f, 's> {
         source: &parse::Expr<'s>,
         expected: Option<Type>,
     ) -> Result<(Expr, Type)> {
-        self.expression(source, expected, true)
+        self.expression(source, expected, true, false)
     }
 
     fn expression(
@@ -1534,6 +1534,7 @@ impl<'f, 's> Body<'f, 's> {
         source: &parse::Expr<'s>,
         expected: Option<Type>,
         widen: bool,
+        projecting: bool,
     ) -> Result<(Expr, Type)> {
         use parse::ExprKind as Ast;
         let span = source.span;
@@ -1893,8 +1894,17 @@ impl<'f, 's> Body<'f, 's> {
                 {
                     self.array_length(name, span)?
                 } else {
-                    let (base, ty) = self.expr(base, None)?;
+                    let (base, ty) = self.expression(base, None, false, true)?;
                     let (field, ty) = self.field(ty, field, span)?;
+                    if !projecting
+                        && matches!(ty, Type::Struct(id) if !self.structs[id as usize].copyable)
+                    {
+                        return Err(error(
+                            "S0115",
+                            span,
+                            "move the enclosing struct to transfer a non-copyable field",
+                        ));
+                    }
                     (
                         ExprKind::Field {
                             base: Box::new(base),
