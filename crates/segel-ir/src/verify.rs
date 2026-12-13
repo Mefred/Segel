@@ -486,7 +486,8 @@ impl<'a> Verifier<'a> {
 
     fn is_element(&self, ty: Type) -> bool {
         match ty {
-            Type::Unit | Type::Enum(_) => false,
+            Type::Unit => false,
+            Type::Enum(_) => self.module.enum_type(ty).is_some_and(|ty| ty.copyable),
             Type::Struct(_) => self
                 .module
                 .struct_type(ty)
@@ -978,9 +979,11 @@ impl<'a> Verifier<'a> {
                 self.operand_type(value, Scalar(view.element))
             }
             Inst::ArrayEqual { dest, left, right } => {
+                let ty = self.array(left)?.element;
                 self.require(
-                    self.array(left)? == self.array(right)? && is_scalar(self.array(left)?.element),
-                    "array comparison requires identical scalar layouts",
+                    self.array(left)? == self.array(right)?
+                        && (is_scalar(ty) || matches!(ty, Type::Enum(_))),
+                    "array comparison requires identical primitive or enum layouts",
                 )?;
                 self.expect_type(dest, Scalar(Type::Bool))
             }

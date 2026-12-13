@@ -50,8 +50,8 @@ enum DecodeError { Truncated, BadTag }
 Variants can carry a scalar, a struct, or another enum. For example,
 `Result<Option<Record>, DecodeError>` works in native code.
 An enum with a non-copyable payload moves as a whole. A matching arm
-or `?` can transfer its active payload. Enum values cannot be stored in
-struct fields, arrays, or slices.
+or `?` can transfer its active payload. Copyable enums work as fixed-array
+and slice elements. Enum struct fields are currently unsupported.
 
 ## 4. Functions
 
@@ -399,6 +399,8 @@ Pass enums as objects such as `{"variant":"Ok","payload":42}` or
 `{"variant":"None"}`. A nested enum payload is another variant object.
 Struct payloads use named fields. Enum results use
 `{"status":"return_variant","value":{"name":"Result","variant":"Ok","payload":{"type":"i32","value":42}}}`.
+For a slice of copyable enums, use an array of variant objects. Mutable
+slice results use the same variant object with typed scalar payloads.
 
 Use JSON arrays for slice arguments. A byte slice also accepts
 `{"hex":"112a"}`, where each pair of hex digits denotes one byte. Mutable

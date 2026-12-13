@@ -32,6 +32,7 @@ pub(crate) struct Globals<'a> {
     pub(crate) types: Option<&'a TypeLookup<'a>>,
     pub(crate) constants: Option<&'a ConstantLookup<'a>>,
     pub(crate) grants: &'a Capabilities,
+    pub(crate) wide_enums: Option<&'a std::collections::BTreeMap<u32, segel_core::Layout>>,
 }
 
 pub(crate) fn evaluate_constant(
@@ -47,6 +48,7 @@ pub(crate) fn evaluate_constant(
             types: None,
             constants: Some(constants),
             grants: &Capabilities::NONE,
+            wide_enums: None,
         },
         ty,
         false,
@@ -118,6 +120,7 @@ pub(crate) fn validate_partial<'a>(
             types: None,
             constants: None,
             grants: &Capabilities::NONE,
+            wide_enums: None,
         },
         true,
     )
@@ -277,6 +280,7 @@ pub(crate) fn check(
                 types: namespace.map(|_| &lookup_type as &TypeLookup<'_>),
                 constants: scoped_constants.map(|_| &lookup_constant as &ConstantLookup<'_>),
                 grants,
+                wide_enums: Some(&wide_enums),
             },
             false,
         )?;
@@ -415,6 +419,7 @@ struct Body<'f, 's> {
     types: Option<&'f TypeLookup<'f>>,
     constants: Option<&'f ConstantLookup<'f>>,
     grants: &'f Capabilities,
+    wide_enums: Option<&'f std::collections::BTreeMap<u32, segel_core::Layout>>,
     scopes: Vec<HashMap<&'s str, Binding>>,
     locals: Vec<Type>,
     arrays: Vec<ArrayType>,
@@ -446,6 +451,7 @@ impl<'f, 's> Body<'f, 's> {
             types: globals.types,
             constants: globals.constants,
             grants: globals.grants,
+            wide_enums: globals.wide_enums,
             scopes: vec![HashMap::new()],
             locals: Vec::new(),
             arrays: Vec::new(),
@@ -482,7 +488,7 @@ impl<'f, 's> Body<'f, 's> {
             let binding = match ty {
                 Parameter::Scalar(ty) => LocalType::Scalar(ty),
                 Parameter::View(ty) => {
-                    if matches!(ty.element, Type::Struct(id) if !structs[id as usize].copyable) {
+                    if this.is_affine(ty.element) {
                         return Err(error("S0115", span, "slice elements must be copyable"));
                     }
                     LocalType::View(ty)
@@ -810,14 +816,14 @@ impl<'f, 's> Body<'f, 's> {
             }
             LocalType::InferredArray(_) => unreachable!("array length resolved before binding"),
             LocalType::Array(ty) => {
-                if matches!(ty.element, Type::Enum(_)) {
-                    return Err(error(
-                        "S0004",
-                        span,
-                        "enum elements are outside the current fixed-array layout profile",
-                    ));
-                }
-                let layout = structs::layout(self.structs, ty.element);
+                let layout = if let Type::Enum(id) = ty.element {
+                    self.wide_enums
+                        .and_then(|layouts| layouts.get(&id))
+                        .copied()
+                        .unwrap_or(segel_core::Layout::INLINE_ENUM_STORAGE)
+                } else {
+                    structs::layout(self.structs, ty.element)
+                };
                 let bytes = ty
                     .length
                     .checked_mul(layout.size)
@@ -1408,7 +1414,7 @@ impl<'f, 's> Body<'f, 's> {
                 ));
             }
         };
-        if matches!(element, Type::Struct(id) if !self.structs[id as usize].copyable) {
+        if self.is_affine(element) {
             return Err(error("S0115", span, "array elements must be copyable"));
         }
         if matches!(value.kind, Ast::ByteString(_)) {

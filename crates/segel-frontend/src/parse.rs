@@ -768,11 +768,6 @@ impl<'s> Parser<'_, 's> {
         }
         let element = self.ty()?;
         self.expect("]")?;
-        if matches!(element, Type::Enum(_)) {
-            return Err(
-                self.unsupported("enum elements are outside the current slice layout profile")
-            );
-        }
         Ok(Parameter::View(ViewType { element, mutable }))
     }
 

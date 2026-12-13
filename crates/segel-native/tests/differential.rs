@@ -1455,6 +1455,62 @@ fn interpreter_checks_an_affine_payloads_active_variant_before_moving() {
 }
 
 #[test]
+fn copyable_enum_arrays_support_values_equality_mutation_and_reborrowing() {
+    compare(
+        r#"
+        fn touch(values: &mut [Option<u32>]) -> i32 {
+            assert(values[0] == .Some(9));
+            values[0] = .None;
+            return 2;
+        }
+        pub fn main() -> i32 {
+            var values: [Option<u32>; 3] = [.None, .Some(9), .None];
+            let empty: [Option<u32>; 3] = [.None; 3];
+            assert(values != empty);
+            let changed = touch(&mut values[1..3]);
+            assert(values == empty);
+            return changed;
+        }
+    "#,
+    );
+    let wide = r#"
+        struct Pair { marker: u8, count: u64 }
+        fn update(values: &mut [Option<Pair>]) -> i32 {
+            values[0] = .None;
+            values[1] = .Some(Pair { marker: 7, count: 1 });
+            return 2;
+        }
+        fn score(before: Option<Pair>, other: i32) -> i32 {
+            return match before {
+                .Some(p) => (p.count as i32) + other,
+                .None => 0,
+            };
+        }
+        pub fn main() -> i32 {
+            var values: [Option<Pair>; 3] = [.Some(Pair { marker: 3, count: 40 }); 3];
+            let score_value = score(values[1], update(&mut values[1..3]));
+            let expected: [Option<Pair>; 3] = [
+                .Some(Pair { marker: 3, count: 40 }), .None,
+                .Some(Pair { marker: 7, count: 1 })
+            ];
+            assert(values == expected);
+            return score_value;
+        }
+    "#;
+    compare(wide);
+    if cfg!(feature = "llvm") {
+        compare_shared(
+            wide,
+            vec![BuildOptions {
+                function_backend: [("update".to_owned(), segel_native::Backend::Llvm)].into(),
+                use_ir_lowering: true,
+                ..BuildOptions::new(Optimization::Speed)
+            }],
+        );
+    }
+}
+
+#[test]
 fn byte_strings_lower_as_fixed_arrays_including_large_and_odd_sized_values() {
     for size in [0, 1, 7, 8, 15, 16, 31, 32, 33, 39, 64, 129, 4097] {
         let contents = (0..size)

@@ -674,12 +674,14 @@ fn convert_arg(parameter: Parameter, value: &Value, module: &segel_ir::Module) -
             let values = if let Some(items) = value.as_array() {
                 items
                     .iter()
-                    .map(|item| {
-                        if matches!(view.element, Type::Struct(_)) {
+                    .map(|item| match view.element {
+                        Type::Struct(_) => {
                             aggregate_arg(view.element, item, module).map(SliceValue::Aggregate)
-                        } else {
-                            scalar_arg(view.element, item).map(SliceValue::Scalar)
                         }
+                        Type::Enum(_) => {
+                            enum_arg(view.element, item, module).map(SliceValue::Variant)
+                        }
+                        ty => scalar_arg(ty, item).map(SliceValue::Scalar),
                     })
                     .collect::<Option<Vec<_>>>()?
             } else if view.element == Type::U8 {

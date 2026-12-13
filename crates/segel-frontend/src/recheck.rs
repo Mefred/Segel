@@ -88,6 +88,7 @@ impl Module {
                 types: None,
                 constants: None,
                 grants: &self.capabilities,
+                wide_enums: Some(self.wide_enums()),
             },
         )
         .map(|(function, _)| function)
@@ -188,6 +189,7 @@ impl Module {
                     types: (!namespace.is_empty()).then_some(&lookup_type as &dyn Fn(&str) -> _),
                     constants,
                     grants: &self.capabilities,
+                    wide_enums: Some(self.wide_enums()),
                 },
             )?;
             checked.name.clone_from(&symbol.name);

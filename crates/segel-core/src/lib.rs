@@ -643,6 +643,8 @@ pub fn zeroed_storage_layout<'a>(
 }
 
 impl Layout {
+    pub const INLINE_ENUM_STORAGE: Self = Self { size: 16, align: 8 };
+
     pub fn append_field(self, member: Self) -> Option<(u32, Self)> {
         let offset = self.size.checked_next_multiple_of(member.align)?;
         Some((

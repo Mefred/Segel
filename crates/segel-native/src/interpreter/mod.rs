@@ -174,6 +174,7 @@ pub enum FieldValue {
 #[serde(untagged)]
 pub enum SliceValue {
     Scalar(RuntimeValue),
+    Variant(EnumValue),
     Aggregate(Fields),
 }
 
@@ -657,6 +658,9 @@ impl Interpreter {
                             SliceValue::Aggregate(fields) => {
                                 encode_fields(&self.module, view.element, &fields, target)
                             }
+                            SliceValue::Variant(value) => {
+                                encode_enum_storage(&self.module, view.element, &value, target)
+                            }
                             _ => None,
                         };
                         if result.is_none() {
@@ -691,7 +695,9 @@ impl Interpreter {
                 let values = memory[range]
                     .chunks_exact(stride)
                     .map(|bytes| {
-                        if self.module.struct_type(ty).is_some() {
+                        if matches!(ty, Type::Enum(_)) {
+                            SliceValue::Variant(decode_enum_storage(&self.module, ty, bytes))
+                        } else if self.module.struct_type(ty).is_some() {
                             SliceValue::Aggregate(decode_fields(&self.module, ty, bytes))
                         } else {
                             let bits = read_word(bytes, ByteOrder::Little);
@@ -1439,6 +1445,10 @@ fn execute(
             let offset = frame.get(address);
             let bits = if module.indirect_layout(ty).is_some() {
                 snapshot_place(frame, layout, dest, offset, size, memory, heap)
+            } else if module.is_inline_enum(ty) {
+                let bytes = heap.bytes_mut(memory, offset, size);
+                frame.set_extra(dest, read_word(&bytes[8..], ByteOrder::Little));
+                read_word(&bytes[..8], ByteOrder::Little)
             } else {
                 read_word(heap.bytes_mut(memory, offset, size), order)
             };
@@ -1452,7 +1462,12 @@ fn execute(
             let ty = ty(address);
             let bits = frame.get(value);
             let offset = frame.get(address);
-            write_place(module, ty, bits, offset, order, memory, heap);
+            if module.is_inline_enum(ty) {
+                heap.bytes_mut(memory, offset, 16)
+                    .copy_from_slice(&inline_variant_bytes(bits, frame.extra(value)));
+            } else {
+                write_place(module, ty, bits, offset, order, memory, heap);
+            }
             return Ok(());
         }
         Instruction::ArrayEqual { dest, left, right } => {
@@ -1476,6 +1491,11 @@ fn execute(
                 for offset in (start..end).step_by(stride) {
                     memory.copy_within(source..source + stride, offset);
                 }
+            } else if module.is_inline_enum(info.element) {
+                let bytes = inline_variant_bytes(bits, frame.extra(value));
+                for target in memory[start..end].chunks_exact_mut(stride) {
+                    target.copy_from_slice(&bytes);
+                }
             } else {
                 let bytes = bits.to_le_bytes();
                 for target in memory[start..end].chunks_exact_mut(stride) {
@@ -1492,6 +1512,13 @@ fn execute(
             let start = frame.memory_base + layout.arrays[array];
             for (index, &element) in elements.iter().enumerate() {
                 let offset = start + index * stride;
+                if module.is_inline_enum(ty(element)) {
+                    memory[offset..offset + stride].copy_from_slice(&inline_variant_bytes(
+                        frame.get(element),
+                        frame.extra(element),
+                    ));
+                    continue;
+                }
                 store_value(
                     module,
                     ty(element),
@@ -1689,8 +1716,7 @@ fn encode_enum_storage(
 ) -> Option<()> {
     if module.is_inline_enum(ty) {
         let (bits, tag) = encode_variant(module, ty, value)?;
-        target[..8].copy_from_slice(&bits.to_le_bytes());
-        target[8..16].copy_from_slice(&tag.to_le_bytes());
+        target[..16].copy_from_slice(&inline_variant_bytes(bits, tag));
         return Some(());
     }
     let (tag, variant) = module
@@ -1716,6 +1742,10 @@ fn encode_enum_storage(
         }
         _ => None,
     }
+}
+
+fn inline_variant_bytes(bits: u64, tag: u64) -> [u8; 16] {
+    (u128::from(bits) | (u128::from(tag) << 64)).to_le_bytes()
 }
 
 fn decode_frame_variant(

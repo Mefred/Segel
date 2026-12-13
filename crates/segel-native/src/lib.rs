@@ -19,7 +19,7 @@ use cranelift_codegen::{
 use cranelift_frontend::{FunctionBuilder, FunctionBuilderContext};
 use cranelift_module::{Linkage, Module};
 use cranelift_object::{ObjectBuilder, ObjectModule};
-use segel_core::Stream;
+use segel_core::{Parameter, Stream, Type};
 use segel_frontend::Module as CheckedModule;
 
 use lower::{Imports, Lower, ir_type};
@@ -185,6 +185,17 @@ fn build_objects(
     }
     if !checked.capabilities().is_empty()
         || !checked.wide_enums().is_empty()
+        || (!program.enums.is_empty()
+            && program.functions.iter().any(|function| {
+                function
+                    .arrays
+                    .iter()
+                    .any(|array| matches!(array.element, Type::Enum(_)))
+                    || function.parameters.iter().any(|parameter| {
+                        matches!(parameter,
+                Parameter::View(view) if matches!(view.element, Type::Enum(_)))
+                    })
+            }))
         || options.use_ir_lowering
         || options.llvm_island.is_some()
         || options.backend == Backend::Llvm

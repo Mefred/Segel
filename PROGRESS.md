@@ -1,5 +1,14 @@
 # Segel implementation log
 
+## Copyable variants in arrays and slices
+
+Fixed arrays and slice arguments accept copyable enum values.
+Interpreter batches can supply variant objects and inspect mutations.
+Differential tests cover inline and wide layouts, array equality,
+mutable reborrows, and capturing an element before a later argument
+changes the array. The [paired headless controls](benchmarks/application/enum-array-headless.json)
+against `88acc4c` emitted byte-identical executables.
+
 ## Affine variant payloads
 
 `Option`, `Result`, and nominal enums inherit move-only behavior from

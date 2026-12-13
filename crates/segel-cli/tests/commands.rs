@@ -551,6 +551,53 @@ fn ir_batch_round_trips_wide_enum_arguments_and_observes_failed_locals() {
 }
 
 #[test]
+fn ir_batch_accepts_and_reports_mutated_slices_of_copyable_variants() {
+    use serde_json::{Value, json};
+    use std::{io::Write, process::Stdio};
+
+    let directory = tempfile::tempdir().unwrap();
+    let source = directory.path().join("change.sg");
+    std::fs::write(
+        &source,
+        "
+        struct Pair { left: u64, right: u64 }
+        fn take_first(values: &mut [Option<Pair>]) -> Option<Pair> {
+            let old = values[0];
+            values[0] = .None;
+            return old;
+        }
+    ",
+    )
+    .unwrap();
+    let mut child = Command::new(env!("CARGO_BIN_EXE_segel"))
+        .arg("test-ir")
+        .arg(source)
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .spawn()
+        .unwrap();
+    write!(child.stdin.take().unwrap(), "{}", json!({
+        "function":"take_first",
+        "optimized":true,
+        "cases":[{
+            "args":[[{"variant":"Some","payload":{"left":9,"right":11}},{"variant":"None"}]],
+            "expect":{"status":"return_variant","value":{"name":"Option","variant":"Some","payload":{
+                "left":{"type":"u64","value":9},"right":{"type":"u64","value":11}
+            }}},
+            "expect_mutated":[{"argument":0,"values":[{"variant":"None"},{"variant":"None"}]}]
+        }]
+    })).unwrap();
+    let output = child.wait_with_output().unwrap();
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stdout)
+    );
+    let reply: Value = serde_json::from_slice(&output.stdout).unwrap();
+    assert_eq!(reply["cases"][0]["matched"], true, "{reply}");
+}
+
+#[test]
 fn incremental_project_body_edits_reuse_imported_signatures_and_interpreters() {
     use serde_json::{Value, json};
     use std::{fs, io::Write, process::Stdio};

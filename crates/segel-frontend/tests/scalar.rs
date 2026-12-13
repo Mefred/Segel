@@ -802,7 +802,6 @@ fn enum_context_uses_nominal_identity_and_checks_payload_arity() {
         ("enum A { Next(A) } fn f() -> () {}", "S0004"),
         ("enum A { Next(Option<A>) }", "S0004"),
         ("enum A { None, None }", "S0101"),
-        ("fn f(xs: &[Option<i32>]) -> () {}", "S0004"),
     ];
     for (source, code) in cases {
         assert_eq!(check(source).err().unwrap().code, code, "{source}");
@@ -1532,10 +1531,20 @@ fn affine_enums_cannot_be_duplicated_or_compared() {
         "fn f(e: Event) -> i32 = take(e) + take(e);",
         "fn f(e: Option<Event>) -> i32 { let other = e; return match e { .Some(v) => take(v), .None => 0 }; }",
         "fn f(i: Item) -> i32 { let e: Event = .Payload(i); return i.id; }",
+        "fn f(e: &[Event]) -> i32 = e.len as i32;",
+        "fn f() -> i32 { let a: [Event; 2] = [.Empty; 2]; return a.len as i32; }",
     ] {
         let source = format!("{header}{source}");
         assert_eq!(check(&source).err().unwrap().code, "S0115", "{source}");
     }
+}
+
+#[test]
+fn arrays_charge_the_actual_wide_enum_stride() {
+    let source = "struct Pair { left: u64, right: u64 }
+                  fn f() -> usize { let values: [Option<Pair>; 2731] = [.None; 2731]; return values.len; }";
+    let diagnostic = check(source).err().unwrap();
+    assert_eq!(diagnostic.code, "S0003");
 }
 
 #[test]

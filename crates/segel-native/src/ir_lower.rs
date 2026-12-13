@@ -294,20 +294,6 @@ impl Emitter<'_, '_> {
         }
     }
 
-    fn store_enum_at(&mut self, ty: Type, value: Value, address: Value) {
-        if self.ir.is_inline_enum(ty) {
-            let (payload, tag) = self.builder.ins().isplit(value);
-            self.builder
-                .ins()
-                .store(MemFlagsData::new(), payload, address, 0);
-            self.builder
-                .ins()
-                .store(MemFlagsData::new(), tag, address, 8);
-        } else {
-            self.store_at(ty, value, address, ByteOrder::Little);
-        }
-    }
-
     fn wide_variant_at(&mut self, ty: Type, tag: u32, payload: Option<Register>, address: Value) {
         self.clear_at(ty, address);
         let bits = self.builder.ins().iconst(types::I64, i64::from(tag));
@@ -316,7 +302,7 @@ impl Emitter<'_, '_> {
             .store(MemFlagsData::new(), bits, address, 0);
         if let Some(value) = payload {
             let offset = self.field_address(address, ENUM_PAYLOAD_OFFSET);
-            self.store_enum_at(self.ty(value), self.get(value), offset);
+            self.store_at(self.ty(value), self.get(value), offset, ByteOrder::Little);
         }
     }
 
@@ -376,6 +362,17 @@ impl Emitter<'_, '_> {
     }
 
     fn load_bits(&mut self, ty: Type, address: Value, order: ByteOrder) -> Value {
+        if self.ir.is_inline_enum(ty) {
+            let payload = self
+                .builder
+                .ins()
+                .load(types::I64, MemFlagsData::new(), address, 0);
+            let tag = self
+                .builder
+                .ins()
+                .load(types::I64, MemFlagsData::new(), address, 8);
+            return self.builder.ins().iconcat(payload, tag);
+        }
         let storage = self.storage_type(ty);
         let bits = self
             .builder
@@ -393,6 +390,14 @@ impl Emitter<'_, '_> {
     fn store_at(&mut self, ty: Type, value: Value, address: Value, order: ByteOrder) {
         if self.ir.indirect_layout(ty).is_some() {
             self.copy_aggregate(ty, address, value);
+        } else if self.ir.is_inline_enum(ty) {
+            let (payload, tag) = self.builder.ins().isplit(value);
+            self.builder
+                .ins()
+                .store(MemFlagsData::new(), payload, address, 0);
+            self.builder
+                .ins()
+                .store(MemFlagsData::new(), tag, address, 8);
         } else {
             let bits = self.storage_value(value, ty);
             let bits = self.byte_order(self.storage_type(ty), order, bits);
@@ -1184,9 +1189,9 @@ impl Emitter<'_, '_> {
                 for (index, &element) in elements.iter().enumerate() {
                     let offset = index as i32 * stride;
                     let value = self.get(element);
-                    if self.ir.indirect_layout(ty).is_some() {
+                    if matches!(ty, Type::Enum(_)) || self.ir.indirect_layout(ty).is_some() {
                         let address = self.builder.ins().stack_addr(types::I64, slot, offset);
-                        self.copy_aggregate(ty, address, value);
+                        self.store_at(ty, value, address, ByteOrder::Little);
                     } else {
                         let bits = self.storage_value(value, ty);
                         self.builder

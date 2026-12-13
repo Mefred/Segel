@@ -186,7 +186,7 @@ impl<'a> Lower<'a> {
     }
 
     fn is_element(&self, ty: Type) -> bool {
-        !matches!(ty, Type::Unit | Type::Enum(_)) && self.is_register(ty)
+        ty != Type::Unit && self.is_register(ty) && !self.is_affine(ty)
     }
 
     fn struct_type(&self, ty: Type) -> Option<&StructType> {

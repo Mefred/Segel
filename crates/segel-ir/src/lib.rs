@@ -460,7 +460,7 @@ impl Module {
                 .wide_enums
                 .get(&id)
                 .copied()
-                .unwrap_or(Layout { size: 16, align: 8 });
+                .unwrap_or(Layout::INLINE_ENUM_STORAGE);
         }
         self.struct_type(ty).map_or_else(
             || Layout::scalar(ty),

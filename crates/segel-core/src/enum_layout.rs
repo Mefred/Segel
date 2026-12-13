@@ -119,7 +119,7 @@ where
                     height = height.max(1 + nested.height);
                     indirect |= !nested.tag_only;
                     affine |= nested.affine;
-                    nested.wide.map_or(16, |layout| layout.size)
+                    nested.wide.unwrap_or(Layout::INLINE_ENUM_STORAGE).size
                 }
                 _ => Layout::scalar(payload).size,
             };

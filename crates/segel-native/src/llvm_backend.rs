@@ -300,6 +300,7 @@ fn llvm_int(bytes: u32) -> &'static str {
         2 => "i16",
         4 => "i32",
         8 => "i64",
+        16 => "i128",
         _ => unreachable!("verified scalar type"),
     }
 }

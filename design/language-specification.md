@@ -151,8 +151,11 @@ discriminant, space for the largest payload at byte eight, and zeroed
 unused bytes. Wide arguments reference immutable snapshots. The caller
 provides storage for wide returns. This is an internal ABI and exposes no
 language-level padding or addresses. Native projects requiring this ABI use
-shared IR. Enum struct fields and enum array and slice elements are
-currently outside the implemented subset.
+shared IR. Copyable enums can be fixed-array and slice elements. Taking an
+element value captures its active tag and payload before later operands
+can mutate the storage. Array equality compares corresponding values.
+Enum struct fields and affine array and slice elements require additional
+layout and ownership support.
 
 In core format 7, `init_bytes` initializes a fixed local `u8` array from a constant byte sequence of the exact declared length. The node has the same storage and access semantics as placing each constant byte in order. The independent evaluator charges fuel for the sequence length. Native lowering may initialize it with constant-width stores or a bounded copy from immutable data.
 
