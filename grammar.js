@@ -236,7 +236,9 @@ module.exports = grammar({
     ),
 
     allocation_scope: $ => seq(
-      'with', 'core', '::', 'alloc', '(', field('size', $.expression), ')',
+      'with', 'core', '::', 'alloc',
+      optional(seq('<', field('element', $.type), '>')),
+      '(', field('size', $.expression), ')',
       'as', field('buffer', $.identifier), field('body', $.block),
     ),
 
