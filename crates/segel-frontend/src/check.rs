@@ -138,6 +138,21 @@ pub(crate) fn check(
         constants,
     } = file;
     structs::finish(&mut structs)?;
+    let wide_enums = segel_core::wide_enum_layouts(
+        enums.len(),
+        |id| enums.get(id as usize),
+        |id| structs.get(id as usize),
+    )
+    .map_err(|error| {
+        let name = enums
+            .get(error.id as usize)
+            .map_or("<unknown>", |ty| ty.name.as_str());
+        Diagnostic::new(
+            "S0004",
+            Span::default(),
+            format!("enum `{name}`: {}", error.reason),
+        )
+    })?;
     let mut signatures = if namespaces.is_empty() {
         vec![HashMap::with_capacity(syntax.len())]
     } else {
@@ -344,6 +359,7 @@ pub(crate) fn check(
         symbols,
         streams: streams.to_vec(),
         capabilities: grants.clone(),
+        wide_enums,
         imports,
         type_scopes,
         constant_scopes,

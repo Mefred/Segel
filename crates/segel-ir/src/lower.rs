@@ -11,7 +11,7 @@ use segel_core::{
 use crate::{
     Array, BasicBlock, Block, Func, Instruction as Inst, IrFunction, MemoryBase, Module,
     OWNED_BYTES, OverflowOp, StructBase, Terminator as Term, Value, ValueType, comparison,
-    field_path, inline_enum, is_scalar, tag_only,
+    field_path, is_scalar,
 };
 
 #[derive(Debug)]
@@ -42,18 +42,8 @@ pub fn lower_module(checked: &segel_frontend::Module) -> Result<Module> {
         capabilities: checked.capabilities().clone(),
         heap_limit: program.heap_limit,
         structs: program.structs.iter().cloned().map(Some).collect(),
-        enums: program
-            .enums
-            .iter()
-            .map(|layout| {
-                inline_enum(
-                    layout,
-                    |id| program.structs[id as usize].packed_size().is_some(),
-                    |id| tag_only(&program.enums[id as usize]),
-                )
-                .then(|| layout.clone())
-            })
-            .collect(),
+        enums: program.enums.iter().cloned().map(Some).collect(),
+        wide_enums: checked.wide_enums().clone(),
         functions: program
             .functions
             .iter()
@@ -190,12 +180,7 @@ impl<'a> Lower<'a> {
 
     fn is_register(&self, ty: Type) -> bool {
         match ty {
-            Type::Enum(id) => inline_enum(
-                &self.program.enums[id as usize],
-                |id| self.program.structs[id as usize].packed_size().is_some(),
-                |id| tag_only(&self.program.enums[id as usize]),
-            ),
-            Type::Struct(_) => true,
+            Type::Enum(_) | Type::Struct(_) => true,
             _ => is_scalar(ty),
         }
     }
@@ -695,9 +680,6 @@ impl<'a> Lower<'a> {
             ExprKind::Field { base, field } => self.field_expr(base, *field)?,
             ExprKind::Variant { ty, tag, payload } => {
                 let ty = Type::Enum(*ty);
-                if !self.is_register(ty) {
-                    return Err(self.unsupported("unpacked enum payloads"));
-                }
                 let payload = payload.as_ref().map(|expr| self.expr(expr)).transpose()?;
                 self.pack_variant(ty, *tag, payload)
             }

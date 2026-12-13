@@ -47,10 +47,10 @@ Nominal enums:
 enum DecodeError { Truncated, BadTag }
 ```
 
-Variants can carry a scalar, a payloadless enum, or a copyable struct.
-Native compilation requires a struct payload to fit the supported packed
-one-word representation. The reference evaluator can also evaluate
-unpacked struct payloads.
+Variants can carry a scalar, a copyable struct, or another enum.
+For example, `Result<Option<Record>, DecodeError>` works in native code
+when `Record` is copyable. Enum values cannot be stored in struct fields,
+arrays, or slices.
 
 ## 4. Functions
 
@@ -386,8 +386,8 @@ value with the struct `name` and typed `fields`. Mutable slices of structs
 return one field object for every element in the snapshot.
 
 Pass enums as objects such as `{"variant":"Ok","payload":42}` or
-`{"variant":"None"}`. A nested tag-only payload is another variant object.
-Packed struct payloads use named fields. Enum results use
+`{"variant":"None"}`. A nested enum payload is another variant object.
+Struct payloads use named fields. Enum results use
 `{"status":"return_variant","value":{"name":"Result","variant":"Ok","payload":{"type":"i32","value":42}}}`.
 
 Use JSON arrays for slice arguments. A byte slice also accepts
@@ -402,5 +402,4 @@ each transfer to two. Set `"stdout_closed":true` inside `host` to simulate
 a closed output. Compare captured bytes using `"expect_stdout":[65,90,255]`.
 The reply reports the output, consumed input, and transfer calls. Each case
 gets a fresh simulation with input and output limits of 4,096 bytes.
-Owned buffers and enums with unpacked payloads use the established backend
-or reference evaluator where supported.
+Scoped allocations and copyable enum payloads are supported by the IR interpreter.

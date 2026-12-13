@@ -76,6 +76,9 @@ pub fn emit(arguments: &[OsString]) -> Result<(), u8> {
         if !ir.capabilities.is_empty() {
             output["capabilities"] = json!(ir.capabilities);
         }
+        if !ir.wide_enums.is_empty() {
+            output["wide_enums"] = json!(ir.wide_enums);
+        }
         if selected.is_some() {
             let (target, function) = functions[0];
             let callees: BTreeSet<_> = function
@@ -700,7 +703,7 @@ fn enum_arg(ty: Type, value: &Value, module: &segel_ir::Module) -> Option<EnumVa
     let args = value.as_object()?;
     let variant = args.get("variant")?.as_str()?;
     let declaration = module
-        .inline_enum(ty)?
+        .enum_type(ty)?
         .variants
         .iter()
         .find(|candidate| candidate.name == variant)?;

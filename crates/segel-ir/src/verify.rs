@@ -8,7 +8,7 @@ use segel_core::{Binary, ByteOrder, IoError, Layout, Parameter, Stream, Type, Un
 
 use crate::{
     Block, Instruction as Inst, IrFunction, MemoryBase, Module, StructBase, Terminator, Value,
-    ValueType, comparison, inline_enum, is_scalar, parameter_type, tag_only,
+    ValueType, comparison, is_scalar, parameter_type,
 };
 
 #[derive(Debug)]
@@ -135,18 +135,17 @@ impl Module {
                 message: "invalid inline struct layout".into(),
             });
         }
-        if self.enums.iter().flatten().any(|layout| {
-            !inline_enum(
-                layout,
-                |id| self.packed_struct(Type::Struct(id)).is_some(),
-                |id| self.inline_enum(Type::Enum(id)).is_some_and(tag_only),
-            )
-        }) {
+        let computed = segel_core::wide_enum_layouts(
+            self.enums.len(),
+            |id| self.enum_type(Type::Enum(id)),
+            |id| self.struct_type(Type::Struct(id)),
+        );
+        if !computed.is_ok_and(|layouts| layouts == self.wide_enums) {
             return Err(VerifyError {
                 function: None,
                 block: None,
                 instruction: None,
-                message: "invalid inline enum layout".into(),
+                message: "invalid enum layout".into(),
             });
         }
         for function in &self.functions {
@@ -253,6 +252,16 @@ impl<'a> Verifier<'a> {
             self.define(value, Definition::Parameter)?;
         }
         let mut allocates = false;
+        let has_wide_enums = !self.module.wide_enums.is_empty();
+        let mut wide_bytes: u64 = if has_wide_enums {
+            function
+                .locals
+                .iter()
+                .map(|&ty| self.wide_enum_bytes(ty))
+                .sum()
+        } else {
+            0
+        };
         for (block, body) in function.blocks.iter().enumerate() {
             self.block = Some(block);
             for (index, instruction) in body.instructions.iter().enumerate() {
@@ -260,6 +269,11 @@ impl<'a> Verifier<'a> {
                 let definition = Definition::Instruction { block, index };
                 if let Some(dest) = instruction.destination() {
                     self.define(dest, definition)?;
+                    if has_wide_enums
+                        && let ValueType::Scalar(ty @ Type::Enum(_)) = self.value_type(dest)?
+                    {
+                        wide_bytes += self.wide_enum_bytes(ty);
+                    }
                 }
                 if let Inst::Overflow { overflow, .. } = *instruction {
                     self.define(overflow, definition)?;
@@ -269,6 +283,10 @@ impl<'a> Verifier<'a> {
         }
         self.block = None;
         self.instruction = None;
+        self.require(
+            wide_bytes <= 65_536,
+            "wide enum storage exceeds 64 KiB per function",
+        )?;
         self.require(
             self.definitions.iter().all(Option::is_some),
             "value table contains an undefined register",
@@ -295,6 +313,17 @@ impl<'a> Verifier<'a> {
             crate::ownership::verify(function)?;
         }
         self.verify_bounds()
+    }
+
+    fn wide_enum_bytes(&self, ty: Type) -> u64 {
+        if let Type::Enum(id) = ty {
+            self.module
+                .wide_enums
+                .get(&id)
+                .map_or(0, |layout| u64::from(layout.size))
+        } else {
+            0
+        }
     }
 
     fn verify_bounds(&mut self) -> Result<()> {
@@ -415,7 +444,7 @@ impl<'a> Verifier<'a> {
     fn is_register(&self, ty: Type) -> bool {
         is_scalar(ty)
             || self.module.struct_type(ty).is_some()
-            || self.module.inline_enum(ty).is_some()
+            || self.module.enum_type(ty).is_some()
     }
 
     fn is_element(&self, ty: Type) -> bool {
@@ -424,11 +453,11 @@ impl<'a> Verifier<'a> {
 
     fn enum_layout(&self, value: ValueType) -> Result<&segel_core::EnumType> {
         if let ValueType::Scalar(ty) = value
-            && let Some(layout) = self.module.inline_enum(ty)
+            && let Some(layout) = self.module.enum_type(ty)
         {
             return Ok(layout);
         }
-        Err(self.error("operation requires an inline enum"))
+        Err(self.error("operation requires an enum"))
     }
 
     fn structure(&self, value: ValueType) -> Result<&segel_core::StructType> {
@@ -694,8 +723,8 @@ impl<'a> Verifier<'a> {
                     Inst::Call { dest, .. } => self.expect_type(dest, Scalar(callee.result)),
                     Inst::CallInto { slot, .. } => {
                         self.require(
-                            self.module.indirect_struct(callee.result).is_some(),
-                            "call destination requires a wide struct result",
+                            self.module.indirect_layout(callee.result).is_some(),
+                            "call destination requires an indirect result",
                         )?;
                         self.require(
                             self.local(slot)? == Scalar(callee.result),
@@ -731,7 +760,7 @@ impl<'a> Verifier<'a> {
                 )?;
                 let error = err
                     .payload
-                    .and_then(|ty| self.module.inline_enum(ty))
+                    .and_then(|ty| self.module.enum_type(ty))
                     .ok_or_else(|| self.error("stream result requires a host error enum"))?;
                 self.require(
                     error.name == "host::IoError"
@@ -1075,6 +1104,13 @@ mod tests {
         let module = lower_module(&checked).unwrap();
         module.verify().unwrap();
         module
+    }
+
+    #[test]
+    fn rejects_supplied_wide_enum_layout_that_disagrees_with_payload() {
+        let mut module = lowered("struct Pair { a: u64, b: u64 } fn f() -> Option<Pair> = .None;");
+        module.wide_enums.values_mut().next().unwrap().size -= 8;
+        assert_eq!(module.verify().unwrap_err().message, "invalid enum layout");
     }
 
     #[test]

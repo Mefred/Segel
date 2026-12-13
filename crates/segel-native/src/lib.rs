@@ -184,6 +184,7 @@ fn build_objects(
         }
     }
     if !checked.capabilities().is_empty()
+        || !checked.wide_enums().is_empty()
         || options.use_ir_lowering
         || options.llvm_island.is_some()
         || options.backend == Backend::Llvm

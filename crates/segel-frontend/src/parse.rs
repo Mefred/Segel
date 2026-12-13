@@ -304,6 +304,7 @@ pub(crate) fn parse<'s>(tokens: &[Token<'s>]) -> Result<File<'s>> {
     let mut parser = Parser {
         tokens,
         cursor: 0,
+        pending: None,
         nesting: 0,
         suppress_struct_literal: false,
         types: TypeNames::Parsed(&types),
@@ -353,31 +354,7 @@ fn expand_enums(mut enums: Vec<EnumType>, applications: Applications) -> Result<
                 .collect(),
         };
     }
-    validate_enum_layouts(&enums)?;
     Ok(enums)
-}
-
-fn validate_enum_layouts(enums: &[EnumType]) -> Result<()> {
-    for definition in enums {
-        for variant in &definition.variants {
-            if let Some(Type::Enum(id)) = variant.payload
-                && enums[id as usize]
-                    .variants
-                    .iter()
-                    .any(|v| v.payload.is_some())
-            {
-                return Err(Diagnostic::new(
-                    "S0004",
-                    Span::default(),
-                    format!(
-                        "`{}::{}` may contain a scalar or a payloadless enum in this profile",
-                        definition.name, variant.name
-                    ),
-                ));
-            }
-        }
-    }
-    Ok(())
 }
 
 enum TypeNames<'t, 's> {
@@ -434,6 +411,7 @@ impl BodyTypes {
         let mut parser = Parser {
             tokens,
             cursor: 0,
+            pending: None,
             nesting: 0,
             suppress_struct_literal: false,
             types: TypeNames::Checked(types),
@@ -458,6 +436,7 @@ impl BodyTypes {
 struct Parser<'t, 's> {
     tokens: &'t [Token<'s>],
     cursor: usize,
+    pending: Option<Token<'s>>,
     nesting: u16,
     suppress_struct_literal: bool,
     types: TypeNames<'t, 's>,
@@ -475,6 +454,7 @@ pub(crate) fn scalar_fragment<'s>(tokens: &[Token<'s>]) -> Result<Expr<'s>> {
     let mut parser = Parser {
         tokens,
         cursor: 0,
+        pending: None,
         nesting: 0,
         suppress_struct_literal: false,
         types: TypeNames::Checked(None),
@@ -516,14 +496,14 @@ impl<'s> Parser<'_, 's> {
     }
 
     fn current(&self) -> Token<'s> {
-        self.tokens[self.cursor]
+        self.pending.unwrap_or(self.tokens[self.cursor])
     }
     fn at(&self, text: &str) -> bool {
         matches!(self.current().kind, Kind::Word(s) | Kind::Symbol(s) if s == text)
     }
     fn advance(&mut self) -> Token<'s> {
         let t = self.current();
-        if t.kind != Kind::Eof {
+        if self.pending.take().is_none() && t.kind != Kind::Eof {
             self.cursor += 1;
         }
         t
@@ -589,7 +569,7 @@ impl<'s> Parser<'_, 's> {
             } else {
                 None
             };
-            self.expect(">")?;
+            self.close_type_arguments()?;
             let prelude = if second.is_some() { "Result" } else { "Option" };
             return Ok(self.application(prelude, first, second));
         }
@@ -598,6 +578,24 @@ impl<'s> Parser<'_, 's> {
             span,
             format!("unknown type `{name}`"),
         ))
+    }
+
+    fn close_type_arguments(&mut self) -> Result<()> {
+        let remaining = match self.current().kind {
+            Kind::Symbol(">>") => ">",
+            Kind::Symbol(">>=") => ">=",
+            Kind::Symbol(">=") => "=",
+            _ => return self.expect(">").map(|_| ()),
+        };
+        let span = self.advance().span;
+        self.pending = Some(Token {
+            kind: Kind::Symbol(remaining),
+            span: Span {
+                start: span.start + 1,
+                end: span.end,
+            },
+        });
+        Ok(())
     }
 
     fn application(&mut self, name: &'static str, first: Type, second: Option<Type>) -> Type {

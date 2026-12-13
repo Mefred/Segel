@@ -7,7 +7,9 @@ use cranelift_codegen::ir::{
 use cranelift_frontend::{FunctionBuilder, Variable};
 use cranelift_module::{FuncId, Module};
 use cranelift_object::ObjectModule;
-use segel_core::{Binary, ByteOrder, Layout, Parameter, Span, StructType, Trap, Type, Unary};
+use segel_core::{
+    Binary, ByteOrder, ENUM_PAYLOAD_OFFSET, Layout, Parameter, Span, StructType, Trap, Type, Unary,
+};
 use segel_ir::{
     ALLOCATION_FAILURE, Instruction, IrFunction, MemoryBase, Module as IrModule, OverflowOp,
     StructBase, Terminator, Value as Register, ValueType,
@@ -82,7 +84,7 @@ pub(crate) fn lower(
     };
     builder.switch_to_block(entry);
     let return_ptr = ir
-        .indirect_struct(function.result)
+        .indirect_layout(function.result)
         .map(|_| builder.block_params(entry)[0]);
     let mut param_slot = usize::from(return_ptr.is_some());
     for (slot, parameter) in function.parameters.iter().enumerate() {
@@ -92,7 +94,7 @@ pub(crate) fn lower(
         let first = builder.block_params(entry)[param_slot];
         param_slot += 1;
         values[slot] = Some(match parameter {
-            Parameter::Scalar(Type::Enum(_)) => {
+            Parameter::Scalar(ty) if ir.is_inline_enum(*ty) => {
                 let tag = builder.block_params(entry)[param_slot];
                 param_slot += 1;
                 builder.ins().iconcat(first, tag)
@@ -109,7 +111,7 @@ pub(crate) fn lower(
         .locals
         .iter()
         .map(|&ty| {
-            if ir.indirect_struct(ty).is_some() {
+            if ir.indirect_layout(ty).is_some() {
                 Local::Memory(stack_slot(&mut builder, ir.storage_layout(ty)))
             } else {
                 Local::Register(builder.declare_var(ir_type(ty)))
@@ -163,9 +165,9 @@ pub(crate) fn lower(
             Terminator::Return { value } => {
                 let value = emitter.get(value);
                 if let Some(destination) = return_ptr {
-                    emitter.copy_struct(function.result, destination, value);
+                    emitter.copy_aggregate(function.result, destination, value);
                     emitter.builder.ins().return_(&[]);
-                } else if matches!(function.result, Type::Enum(_)) {
+                } else if ir.is_inline_enum(function.result) {
                     let (payload, tag) = emitter.builder.ins().isplit(value);
                     emitter.builder.ins().return_(&[payload, tag]);
                 } else {
@@ -217,13 +219,13 @@ impl Emitter<'_, '_> {
             .expect("verified layout")
     }
 
-    fn allocate_struct(&mut self, ty: Type) -> Value {
+    fn allocate_aggregate(&mut self, ty: Type) -> Value {
         let slot = stack_slot(&mut self.builder, self.ir.storage_layout(ty));
         self.builder.ins().stack_addr(types::I64, slot, 0)
     }
 
-    fn pack_struct_at(&mut self, dest: Register, fields: &[Register], destination: Value) {
-        let layout = self.ir.storage_layout(self.ty(dest));
+    fn clear_at(&mut self, ty: Type, destination: Value) {
+        let layout = self.ir.storage_layout(ty);
         self.builder.emit_small_memset(
             self.module.target_config(),
             destination,
@@ -232,6 +234,10 @@ impl Emitter<'_, '_> {
             layout.align as u8,
             MemFlagsData::new(),
         );
+    }
+
+    fn pack_struct_at(&mut self, dest: Register, fields: &[Register], destination: Value) {
+        self.clear_at(self.ty(dest), destination);
         for (index, &value) in fields.iter().enumerate() {
             let field = &self.fields(dest).fields[index];
             let ty = field.ty;
@@ -240,7 +246,7 @@ impl Emitter<'_, '_> {
         }
     }
 
-    fn copy_struct(&mut self, ty: Type, destination: Value, source: Value) {
+    fn copy_aggregate(&mut self, ty: Type, destination: Value, source: Value) {
         if let Some(parts) = self.ir.small_padded_copy(ty) {
             let mut loaded = Vec::with_capacity(parts.len());
             for (offset, size) in parts {
@@ -278,9 +284,81 @@ impl Emitter<'_, '_> {
         );
     }
 
+    fn tag(&mut self, ty: Type, value: Value) -> Value {
+        if self.ir.is_inline_enum(ty) {
+            self.builder.ins().isplit(value).1
+        } else {
+            self.builder
+                .ins()
+                .load(types::I64, MemFlagsData::new(), value, 0)
+        }
+    }
+
+    fn store_enum_at(&mut self, ty: Type, value: Value, address: Value) {
+        if self.ir.is_inline_enum(ty) {
+            let (payload, tag) = self.builder.ins().isplit(value);
+            self.builder
+                .ins()
+                .store(MemFlagsData::new(), payload, address, 0);
+            self.builder
+                .ins()
+                .store(MemFlagsData::new(), tag, address, 8);
+        } else {
+            self.store_at(ty, value, address, ByteOrder::Little);
+        }
+    }
+
+    fn wide_variant_at(&mut self, ty: Type, tag: u32, payload: Option<Register>, address: Value) {
+        self.clear_at(ty, address);
+        let bits = self.builder.ins().iconst(types::I64, i64::from(tag));
+        self.builder
+            .ins()
+            .store(MemFlagsData::new(), bits, address, 0);
+        if let Some(value) = payload {
+            let offset = self.field_address(address, ENUM_PAYLOAD_OFFSET);
+            self.store_enum_at(self.ty(value), self.get(value), offset);
+        }
+    }
+
+    fn project_wide_variant(&mut self, ty: Type, input: Value, matches: Value) -> Value {
+        let source = self.field_address(input, ENUM_PAYLOAD_OFFSET);
+        if self.ir.indirect_layout(ty).is_some() {
+            let destination = self.allocate_aggregate(ty);
+            let active = self.builder.create_block();
+            let inactive = self.builder.create_block();
+            let done = self.builder.create_block();
+            self.builder.ins().brif(matches, active, &[], inactive, &[]);
+            self.builder.switch_to_block(active);
+            self.copy_aggregate(ty, destination, source);
+            self.builder.ins().jump(done, &[]);
+            self.builder.switch_to_block(inactive);
+            self.clear_at(ty, destination);
+            self.builder.ins().jump(done, &[]);
+            self.builder.switch_to_block(done);
+            destination
+        } else if self.ir.is_inline_enum(ty) {
+            let payload = self
+                .builder
+                .ins()
+                .load(types::I64, MemFlagsData::new(), source, 0);
+            let tag = self
+                .builder
+                .ins()
+                .load(types::I64, MemFlagsData::new(), source, 8);
+            let zero = self.builder.ins().iconst(types::I64, 0);
+            let payload = self.builder.ins().select(matches, payload, zero);
+            let tag = self.builder.ins().select(matches, tag, zero);
+            self.builder.ins().iconcat(payload, tag)
+        } else {
+            let bits = self.load_bits(ty, source, ByteOrder::Little);
+            let zero = self.builder.ins().iconst(ir_type(ty), 0);
+            self.builder.ins().select(matches, bits, zero)
+        }
+    }
+
     fn snapshot(&mut self, ty: Type, source: Value) -> Value {
-        let destination = self.allocate_struct(ty);
-        self.copy_struct(ty, destination, source);
+        let destination = self.allocate_aggregate(ty);
+        self.copy_aggregate(ty, destination, source);
         destination
     }
 
@@ -300,8 +378,8 @@ impl Emitter<'_, '_> {
     }
 
     fn store_at(&mut self, ty: Type, value: Value, address: Value, order: ByteOrder) {
-        if self.ir.indirect_struct(ty).is_some() {
-            self.copy_struct(ty, address, value);
+        if self.ir.indirect_layout(ty).is_some() {
+            self.copy_aggregate(ty, address, value);
         } else {
             let bits = self.storage_value(value, ty);
             let bits = self.byte_order(self.storage_type(ty), order, bits);
@@ -465,7 +543,7 @@ impl Emitter<'_, '_> {
                     Local::Register(variable) => self.builder.def_var(variable, self.get(value)),
                     Local::Memory(slot) => {
                         let destination = self.builder.ins().stack_addr(types::I64, slot, 0);
-                        self.copy_struct(self.ty(value), destination, self.get(value));
+                        self.copy_aggregate(self.ty(value), destination, self.get(value));
                     }
                 }
                 return;
@@ -492,7 +570,20 @@ impl Emitter<'_, '_> {
             } => {
                 let a = self.get(left);
                 let b = self.get(right);
-                if matches!(self.ty(left), Type::Enum(_)) {
+                if let Some(layout) = self.ir.indirect_layout(self.ty(left)) {
+                    let bytes = self
+                        .builder
+                        .ins()
+                        .iconst(types::I64, i64::from(layout.size));
+                    let call = self.builder.ins().call(self.compare, &[a, b, bytes]);
+                    let comparison = self.builder.inst_results(call)[0];
+                    let cc = if operator == Binary::Eq {
+                        IntCC::Equal
+                    } else {
+                        IntCC::NotEqual
+                    };
+                    (dest, self.builder.ins().icmp_imm_s(cc, comparison, 0))
+                } else if self.ir.is_inline_enum(self.ty(left)) {
                     let (a_payload, a_tag) = self.builder.ins().isplit(a);
                     let (b_payload, b_tag) = self.builder.ins().isplit(b);
                     let cc = if operator == Binary::Eq {
@@ -580,8 +671,8 @@ impl Emitter<'_, '_> {
             }
             Instruction::PackStruct { dest, ref fields } => {
                 let ty = self.ty(dest);
-                if self.ir.indirect_struct(ty).is_some() {
-                    let destination = self.allocate_struct(ty);
+                if self.ir.indirect_layout(ty).is_some() {
+                    let destination = self.allocate_aggregate(ty);
                     self.pack_struct_at(dest, fields, destination);
                     (dest, destination)
                 } else {
@@ -599,9 +690,9 @@ impl Emitter<'_, '_> {
                 let field = &self.fields(base).fields[field];
                 let ty = field.ty;
                 let bits = self.get(base);
-                let result = if self.ir.indirect_struct(self.ty(base)).is_some() {
+                let result = if self.ir.indirect_layout(self.ty(base)).is_some() {
                     let address = self.field_address(bits, field.offset);
-                    if self.ir.indirect_struct(ty).is_some() {
+                    if self.ir.indirect_layout(ty).is_some() {
                         address
                     } else {
                         self.load_bits(ty, address, ByteOrder::Little)
@@ -628,7 +719,7 @@ impl Emitter<'_, '_> {
                 let ty = field.ty;
                 let base_ty = self.ty(base);
                 let bits = self.get(base);
-                if self.ir.indirect_struct(base_ty).is_some() {
+                if self.ir.indirect_layout(base_ty).is_some() {
                     let offset = field.offset;
                     let destination = self.snapshot(base_ty, bits);
                     let address = self.field_address(destination, offset);
@@ -647,7 +738,7 @@ impl Emitter<'_, '_> {
                 ref path,
             } => {
                 let (ty, address) = self.field_place(base, path);
-                let value = if self.ir.indirect_struct(ty).is_some() {
+                let value = if self.ir.indirect_layout(ty).is_some() {
                     self.snapshot(ty, address)
                 } else {
                     self.load_bits(ty, address, ByteOrder::Little)
@@ -664,6 +755,13 @@ impl Emitter<'_, '_> {
                 return;
             }
             Instruction::PackVariant { dest, tag, payload } => {
+                let ty = self.ty(dest);
+                if self.ir.indirect_layout(ty).is_some() {
+                    let storage = self.allocate_aggregate(ty);
+                    self.wide_variant_at(ty, tag, payload, storage);
+                    self.set(dest, storage);
+                    return;
+                }
                 let payload = if let Some(value) = payload {
                     let bits = self.get(value);
                     match ir_type(self.ty(value)) {
@@ -678,11 +776,21 @@ impl Emitter<'_, '_> {
                 (dest, self.builder.ins().iconcat(payload, tag))
             }
             Instruction::EnumTag { dest, input } => {
-                let input = self.get(input);
-                (dest, self.builder.ins().isplit(input).1)
+                (dest, self.tag(self.ty(input), self.get(input)))
             }
             Instruction::VariantPayload { dest, input, tag } => {
+                let ty = self.ty(input);
                 let input = self.get(input);
+                if !self.ir.is_inline_enum(ty) {
+                    let tag_bits = self.tag(ty, input);
+                    let matches =
+                        self.builder
+                            .ins()
+                            .icmp_imm_u(IntCC::Equal, tag_bits, i64::from(tag));
+                    let value = self.project_wide_variant(self.ty(dest), input, matches);
+                    self.set(dest, value);
+                    return;
+                }
                 let (payload, tag_bits) = self.builder.ins().isplit(input);
                 let matches = self
                     .builder
@@ -712,9 +820,9 @@ impl Emitter<'_, '_> {
                     Instruction::Call { dest, .. } => (
                         Some(dest),
                         self.ir
-                            .indirect_struct(ty)
+                            .indirect_layout(ty)
                             .is_some()
-                            .then(|| self.allocate_struct(ty)),
+                            .then(|| self.allocate_aggregate(ty)),
                     ),
                     Instruction::CallInto { slot, .. } => {
                         let Local::Memory(local) = self.locals[slot] else {
@@ -741,7 +849,7 @@ impl Emitter<'_, '_> {
                     match self.function.values[arg.0 as usize] {
                         ValueType::View(_) => args
                             .extend([value, self.lengths[arg.0 as usize].expect("verified view")]),
-                        ValueType::Scalar(Type::Enum(_)) => {
+                        ValueType::Scalar(ty) if self.ir.is_inline_enum(ty) => {
                             let (payload, tag) = self.builder.ins().isplit(value);
                             args.extend([payload, tag]);
                         }
@@ -755,7 +863,7 @@ impl Emitter<'_, '_> {
                 let results = self.builder.inst_results(call);
                 let value = if let Some(return_ptr) = return_ptr {
                     return_ptr
-                } else if matches!(ty, Type::Enum(_)) {
+                } else if self.ir.is_inline_enum(ty) {
                     let (payload, tag) = (results[0], results[1]);
                     self.builder.ins().iconcat(payload, tag)
                 } else {
@@ -920,7 +1028,7 @@ impl Emitter<'_, '_> {
             } => {
                 let storage = self.ty(address);
                 let address = self.get(address);
-                let value = if self.ir.indirect_struct(storage).is_some() {
+                let value = if self.ir.indirect_layout(storage).is_some() {
                     self.snapshot(storage, address)
                 } else {
                     self.load_bits(storage, address, order)
@@ -967,9 +1075,9 @@ impl Emitter<'_, '_> {
                 for (index, &element) in elements.iter().enumerate() {
                     let offset = index as i32 * stride;
                     let value = self.get(element);
-                    if self.ir.indirect_struct(ty).is_some() {
+                    if self.ir.indirect_layout(ty).is_some() {
                         let address = self.builder.ins().stack_addr(types::I64, slot, offset);
-                        self.copy_struct(ty, address, value);
+                        self.copy_aggregate(ty, address, value);
                     } else {
                         let bits = self.storage_value(value, ty);
                         self.builder

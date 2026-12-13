@@ -2357,51 +2357,58 @@ fn packed_enum_payload_has_value_semantics_across_calls() {
 }
 
 #[test]
-fn unpacked_enum_payload_is_evaluated_without_emitting_a_dangling_pointer() {
+fn wide_enum_snapshots_match_across_native_and_interpreted_call_boundaries() {
     let source = r#"
-        struct Payload { value: u64, other: u64 }
-        enum Reading { Full(Payload), Empty }
-        fn make(value: u64) -> Reading = .Full(Payload { value: value, other: 99 });
+        struct Inner { marker: u8, value: u64 }
+        struct Payload { marker: u8, inner: Inner }
+        enum Reading { Full(Payload), Empty, Raw(u64) }
+        fn make(value: u64) -> Reading = .Full(Payload {
+            marker: 7, inner: Inner { marker: 3, value: value }
+        });
         fn unpack(reading: Reading) -> i32 {
             return match (reading) {
-                .Full(payload) => payload.value as i32,
+                .Full(payload) => payload.inner.value as i32,
                 .Empty => 0,
+                .Raw(value) => value as i32,
             };
         }
+        fn nested(reading: Reading, ok: bool) -> Result<Option<Reading>, Reading> {
+            if ok { return .Ok(.Some(reading)); }
+            return .Err(reading);
+        }
+        fn relay(reading: Reading, ok: bool) -> Result<Reading, Reading> {
+            let value = nested(reading, ok)?;
+            return .Ok(match value { .Some(present) => present, .None => .Empty });
+        }
         pub fn main() -> i32 {
-            let old = make(21);
+            var reading = make(21);
+            let old = reading;
             let fresh = make(42);
+            reading = .Empty;
+            reading = .Raw(7);
+            assert(old == make(21) && old != fresh && old != reading);
             assert(unpack(fresh) == 42);
-            return unpack(old);
+            assert(unpack(reading) == 7);
+            let error = match relay(old, false) { .Ok(_) => 0, .Err(value) => unpack(value) };
+            let success = match relay(old, true) { .Ok(value) => unpack(value), .Err(_) => 0 };
+            assert(error == success);
+            return success;
         }
     "#;
-    let module = segel_frontend::check(source).unwrap();
-    let expected = evaluate(
-        module.program(),
-        module.entry().unwrap(),
-        &[],
-        Limits::default(),
-    )
-    .unwrap();
-    assert_eq!(expected, Value::Int(segel_core::Type::I32, 21));
-    let tmp = tempfile::tempdir().unwrap();
-    let destination = tmp.path().join("program");
-    std::fs::write(&destination, b"previous artifact").unwrap();
-    let lowering = segel_native::lower_to_ir(&module).unwrap_err().to_string();
-    assert!(lowering.contains("aggregate"), "{lowering}");
-    for options in shared_profiles() {
-        assert!(executable_with_options(&module, options, &destination).is_err());
-        assert_eq!(std::fs::read(&destination).unwrap(), b"previous artifact");
-    }
-    for mode in [Optimization::None, Optimization::Speed] {
-        let error = executable(&module, mode, &destination)
-            .unwrap_err()
-            .to_string();
-        assert!(
-            error.contains("Reading::Full") && error.contains("packed register"),
-            "{error}"
+    compare(source);
+    if cfg!(feature = "llvm") {
+        compare_shared(
+            source,
+            vec![BuildOptions {
+                function_backend: [
+                    ("make".to_owned(), segel_native::Backend::Llvm),
+                    ("relay".to_owned(), segel_native::Backend::Llvm),
+                ]
+                .into(),
+                use_ir_lowering: true,
+                ..BuildOptions::new(Optimization::Speed)
+            }],
         );
-        assert_eq!(std::fs::read(&destination).unwrap(), b"previous artifact");
     }
 }
 

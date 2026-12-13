@@ -173,9 +173,10 @@ and use the CPU placement and compiler identified in their raw reports.
   used 43 reported reasoning tokens across the two runs and Rust used
   258. Segel used more output tokens. [Task, native checks and raw evidence](benchmarks/application/README.md#complete-graphical-application-screen)
 
-Segel is an experimental compiler. Native enum payloads must fit the
-supported one-word representation. Dynamic collections, general generics,
-floating point, concurrency, and user FFI are outside the implemented subset.
+Segel is an experimental compiler. Enums and built-in `Result` and `Option`
+can carry nested enums and copyable structs. Heap storage is scoped. General
+generics, dynamic collections, floating point, concurrency, and user FFI
+remain outside the implemented subset.
 Current measurements establish workload-specific trade-offs and leave
 general end-to-end development savings unproven.
 

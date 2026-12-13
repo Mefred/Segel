@@ -1,7 +1,8 @@
 //! Execute verified Segel IR directly, with indexed registers and bounded frames.
 
 use segel_core::{
-    ByteOrder, Host, IoError, Parameter, Span, Stream, Trap, Type, Value as CoreValue,
+    ByteOrder, ENUM_PAYLOAD_OFFSET, Host, IoError, Parameter, Span, Stream, Trap, Type,
+    Value as CoreValue,
 };
 use segel_ir::{
     ALLOCATION_FAILURE, Instruction, IrFunction, MemoryBase, Module, StructBase, Terminator, Value,
@@ -249,15 +250,15 @@ impl FrameLayout {
         };
         let mut indirect_values = Vec::new();
         let mut indirect_locals = Vec::new();
-        if !module.structs.is_empty() {
-            for (value, layout) in module.struct_temporaries(function) {
+        if !module.structs.is_empty() || !module.wide_enums.is_empty() {
+            for (value, layout) in module.aggregate_temporaries(function) {
                 if indirect_values.is_empty() {
                     indirect_values.resize(function.values.len(), None);
                 }
                 indirect_values[value.0 as usize] = Some(allocate(layout.size)?);
             }
             for (index, &ty) in function.locals.iter().enumerate() {
-                if let Some(layout) = module.indirect_struct(ty) {
+                if let Some(layout) = module.indirect_layout(ty) {
                     if indirect_locals.is_empty() {
                         indirect_locals.resize(function.locals.len(), None);
                     }
@@ -265,8 +266,8 @@ impl FrameLayout {
                 }
             }
         }
-        let has_extra = function.values.iter().copied().any(has_extra_word);
-        let has_enum_locals = function.locals.iter().any(|ty| matches!(ty, Type::Enum(_)));
+        let has_extra = function.values.iter().any(|&ty| has_extra_word(module, ty));
+        let has_enum_locals = function.locals.iter().any(|&ty| module.is_inline_enum(ty));
         let regs = function
             .values
             .len()
@@ -297,8 +298,12 @@ impl FrameLayout {
     }
 }
 
-fn has_extra_word(ty: ValueType) -> bool {
-    matches!(ty, ValueType::View(_) | ValueType::Scalar(Type::Enum(_)))
+fn has_extra_word(module: &Module, ty: ValueType) -> bool {
+    match ty {
+        ValueType::View(_) => true,
+        ValueType::Scalar(ty) => module.is_inline_enum(ty),
+        _ => false,
+    }
 }
 
 #[derive(Clone, Copy)]
@@ -585,7 +590,7 @@ impl Interpreter {
                 }
                 (Parameter::Scalar(ty @ Type::Struct(_)), Input::Aggregate(fields)) => {
                     let mut word = [0; 8];
-                    let indirect = self.module.indirect_struct(ty).is_some();
+                    let indirect = self.module.indirect_layout(ty).is_some();
                     let size = self.module.storage_size(ty) as usize;
                     let offset = memory.len();
                     let target = if indirect {
@@ -610,12 +615,25 @@ impl Interpreter {
                     registers.push((bits, None));
                 }
                 (Parameter::Scalar(ty @ Type::Enum(_)), Input::Variant(value)) => {
-                    let Some((payload, tag)) = encode_variant(&self.module, ty, &value) else {
+                    let encoded = if let Some(layout) = self.module.indirect_layout(ty) {
+                        let offset = memory.len();
+                        let size = layout.size as usize;
+                        if size > limits.memory_bytes - initial_bytes - offset {
+                            return Invocation::failed(ExecResult::MemoryLimitExceeded);
+                        }
+                        memory.resize(offset + size, 0);
+                        encode_enum_storage(&self.module, ty, &value, &mut memory[offset..])
+                            .map(|()| (offset as u64, None))
+                    } else {
+                        encode_variant(&self.module, ty, &value)
+                            .map(|(payload, tag)| (payload, Some(tag)))
+                    };
+                    let Some(encoded) = encoded else {
                         return Invocation::failed(ExecResult::InvalidInvocation(format!(
                             "incorrect variant or payload in argument {index}"
                         )));
                     };
-                    registers.push((payload, Some(tag)));
+                    registers.push(encoded);
                 }
                 (Parameter::View(view), Input::Slice(values)) => {
                     let stride = self.module.storage_size(view.element) as usize;
@@ -762,7 +780,7 @@ impl Interpreter {
                     );
                     for (index, &value) in arguments.iter().enumerate() {
                         called.registers[index] = frame.get(value);
-                        if has_extra_word(code.values[value.0 as usize]) {
+                        if has_extra_word(&self.module, code.values[value.0 as usize]) {
                             called.extra[index] = frame.extra(value);
                         }
                     }
@@ -914,8 +932,11 @@ impl Interpreter {
                         observer.returned(frame.function, code.result, result);
                         observer.pop();
                     }
-                    let tag = matches!(code.result, Type::Enum(_)).then(|| frame.extra(value));
-                    let indirect = self.module.indirect_struct(code.result);
+                    let tag = self
+                        .module
+                        .is_inline_enum(code.result)
+                        .then(|| frame.extra(value));
+                    let indirect = self.module.indirect_layout(code.result);
                     let return_to = frame.return_to;
                     used -= layouts[frame.function].total_bytes;
                     let memory_base = frame.memory_base;
@@ -967,10 +988,16 @@ impl Interpreter {
                                 fields: decode_fields(&self.module, code.result, bytes),
                             };
                         }
-                        if let Some(tag) = tag {
+                        if let Some(layout) = self.module.enum_type(code.result) {
                             return ExecResult::ReturnVariant {
-                                name: self.module.inline_enum(code.result).unwrap().name.clone(),
-                                value: decode_variant(&self.module, code.result, result, tag),
+                                name: layout.name.clone(),
+                                value: decode_frame_variant(
+                                    &self.module,
+                                    code.result,
+                                    result,
+                                    tag.unwrap_or(0),
+                                    memory,
+                                ),
                             };
                         }
                         return ExecResult::Return(RuntimeValue::from_bits(code.result, result));
@@ -1007,15 +1034,15 @@ fn execute(
         Instruction::Constant { dest, bits, .. } => (dest, bits),
         Instruction::ReadLocal { dest, slot } => {
             let mut bits = frame.locals[slot];
-            if matches!(ty(dest), Type::Enum(_)) {
+            if module.is_inline_enum(ty(dest)) {
                 frame.set_extra(dest, frame.local_tags[slot]);
-            } else if let Some(record) = module.indirect_struct(ty(dest)) {
+            } else if let Some(record) = module.indirect_layout(ty(dest)) {
                 bits = frame.snapshot(layout, dest, bits as usize, record.size as usize, memory);
             }
             (dest, bits)
         }
         Instruction::WriteLocal { slot, value } => {
-            if let Some(record) = module.indirect_struct(ty(value)) {
+            if let Some(record) = module.indirect_layout(ty(value)) {
                 let source = frame.get(value) as usize;
                 memory.copy_within(
                     source..source + record.size as usize,
@@ -1023,7 +1050,7 @@ fn execute(
                 );
             } else {
                 frame.locals[slot] = frame.get(value);
-                if matches!(ty(value), Type::Enum(_)) {
+                if module.is_inline_enum(ty(value)) {
                     frame.local_tags[slot] = frame.extra(value);
                 }
             }
@@ -1041,8 +1068,16 @@ fn execute(
             right,
         } => {
             let result = if matches!(ty(left), Type::Enum(_)) {
-                let equal =
-                    frame.get(left) == frame.get(right) && frame.extra(left) == frame.extra(right);
+                let left_bits = frame.get(left);
+                let right_bits = frame.get(right);
+                let equal = if let Some(layout) = module.indirect_layout(ty(left)) {
+                    let size = layout.size as usize;
+                    let left = left_bits as usize;
+                    let right = right_bits as usize;
+                    memory[left..left + size] == memory[right..right + size]
+                } else {
+                    left_bits == right_bits && frame.extra(left) == frame.extra(right)
+                };
                 u64::from(equal == (operator == segel_core::Binary::Eq))
             } else {
                 binary(operator, ty(left), frame.get(left), frame.get(right))
@@ -1085,7 +1120,7 @@ fn execute(
             no,
         } => {
             let input = if frame.get(condition) != 0 { yes } else { no };
-            if matches!(ty(dest), Type::Enum(_)) {
+            if module.is_inline_enum(ty(dest)) {
                 frame.set_extra(dest, frame.extra(input));
             }
             (dest, frame.get(input))
@@ -1093,7 +1128,7 @@ fn execute(
         Instruction::PackStruct { dest, ref fields } => {
             let ty = ty(dest);
             let info = module.struct_type(ty).expect("verified struct layout");
-            if module.indirect_struct(ty).is_some() {
+            if module.indirect_layout(ty).is_some() {
                 let offset = frame.aggregate_offset(layout, dest);
                 memory[offset..offset + info.size as usize].fill(0);
                 for (&value, field) in fields.iter().zip(&info.fields) {
@@ -1122,9 +1157,9 @@ fn execute(
                 .expect("verified struct layout");
             let field = &info.fields[field];
             let bits = frame.get(base);
-            if module.indirect_struct(ty(base)).is_some() {
+            if module.indirect_layout(ty(base)).is_some() {
                 let offset = bits as usize + field.offset as usize;
-                if module.indirect_struct(field.ty).is_some() {
+                if module.indirect_layout(field.ty).is_some() {
                     (dest, offset as u64)
                 } else {
                     let size = module.storage_size(field.ty) as usize;
@@ -1148,7 +1183,7 @@ fn execute(
                 .struct_type(ty(base))
                 .expect("verified struct layout");
             let field = &info.fields[field];
-            if module.indirect_struct(ty(base)).is_some() {
+            if module.indirect_layout(ty(base)).is_some() {
                 let offset = frame.snapshot(
                     layout,
                     dest,
@@ -1180,7 +1215,7 @@ fn execute(
         } => {
             let (ty, offset) = field_place(frame, code, module, base, path);
             let size = module.storage_size(ty) as usize;
-            let bits = if module.indirect_struct(ty).is_some() {
+            let bits = if module.indirect_layout(ty).is_some() {
                 frame.snapshot(layout, dest, offset, size, memory)
             } else {
                 read_word(&memory[offset..offset + size], ByteOrder::Little)
@@ -1204,6 +1239,29 @@ fn execute(
             return Ok(());
         }
         Instruction::PackVariant { dest, tag, payload } => {
+            if let Some(record) = module.indirect_layout(ty(dest)) {
+                let offset = frame.aggregate_offset(layout, dest);
+                memory[offset..offset + record.size as usize].fill(0);
+                memory[offset..offset + 8].copy_from_slice(&u64::from(tag).to_le_bytes());
+                if let Some(value) = payload {
+                    let at = offset + ENUM_PAYLOAD_OFFSET as usize;
+                    if module.is_inline_enum(ty(value)) {
+                        memory[at..at + 8].copy_from_slice(&frame.get(value).to_le_bytes());
+                        memory[at + 8..at + 16].copy_from_slice(&frame.extra(value).to_le_bytes());
+                    } else {
+                        store_value(
+                            module,
+                            ty(value),
+                            frame.get(value),
+                            at,
+                            ByteOrder::Little,
+                            memory,
+                        );
+                    }
+                }
+                frame.set(dest, offset as u64);
+                return Ok(());
+            }
             frame.set_extra(dest, u64::from(tag));
             let bits = payload.map_or(0, |value| {
                 if matches!(ty(value), Type::Enum(_)) {
@@ -1214,8 +1272,44 @@ fn execute(
             });
             (dest, bits)
         }
-        Instruction::EnumTag { dest, input } => (dest, frame.extra(input)),
+        Instruction::EnumTag { dest, input } => {
+            (dest, variant_tag(module, ty(input), input, frame, memory))
+        }
         Instruction::VariantPayload { dest, input, tag } => {
+            if module.indirect_layout(ty(input)).is_some() {
+                let source = frame.get(input) as usize + ENUM_PAYLOAD_OFFSET as usize;
+                let active = variant_tag(module, ty(input), input, frame, memory) == u64::from(tag);
+                let dest_ty = ty(dest);
+                let bits = if let Some(record) = module.indirect_layout(dest_ty) {
+                    let offset = frame.aggregate_offset(layout, dest);
+                    let size = record.size as usize;
+                    if active {
+                        memory.copy_within(source..source + size, offset);
+                    } else {
+                        memory[offset..offset + size].fill(0);
+                    }
+                    offset as u64
+                } else {
+                    let size = if module.is_inline_enum(dest_ty) {
+                        let tag = if active {
+                            read_word(&memory[source + 8..source + 16], ByteOrder::Little)
+                        } else {
+                            0
+                        };
+                        frame.set_extra(dest, tag);
+                        8
+                    } else {
+                        module.storage_size(dest_ty) as usize
+                    };
+                    if active {
+                        read_word(&memory[source..source + size], ByteOrder::Little)
+                    } else {
+                        0
+                    }
+                };
+                frame.set(dest, bits);
+                return Ok(());
+            }
             let bits = if frame.extra(input) == u64::from(tag) {
                 frame.get(input)
             } else {
@@ -1290,7 +1384,7 @@ fn execute(
             let ty = ty(address);
             let size = module.storage_size(ty) as usize;
             let offset = frame.get(address);
-            let bits = if module.indirect_struct(ty).is_some() {
+            let bits = if module.indirect_layout(ty).is_some() {
                 frame.snapshot(layout, dest, offset as usize, size, memory)
             } else {
                 read_word(heap.bytes_mut(memory, offset, size), order)
@@ -1329,7 +1423,7 @@ fn execute(
             let start = frame.memory_base + layout.arrays[array];
             let end = start + info.length as usize * stride;
             let bits = frame.get(value);
-            if module.indirect_struct(info.element).is_some() {
+            if module.indirect_layout(info.element).is_some() {
                 let source = bits as usize;
                 for offset in (start..end).step_by(stride) {
                     memory.copy_within(source..source + stride, offset);
@@ -1425,7 +1519,7 @@ fn store_value(
     memory: &mut [u8],
 ) {
     let size = module.storage_size(ty) as usize;
-    if module.indirect_struct(ty).is_some() {
+    if module.indirect_layout(ty).is_some() {
         let source = bits as usize;
         memory.copy_within(source..source + size, destination);
     } else {
@@ -1491,8 +1585,93 @@ fn frame_memory(
     }
 }
 
+fn variant_tag(module: &Module, ty: Type, value: Value, frame: &Frame, memory: &[u8]) -> u64 {
+    if module.is_inline_enum(ty) {
+        frame.extra(value)
+    } else {
+        let offset = frame.get(value) as usize;
+        read_word(&memory[offset..offset + 8], ByteOrder::Little)
+    }
+}
+
+fn encode_enum_storage(
+    module: &Module,
+    ty: Type,
+    value: &EnumValue,
+    target: &mut [u8],
+) -> Option<()> {
+    if module.is_inline_enum(ty) {
+        let (bits, tag) = encode_variant(module, ty, value)?;
+        target[..8].copy_from_slice(&bits.to_le_bytes());
+        target[8..16].copy_from_slice(&tag.to_le_bytes());
+        return Some(());
+    }
+    let (tag, variant) = module
+        .enum_type(ty)?
+        .variants
+        .iter()
+        .enumerate()
+        .find(|(_, variant)| variant.name == value.variant)?;
+    target[..8].copy_from_slice(&(tag as u64).to_le_bytes());
+    let target = &mut target[ENUM_PAYLOAD_OFFSET as usize..];
+    match (variant.payload, &value.payload) {
+        (None, None) => Some(()),
+        (Some(ty), Some(EnumPayload::Scalar(value))) if value.ty() == ty => {
+            let size = module.storage_size(ty) as usize;
+            target[..size].copy_from_slice(&value.bits().to_le_bytes()[..size]);
+            Some(())
+        }
+        (Some(ty @ Type::Struct(_)), Some(EnumPayload::Aggregate(fields))) => {
+            encode_fields(module, ty, fields, target)
+        }
+        (Some(ty @ Type::Enum(_)), Some(EnumPayload::Variant(value))) => {
+            encode_enum_storage(module, ty, value, target)
+        }
+        _ => None,
+    }
+}
+
+fn decode_frame_variant(
+    module: &Module,
+    ty: Type,
+    bits: u64,
+    tag: u64,
+    memory: &[u8],
+) -> EnumValue {
+    if module.is_inline_enum(ty) {
+        decode_variant(module, ty, bits, tag)
+    } else {
+        decode_enum_storage(module, ty, &memory[bits as usize..])
+    }
+}
+
+fn decode_enum_storage(module: &Module, ty: Type, bytes: &[u8]) -> EnumValue {
+    let word = |offset| read_word(&bytes[offset..offset + 8], ByteOrder::Little);
+    if module.is_inline_enum(ty) {
+        return decode_variant(module, ty, word(0), word(8));
+    }
+    let variant = &module.enum_type(ty).unwrap().variants[word(0) as usize];
+    let payload = &bytes[ENUM_PAYLOAD_OFFSET as usize..];
+    EnumValue {
+        variant: variant.name.clone(),
+        payload: variant.payload.map(|ty| match ty {
+            Type::Enum(_) => {
+                EnumPayload::Variant(Box::new(decode_enum_storage(module, ty, payload)))
+            }
+            Type::Struct(_) => EnumPayload::Aggregate(decode_fields(module, ty, payload)),
+            _ => EnumPayload::Scalar(RuntimeValue::from_bits(
+                ty,
+                read_word(
+                    &payload[..module.storage_size(ty) as usize],
+                    ByteOrder::Little,
+                ),
+            )),
+        }),
+    }
+}
+
 fn encode_variant(module: &Module, ty: Type, value: &EnumValue) -> Option<(u64, u64)> {
-    let layout = module.inline_enum(ty)?;
+    let layout = module.enum_type(ty)?;
     let (tag, variant) = layout
         .variants
         .iter()
@@ -1520,7 +1699,7 @@ fn encode_variant(module: &Module, ty: Type, value: &EnumValue) -> Option<(u64, 
 }
 
 fn decode_variant(module: &Module, ty: Type, bits: u64, tag: u64) -> EnumValue {
-    let variant = &module.inline_enum(ty).unwrap().variants[tag as usize];
+    let variant = &module.enum_type(ty).unwrap().variants[tag as usize];
     EnumValue {
         variant: variant.name.clone(),
         payload: variant.payload.map(|ty| match ty {

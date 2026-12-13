@@ -5,6 +5,7 @@ use segel_core::{
     Parameter, Span, Stream, StructField, StructType, Trap, Type, Unary, ViewType,
 };
 use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
 
 mod bounds;
 pub mod lower;
@@ -389,6 +390,8 @@ pub struct Module {
     pub structs: Vec<Option<StructType>>,
     #[serde(default)]
     pub enums: Vec<Option<EnumType>>,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub wide_enums: BTreeMap<u32, Layout>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub streams: Vec<Stream>,
     #[serde(default, skip_serializing_if = "Capabilities::is_empty")]
@@ -420,7 +423,29 @@ impl Module {
             .filter(|layout| layout.packed_size().is_none())
     }
 
+    pub fn indirect_layout(&self, ty: Type) -> Option<Layout> {
+        match ty {
+            Type::Enum(id) => self.wide_enums.get(&id).copied(),
+            Type::Struct(_) => self.indirect_struct(ty).map(|structure| Layout {
+                size: structure.size,
+                align: structure.align,
+            }),
+            _ => None,
+        }
+    }
+
+    pub fn is_inline_enum(&self, ty: Type) -> bool {
+        matches!(ty, Type::Enum(id) if !self.wide_enums.contains_key(&id))
+    }
+
     pub fn storage_layout(&self, ty: Type) -> Layout {
+        if let Type::Enum(id) = ty {
+            return self
+                .wide_enums
+                .get(&id)
+                .copied()
+                .unwrap_or(Layout { size: 16, align: 8 });
+        }
         self.struct_type(ty).map_or_else(
             || Layout::scalar(ty),
             |structure| Layout {
@@ -467,14 +492,14 @@ impl Module {
 
     /// Aggregate instructions that create an immutable storage snapshot in
     /// their frame. Parameters and projections refer to an existing snapshot.
-    pub fn struct_temporaries<'a>(
+    pub fn aggregate_temporaries<'a>(
         &'a self,
         function: &'a IrFunction,
     ) -> impl Iterator<Item = (Value, Layout)> + 'a {
         function
             .blocks
             .iter()
-            .take(if self.structs.is_empty() {
+            .take(if self.structs.is_empty() && self.wide_enums.is_empty() {
                 0
             } else {
                 function.blocks.len()
@@ -485,6 +510,8 @@ impl Module {
                 | Instruction::PackStruct { dest, .. }
                 | Instruction::ReplaceField { dest, .. }
                 | Instruction::ReadField { dest, .. }
+                | Instruction::PackVariant { dest, .. }
+                | Instruction::VariantPayload { dest, .. }
                 | Instruction::Call { dest, .. }
                 | Instruction::Load { dest, .. }) = *instruction
                 else {
@@ -493,18 +520,11 @@ impl Module {
                 let ValueType::Scalar(ty) = function.values[dest.0 as usize] else {
                     return None;
                 };
-                let structure = self.indirect_struct(ty)?;
-                Some((
-                    dest,
-                    Layout {
-                        size: structure.size,
-                        align: structure.align,
-                    },
-                ))
+                Some((dest, self.indirect_layout(ty)?))
             })
     }
 
-    pub fn inline_enum(&self, ty: Type) -> Option<&EnumType> {
+    pub fn enum_type(&self, ty: Type) -> Option<&EnumType> {
         if let Type::Enum(id) = ty {
             self.enums.get(id as usize)?.as_ref()
         } else {
@@ -532,28 +552,6 @@ fn field_path<'a>(
         ty = field.ty;
     }
     Some((ty, offset))
-}
-
-fn inline_enum(
-    layout: &EnumType,
-    mut packed_struct: impl FnMut(u32) -> bool,
-    mut tag_only_enum: impl FnMut(u32) -> bool,
-) -> bool {
-    !layout.variants.is_empty()
-        && layout.variants.iter().all(|variant| match variant.payload {
-            Some(Type::Struct(id)) => packed_struct(id),
-            Some(Type::Enum(id)) => tag_only_enum(id),
-            Some(ty) => is_scalar(ty),
-            None => true,
-        })
-}
-
-fn tag_only(layout: &EnumType) -> bool {
-    !layout.variants.is_empty()
-        && layout
-            .variants
-            .iter()
-            .all(|variant| variant.payload.is_none())
 }
 
 pub fn field_bits(field: &StructField) -> (u32, u64) {

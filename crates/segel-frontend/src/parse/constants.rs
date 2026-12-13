@@ -80,6 +80,7 @@ pub(super) fn discover<'s>(
     let mut parser = Parser {
         tokens,
         cursor: at + 1,
+        pending: None,
         nesting: 0,
         suppress_struct_literal: false,
         types: TypeNames::Parsed(&HashMap::new()),

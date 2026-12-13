@@ -492,6 +492,65 @@ fn ir_inspection_and_session_tests_follow_the_checked_revision() {
 }
 
 #[test]
+fn ir_batch_round_trips_wide_enum_arguments_and_observes_failed_locals() {
+    use serde_json::{Value, json};
+    use std::{io::Write, process::Stdio};
+
+    let directory = tempfile::tempdir().unwrap();
+    let source = directory.path().join("wide.sg");
+    std::fs::write(
+        &source,
+        "
+        struct Pair { left: u64, right: u64 }
+        fn round_trip(value: Option<Result<Pair, u8>>, fail: bool) -> Option<Result<Pair, u8>> {
+            var saved = value;
+            assert(!fail);
+            return saved;
+        }
+    ",
+    )
+    .unwrap();
+    let mut child = Command::new(env!("CARGO_BIN_EXE_segel"))
+        .arg("test-ir")
+        .arg(source)
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .spawn()
+        .unwrap();
+    let arg = json!({"variant":"Some","payload":{"variant":"Ok","payload":{"left":9,"right":11}}});
+    let value = json!({"variant":"Some","payload":{"variant":"Ok","payload":{
+        "left":{"type":"u64","value":9},"right":{"type":"u64","value":11}
+    }}});
+    write!(
+        child.stdin.take().unwrap(),
+        "{}",
+        json!({
+            "function":"round_trip", "optimized":false, "observe":{"locals_on_failure":true},
+            "cases":[
+                {"args":[arg,false],"expect":{"status":"return_variant","value":{
+                    "name":"Option", "variant":value["variant"], "payload":value["payload"]
+                }}},
+                {"args":[arg,true]}
+            ]
+        })
+    )
+    .unwrap();
+    let output = child.wait_with_output().unwrap();
+    assert_eq!(output.status.code(), Some(1), "{:?}", output.stderr);
+    let reply: Value = serde_json::from_slice(&output.stdout).unwrap();
+    assert_eq!(reply["cases"][0]["matched"], true, "{reply}");
+    assert_eq!(reply["cases"][1]["result"]["status"], "trap", "{reply}");
+    let witness = &reply["cases"][1]["observations"]["failure"]["locals"];
+    assert!(
+        witness.as_array().unwrap().iter().any(|local| {
+            local["value"]["variant"] == value["variant"]
+                && local["value"]["payload"] == value["payload"]
+        }),
+        "{reply}"
+    );
+}
+
+#[test]
 fn incremental_project_body_edits_reuse_imported_signatures_and_interpreters() {
     use serde_json::{Value, json};
     use std::{fs, io::Write, process::Stdio};

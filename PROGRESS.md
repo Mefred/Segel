@@ -1,5 +1,22 @@
 # Segel implementation log
 
+## Wide copyable enum values
+
+Wide variants use verified fixed-size storage through the shared interpreter,
+Cranelift, and LLVM. Nested `Result` and `Option` values, aggregate error
+propagation, and mixed-backend calls match the independent evaluator.
+Closed generic delimiters can be adjacent in source. Small enums retain
+their existing register ABI.
+
+The paired [headless control](benchmarks/application/wide-enum-headless.json)
+compared release builds against `87f8a99` using the [application benchmark
+runner](benchmarks/application/measure_headless.py). The scalar and hosted
+stdio executables were byte-identical across revisions at 5,928 and 9,296
+bytes. Median build times were 15.10 and 18.01 ms at the baseline and 15.16
+and 17.69 ms with the enum change. CHIP-8 passed 54 directed cases per native
+profile, three pixel-exact ROM checks per profile, and the scripted
+interpreter and reference evaluator controls.
+
 ## Hosted stream vector stores
 
 The uppercase kernel now writes its selected value once per byte.

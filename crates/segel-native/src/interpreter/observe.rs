@@ -5,7 +5,7 @@ use std::collections::{BTreeMap, VecDeque};
 use segel_core::Type;
 use serde::{Deserialize, Serialize};
 
-use super::{EnumValue, Fields, Frame, Module, RuntimeValue, decode_fields, decode_variant};
+use super::{EnumValue, Fields, Frame, Module, RuntimeValue, decode_fields, decode_frame_variant};
 
 const MAX_TRACE_EVENTS: usize = 256;
 const MAX_SCALAR_RETURNS: usize = 32;
@@ -228,8 +228,18 @@ impl Observer {
                     let bits = frame.locals[slot];
                     let value = match ty {
                         Type::Enum(_) => LocalValue::Enum {
-                            name: module.inline_enum(ty).unwrap().name.clone(),
-                            variant: decode_variant(module, ty, bits, frame.local_tags[slot]),
+                            name: module.enum_type(ty).unwrap().name.clone(),
+                            variant: decode_frame_variant(
+                                module,
+                                ty,
+                                bits,
+                                if module.is_inline_enum(ty) {
+                                    frame.local_tags[slot]
+                                } else {
+                                    0
+                                },
+                                memory,
+                            ),
                         },
                         Type::Struct(_) => {
                             let layout = module.struct_type(ty).unwrap();

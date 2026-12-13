@@ -800,6 +800,15 @@ fn enum_context_uses_nominal_identity_and_checks_payload_arity() {
         ("enum A { Some(u32) } fn f() -> A = .Some;", "S0105"),
         ("enum A { None } fn f() -> A = .None(1);", "S0105"),
         ("enum A { Next(A) } fn f() -> () {}", "S0004"),
+        ("enum A { Next(Option<A>) }", "S0004"),
+        (
+            "struct noncopy Owned { id: u64 } enum A { Some(Owned), Empty }",
+            "S0004",
+        ),
+        (
+            "struct noncopy Owned { id: u64 } struct Wrapped { inner: Owned } enum A { Some(Wrapped) }",
+            "S0004",
+        ),
         ("enum A { None, None }", "S0101"),
         ("fn f(xs: &[Option<i32>]) -> () {}", "S0004"),
     ];

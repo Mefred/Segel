@@ -263,14 +263,17 @@ fn cranelift(
             continue;
         }
         let mut signature = module.make_signature();
-        let indirect_result = ir.indirect_struct(function.result).is_some();
+        let indirect_result = ir.indirect_layout(function.result).is_some();
         if indirect_result {
             signature.params.push(AbiParam::new(types::I64));
         }
         for &param in &function.parameters {
             match param {
-                segel_core::Parameter::Scalar(segel_core::Type::Enum(_)) => {
+                segel_core::Parameter::Scalar(ty) if ir.is_inline_enum(ty) => {
                     signature.params.extend([AbiParam::new(types::I64); 2]);
+                }
+                segel_core::Parameter::Scalar(ty) if ir.indirect_layout(ty).is_some() => {
+                    signature.params.push(AbiParam::new(types::I64));
                 }
                 segel_core::Parameter::Scalar(ty) => {
                     signature.params.push(AbiParam::new(ir_type(ty)))
@@ -281,7 +284,7 @@ fn cranelift(
                 segel_core::Parameter::Stream(_) => {}
             }
         }
-        if matches!(function.result, segel_core::Type::Enum(_)) {
+        if ir.is_inline_enum(function.result) {
             signature.returns.extend([AbiParam::new(types::I64); 2]);
         } else if !indirect_result {
             signature

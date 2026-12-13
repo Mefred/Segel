@@ -5,10 +5,12 @@
 use serde::{Deserialize, Serialize};
 
 mod application;
+mod enum_layout;
 pub use application::{
     ApplicationOp, Audio, Capabilities, Framebuffer, Input as ApplicationInput, MAX_SLEEP_MS,
     Timing, Window, physical_key,
 };
+pub use enum_layout::{ENUM_PAYLOAD_OFFSET, EnumLayoutError, wide_enum_layouts};
 
 pub const FORMAT_VERSION: u32 = 16;
 
@@ -577,7 +579,7 @@ impl StructType {
     }
 }
 
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Layout {
     pub size: u32,
     pub align: u32,

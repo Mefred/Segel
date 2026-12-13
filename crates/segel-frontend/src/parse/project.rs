@@ -84,6 +84,7 @@ pub(crate) fn parse_project<'s>(
         let mut parser = Parser {
             tokens,
             cursor: header.first_declaration,
+            pending: None,
             nesting: 0,
             suppress_struct_literal: false,
             types: TypeNames::Parsed(&namespace.types),

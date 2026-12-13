@@ -18,7 +18,15 @@ The [implementation log](../PROGRESS.md) records checked-in coverage. M0 is comp
 
 Binary operations and the caller-buffer VM cover checked dispatch and typed failures. The nested value-struct slice covers nominal layout, arrays and slices of structs, by-value calls, mutation and equivalent graph construction. Its acceptance includes initialization order, copy-at-argument sequencing, proof of independent array updates, and matching results and trap sites in both native profiles.
 
-Local projects build a multi-module packet table and a hosted stream filter. Checked endian words and zero-copy ranged arguments support caller-owned byte buffers and exact transfer windows. Hosted stdin and stdout have manifest grants, call-boundary capabilities, checked effects and a scripted reference provider. General affine cleanup precedes owned buffers, arenas and independently acquired files. Aggregate enum payloads share the finite checked layout and ABI machinery. Project editing should preserve the hosted profile and checked effect information at function boundaries.
+Local projects build multi-module native applications and support revision-checked source editing, persistent interpreter validation, and selective LLVM islands. The SDL3 application profile supports framebuffer presentation, input actions, timing, and PCM with deterministic simulation. The [CHIP-8 example](../examples/chip8/README.md) runs in both profiles. Hosted stdin and stdout use manifest grants, checked effects, and a scripted provider. Wide copyable enum payloads use the verified shared IR layout and internal ABI, including nested `Result` and `Option`.
+
+The next general-purpose storage gate is transferable typed ownership. It
+requires explicit move and cleanup verification for returned values, aggregate
+fields, and active variant payloads. Scoped allocation is available today.
+General generics, growable collections, owned and borrowed UTF-8 text, and
+floating point follow as independently tested slices. Returned views require
+an explicit checked lifetime relationship to their source. The graphics engine
+and IDE remain separate projects beyond this language stabilization cycle.
 
 ## Semantic construction research track
 

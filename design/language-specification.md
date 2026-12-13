@@ -111,12 +111,22 @@ core formats 11 and 12 for fixture compatibility.
 
 Core format 12 adds a `copyable` flag to `StructType`. Structs are copyable by default; `copyable: false` marks a struct as non-copyable. Non-copyable structs can only be moved, never implicitly copied. The frontend statically tracks moved state and rejects use-after-move.
 
-The checked-core enum payload is an `Option<Box<Value>>`. Variants can
-carry copyable struct payloads in the reference evaluator. The established
-native route supports scalar payloads, payloadless enum payloads, and
-struct payloads that fit its packed register representation. Native builds
-diagnose declarations with unpacked struct payloads until the compiler has
-an inline representation that survives returns and nested copies.
+An enum value contains a discriminant and at most one active payload.
+Variants can carry scalars, copyable structs, and nested copyable enums,
+including applications of the built-in `Option` and `Result`. Inline storage
+must be finite and may contain up to 32 layers of aggregate types. Taking a
+copy captures the complete active value. Equality compares the discriminant
+and active payload recursively. Matching and propagation transfer the
+active payload under ordinary value and evaluation-order rules.
+
+Small enum values use a discriminant word and a payload word. Shared IR
+represents larger enums using fixed-size storage with an eight-byte
+discriminant, space for the largest payload at byte eight, and zeroed
+unused bytes. Wide arguments reference immutable snapshots. The caller
+provides storage for wide returns. This is an internal ABI and exposes no
+language-level padding or addresses. Native projects requiring this ABI use
+shared IR. Non-copyable payloads, enum struct fields, and enum array and slice
+elements are currently outside the implemented subset.
 
 In core format 7, `init_bytes` initializes a fixed local `u8` array from a constant byte sequence of the exact declared length. The node has the same storage and access semantics as placing each constant byte in order. The independent evaluator charges fuel for the sequence length. Native lowering may initialize it with constant-width stores or a bounded copy from immutable data.
 
