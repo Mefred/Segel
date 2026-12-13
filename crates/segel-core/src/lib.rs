@@ -4,13 +4,13 @@
 
 use serde::{Deserialize, Serialize};
 
+mod aggregate_layout;
 mod application;
-mod enum_layout;
+pub use aggregate_layout::{ENUM_PAYLOAD_OFFSET, aggregate_layouts};
 pub use application::{
     ApplicationOp, Audio, Capabilities, Framebuffer, Input as ApplicationInput, MAX_SLEEP_MS,
     Timing, Window, physical_key,
 };
-pub use enum_layout::{ENUM_PAYLOAD_OFFSET, EnumLayoutError, enum_layouts};
 
 pub const FORMAT_VERSION: u32 = 19;
 
@@ -586,19 +586,29 @@ impl StructType {
     /// Byte width for the packed-register ABI, when all fields are scalars
     /// at adjacent byte offsets and the tail padding fits the register.
     pub fn packed_size(&self) -> Option<u32> {
-        if !matches!(self.size, 1 | 2 | 4 | 8) {
+        packed_fields(
+            self.size,
+            self.fields.iter().map(|field| (field, field.offset)),
+        )
+    }
+}
+
+fn packed_fields<'a>(
+    size: u32,
+    fields: impl Iterator<Item = (&'a StructField, u32)>,
+) -> Option<u32> {
+    if !matches!(size, 1 | 2 | 4 | 8) {
+        return None;
+    }
+    let mut end = 0u32;
+    for (field, offset) in fields {
+        let bits = field.ty.width().or((field.ty == Type::Bool).then_some(8))?;
+        if offset != end {
             return None;
         }
-        let mut end = 0u32;
-        for field in &self.fields {
-            let bits = field.ty.width().or((field.ty == Type::Bool).then_some(8))?;
-            if field.offset != end {
-                return None;
-            }
-            end = end.checked_add(bits / 8)?;
-        }
-        (end <= self.size).then_some(self.size)
+        end = end.checked_add(bits / 8)?;
     }
+    (end <= size).then_some(size)
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]

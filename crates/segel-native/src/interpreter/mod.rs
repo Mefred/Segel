@@ -167,6 +167,7 @@ pub type Fields = BTreeMap<String, FieldValue>;
 #[serde(untagged)]
 pub enum FieldValue {
     Scalar(RuntimeValue),
+    Variant(EnumValue),
     Struct(Fields),
 }
 
@@ -1166,12 +1167,12 @@ fn execute(
                 let offset = frame.aggregate_offset(layout, dest);
                 memory[offset..offset + info.size as usize].fill(0);
                 for (&value, field) in fields.iter().zip(&info.fields) {
-                    store_value(
+                    store_register(
                         module,
                         field.ty,
-                        frame.get(value),
+                        frame,
+                        value,
                         offset + field.offset as usize,
-                        ByteOrder::Little,
                         memory,
                     );
                 }
@@ -1195,6 +1196,11 @@ fn execute(
                 let offset = bits as usize + field.offset as usize;
                 if module.indirect_layout(field.ty).is_some() {
                     (dest, offset as u64)
+                } else if module.is_inline_enum(field.ty) {
+                    (
+                        dest,
+                        read_inline_variant(frame, dest, &memory[offset..offset + 16]),
+                    )
                 } else {
                     let size = module.storage_size(field.ty) as usize;
                     (
@@ -1225,12 +1231,12 @@ fn execute(
                     info.size as usize,
                     memory,
                 );
-                store_value(
+                store_register(
                     module,
                     field.ty,
-                    frame.get(value),
+                    frame,
+                    value,
                     offset as usize + field.offset as usize,
-                    ByteOrder::Little,
                     memory,
                 );
                 (dest, offset)
@@ -1258,6 +1264,8 @@ fn execute(
             let size = module.storage_size(ty) as usize;
             let bits = if module.indirect_layout(ty).is_some() {
                 snapshot_place(frame, layout, dest, offset, size, memory, heap)
+            } else if module.is_inline_enum(ty) {
+                read_inline_variant(frame, dest, heap.bytes_mut(memory, offset, size))
             } else {
                 read_word(heap.bytes_mut(memory, offset, size), ByteOrder::Little)
             };
@@ -1277,15 +1285,20 @@ fn execute(
                 return Ok(());
             }
             let (ty, offset) = field_place(frame, code, module, base, path);
-            write_place(
-                module,
-                ty,
-                frame.get(value),
-                offset,
-                ByteOrder::Little,
-                memory,
-                heap,
-            );
+            if module.is_inline_enum(ty) {
+                heap.bytes_mut(memory, offset, 16)
+                    .copy_from_slice(&inline_variant_bytes(frame.get(value), frame.extra(value)));
+            } else {
+                write_place(
+                    module,
+                    ty,
+                    frame.get(value),
+                    offset,
+                    ByteOrder::Little,
+                    memory,
+                    heap,
+                );
+            }
             return Ok(());
         }
         Instruction::PackVariant { dest, tag, payload } => {
@@ -1446,9 +1459,7 @@ fn execute(
             let bits = if module.indirect_layout(ty).is_some() {
                 snapshot_place(frame, layout, dest, offset, size, memory, heap)
             } else if module.is_inline_enum(ty) {
-                let bytes = heap.bytes_mut(memory, offset, size);
-                frame.set_extra(dest, read_word(&bytes[8..], ByteOrder::Little));
-                read_word(&bytes[..8], ByteOrder::Little)
+                read_inline_variant(frame, dest, heap.bytes_mut(memory, offset, size))
             } else {
                 read_word(heap.bytes_mut(memory, offset, size), order)
             };
@@ -1512,21 +1523,7 @@ fn execute(
             let start = frame.memory_base + layout.arrays[array];
             for (index, &element) in elements.iter().enumerate() {
                 let offset = start + index * stride;
-                if module.is_inline_enum(ty(element)) {
-                    memory[offset..offset + stride].copy_from_slice(&inline_variant_bytes(
-                        frame.get(element),
-                        frame.extra(element),
-                    ));
-                    continue;
-                }
-                store_value(
-                    module,
-                    ty(element),
-                    frame.get(element),
-                    offset,
-                    ByteOrder::Little,
-                    memory,
-                );
+                store_register(module, ty(element), frame, element, offset, memory);
             }
             return Ok(());
         }
@@ -1599,6 +1596,29 @@ fn store_value(
         memory.copy_within(source..source + size, destination);
     } else {
         write_word(&mut memory[destination..destination + size], bits, order);
+    }
+}
+
+fn store_register(
+    module: &Module,
+    ty: Type,
+    frame: &Frame,
+    value: Value,
+    offset: usize,
+    memory: &mut [u8],
+) {
+    if module.is_inline_enum(ty) {
+        memory[offset..offset + 16]
+            .copy_from_slice(&inline_variant_bytes(frame.get(value), frame.extra(value)));
+    } else {
+        store_value(
+            module,
+            ty,
+            frame.get(value),
+            offset,
+            ByteOrder::Little,
+            memory,
+        );
     }
 }
 
@@ -1748,6 +1768,11 @@ fn inline_variant_bytes(bits: u64, tag: u64) -> [u8; 16] {
     (u128::from(bits) | (u128::from(tag) << 64)).to_le_bytes()
 }
 
+fn read_inline_variant(frame: &mut Frame, dest: Value, bytes: &[u8]) -> u64 {
+    frame.set_extra(dest, read_word(&bytes[8..], ByteOrder::Little));
+    read_word(&bytes[..8], ByteOrder::Little)
+}
+
 fn decode_frame_variant(
     module: &Module,
     ty: Type,
@@ -1843,6 +1868,7 @@ fn encode_fields(module: &Module, ty: Type, fields: &Fields, target: &mut [u8]) 
                 bytes.copy_from_slice(&value.bits().to_le_bytes()[..size]);
             }
             FieldValue::Struct(fields) => encode_fields(module, field.ty, fields, bytes)?,
+            FieldValue::Variant(value) => encode_enum_storage(module, field.ty, value, bytes)?,
             FieldValue::Scalar(_) => return None,
         }
     }
@@ -1859,13 +1885,13 @@ fn decode_fields(module: &Module, ty: Type, bytes: &[u8]) -> Fields {
             let offset = field.offset as usize;
             let size = module.storage_size(field.ty) as usize;
             let member = &bytes[offset..offset + size];
-            let value = if matches!(field.ty, Type::Struct(_)) {
-                FieldValue::Struct(decode_fields(module, field.ty, member))
-            } else {
-                FieldValue::Scalar(RuntimeValue::from_bits(
+            let value = match field.ty {
+                Type::Struct(_) => FieldValue::Struct(decode_fields(module, field.ty, member)),
+                Type::Enum(_) => FieldValue::Variant(decode_enum_storage(module, field.ty, member)),
+                _ => FieldValue::Scalar(RuntimeValue::from_bits(
                     field.ty,
                     read_word(member, ByteOrder::Little),
-                ))
+                )),
             };
             (field.name.clone(), value)
         })

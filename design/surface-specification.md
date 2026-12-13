@@ -132,7 +132,7 @@ General reduction or bulk-expression syntax, lazy iterator protocols, custom ope
 
 Declare a finite nominal product with `struct Counter { amount: u32, seen: bool }`. A literal such as `Counter { seen: false, amount: 0 }` initializes exactly one value for each declared field. Evaluation follows the written order. Field reads use `value.field`. Assignment can project through a mutable local, a fixed array or exclusive slice element, or a mutable iteration item written as `(*item).field`. An indexed destination is evaluated and bounds-checked before its right-hand side. Compound field assignments read the old field before evaluating the right-hand side.
 
-This profile supports primitives and nested structs as fields and by-value
+This profile supports primitives, nested structs, and enums as fields and by-value
 struct parameters and returns. Structs copy at value boundaries by default.
 `struct noncopy` declares an affine type. A struct containing an affine
 field is also affine. Construction and replacement consume affine field

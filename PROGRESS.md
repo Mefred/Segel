@@ -1,5 +1,15 @@
 # Segel implementation log
 
+## Unified struct and enum layout
+
+Structs can contain enum fields with inline or wide payloads. Checking
+and IR verification use one layout evaluator for both types. It
+derives offsets, alignment, padding, copyability, and nesting bounds,
+including for graphs that alternate between structs and enums.
+Differential tests cover field replacement, snapshots, and mixed calls.
+The [paired headless controls](benchmarks/application/aggregate-layout-headless.json)
+against `15230a4` produced byte-identical executables.
+
 ## Copyable variants in arrays and slices
 
 Fixed arrays and slice arguments accept copyable enum values.

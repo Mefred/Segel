@@ -1548,6 +1548,26 @@ fn arrays_charge_the_actual_wide_enum_stride() {
 }
 
 #[test]
+fn mixed_aggregate_storage_rejects_cycles_and_partial_moves() {
+    for source in [
+        "struct Node { child: Option<Node> }",
+        "enum Sum { Data(Product) } struct Product { sum: Sum }",
+    ] {
+        let diagnostic = check(source).err().unwrap();
+        assert!(
+            diagnostic.message.contains("recursive"),
+            "{source} {diagnostic:?}"
+        );
+    }
+    let source = "
+        struct noncopy Ticket { id: u32 }
+        struct Row { ticket: Option<Ticket> }
+        fn f(row: Row) -> Option<Ticket> = row.ticket;
+    ";
+    assert_eq!(check(source).err().unwrap().code, "S0115");
+}
+
+#[test]
 fn noncopy_move_slots_follow_scalar_locals_and_synthetic_loop_bounds() {
     let source = r#"
         struct noncopy Node { value: u32 }

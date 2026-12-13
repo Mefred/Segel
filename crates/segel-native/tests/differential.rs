@@ -1511,6 +1511,74 @@ fn copyable_enum_arrays_support_values_equality_mutation_and_reborrowing() {
 }
 
 #[test]
+fn mixed_aggregate_layouts_preserve_enum_fields_through_mutation_and_calls() {
+    let source = r#"
+        struct Pair { small: u8, wide: u64 }
+        struct Ledger { tag: u8, entry: Option<Pair>, status: Option<u32> }
+        fn build(value: u64) -> Ledger = Ledger {
+            tag: 7, entry: .Some(Pair { small: 3, wide: value }), status: .Some(9)
+        };
+        fn clear(items: &mut [Ledger]) -> i32 {
+            items[0].entry = .None;
+            items[0].status = .Some(21);
+            return items[0].tag as i32;
+        }
+        fn add(before: Option<Pair>, extra: i32) -> i32 = match before {
+            .Some(entry) => (entry.wide as i32) + extra,
+            .None => 0,
+        };
+        fn wrap(value: Ledger) -> Option<Ledger> = .Some(value);
+        pub fn main() -> i32 {
+            assert(build(10).status == .Some(9));
+            var items = [build(35), build(1)];
+            let result = add(items[0].entry, clear(&mut items));
+            assert(items[0].entry == .None);
+            assert(items[0].status == .Some(21));
+            assert(items[1].status == .Some(9));
+            let checked = match wrap(items[1]) {
+                .Some(item) => item.status == .Some(9),
+                .None => false,
+            };
+            assert(checked);
+            return result;
+        }
+    "#;
+    compare(source);
+    if cfg!(feature = "llvm") {
+        compare_shared(
+            source,
+            vec![BuildOptions {
+                function_backend: [
+                    ("build".to_owned(), segel_native::Backend::Llvm),
+                    ("clear".to_owned(), segel_native::Backend::Llvm),
+                ]
+                .into(),
+                use_ir_lowering: true,
+                ..BuildOptions::new(Optimization::Speed)
+            }],
+        );
+    }
+}
+
+#[test]
+fn affine_enum_fields_can_be_replaced_and_moved_with_the_enclosing_struct() {
+    compare(
+        r#"
+        struct noncopy Ticket { id: u64 }
+        struct Entry { field: Option<Ticket>, status: u32 }
+        fn next(value: Entry) -> Entry = value;
+        pub fn main() -> i32 {
+            var entry = Entry { field: .Some(Ticket { id: 8 }), status: 42 };
+            entry.field = .None;
+            let replacement = Ticket { id: 2 };
+            entry.field = .Some(replacement);
+            return next(entry).status as i32;
+        }
+    "#,
+    );
+}
+
+#[test]
 fn byte_strings_lower_as_fixed_arrays_including_large_and_odd_sized_values() {
     for size in [0, 1, 7, 8, 15, 16, 31, 32, 33, 39, 64, 129, 4097] {
         let contents = (0..size)

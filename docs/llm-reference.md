@@ -50,8 +50,8 @@ enum DecodeError { Truncated, BadTag }
 Variants can carry a scalar, a struct, or another enum. For example,
 `Result<Option<Record>, DecodeError>` works in native code.
 An enum with a non-copyable payload moves as a whole. A matching arm
-or `?` can transfer its active payload. Copyable enums work as fixed-array
-and slice elements. Enum struct fields are currently unsupported.
+or `?` can transfer its active payload. Enum values work as struct fields.
+Copyable enums also work as fixed-array and slice elements.
 
 ## 4. Functions
 
@@ -391,7 +391,7 @@ and new type layouts use the full checker. The shared profile supports
 scalar and struct parameters and results, fixed arrays and slices of those
 types, and endian word access. Supply structs as JSON objects keyed by field
 name, for example `{"value":-42,"flag":false}`. Use another object for a
-nested struct field. Struct results have status `return_aggregate` and a
+nested struct field and a variant object for an enum field. Struct results have status `return_aggregate` and a
 value with the struct `name` and typed `fields`. Mutable slices of structs
 return one field object for every element in the snapshot.
 

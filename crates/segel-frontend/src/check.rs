@@ -140,26 +140,7 @@ pub(crate) fn check(
         root,
         constants,
     } = file;
-    structs::finish(&mut structs)?;
-    let enum_layouts = segel_core::enum_layouts(
-        enums.len(),
-        |id| enums.get(id as usize),
-        |id| structs.get(id as usize),
-    )
-    .map_err(|error| {
-        let name = enums
-            .get(error.id as usize)
-            .map_or("<unknown>", |ty| ty.name.as_str());
-        Diagnostic::new(
-            "S0004",
-            Span::default(),
-            format!("enum `{name}`: {}", error.reason),
-        )
-    })?;
-    for id in enum_layouts.affine {
-        enums[id as usize].copyable = false;
-    }
-    let wide_enums = enum_layouts.wide;
+    let wide_enums = structs::finish_layouts(&mut structs, &mut enums)?;
     let mut signatures = if namespaces.is_empty() {
         vec![HashMap::with_capacity(syntax.len())]
     } else {
@@ -1916,9 +1897,7 @@ impl<'f, 's> Body<'f, 's> {
                 } else {
                     let (base, ty) = self.expression(base, None, false, true)?;
                     let (field, ty) = self.field(ty, field, span)?;
-                    if !projecting
-                        && matches!(ty, Type::Struct(id) if !self.structs[id as usize].copyable)
-                    {
+                    if !projecting && self.is_affine(ty) {
                         return Err(error(
                             "S0115",
                             span,

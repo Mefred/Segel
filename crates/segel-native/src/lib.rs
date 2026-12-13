@@ -186,7 +186,11 @@ fn build_objects(
     if !checked.capabilities().is_empty()
         || !checked.wide_enums().is_empty()
         || (!program.enums.is_empty()
-            && program.functions.iter().any(|function| {
+            && (program.structs.iter().any(|ty| {
+                ty.fields
+                    .iter()
+                    .any(|field| matches!(field.ty, Type::Enum(_)))
+            }) || program.functions.iter().any(|function| {
                 function
                     .arrays
                     .iter()
@@ -195,7 +199,7 @@ fn build_objects(
                         matches!(parameter,
                 Parameter::View(view) if matches!(view.element, Type::Enum(_)))
                     })
-            }))
+            })))
         || options.use_ir_lowering
         || options.llvm_island.is_some()
         || options.backend == Backend::Llvm

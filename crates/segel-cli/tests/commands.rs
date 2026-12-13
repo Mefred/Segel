@@ -501,7 +501,7 @@ fn ir_batch_round_trips_wide_enum_arguments_and_observes_failed_locals() {
     std::fs::write(
         &source,
         "
-        struct Pair { left: u64, right: u64 }
+        struct Pair { left: u64, right: u64, status: Option<u8> }
         fn round_trip(value: Option<Result<Pair, u8>>, fail: bool) -> Option<Result<Pair, u8>> {
             var saved = value;
             assert(!fail);
@@ -517,9 +517,12 @@ fn ir_batch_round_trips_wide_enum_arguments_and_observes_failed_locals() {
         .stdout(Stdio::piped())
         .spawn()
         .unwrap();
-    let arg = json!({"variant":"Some","payload":{"variant":"Ok","payload":{"left":9,"right":11}}});
+    let arg = json!({"variant":"Some","payload":{"variant":"Ok","payload":{
+        "left":9,"right":11,"status":{"variant":"Some","payload":5}
+    }}});
     let value = json!({"variant":"Some","payload":{"variant":"Ok","payload":{
-        "left":{"type":"u64","value":9},"right":{"type":"u64","value":11}
+        "left":{"type":"u64","value":9},"right":{"type":"u64","value":11},
+        "status":{"variant":"Some","payload":{"type":"u8","value":5}}
     }}});
     write!(
         child.stdin.take().unwrap(),

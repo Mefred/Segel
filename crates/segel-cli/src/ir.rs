@@ -743,10 +743,10 @@ fn aggregate_arg(ty: Type, value: &Value, module: &segel_ir::Module) -> Option<F
         .iter()
         .map(|field| {
             let raw = fields.get(&field.name)?;
-            let value = if matches!(field.ty, Type::Struct(_)) {
-                FieldValue::Struct(aggregate_arg(field.ty, raw, module)?)
-            } else {
-                FieldValue::Scalar(scalar_arg(field.ty, raw)?)
+            let value = match field.ty {
+                Type::Struct(_) => FieldValue::Struct(aggregate_arg(field.ty, raw, module)?),
+                Type::Enum(_) => FieldValue::Variant(enum_arg(field.ty, raw, module)?),
+                ty => FieldValue::Scalar(scalar_arg(ty, raw)?),
             };
             Some((field.name.clone(), value))
         })

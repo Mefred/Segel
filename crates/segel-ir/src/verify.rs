@@ -1,10 +1,6 @@
-use std::{
-    collections::{BTreeMap, HashSet},
-    error::Error,
-    fmt,
-};
+use std::{collections::BTreeMap, error::Error, fmt};
 
-use segel_core::{Binary, ByteOrder, IoError, Layout, Parameter, Stream, Type, Unary, ViewType};
+use segel_core::{Binary, ByteOrder, IoError, Parameter, Stream, Type, Unary, ViewType};
 
 use crate::{
     Block, Instruction as Inst, IrFunction, MemoryBase, Module, StructBase, Terminator, Value,
@@ -38,60 +34,6 @@ impl fmt::Display for VerifyError {
 impl Error for VerifyError {}
 
 type Result<T> = std::result::Result<T, VerifyError>;
-
-fn valid_struct_layouts(module: &Module) -> bool {
-    fn verify(
-        module: &Module,
-        id: usize,
-        depth: u8,
-        heights: &mut [u8],
-        active: &mut [bool],
-    ) -> Option<u8> {
-        let structure = module.structs.get(id)?.as_ref()?;
-        if depth >= 32 || active[id] || structure.fields.len() > 64 {
-            return None;
-        }
-        if heights[id] != 0 {
-            return (depth + heights[id] <= 32).then_some(heights[id]);
-        }
-        active[id] = true;
-        let mut height = 1;
-        let mut layout = Layout { size: 0, align: 1 };
-        let mut names = HashSet::new();
-        for field in &structure.fields {
-            if !names.insert(&field.name) {
-                return None;
-            }
-            if let Type::Struct(member) = field.ty {
-                if structure.copyable && !module.struct_type(field.ty)?.copyable {
-                    return None;
-                }
-                height =
-                    height.max(1 + verify(module, member as usize, depth + 1, heights, active)?);
-            } else if !is_scalar(field.ty) {
-                return None;
-            }
-            let (offset, next) = layout.append_field(module.storage_layout(field.ty))?;
-            if offset != field.offset || next.size > 512 {
-                return None;
-            }
-            layout = next;
-        }
-        let final_layout = layout.finish_struct()?;
-        if final_layout.size != structure.size || final_layout.align != structure.align {
-            return None;
-        }
-        active[id] = false;
-        heights[id] = height;
-        Some(height)
-    }
-
-    let mut heights = vec![0; module.structs.len()];
-    let mut active = vec![false; module.structs.len()];
-    module.structs.iter().enumerate().all(|(id, structure)| {
-        structure.is_none() || verify(module, id, 0, &mut heights, &mut active).is_some()
-    })
-}
 
 impl Module {
     pub fn verify(&self) -> Result<()> {
@@ -130,41 +72,66 @@ impl Module {
                 message: "duplicate stream grants".into(),
             });
         }
-        if !valid_struct_layouts(self) {
-            return Err(VerifyError {
-                function: None,
-                block: None,
-                instruction: None,
-                message: "invalid inline struct layout".into(),
-            });
-        }
-        let computed = segel_core::enum_layouts(
-            self.enums.len(),
-            |id| self.enum_type(Type::Enum(id)),
-            |id| self.struct_type(Type::Struct(id)),
-        );
-        if !computed.is_ok_and(|layouts| {
-            layouts.wide == self.wide_enums
-                && layouts.affine.into_iter().eq(self
-                    .enums
-                    .iter()
-                    .enumerate()
-                    .filter(|(_, ty)| ty.as_ref().is_some_and(|ty| !ty.copyable))
-                    .map(|(id, _)| id as u32))
-        }) {
-            return Err(VerifyError {
-                function: None,
-                block: None,
-                instruction: None,
-                message: "invalid enum layout".into(),
-            });
-        }
+        self.verify_layouts()?;
         let has_affine_types = self.has_affine_types();
         for function in &self.functions {
             Verifier::new(self, function).verify()?;
             if has_affine_types {
                 crate::affine::verify(self, function)?;
             }
+        }
+        Ok(())
+    }
+
+    fn verify_layouts(&self) -> Result<()> {
+        let invalid = |message: &str| VerifyError {
+            function: None,
+            block: None,
+            instruction: None,
+            message: message.into(),
+        };
+        let computed = segel_core::aggregate_layouts(
+            self.structs.len(),
+            self.enums.len(),
+            |id| self.struct_type(Type::Struct(id)),
+            |id| self.enum_type(Type::Enum(id)),
+        )
+        .map_err(|error| {
+            invalid(if matches!(error.ty, Type::Struct(_)) {
+                "invalid inline struct layout"
+            } else {
+                "invalid enum layout"
+            })
+        })?;
+        let structs_valid =
+            self.structs
+                .iter()
+                .zip(computed.structures)
+                .all(|(ty, layout)| match (ty, layout) {
+                    (Some(ty), Some(layout)) => {
+                        ty.size == layout.layout.size
+                            && ty.align == layout.layout.align
+                            && ty.copyable == layout.copyable
+                            && ty
+                                .fields
+                                .iter()
+                                .map(|field| field.offset)
+                                .eq(layout.offsets)
+                    }
+                    (None, None) => true,
+                    _ => false,
+                });
+        if !structs_valid {
+            return Err(invalid("invalid inline struct layout"));
+        }
+        let affine = self
+            .enums
+            .iter()
+            .enumerate()
+            .filter(|(_, ty)| ty.as_ref().is_some_and(|ty| !ty.copyable))
+            .map(|(id, _)| id as u32);
+        if computed.wide_enums != self.wide_enums || !computed.affine_enums.into_iter().eq(affine) {
+            return Err(invalid("invalid enum layout"));
         }
         Ok(())
     }
