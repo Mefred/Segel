@@ -1,8 +1,12 @@
 use cpu::start;
 use cpu::step;
 use cpu::tick;
-use cpu::cycles_per_frame;
 use rom::load;
+use layout::MEMORY_BYTES;
+use layout::STACK_ENTRIES;
+use layout::REGISTERS;
+use layout::CYCLES_PER_FRAME;
+use layout::PIXELS;
 
 fn write(output: &mut host::Writer, bytes: &[u8]) -> bool effects(io) {
     var cursor = 0usize;
@@ -19,11 +23,11 @@ fn write(output: &mut host::Writer, bytes: &[u8]) -> bool effects(io) {
 }
 
 pub fn main(input: &mut host::Reader, output: &mut host::Writer) -> i32 effects(io) {
-    var memory = [0u8; 4096], stack = [0u16; 16], regs = [0u8; 16], pixels = [0u8; 2048];
+    var memory = [0u8; MEMORY_BYTES], stack = [0u16; STACK_ENTRIES], regs = [0u8; REGISTERS], pixels = [0u8; PIXELS];
     if !load(input, &mut memory) { return 10; }
     var state = start();
     for _ in 0usize..120 {
-        for _ in 0usize..cycles_per_frame() {
+        for _ in 0usize..CYCLES_PER_FRAME {
             state = step(state, &mut regs, &mut memory, &mut stack, &mut pixels, 0);
             if state.fault != 0 { break; }
         }

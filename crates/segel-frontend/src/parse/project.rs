@@ -4,7 +4,7 @@ use std::collections::HashMap;
 
 use segel_core::{EnumType, EnumVariant, IoError, Span, Type};
 
-use super::{File, Parser, TypeNames, expand_enums, reserved};
+use super::{File, Parser, TypeNames, constants, expand_enums, reserved};
 use crate::{
     Diagnostic, Result,
     lex::{Kind, Token},
@@ -14,6 +14,7 @@ pub(crate) struct Namespace<'s> {
     pub name: &'s str,
     pub call_imports: HashMap<&'s str, usize>,
     pub types: HashMap<&'s str, Type>,
+    constant_ids: HashMap<&'s str, constants::Id<'s>>,
 }
 
 #[derive(Default)]
@@ -22,6 +23,7 @@ struct Header<'s> {
     types: HashMap<&'s str, (Type, bool)>,
     imports: Vec<Import<'s>>,
     first_declaration: usize,
+    constants: constants::Declarations<'s>,
 }
 
 struct Import<'s> {
@@ -51,21 +53,42 @@ pub(crate) fn parse_project<'s>(
         .enumerate()
         .map(|(index, (name, _))| (*name, index))
         .collect();
-    let mut namespaces = Vec::with_capacity(units.len());
+    let namespaces = units
+        .iter()
+        .enumerate()
+        .map(|(index, (name, _))| namespace(name, index, &headers, &by_name))
+        .collect::<Result<Vec<_>>>()?;
+    let checked_constants = constants::resolve(
+        &headers
+            .iter()
+            .map(|header| &header.constants)
+            .collect::<Vec<_>>(),
+        &namespaces
+            .iter()
+            .map(|namespace| &namespace.constant_ids)
+            .collect::<Vec<_>>(),
+    )?;
     let mut functions = Vec::new();
     let mut enums = Vec::new();
     let io_error = hosted.then_some(ids.enums as u32);
     let mut structs = Vec::new();
     let mut applications = HashMap::new();
-    for (index, (name, tokens)) in units.iter().enumerate() {
+    for (index, (_, tokens)) in units.iter().enumerate() {
         let header = &headers[index];
-        let namespace = namespace(name, header, &headers, &by_name)?;
+        let namespace = &namespaces[index];
+        let scope = checked_constants
+            .get(index)
+            .filter(|scope| !scope.is_empty());
+        let lookup = |name: &str| scope.and_then(|scope| scope.get(name)).copied();
+        let constant_ends = constants::ends(&header.constants);
         let mut parser = Parser {
             tokens,
             cursor: header.first_declaration,
             nesting: 0,
             suppress_struct_literal: false,
             types: TypeNames::Parsed(&namespace.types),
+            constants: scope.map(|_| &lookup as &super::ConstantLookup<'_>),
+            constant_ends: (!constant_ends.is_empty()).then_some(&constant_ends),
             definitions: Vec::new(),
             struct_definitions: Vec::new(),
             existing_enums: ids.enums + usize::from(hosted),
@@ -81,7 +104,6 @@ pub(crate) fn parse_project<'s>(
         enums.extend(parser.definitions);
         structs.extend(parser.struct_definitions);
         applications = parser.applications;
-        namespaces.push(namespace);
     }
     if hosted {
         enums.push(EnumType {
@@ -102,6 +124,7 @@ pub(crate) fn parse_project<'s>(
         structs,
         namespaces,
         root,
+        constants: checked_constants,
     })
 }
 
@@ -154,6 +177,9 @@ fn discover<'s>(tokens: &[Token<'s>], ids: &mut TypeIds) -> Result<Header<'s>> {
         match tokens[index].kind {
             Kind::Symbol("{") => depth += 1,
             Kind::Symbol("}") => depth = depth.saturating_sub(1),
+            Kind::Word("const") if depth == 0 => {
+                constants::discover(tokens, index, &mut header.constants)?
+            }
             Kind::Word(word @ ("enum" | "struct")) if depth == 0 => {
                 if let Kind::Word(name) = next.kind {
                     if matches!(name, "Option" | "Result") || header.types.contains_key(name) {
@@ -194,10 +220,11 @@ fn discover<'s>(tokens: &[Token<'s>], ids: &mut TypeIds) -> Result<Header<'s>> {
 
 fn namespace<'s>(
     name: &'s str,
-    header: &Header<'s>,
+    module_index: usize,
     headers: &[Header<'s>],
     by_name: &HashMap<&'s str, usize>,
 ) -> Result<Namespace<'s>> {
+    let header = &headers[module_index];
     let mut scope = Namespace {
         name,
         call_imports: HashMap::new(),
@@ -206,6 +233,11 @@ fn namespace<'s>(
             .iter()
             .map(|(&name, &(ty, _))| (name, ty))
             .collect(),
+        constant_ids: header
+            .constants
+            .keys()
+            .map(|&name| (name, (module_index, name)))
+            .collect(),
     };
     for &Import { module, item, span } in &header.imports {
         let index = *by_name
@@ -213,12 +245,13 @@ fn namespace<'s>(
             .ok_or_else(|| error(span, format!("unknown module `{module}`")))?;
         let other = &headers[index];
         let function = other.functions.get(item).copied() == Some(true);
+        let constant = other.constants.get(item).is_some_and(|decl| decl.public);
         let ty = other
             .types
             .get(item)
             .filter(|(_, public)| *public)
             .map(|(ty, _)| *ty);
-        if !function && ty.is_none() {
+        if !function && !constant && ty.is_none() {
             return Err(error(
                 span,
                 format!("`{module}::{item}` is missing or private"),
@@ -239,6 +272,12 @@ fn namespace<'s>(
             return Err(error(
                 span,
                 format!("type import `{item}` conflicts with another declaration"),
+            ));
+        }
+        if constant && scope.constant_ids.insert(item, (index, item)).is_some() {
+            return Err(error(
+                span,
+                format!("constant import `{item}` conflicts with another declaration"),
             ));
         }
     }

@@ -95,6 +95,11 @@ Use `var n = x;` for a mutable local. Use `n += 1;` to increment it.
 Use `return expression;` to exit early, or put the result expression last
 in the function body.
 
+At module scope, `pub const FRAME_BYTES: usize = 64 * 32 * 4;` defines a
+checked scalar constant. Use `use layout::FRAME_BYTES;` to import it
+from another module and `var frame = [0u8; FRAME_BYTES];` for fixed-size
+storage. Constant expressions can reference other visible constants.
+
 ## 6. Control flow
 
 ```segel

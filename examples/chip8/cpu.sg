@@ -1,3 +1,8 @@
+use layout::PROGRAM_START;
+use layout::FONT_START;
+use layout::DISPLAY_WIDTH;
+use layout::DISPLAY_HEIGHT;
+
 pub struct State {
     pc: u16,
     index: u16,
@@ -10,11 +15,9 @@ pub struct State {
 }
 
 pub fn start() -> State = State {
-    pc: 0x200, index: 0, depth: 0, delay: 0, sound: 0,
+    pc: PROGRAM_START, index: 0, depth: 0, delay: 0, sound: 0,
     fault: 0, random: 0x81ca6513, dirty: true,
 };
-
-pub fn cycles_per_frame() -> usize = 12;
 
 pub fn tick(state: State) -> State {
     var next = state;
@@ -55,17 +58,17 @@ fn alu(regs: &mut [u8], x: usize, y: usize, op: u8) -> bool {
 }
 
 fn draw(pixel: &mut [u8], memory: &[u8], index: usize, x: u8, y: u8, rows: usize) -> u8 {
-    let left = (x as usize) % 64, top = (y as usize) % 32;
+    let left = (x as usize) % DISPLAY_WIDTH, top = (y as usize) % DISPLAY_HEIGHT;
     var collision = 0u8;
     for row in 0usize..rows {
         let py = top + row;
-        if py >= 32 { break; }
+        if py >= DISPLAY_HEIGHT { break; }
         let sprite = memory[index + row];
         for col in 0usize..8 {
             let px = left + col;
-            if px >= 64 { break; }
+            if px >= DISPLAY_WIDTH { break; }
             if (sprite & (128 >> col)) != 0 {
-                let at = py * 64 + px;
+                let at = py * DISPLAY_WIDTH + px;
                 if pixel[at] != 0 { collision = 1; }
                 pixel[at] ^= 1;
             }
@@ -92,7 +95,7 @@ fn extension(state: State, regs: &mut [u8], memory: &mut [u8],
         0x15 => { next.delay = regs[x]; },
         0x18 => { next.sound = regs[x]; },
         0x1e => { next.index = (next.index + (regs[x] as u16)) & 0x0fff; },
-        0x29 => { next.index = 0x50 + ((regs[x] & 15) as u16) * 5; },
+        0x29 => { next.index = FONT_START + ((regs[x] & 15) as u16) * 5; },
         0x33 => {
             if index + 3 > memory.len { next.fault = 2; return next; }
             let value = regs[x];

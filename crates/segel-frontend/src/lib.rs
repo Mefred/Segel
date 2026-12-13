@@ -83,6 +83,8 @@ pub struct Module {
     imports: std::collections::HashMap<String, std::collections::HashMap<String, usize>>,
     type_scopes:
         std::collections::HashMap<String, std::collections::HashMap<String, segel_core::Type>>,
+    constant_scopes:
+        std::collections::HashMap<String, std::collections::HashMap<String, parse::Constant>>,
     body_lookup: std::sync::OnceLock<recheck::BodyLookup>,
 }
 
@@ -103,6 +105,14 @@ impl Module {
     }
     pub fn capabilities(&self) -> &Capabilities {
         &self.capabilities
+    }
+
+    /// Resolve a checked module constant, including a module's visible imports.
+    pub fn constant(&self, qualified_name: &str) -> Option<segel_core::Value> {
+        let (module, name) = qualified_name
+            .rsplit_once("::")
+            .unwrap_or(("", qualified_name));
+        Some(self.constant_scopes.get(module)?.get(name)?.value())
     }
 }
 

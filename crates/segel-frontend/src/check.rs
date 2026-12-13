@@ -9,7 +9,7 @@ use segel_core::{
     Stmt, StmtKind, Stream, StructPlace, StructType, Type, Unary, Value, ViewType,
 };
 
-use crate::parse::LocalType;
+use crate::parse::{Constant, ConstantLookup, LocalType};
 use crate::{Diagnostic, Module, Result, Symbol, parse};
 
 struct ArmShape<'s> {
@@ -28,6 +28,81 @@ pub(crate) struct Signature {
 type SignatureLookup<'a> = dyn Fn(&str) -> Option<&'a Signature> + 'a;
 type TypeLookup<'a> = dyn Fn(&str) -> Option<Type> + 'a;
 
+pub(crate) struct Globals<'a> {
+    pub(crate) types: Option<&'a TypeLookup<'a>>,
+    pub(crate) constants: Option<&'a ConstantLookup<'a>>,
+    pub(crate) grants: &'a Capabilities,
+}
+
+pub(crate) fn evaluate_constant(
+    expression: &parse::Expr<'_>,
+    ty: Type,
+    constants: &ConstantLookup<'_>,
+) -> Result<Constant> {
+    let mut body = Body::new(
+        &|_| None,
+        &[],
+        &[],
+        Globals {
+            types: None,
+            constants: Some(constants),
+            grants: &Capabilities::NONE,
+        },
+        ty,
+        false,
+        false,
+    );
+    let (value, _) = body.value_at_boundary(expression, Some(ty))?;
+    let program = Program {
+        version: FORMAT_VERSION,
+        enums: Vec::new(),
+        structs: Vec::new(),
+        heap_limit: None,
+        functions: vec![Function {
+            name: String::new(),
+            span_offset: None,
+            parameters: Vec::new(),
+            result: ty,
+            io: false,
+            locals: Vec::new(),
+            arrays: Vec::new(),
+            postcondition: None,
+            body: vec![stmt(StmtKind::Return { value }, expression.span)],
+        }],
+    };
+    let limits = segel_model::Limits {
+        fuel: 4096,
+        call_depth: 1,
+    };
+    let value = segel_model::evaluate(&program, 0, &[], limits).map_err(|failure| {
+        if let segel_model::Failure::Trap { kind, span } = failure {
+            error(
+                "S0140",
+                span,
+                format!("constant evaluation trapped ({kind:?})"),
+            )
+        } else {
+            error(
+                "S0140",
+                expression.span,
+                format!("constant evaluation failed ({failure})"),
+            )
+        }
+    })?;
+    let bits = match value {
+        Value::Bool(flag) => u64::from(flag),
+        Value::Int(_, bits) => bits,
+        _ => {
+            return Err(error(
+                "S0140",
+                expression.span,
+                "invalid scalar constant result",
+            ));
+        }
+    };
+    Ok(Constant { ty, bits })
+}
+
 pub(crate) fn validate_partial<'a>(
     function: parse::Function<'_>,
     signature: &'a SignatureLookup<'a>,
@@ -39,8 +114,11 @@ pub(crate) fn validate_partial<'a>(
         signature,
         &[],
         structs,
-        None,
-        &Capabilities::NONE,
+        Globals {
+            types: None,
+            constants: None,
+            grants: &Capabilities::NONE,
+        },
         true,
     )
     .map(drop)
@@ -57,6 +135,7 @@ pub(crate) fn check(
         mut structs,
         namespaces,
         root,
+        constants,
     } = file;
     structs::finish(&mut structs)?;
     let mut signatures = if namespaces.is_empty() {
@@ -162,13 +241,24 @@ pub(crate) fn check(
             })
         };
         let lookup_type = |name: &str| namespace.and_then(|scope| scope.types.get(name)).copied();
+        let scoped_constants = constants
+            .get(module)
+            .filter(|constants| !constants.is_empty());
+        let lookup_constant = |name: &str| {
+            scoped_constants
+                .and_then(|constants| constants.get(name))
+                .copied()
+        };
         let (mut checked, callees) = Body::lower(
             function,
             &signature,
             &enums,
             &structs,
-            namespace.map(|_| &lookup_type as &TypeLookup<'_>),
-            grants,
+            Globals {
+                types: namespace.map(|_| &lookup_type as &TypeLookup<'_>),
+                constants: scoped_constants.map(|_| &lookup_constant as &ConstantLookup<'_>),
+                grants,
+            },
             false,
         )?;
         if let Some(name) = name {
@@ -188,6 +278,24 @@ pub(crate) fn check(
                 .map(|(&name, &origin)| (name.to_owned(), signatures[origin][name].id))
                 .collect();
             (namespace.name.to_owned(), calls)
+        })
+        .collect();
+    let constant_scopes = constants
+        .into_iter()
+        .enumerate()
+        .filter(|(_, constants)| !constants.is_empty())
+        .map(|(index, constants)| {
+            let name = namespaces
+                .get(index)
+                .map_or("", |scope| scope.name)
+                .to_owned();
+            (
+                name,
+                constants
+                    .into_iter()
+                    .map(|(name, value)| (name.to_owned(), value))
+                    .collect(),
+            )
         })
         .collect();
     let type_scopes = if namespaces.is_empty() {
@@ -238,6 +346,7 @@ pub(crate) fn check(
         capabilities: grants.clone(),
         imports,
         type_scopes,
+        constant_scopes,
         body_lookup: std::sync::OnceLock::new(),
     })
 }
@@ -246,16 +355,14 @@ pub(crate) fn recheck<'a>(
     function: parse::Function<'_>,
     signature: &'a SignatureLookup<'a>,
     program: &'a Program,
-    types: Option<&'a TypeLookup<'a>>,
-    grants: &'a Capabilities,
+    globals: Globals<'a>,
 ) -> Result<(Function, Vec<usize>)> {
     Body::lower(
         function,
         signature,
         &program.enums,
         &program.structs,
-        types,
-        grants,
+        globals,
         false,
     )
 }
@@ -286,6 +393,7 @@ struct Body<'f, 's> {
     enums: &'f [EnumType],
     structs: &'f [StructType],
     types: Option<&'f TypeLookup<'f>>,
+    constants: Option<&'f ConstantLookup<'f>>,
     grants: &'f Capabilities,
     scopes: Vec<HashMap<&'s str, Binding>>,
     locals: Vec<Type>,
@@ -303,21 +411,22 @@ struct Body<'f, 's> {
 }
 
 impl<'f, 's> Body<'f, 's> {
-    fn lower(
-        function: parse::Function<'s>,
+    fn new(
         signature: &'f SignatureLookup<'f>,
         enums: &'f [EnumType],
         structs: &'f [StructType],
-        types: Option<&'f TypeLookup<'f>>,
-        grants: &'f Capabilities,
+        globals: Globals<'f>,
+        result: Type,
         partial: bool,
-    ) -> Result<(Function, Vec<usize>)> {
-        let mut this = Body {
+        io: bool,
+    ) -> Self {
+        Self {
             signature,
             enums,
             structs,
-            types,
-            grants,
+            types: globals.types,
+            constants: globals.constants,
+            grants: globals.grants,
             scopes: vec![HashMap::new()],
             locals: Vec::new(),
             arrays: Vec::new(),
@@ -326,12 +435,31 @@ impl<'f, 's> Body<'f, 's> {
             owned_views: Vec::new(),
             array_bytes: 0,
             loop_kind: None,
-            result: function.result,
+            result,
             moved: Vec::new(),
             callees: Vec::new(),
             partial,
-            io: function.io,
-        };
+            io,
+        }
+    }
+
+    fn lower(
+        function: parse::Function<'s>,
+        signature: &'f SignatureLookup<'f>,
+        enums: &'f [EnumType],
+        structs: &'f [StructType],
+        globals: Globals<'f>,
+        partial: bool,
+    ) -> Result<(Function, Vec<usize>)> {
+        let mut this = Self::new(
+            signature,
+            enums,
+            structs,
+            globals,
+            function.result,
+            partial,
+            function.io,
+        );
         for &(name, span, ty) in &function.parameters {
             let binding = match ty {
                 Parameter::Scalar(ty) => LocalType::Scalar(ty),
@@ -715,11 +843,28 @@ impl<'f, 's> Body<'f, 's> {
     }
 
     fn lookup(&self, name: &str, span: Span) -> Result<Binding> {
+        self.local_binding(name).ok_or_else(|| {
+            if self.constant(name).is_some() {
+                error(
+                    "S0104",
+                    span,
+                    format!("module constant `{name}` is immutable"),
+                )
+            } else {
+                error("S0100", span, format!("unknown local `{name}`"))
+            }
+        })
+    }
+
+    fn local_binding(&self, name: &str) -> Option<Binding> {
         self.scopes
             .iter()
             .rev()
             .find_map(|scope| scope.get(name).copied())
-            .ok_or_else(|| error("S0100", span, format!("unknown local `{name}`")))
+    }
+
+    fn constant(&self, name: &str) -> Option<Constant> {
+        self.constants.and_then(|lookup| lookup(name))
     }
 
     fn scoped(&mut self, syntax: &[parse::Stmt<'s>]) -> Result<(Vec<Stmt>, bool)> {
@@ -1261,13 +1406,10 @@ impl<'f, 's> Body<'f, 's> {
             Variant { qualifier, .. } => qualifier
                 .and_then(|name| self.named_enum(name))
                 .map(Type::Enum),
-            Name(name) => match self.lookup(name, expression.span).ok()?.ty {
-                LocalType::Scalar(ty) => Some(ty),
-                LocalType::Array(_)
-                | LocalType::InferredArray(_)
-                | LocalType::View(_)
-                | LocalType::Stream(_)
-                | LocalType::MutableItem { .. } => None,
+            Name(name) => match self.local_binding(name).map(|binding| binding.ty) {
+                Some(LocalType::Scalar(ty)) => Some(ty),
+                Some(_) => None,
+                None => self.constant(name).map(|value| value.ty),
             },
             Array(_) | Repeat(..) | ByteString(_) | Match(..) | Borrow { .. } => None,
             If(_, yes, no) => self.hint(yes).or_else(|| self.hint(no)),
@@ -1398,18 +1540,28 @@ impl<'f, 's> Body<'f, 's> {
                 )
             }
             Ast::Name(name) => {
-                let binding = self.lookup(name, span)?;
-                let LocalType::Scalar(ty) = binding.ty else {
-                    return Err(error(
-                        "S0004",
-                        span,
-                        "whole-array value expressions are outside this profile",
-                    ));
-                };
-                if self.is_noncopy_struct(ty) && self.moved[binding.slot] {
-                    return Err(error("S0115", span, format!("use of moved value `{name}`")));
+                if let Some(binding) = self.local_binding(name) {
+                    let LocalType::Scalar(ty) = binding.ty else {
+                        return Err(error(
+                            "S0004",
+                            span,
+                            "whole-array value expressions are outside this profile",
+                        ));
+                    };
+                    if self.is_noncopy_struct(ty) && self.moved[binding.slot] {
+                        return Err(error("S0115", span, format!("use of moved value `{name}`")));
+                    }
+                    (ExprKind::Local { slot: binding.slot }, ty)
+                } else if let Some(value) = self.constant(name) {
+                    (
+                        ExprKind::Const {
+                            value: value.value(),
+                        },
+                        value.ty,
+                    )
+                } else {
+                    return Err(error("S0100", span, format!("unknown local `{name}`")));
                 }
-                (ExprKind::Local { slot: binding.slot }, ty)
             }
             Ast::Match(input, arms) => {
                 let (input, ty) = self.expr(input, None)?;

@@ -1,0 +1,12 @@
+pub const MEMORY_BYTES: usize = 4 * 1024;
+pub const PROGRAM_START: u16 = 0x200;
+pub const FONT_START: u16 = 0x50;
+pub const STACK_ENTRIES: usize = 16;
+pub const REGISTERS: usize = 16;
+pub const CYCLES_PER_FRAME: usize = 12;
+pub const DISPLAY_WIDTH: usize = 64;
+pub const DISPLAY_HEIGHT: usize = 32;
+pub const PIXELS: usize = DISPLAY_WIDTH * DISPLAY_HEIGHT;
+pub const FRAME_BYTES: usize = PIXELS * 4;
+pub const SAMPLES_PER_FRAME: usize = 48_000 / 60;
+pub const PCM_BYTES: usize = SAMPLES_PER_FRAME * 2;

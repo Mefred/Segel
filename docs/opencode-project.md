@@ -76,6 +76,8 @@ budget before editing.
   signatures per function. Body edits update this information in the same revision.
   Application projects also report enabled grants and their checked host
   operation signatures during discovery or targeted context retrieval.
+  Request a qualified constant such as `layout::FRAME_BYTES` in
+  `names` to retrieve its checked value in `constants`.
 - `edit` takes that revision and a list of changes. Use
   `{"function":"app::decode","body":"{ return low + high; }"}` for a body.
   A transaction of named edits accepts blocks, expression bodies, and

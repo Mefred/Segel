@@ -249,6 +249,84 @@ fn project_native_build_reuses_only_unchanged_llvm_partitions() {
 }
 
 #[test]
+fn project_sessions_refresh_imported_constants_and_keep_failed_edits_atomic() {
+    use serde_json::{Value, json};
+    use std::{fs, io::Write, process::Stdio};
+
+    let directory = tempfile::tempdir().unwrap();
+    let manifest = directory.path().join("project.sgproject");
+    fs::write(
+        &manifest,
+        r#"{
+        "format":1,"root":"app", "modules":[
+            {"name":"app","path":"app.sg"}, {"name":"layout","path":"layout.sg"}],
+        "capabilities":{"timing":{"sleep":true}}
+    }"#,
+    )
+    .unwrap();
+    let source = "pub const SIZE: usize = 4;";
+    fs::write(directory.path().join("layout.sg"), source).unwrap();
+    fs::write(directory.path().join("app.sg"),
+        "use layout::SIZE; fn spare() -> i32 = 1; pub fn main() -> i32 effects(io) { let bytes = [2u8; SIZE]; return bytes.len as i32; }").unwrap();
+    let at = source.find('4').unwrap();
+    let update = |version, expected, replacement| {
+        json!({
+            "protocol":1,"version":version,"op":"edit_project","edits":[
+                {"module":"layout","start":at,"end":at+1,"expected":expected,"replacement":replacement}]
+        })
+    };
+    let test = |version, value| {
+        json!({
+            "protocol":1,"version":version,"op":"test_ir","optimized":true,"function":"app::main",
+            "cases":[{"expect":{"status":"return","value":{"type":"i32","value":value}}}]
+        })
+    };
+    let mut child = Command::new(env!("CARGO_BIN_EXE_segel"))
+        .arg("session")
+        .arg(&manifest)
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .spawn()
+        .unwrap();
+    let mut input = child.stdin.take().unwrap();
+    for request in [
+        test(1, 4),
+        json!({"protocol":1,"version":1,"op":"replace_body","function":"app::main",
+               "form":"statements","body":"let bytes = [3u8; SIZE]; return bytes.len as i32 + 1;"}),
+        test(2, 5),
+        update(2, "4", "7"),
+        test(3, 8),
+        update(3, "7", "1 / 0"),
+        test(3, 8),
+        json!({"protocol":1,"version":3,"op":"context","names":["layout::SIZE","app::main"]}),
+    ] {
+        writeln!(input, "{request}").unwrap();
+    }
+    drop(input);
+    let output = child.wait_with_output().unwrap();
+    assert!(output.status.success(), "{output:?}");
+    let replies: Vec<Value> = String::from_utf8(output.stdout)
+        .unwrap()
+        .lines()
+        .map(|line| serde_json::from_str(line).unwrap())
+        .collect();
+    for index in [0, 2, 4, 6] {
+        assert_eq!(replies[index]["passed"], true, "{replies:?}");
+    }
+    assert_eq!(replies[1]["rechecked_functions"], 1);
+    assert_eq!(replies[3]["rechecked_functions"], 2);
+    assert_eq!(replies[5]["version"], 3);
+    assert_eq!(
+        replies[5]["candidate_diagnostic"]["code"], "S0140",
+        "{replies:?}"
+    );
+    assert_eq!(
+        replies[7]["constants"][0],
+        json!({"name":"layout::SIZE","value":{"kind":"int","value":["usize",7]}})
+    );
+}
+
+#[test]
 fn project_sessions_retrieve_focused_context_and_commit_cross_module_edits_atomically() {
     use serde_json::{Value, json};
     use std::{io::Write, process::Stdio};

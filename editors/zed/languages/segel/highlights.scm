@@ -27,6 +27,7 @@
 "noncopy" @keyword
 "use" @keyword
 "let" @keyword
+"const" @keyword
 "var" @keyword
 "if" @keyword
 "else" @keyword

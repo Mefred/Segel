@@ -494,6 +494,7 @@ impl Workspace {
                 structs: self.types.clone(),
                 namespaces: Vec::new(),
                 root: 0,
+                constants: Vec::new(),
             },
             &[],
             &segel_core::Capabilities::NONE,

@@ -38,7 +38,7 @@ Sprites wrap their starting coordinates and clip at the edges. A
 key wait accepts a held key and picks the lowest guest key if several
 are held. A fixed PRNG seed makes headless runs reproducible.
 
-`cpu::cycles_per_frame` controls instruction pacing and defaults to
+`CYCLES_PER_FRAME` in [layout.sg](layout.sg) controls instruction pacing and defaults to
 12 instructions per 60 Hz frame. Display updates occur at the next
 host presentation. The profile excludes COSMAC machine-code calls,
 the original display-wait timing quirk, and SUPER-CHIP or XO-CHIP

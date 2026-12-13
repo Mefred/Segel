@@ -1,8 +1,15 @@
 use cpu::start;
 use cpu::step;
 use cpu::tick;
-use cpu::cycles_per_frame;
 use rom::load;
+use layout::MEMORY_BYTES;
+use layout::STACK_ENTRIES;
+use layout::REGISTERS;
+use layout::CYCLES_PER_FRAME;
+use layout::PIXELS;
+use layout::FRAME_BYTES;
+use layout::SAMPLES_PER_FRAME;
+use layout::PCM_BYTES;
 
 fn render(pixel: &[u8], rgba: &mut [u8]) -> bool effects(io) {
     for at in 0usize..pixel.len {
@@ -14,7 +21,7 @@ fn render(pixel: &[u8], rgba: &mut [u8]) -> bool effects(io) {
 
 fn beep(pcm: &mut [u8], phase: usize) -> usize {
     var current = phase;
-    for at in 0usize..800 {
+    for at in 0usize..SAMPLES_PER_FRAME {
         let sample: i16 = if current < 24 { 768 } else { -768 };
         core::store_le(pcm, at * 2, sample);
         current = (current + 1) % 48;
@@ -23,8 +30,8 @@ fn beep(pcm: &mut [u8], phase: usize) -> usize {
 }
 
 pub fn main(input: &mut host::Reader) -> i32 effects(io) {
-    var memory = [0u8; 4096], stack = [0u16; 16], regs = [0u8; 16];
-    var pixels = [0u8; 2048], rgba = [0u8; 8192], pcm = [0u8; 1600];
+    var memory = [0u8; MEMORY_BYTES], stack = [0u16; STACK_ENTRIES], regs = [0u8; REGISTERS];
+    var pixels = [0u8; PIXELS], rgba = [0u8; FRAME_BYTES], pcm = [0u8; PCM_BYTES];
     if !load(input, &mut memory) { return 10; }
     var state = start();
     var frame = 0usize, phase = 0usize;
@@ -33,7 +40,7 @@ pub fn main(input: &mut host::Reader) -> i32 effects(io) {
     while host::poll() {
         if host::pressed(.quit) { return 0; }
         let keys = host::held_mask(.keypad) as u16;
-        for _ in 0usize..cycles_per_frame() {
+        for _ in 0usize..CYCLES_PER_FRAME {
             state = step(state, &mut regs, &mut memory, &mut stack, &mut pixels, keys);
             if state.fault != 0 { return state.fault as i32; }
         }
@@ -44,7 +51,7 @@ pub fn main(input: &mut host::Reader) -> i32 effects(io) {
         if state.sound != 0 {
             let queued = host::queued_pcm_frames();
             if queued == 0xffffffff { return 13; }
-            if queued <= 800 {
+            if (queued as usize) <= SAMPLES_PER_FRAME {
                 phase = beep(&mut pcm, phase);
                 if !host::submit_pcm(&pcm) { return 13; }
             }

@@ -6,7 +6,7 @@ use segel_core::{Function, Span};
 
 use crate::{
     MAX_PROJECT_BYTES, MAX_SOURCE_BYTES, Module, Result,
-    check::{self, Signature},
+    check::{self, Globals, Signature},
     lex, parse,
 };
 
@@ -41,7 +41,10 @@ impl BodyLookup {
         Self {
             signatures,
             local,
-            types: parse::BodyTypes::new(&module.program.enums, !module.streams.is_empty()),
+            types: parse::BodyTypes::new(
+                &module.program.enums,
+                !module.streams.is_empty() || !module.capabilities.is_empty(),
+            ),
         }
     }
 }
@@ -81,8 +84,11 @@ impl Module {
             function,
             &signature,
             &self.program,
-            None,
-            &self.capabilities,
+            Globals {
+                types: None,
+                constants: None,
+                grants: &self.capabilities,
+            },
         )
         .map(|(function, _)| function)
     }
@@ -138,7 +144,12 @@ impl Module {
             let (namespace, name) = split(&symbol.name);
             let lookup = self.body_lookup.get_or_init(|| BodyLookup::new(self));
             let scoped_types = self.type_scopes.get(namespace);
-            let Ok(Some(function)) = lookup.types.reparse(&tokens, scoped_types) else {
+            let scoped_constants = self.constant_scopes.get(namespace);
+            let lookup_constant =
+                |name: &str| scoped_constants.and_then(|scope| scope.get(name)).copied();
+            let constants =
+                scoped_constants.map(|_| &lookup_constant as &parse::ConstantLookup<'_>);
+            let Ok(Some(function)) = lookup.types.reparse(&tokens, scoped_types, constants) else {
                 return Ok(None);
             };
             if function.body_span.start
@@ -173,8 +184,11 @@ impl Module {
                 function,
                 &signature,
                 &self.program,
-                (!namespace.is_empty()).then_some(&lookup_type as &dyn Fn(&str) -> _),
-                &self.capabilities,
+                Globals {
+                    types: (!namespace.is_empty()).then_some(&lookup_type as &dyn Fn(&str) -> _),
+                    constants,
+                    grants: &self.capabilities,
+                },
             )?;
             checked.name.clone_from(&symbol.name);
             updates.push(Update {

@@ -1,0 +1,48 @@
+{
+  "method": "Recheck the first two unmodified Segel submissions with the same stream source on both compilers.",
+  "trace_sha256": "7ca6e93f2850d5cd77798072221448b630209291197ef9e851a80acae5b32979",
+  "compiler_sha256": [
+    "909b24258c231cc0428468184de37e8074a3ac5abe3e7154c6fff35f4c5dc433",
+    "11bb0bb5f25e06cf4ad76b0cd0dc68b7fcc767247f4637bf7cf68fcb8010053b"
+  ],
+  "results": [
+    {
+      "edit": 1,
+      "before": {
+        "code": "S0004",
+        "message": "module-level constants are unsupported; use a local `let` binding inside a function",
+        "span": {
+          "end": 88,
+          "start": 83
+        }
+      },
+      "after": {
+        "code": "S0105",
+        "message": "`read_records` expects 3 arguments (&mut host::Reader, &mut [u8], usize), found 2",
+        "span": {
+          "end": 676,
+          "start": 664
+        }
+      }
+    },
+    {
+      "edit": 2,
+      "before": {
+        "code": "S0004",
+        "message": "module-level constants are unsupported; use a local `let` binding inside a function",
+        "span": {
+          "end": 5,
+          "start": 0
+        }
+      },
+      "after": {
+        "code": "S0100",
+        "message": "unknown function `read_records`",
+        "span": {
+          "end": 593,
+          "start": 581
+        }
+      }
+    }
+  ]
+}

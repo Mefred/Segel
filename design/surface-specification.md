@@ -1,6 +1,6 @@
 # Segel v0 surface grammar and elaboration
 
-This document is normative together with the [semantic core](language-specification.md). The core is the input model of the reference evaluator and the checked compiler representation. This is the target v0 surface; the current compiler implements a subset listed in [PROGRESS.md](../PROGRESS.md), not every production below. In particular, grouped imports, host effects, temporary array-literal borrows and stored or returned references are specified but not implemented in the current slice. Elaboration is deterministic and hygienic, precedes optimization, and preserves ownership, effects, left-to-right evaluation, logical resource charges, and the first observable trap. Surface spans are the source sites for checks that elaboration creates. The elaborator does not evaluate arbitrary user code or relax the semantic core.
+This document is normative together with the [semantic core](language-specification.md). The core is the input model of the reference evaluator and the checked compiler representation. This is the target v0 surface; the current compiler implements a subset listed in [PROGRESS.md](../PROGRESS.md), not every production below. The compiler implements manifest-granted standard streams and [application operations](../docs/application-capabilities.md). Grouped imports, temporary array-literal borrows, and stored or returned references remain part of the target surface. Elaboration is deterministic and hygienic, precedes optimization, and preserves ownership, effects, left-to-right evaluation, logical resource charges, and the first observable trap. Surface spans are the source sites for checks that elaboration creates. The elaborator does not evaluate arbitrary user code or relax the semantic core.
 
 ## Syntax extensions
 
@@ -11,7 +11,9 @@ import        = "use" path [ "::" "{" items(ID) "}" ] ";" ;
 function_body = "{" { statement } [ expr ] "}" | "=" expr ";" ;
 declaration_statement = ("let" ["mut"] | "var") items(binding_init) ";" ;
 binding_init  = ID [ ":" ( type | "[" type ";" "_" "]" ) ] "=" expr ;
-array_repeat  = "[" expr ";" INT "]" ;
+module_constant = [ "pub" ] "const" ID ":" primitive_type "=" expr ";" ;
+array_count   = expr ;
+array_repeat  = "[" expr ";" array_count "]" ;
 integer_atom  = INT [ integer_suffix ] ;
 for_statement = "for" ("(" for_header ")" | for_header) block ;
 for_header    = loop_binding "in" expr [ ".." expr ] ;
@@ -36,6 +38,25 @@ bit_binop     = "<<" | ">>" | "&" | "^" | "|" ;
 Use `function_body` for the function body. A final expression without a semicolon elaborates to a return through the ordinary type, contract, and cleanup rules. A final `if` can use this form when every arm contains a single expression and the chain has a final `else`. Statement blocks nested inside the function use the core block production. The grouped binding rule replaces the single binding in a block. The surface `if_statement` replaces the core conditional production. Parentheses around an `if` condition are optional. A struct literal in a condition requires a surrounding parenthesized expression to distinguish its braces from the branch. The `control_transfer` form has no `else` and admits no nested unbraced statement. Statements admit the new loop forms and assignments, and the first expression of an assignment must be a place. Atoms and arms admit the leading-dot forms. Atoms also admit `match_expr`. A match uses statement-block bodies throughout or value-expression bodies throughout, distinguished by the token after its first `=>`. Ordinary standalone expression statements end in `;`. `array_repeat` is an additional atom. The integer suffix is the adjacent name of an integer type within the same token, for example `0u32`. Add `bit_prefix` to the core prefix operators, `bit_binop` to the binary operators, and use `postfix_tail` for postfix operations. `as`, `in`, `for`, `loop`, `break` and `continue` are reserved surface keywords. The lexer uses longest match, so `>>=` is one token in expressions and `..` ends the first range expression at the loop delimiter. Nested type-argument closing angles split before expression lexing resumes. Surface-only `?` and new operations are excluded from checked contracts by the contract expression rules. Only `view.len` as defined below is an additional spelling for the existing total length query in a permitted contract context.
 
 Operator precedence from high to low is postfix (field, index, `?`), prefix, casts, multiplicative, additive, shifts, bitwise AND, XOR, OR, ordering, equality, logical AND, logical OR. Between operators listed at distinct levels the higher level binds first. Shifts and bitwise binary operators associate left. Compound assignment is a statement. A leading dot begins a variant only in the operand or arm position. A period following a value is a projection.
+
+Module constants have an explicit integer or boolean type. Initializers
+admit literals, references to other visible constants, scalar operators,
+casts, conditionals, and pure scalar intrinsics. A module may import a
+public constant with `use module::NAME;`. Forward references are allowed.
+The compiler resolves dependencies once, rejects cycles, checks the
+expression at the declared type, and evaluates it with checked scalar
+semantics. User function calls, memory operations, and host effects
+are outside this evaluation profile. Evaluation has a 4,096-step
+budget per declaration, and dependency resolution supports up to
+128 levels and 4,096 project constants.
+
+Reading a constant elaborates to its checked scalar value. Local
+bindings can shadow it in ordinary expressions. Fixed array types
+and repeat counts may use a nonnegative integer literal, a named
+integer constant, or a constant expression checked as `usize`.
+Names in array lengths always resolve to module constants, and the
+result must fit the array length. No
+storage or runtime initialization is allocated for a constant.
 
 ## Deterministic lowering
 

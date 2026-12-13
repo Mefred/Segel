@@ -508,9 +508,18 @@ impl Session {
         };
         let symbols = module.symbols();
         let mut functions = Vec::with_capacity(names.len());
+        let mut constants = Vec::new();
         let mut bytes = 0;
         for name in names {
             let Some(found) = document.function_index(module, &name) else {
+                if let Some(value) = module.constant(&name) {
+                    bytes += name.len() + 64;
+                    if bytes > 64 * 1024 {
+                        return self.error("context_too_large");
+                    }
+                    constants.push(json!({"name": name, "value": value}));
+                    continue;
+                }
                 let mut reply = self.error("unknown_function");
                 reply["name"] = json!(name);
                 return reply;
@@ -546,10 +555,14 @@ impl Session {
             }
             functions.push(function);
         }
-        application_context(
+        let mut reply = application_context(
             module,
             json!({"protocol": PROTOCOL, "version": self.version, "status": "ok", "functions": functions}),
-        )
+        );
+        if !constants.is_empty() {
+            reply["constants"] = json!(constants);
+        }
+        reply
     }
 
     fn edit(&mut self, edits: Vec<Edit>) -> Value {

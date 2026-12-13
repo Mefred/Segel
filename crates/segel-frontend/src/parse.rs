@@ -1,8 +1,11 @@
+mod constants;
 mod project;
 
 use std::collections::HashMap;
 
+pub(crate) use constants::Constant;
 pub(crate) use project::{Namespace, parse_project};
+pub(crate) type ConstantLookup<'a> = dyn Fn(&str) -> Option<Constant> + 'a;
 
 use segel_core::{
     ApplicationOp, ArrayBase, ArrayType, Binary, ByteOrder, CastMode, EnumType, EnumVariant,
@@ -229,6 +232,7 @@ pub(crate) struct File<'s> {
     pub structs: Vec<StructType>,
     pub namespaces: Vec<Namespace<'s>>,
     pub root: usize,
+    pub constants: Vec<HashMap<&'s str, Constant>>,
 }
 
 pub(crate) fn parse<'s>(tokens: &[Token<'s>]) -> Result<File<'s>> {
@@ -242,6 +246,7 @@ pub(crate) fn parse<'s>(tokens: &[Token<'s>]) -> Result<File<'s>> {
         ));
     }
     let mut types = HashMap::new();
+    let mut declarations = constants::Declarations::new();
     let mut named_enums = 0;
     let mut named_structs = 0;
     let mut depth = 0usize;
@@ -250,6 +255,7 @@ pub(crate) fn parse<'s>(tokens: &[Token<'s>]) -> Result<File<'s>> {
         match tokens[i].kind {
             Kind::Symbol("{") => depth += 1,
             Kind::Symbol("}") => depth = depth.saturating_sub(1),
+            Kind::Word("const") if depth == 0 => constants::discover(tokens, i, &mut declarations)?,
             Kind::Word(declaration @ ("enum" | "struct")) if depth == 0 => {
                 // Skip an optional `noncopy` modifier after `struct`.
                 let name_idx = if matches!(tokens[i + 1].kind, Kind::Word("noncopy")) {
@@ -291,12 +297,18 @@ pub(crate) fn parse<'s>(tokens: &[Token<'s>]) -> Result<File<'s>> {
         }
         i += 1;
     }
+    let imports = declarations.keys().map(|&name| (name, (0, name))).collect();
+    let resolved = constants::resolve(&[&declarations], &[&imports])?;
+    let lookup = |name: &str| resolved.first().and_then(|scope| scope.get(name)).copied();
+    let constant_ends = constants::ends(&declarations);
     let mut parser = Parser {
         tokens,
         cursor: 0,
         nesting: 0,
         suppress_struct_literal: false,
         types: TypeNames::Parsed(&types),
+        constants: (!resolved.is_empty()).then_some(&lookup),
+        constant_ends: (!constant_ends.is_empty()).then_some(&constant_ends),
         definitions: Vec::new(),
         struct_definitions: Vec::new(),
         existing_enums: named_enums as usize,
@@ -312,6 +324,7 @@ pub(crate) fn parse<'s>(tokens: &[Token<'s>]) -> Result<File<'s>> {
         structs: parser.struct_definitions,
         namespaces: Vec::new(),
         root: 0,
+        constants: resolved,
     })
 }
 
@@ -416,6 +429,7 @@ impl BodyTypes {
         &self,
         tokens: &[Token<'s>],
         types: Option<&HashMap<String, Type>>,
+        constants: Option<&ConstantLookup<'_>>,
     ) -> Result<Option<Function<'s>>> {
         let mut parser = Parser {
             tokens,
@@ -423,6 +437,8 @@ impl BodyTypes {
             nesting: 0,
             suppress_struct_literal: false,
             types: TypeNames::Checked(types),
+            constants,
+            constant_ends: None,
             definitions: Vec::new(),
             struct_definitions: Vec::new(),
             existing_enums: self.enum_count,
@@ -445,6 +461,8 @@ struct Parser<'t, 's> {
     nesting: u16,
     suppress_struct_literal: bool,
     types: TypeNames<'t, 's>,
+    constants: Option<&'t ConstantLookup<'t>>,
+    constant_ends: Option<&'t HashMap<usize, usize>>,
     definitions: Vec<EnumType>,
     struct_definitions: Vec<StructType>,
     existing_enums: usize,
@@ -460,6 +478,8 @@ pub(crate) fn scalar_fragment<'s>(tokens: &[Token<'s>]) -> Result<Expr<'s>> {
         nesting: 0,
         suppress_struct_literal: false,
         types: TypeNames::Checked(None),
+        constants: None,
+        constant_ends: None,
         definitions: Vec::new(),
         struct_definitions: Vec::new(),
         existing_enums: 0,
@@ -478,7 +498,9 @@ impl<'s> Parser<'_, 's> {
     fn declarations(&mut self) -> Result<Vec<Function<'s>>> {
         let mut functions = Vec::new();
         while self.current().kind != Kind::Eof {
-            if self.at("enum")
+            if let Some(&end) = self.constant_ends.and_then(|ends| ends.get(&self.cursor)) {
+                self.cursor = end;
+            } else if self.at("enum")
                 || (self.at("pub") && self.tokens[self.cursor + 1].kind == Kind::Word("enum"))
             {
                 self.enum_declaration()?;
@@ -685,23 +707,37 @@ impl<'s> Parser<'_, 's> {
     }
 
     fn array_count(&mut self) -> Result<u32> {
-        let token = self.advance();
-        let Kind::Number(count) = token.kind else {
-            return Err(Diagnostic::new(
-                "S0002",
-                token.span,
-                "expected an unsuffixed integer array length",
-            ));
-        };
-        integer_value(count)
-            .and_then(|value| u32::try_from(value).ok())
-            .ok_or_else(|| {
-                Diagnostic::new(
-                    "S0003",
-                    token.span,
-                    "array length exceeds the profile limit",
-                )
-            })
+        let token = self.current();
+        if self
+            .tokens
+            .get(self.cursor + 1)
+            .is_some_and(|token| token.kind == Kind::Symbol("]"))
+        {
+            match token.kind {
+                Kind::Number(count) => {
+                    self.advance();
+                    return integer_value(count)
+                        .and_then(|value| u32::try_from(value).ok())
+                        .ok_or_else(|| {
+                            Diagnostic::new(
+                                "S0003",
+                                token.span,
+                                "array length exceeds the profile limit",
+                            )
+                        });
+                }
+                Kind::Word(name) if !reserved(name) => {
+                    self.advance();
+                    return self.constants.and_then(|lookup| lookup(name))
+                        .ok_or_else(|| Diagnostic::new("S0140", token.span, format!("unknown array length constant `{name}`")))?
+                        .array_count()
+                        .ok_or_else(|| Diagnostic::new("S0140", token.span, "array length requires a nonnegative integer constant in the u32 range"));
+                }
+                _ => {}
+            }
+        }
+        let expression = self.expr(0)?;
+        constants::array_expression(&expression, self.constants)
     }
 
     fn parameter_type(&mut self) -> Result<Parameter> {
@@ -742,7 +778,7 @@ impl<'s> Parser<'_, 's> {
         let public = self.take("pub");
         if self.at("const") {
             return Err(self.unsupported(
-                "module-level constants are unsupported; use a local `let` binding inside a function",
+                "expected a typed module constant, for example `const WIDTH: usize = 2;`",
             ));
         }
         if !self.at("fn") {

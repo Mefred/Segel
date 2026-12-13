@@ -4,6 +4,7 @@
   "modules": [
     {"name": "app", "path": "interactive.sg"},
     {"name": "cpu", "path": "cpu.sg"},
+    {"name": "layout", "path": "layout.sg"},
     {"name": "rom", "path": "rom.sg"}
   ],
   "streams": ["stdin"],

@@ -83,3 +83,19 @@ remain open.
 [Declaration-compatible trace](input-authoring-declaration.json) ·
 [Exact response replays](input-authoring-replay.json) ·
 [Expression-compatible trace](input-authoring-tail.json)
+
+## Module constants and fixed array expressions
+
+Two preserved GLM drafts originally stopped at module constants. Both
+now check their declarations and array expressions such as
+`WIDTH * BATCH`. The first then reaches an arity error and the second
+reaches an unresolved function. These were exact replays of rejected
+submissions, and neither validates. [Replay evidence](module-constant-replay.json)
+
+An isolated debug-build screen checked 3,000 small functions with
+fixed arrays. The same literal source took 33.55 ms on both compilers.
+On the new compiler, replacing the literal lengths with uses of 256
+independent arithmetic constants took 36.93 ms against 33.44 ms for
+literals. Each result is a median of 20 warm paired trials on CPU 0.
+The emulator keeps common sizes and pacing in a shared layout module.
+[Check-time samples and fixture parameters](module-constant-check-cost.json)

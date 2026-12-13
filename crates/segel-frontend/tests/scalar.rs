@@ -39,19 +39,119 @@ fn branch_control_and_forward_signatures() {
 }
 
 #[test]
-fn module_constant_diagnostic_points_to_a_local_binding() {
-    for source in ["const WIDTH: usize = 2;", "pub const WIDTH: usize = 2;"] {
+fn checked_module_constants_feed_types_and_array_sizes() {
+    let source = "
+        const WIDTH: usize = HEIGHT + 4;
+        const HEIGHT: usize = 8;
+        const DEFAULT: u8 = if LIGHT { core::wrapping_add(255, 2) } else { 1 / 0 };
+        const LIGHT: bool = true;
+        fn main() -> i32 {
+            let WIDTH = 10;
+            let bytes: [u8; WIDTH * 2] = [DEFAULT; WIDTH * 2];
+            assert(bytes.len == 24 && bytes[23] == 1);
+            return WIDTH;
+        }
+    ";
+    assert_eq!(execute(source), Ok(Value::Int(Type::I32, 10)));
+    for (source, code, message) in [
+        ("const A: u8 = 255 + 1;", "S0140", "ArithmeticOverflow"),
+        ("const A: u8 = A;", "S0140", "cyclic"),
+        ("const A: u8 = B;", "S0140", "unknown module constant"),
+        ("const A: u8 = read();", "S0140", "pure scalar"),
+        (
+            "const A: bool = true; fn f() -> i32 { let x = [1; A]; return x[0]; }",
+            "S0140",
+            "nonnegative integer",
+        ),
+        (
+            "const A: i8 = -1; fn f() -> i32 { let x = [1; A]; return x[0]; }",
+            "S0140",
+            "nonnegative integer",
+        ),
+        (
+            "const A: u8 = 1; fn f() -> i32 { A = 2; return 0; }",
+            "S0104",
+            "immutable",
+        ),
+    ] {
         let failure = check(source).err().unwrap();
-        assert_eq!(failure.code, "S0004");
-        assert_eq!(
-            failure.message,
-            "module-level constants are unsupported; use a local `let` binding inside a function"
-        );
-        assert_eq!(
-            &source[failure.span.start as usize..failure.span.end as usize],
-            "const"
+        assert_eq!(failure.code, code, "{source}: {}", failure.message);
+        assert!(
+            failure.message.contains(message),
+            "{source}: {}",
+            failure.message
         );
     }
+}
+
+#[test]
+fn imported_constants_resolve_before_dependent_modules_and_reject_cycles() {
+    use segel_frontend::{ProjectSource, check_project};
+    let sources = [
+        ProjectSource {
+            module: "app",
+            source: "use layout::N; fn main() -> i32 { let bytes = [7; N]; return bytes[0] + bytes.len as i32; }",
+        },
+        ProjectSource {
+            module: "layout",
+            source: "use scale::FACTOR; pub const N: usize = 2 * FACTOR;",
+        },
+        ProjectSource {
+            module: "scale",
+            source: "pub const FACTOR: usize = 8;",
+        },
+    ];
+    let checked = check_project(&sources, "app").unwrap();
+    assert_eq!(
+        evaluate(
+            checked.program(),
+            checked.entry().unwrap(),
+            &[],
+            Limits::default()
+        ),
+        Ok(Value::Int(Type::I32, 23))
+    );
+    let cycle = ProjectSource {
+        module: "scale",
+        source: "use layout::N; pub const FACTOR: usize = N;",
+    };
+    let invalid = check_project(
+        &[
+            ProjectSource {
+                module: sources[1].module,
+                source: sources[1].source,
+            },
+            cycle,
+        ],
+        "layout",
+    )
+    .err()
+    .unwrap();
+    assert_eq!(invalid.code, "S0140");
+    assert!(invalid.message.contains("cyclic"), "{}", invalid.message);
+    let private = check_project(
+        &[
+            ProjectSource {
+                module: sources[0].module,
+                source: sources[0].source,
+            },
+            ProjectSource {
+                module: "layout",
+                source: "const N: usize = 16;",
+            },
+        ],
+        "app",
+    )
+    .err()
+    .unwrap();
+    assert_eq!(private.code, "S0130");
+    let mut chain = String::from("const C0: u8 = 1;\n");
+    for n in 1..129 {
+        use std::fmt::Write as _;
+        writeln!(chain, "const C{n}: u8 = C{};", n - 1).unwrap();
+    }
+    let overflow = check(&chain).err().unwrap();
+    assert!(overflow.message.contains("exceed 128 levels"));
 }
 
 #[test]

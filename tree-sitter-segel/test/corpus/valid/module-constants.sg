@@ -1,0 +1,7 @@
+pub const WIDTH: usize = HEIGHT * 2;
+const HEIGHT: usize = 8;
+
+fn main() -> i32 {
+    let pixels: [u8; WIDTH * HEIGHT] = [0; WIDTH * HEIGHT];
+    return pixels[0] as i32;
+}
