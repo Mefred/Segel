@@ -1,5 +1,9 @@
 enum Input { Count(i8), Flag(bool) }
 
+fn classify(flag: bool) -> i32 {
+    if flag { 1 } else if false { 2 } else { 0 }
+}
+
 fn main() -> i32 {
     let mut total = 0;
     for _ in 0..3 { total += 1; }

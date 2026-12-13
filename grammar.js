@@ -37,12 +37,17 @@ module.exports = grammar({
   rules: {
     source_file: $ => seq(
       repeat($.use_declaration),
-      repeat(choice($.function_declaration, $.enum_declaration, $.struct_declaration)),
+      repeat(choice($.function_declaration, $.enum_declaration, $.struct_declaration, $.constant_declaration)),
     ),
 
     use_declaration: $ => seq('use', field('path', $.scoped_identifier), ';'),
 
     // ---------------------------------------------------------------- modules
+
+    constant_declaration: $ => seq(
+      optional('pub'), 'const', field('name', $.identifier), ':',
+      field('type', $.primitive_type), '=', field('value', $.expression), ';',
+    ),
 
     function_declaration: $ => seq(
       optional('pub'),
@@ -160,7 +165,7 @@ module.exports = grammar({
       '[',
       field('element', $.type),
       ';',
-      field('length', choice($.integer_literal, $.inferred_length)),
+      field('length', choice($.expression, $.inferred_length)),
       ']',
     ),
 
@@ -522,7 +527,7 @@ module.exports = grammar({
 
     array_expression: $ => choice(
       seq('[', ']'),
-      seq('[', field('value', $.expression), ';', field('length', $.integer_literal), ']'),
+      seq('[', field('value', $.expression), ';', field('length', $.expression), ']'),
       seq(
         '[',
         field('value', $.expression),

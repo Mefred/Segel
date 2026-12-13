@@ -35,7 +35,8 @@ try {
   const parser = ['--lib-path', library, '--lang-name', 'segel'];
   const valid = [
     ...files(path.join(root, 'test/corpus/valid'), '.sg'),
-    ...['examples', 'examples/packet-project', 'examples/stream-project', 'examples/hex-dump', 'benchmarks/scalar', 'benchmarks/authoring']
+    ...['examples', 'examples/packet-project', 'examples/stream-project', 'examples/hex-dump', 'examples/chip8',
+      'examples/framebuffer', 'benchmarks/scalar', 'benchmarks/authoring']
       .flatMap(directory => files(path.join(repo, directory), '.sg')),
   ];
   const invalid = files(path.join(root, 'test/corpus/invalid'), '.sg');
