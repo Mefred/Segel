@@ -1053,6 +1053,44 @@ impl Emitter<'_> {
                 );
                 self.join_call_result(dest);
             }
+            Inst::Application {
+                dest,
+                operation,
+                argument,
+                buffer,
+            } => {
+                self.intrinsics
+                    .insert("declare i64 @__segel_application(i32, i64, ptr, i64)".into());
+                let argument = if let Some(argument) = argument {
+                    emit!(
+                        self,
+                        "  %hostarg{} = zext i32 %v{} to i64",
+                        dest.0,
+                        argument.0
+                    );
+                    format!("%hostarg{}", dest.0)
+                } else {
+                    "0".into()
+                };
+                let (pointer, length) = buffer.map_or_else(
+                    || ("null".to_owned(), "0".to_owned()),
+                    |buffer| (format!("%v{}", buffer.0), format!("%l{}", buffer.0)),
+                );
+                let raw = if operation.result() == Type::U64 {
+                    "v"
+                } else {
+                    "host"
+                };
+                emit!(
+                    self,
+                    "  %{raw}{} = call i64 @__segel_application(i32 {}, i64 {argument}, ptr {pointer}, i64 {length})",
+                    dest.0,
+                    operation as u32
+                );
+                if operation.result() == Type::Bool {
+                    emit!(self, "  %v{} = trunc i64 %host{} to i8", dest.0, dest.0);
+                }
+            }
             Inst::Allocate {
                 dest: Value(dest),
                 size: Value(size),

@@ -496,6 +496,7 @@ impl Workspace {
                 root: 0,
             },
             &[],
+            &segel_core::Capabilities::NONE,
         )
         .map_err(|diagnostic| Failure {
             diagnostic: Some(diagnostic),

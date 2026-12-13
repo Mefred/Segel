@@ -92,6 +92,14 @@ fn valid_struct_layouts(module: &Module) -> bool {
 
 impl Module {
     pub fn verify(&self) -> Result<()> {
+        if let Err(message) = self.capabilities.validate() {
+            return Err(VerifyError {
+                function: None,
+                block: None,
+                instruction: None,
+                message: message.into(),
+            });
+        }
         if let Some(entry) = self.entry
             && !self.functions.get(entry.0 as usize).is_some_and(|func| {
                 func.result == Type::I32
@@ -734,6 +742,36 @@ impl<'a> Verifier<'a> {
                             .eq(IoError::NAMES.into_iter().map(|name| (name, None))),
                     "invalid stream error layout",
                 )
+            }
+            Inst::Application {
+                dest,
+                operation,
+                argument,
+                buffer,
+            } => {
+                self.require(
+                    operation.granted(&self.module.capabilities),
+                    "application operation is not granted",
+                )?;
+                self.require(
+                    buffer.is_some() == operation.has_buffer(),
+                    "invalid application buffer",
+                )?;
+                if let Some(buffer) = buffer {
+                    self.operand_type(
+                        buffer,
+                        ValueType::View(ViewType {
+                            element: Type::U8,
+                            mutable: false,
+                        }),
+                    )?;
+                }
+                match (argument, operation.argument()) {
+                    (Some(arg), Some(ty)) => self.operand_type(arg, Scalar(ty))?,
+                    (None, None) => (),
+                    _ => return Err(self.error("invalid application argument")),
+                }
+                self.expect_type(dest, Scalar(operation.result()))
             }
             Inst::Allocate { dest, size, .. } => {
                 self.operand_type(size, Scalar(Type::Usize))?;

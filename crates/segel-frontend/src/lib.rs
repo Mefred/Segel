@@ -7,7 +7,7 @@ mod lex;
 mod parse;
 mod recheck;
 
-use segel_core::{Parameter, Program, Span, Stream, Type};
+use segel_core::{Capabilities, Parameter, Program, Span, Stream, Type};
 use serde::Serialize;
 
 pub use recheck::{BodyCandidate, BodyChanges};
@@ -79,6 +79,7 @@ pub struct Module {
     entry: Option<usize>,
     symbols: Vec<Symbol>,
     streams: Vec<Stream>,
+    capabilities: Capabilities,
     imports: std::collections::HashMap<String, std::collections::HashMap<String, usize>>,
     type_scopes:
         std::collections::HashMap<String, std::collections::HashMap<String, segel_core::Type>>,
@@ -99,6 +100,9 @@ impl Module {
 
     pub fn streams(&self) -> &[Stream] {
         &self.streams
+    }
+    pub fn capabilities(&self) -> &Capabilities {
+        &self.capabilities
     }
 }
 
@@ -122,9 +126,21 @@ pub fn check_project_with_streams(
     root: &str,
     streams: &[Stream],
 ) -> Result<Module> {
+    check_project_with_capabilities(sources, root, streams, &Capabilities::default())
+}
+
+pub fn check_project_with_capabilities(
+    sources: &[ProjectSource<'_>],
+    root: &str,
+    streams: &[Stream],
+    capabilities: &Capabilities,
+) -> Result<Module> {
     use std::collections::HashSet;
 
     let project_error = |code, message| Diagnostic::new(code, Span::default(), message);
+    capabilities
+        .validate()
+        .map_err(|message| project_error("S0133", message))?;
     if streams.iter().collect::<HashSet<_>>().len() != streams.len() {
         return Err(project_error("S0133", "duplicate hosted stream grant"));
     }
@@ -174,8 +190,13 @@ pub fn check_project_with_streams(
     let root = root_index
         .ok_or_else(|| project_error("S0130", "the root module is not in the project"))?;
     check::check(
-        parse::parse_project(&inputs, root, !streams.is_empty())?,
+        parse::parse_project(
+            &inputs,
+            root,
+            !streams.is_empty() || !capabilities.is_empty(),
+        )?,
         streams,
+        capabilities,
     )
 }
 
@@ -200,5 +221,5 @@ pub fn check(source: &str) -> Result<Module> {
     }
     let tokens = lex::scan(source)?;
     let syntax = parse::parse(&tokens)?;
-    check::check(syntax, &[])
+    check::check(syntax, &[], &Capabilities::default())
 }

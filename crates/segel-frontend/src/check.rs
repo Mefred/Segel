@@ -4,9 +4,9 @@ pub(crate) mod structs;
 use std::collections::{HashMap, HashSet};
 
 use segel_core::{
-    Argument, ArrayBase, ArrayType, Binary, Borrow, BorrowRange, CastMode, EnumType, Expr,
-    ExprKind, FORMAT_VERSION, Function, MatchArm, Parameter, Postcondition, Program, Span, Stmt,
-    StmtKind, Stream, StructPlace, StructType, Type, Unary, Value, ViewType,
+    Argument, ArrayBase, ArrayType, Binary, Borrow, BorrowRange, Capabilities, CastMode, EnumType,
+    Expr, ExprKind, FORMAT_VERSION, Function, MatchArm, Parameter, Postcondition, Program, Span,
+    Stmt, StmtKind, Stream, StructPlace, StructType, Type, Unary, Value, ViewType,
 };
 
 use crate::parse::LocalType;
@@ -34,10 +34,23 @@ pub(crate) fn validate_partial<'a>(
     structs: &'a [StructType],
 ) -> Result<()> {
     // The probe can express unknown scalar values. Its temporary core is never published.
-    Body::lower(function, signature, &[], structs, None, true).map(drop)
+    Body::lower(
+        function,
+        signature,
+        &[],
+        structs,
+        None,
+        &Capabilities::NONE,
+        true,
+    )
+    .map(drop)
 }
 
-pub(crate) fn check(file: parse::File<'_>, streams: &[Stream]) -> Result<Module> {
+pub(crate) fn check(
+    file: parse::File<'_>,
+    streams: &[Stream],
+    grants: &Capabilities,
+) -> Result<Module> {
     let parse::File {
         functions: syntax,
         enums,
@@ -90,7 +103,7 @@ pub(crate) fn check(file: parse::File<'_>, streams: &[Stream]) -> Result<Module>
             ));
         }
         if function.module == root && function.name == "main" {
-            if !streams.is_empty() {
+            if !streams.is_empty() || !grants.is_empty() {
                 if function.result != Type::I32
                     || !function.io
                     || capabilities.len() != streams.len()
@@ -118,11 +131,11 @@ pub(crate) fn check(file: parse::File<'_>, streams: &[Stream]) -> Result<Module>
             }
         }
     }
-    if !streams.is_empty() && entry.is_none() {
+    if (!streams.is_empty() || !grants.is_empty()) && entry.is_none() {
         return Err(error(
             "S0133",
             Span::default(),
-            "project stream grants require a hosted root main",
+            "project host grants require a hosted root main",
         ));
     }
     let mut functions = Vec::with_capacity(syntax.len());
@@ -155,6 +168,7 @@ pub(crate) fn check(file: parse::File<'_>, streams: &[Stream]) -> Result<Module>
             &enums,
             &structs,
             namespace.map(|_| &lookup_type as &TypeLookup<'_>),
+            grants,
             false,
         )?;
         if let Some(name) = name {
@@ -221,6 +235,7 @@ pub(crate) fn check(file: parse::File<'_>, streams: &[Stream]) -> Result<Module>
         entry,
         symbols,
         streams: streams.to_vec(),
+        capabilities: grants.clone(),
         imports,
         type_scopes,
         body_lookup: std::sync::OnceLock::new(),
@@ -232,6 +247,7 @@ pub(crate) fn recheck<'a>(
     signature: &'a SignatureLookup<'a>,
     program: &'a Program,
     types: Option<&'a TypeLookup<'a>>,
+    grants: &'a Capabilities,
 ) -> Result<(Function, Vec<usize>)> {
     Body::lower(
         function,
@@ -239,6 +255,7 @@ pub(crate) fn recheck<'a>(
         &program.enums,
         &program.structs,
         types,
+        grants,
         false,
     )
 }
@@ -269,6 +286,7 @@ struct Body<'f, 's> {
     enums: &'f [EnumType],
     structs: &'f [StructType],
     types: Option<&'f TypeLookup<'f>>,
+    grants: &'f Capabilities,
     scopes: Vec<HashMap<&'s str, Binding>>,
     locals: Vec<Type>,
     arrays: Vec<ArrayType>,
@@ -291,6 +309,7 @@ impl<'f, 's> Body<'f, 's> {
         enums: &'f [EnumType],
         structs: &'f [StructType],
         types: Option<&'f TypeLookup<'f>>,
+        grants: &'f Capabilities,
         partial: bool,
     ) -> Result<(Function, Vec<usize>)> {
         let mut this = Body {
@@ -298,6 +317,7 @@ impl<'f, 's> Body<'f, 's> {
             enums,
             structs,
             types,
+            grants,
             scopes: vec![HashMap::new()],
             locals: Vec::new(),
             arrays: Vec::new(),
@@ -1289,6 +1309,7 @@ impl<'f, 's> Body<'f, 's> {
             Call(name, false, _) => (self.signature)(name).map(|signature| signature.result),
             Call(_, true, operands) => operands.first().and_then(|arg| self.hint(arg)),
             StreamIo { result, .. } => Some(*result),
+            Application(operation, _) => Some(operation.result()),
         }
     }
 
@@ -1581,6 +1602,50 @@ impl<'f, 's> Body<'f, 's> {
                         result: id,
                     },
                     *result,
+                )
+            }
+            Ast::Application(operation, input) => {
+                if !operation.granted(self.grants) {
+                    return Err(error(
+                        "S0133",
+                        span,
+                        format!(
+                            "this host operation requires the project capability `{}`",
+                            operation.grant()
+                        ),
+                    ));
+                }
+                self.require_io(span)?;
+                let argument = operation
+                    .argument()
+                    .map(|ty| {
+                        self.value_at_boundary(
+                            input.as_ref().expect("parsed host operand"),
+                            Some(ty),
+                        )
+                        .map(|(expr, _)| Box::new(expr))
+                    })
+                    .transpose()?;
+                let buffer = operation
+                    .has_buffer()
+                    .then(|| {
+                        self.borrow_argument(
+                            input.as_ref().expect("parsed host buffer"),
+                            ViewType {
+                                element: Type::U8,
+                                mutable: false,
+                            },
+                        )
+                        .map(Box::new)
+                    })
+                    .transpose()?;
+                (
+                    ExprKind::Application {
+                        operation: *operation,
+                        argument,
+                        buffer,
+                    },
+                    operation.result(),
                 )
             }
             Ast::Struct(name, fields) => return self.struct_value(name, fields, expected, span),

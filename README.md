@@ -51,7 +51,7 @@ Use `segel check --json file.sg` for structured source diagnostics.
 ## The language
 
 A `.sg` file can stand alone. A `.sgproject` manifest defines local modules,
-a root, and any standard-stream grants. Public declarations are imported
+a root, and optional host grants. Public declarations are imported
 with `use module::name;`; the root's `main` supplies the executable entry.
 
 ```segel
@@ -88,6 +88,10 @@ matching on a contextually constructed `Result`.
 
 [Language reference](docs/llm-reference.md) · [Surface grammar](design/surface-specification.md) ·
 [Execution semantics](design/language-specification.md) · [Examples](examples/)
+
+The manifest can also configure a window, RGBA8 framebuffer, and timing.
+Applications can exercise the same rendering loop through deterministic
+headless tests or build a native window with SDL3. [Application capabilities](docs/application-capabilities.md)
 
 ## Develop against a checked revision
 

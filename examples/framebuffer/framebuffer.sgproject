@@ -1,0 +1,10 @@
+{
+  "format": 1,
+  "root": "app",
+  "modules": [{"name": "app", "path": "main.sg"}],
+  "capabilities": {
+    "window": {"title": "Segel Framebuffer", "width": 640, "height": 320, "resizable": true},
+    "graphics": {"width": 64, "height": 32},
+    "timing": {"sleep": true}
+  }
+}

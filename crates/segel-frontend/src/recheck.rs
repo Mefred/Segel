@@ -77,7 +77,14 @@ impl Module {
             let index = lookup.local.get("")?.get(name)?;
             lookup.signatures.get(*index)
         };
-        check::recheck(function, &signature, &self.program, None).map(|(function, _)| function)
+        check::recheck(
+            function,
+            &signature,
+            &self.program,
+            None,
+            &self.capabilities,
+        )
+        .map(|(function, _)| function)
     }
 
     /// Check and replace function bodies in declaration order. Each
@@ -167,6 +174,7 @@ impl Module {
                 &signature,
                 &self.program,
                 (!namespace.is_empty()).then_some(&lookup_type as &dyn Fn(&str) -> _),
+                &self.capabilities,
             )?;
             checked.name.clone_from(&symbol.name);
             updates.push(Update {

@@ -246,6 +246,15 @@ fn cranelift(
     let compare = module.declare_function("memcmp", Linkage::Import, &compare_signature)?;
     let streams = declare_streams(&mut module, &ir.streams)?;
     let allocator = declare_allocator(&mut module)?;
+    let application = if ir.capabilities.is_empty() {
+        None
+    } else {
+        let mut signature = module.make_signature();
+        signature.params.push(AbiParam::new(types::I32));
+        signature.params.extend([AbiParam::new(types::I64); 3]);
+        signature.returns.push(AbiParam::new(types::I64));
+        Some(module.declare_function("__segel_application", Linkage::Import, &signature)?)
+    };
     let mut ids = vec![None; ir.functions.len()];
     let mut signatures = Vec::with_capacity(partition.count);
     for (index, function) in ir.functions.iter().enumerate() {
@@ -304,7 +313,11 @@ fn cranelift(
             &mut module,
             &ids,
             [trap, compare],
-            ir_lower::Runtime { streams, allocator },
+            ir_lower::Runtime {
+                streams,
+                allocator,
+                application,
+            },
             &ir.functions[index],
             ir,
         );

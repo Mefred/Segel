@@ -39,6 +39,7 @@ pub fn lower_module(checked: &segel_frontend::Module) -> Result<Module> {
     Ok(Module {
         entry: checked.entry().map(|index| Func(index as u32)),
         streams: checked.streams().to_vec(),
+        capabilities: checked.capabilities().clone(),
         heap_limit: program.heap_limit,
         structs: program.structs.iter().cloned().map(Some).collect(),
         enums: program
@@ -654,6 +655,25 @@ impl<'a> Lower<'a> {
                 self.emit(Inst::StreamIo {
                     dest,
                     capability,
+                    buffer,
+                });
+                dest
+            }
+            ExprKind::Application {
+                operation,
+                argument,
+                buffer,
+            } => {
+                let argument = argument.as_ref().map(|arg| self.expr(arg)).transpose()?;
+                let buffer = buffer
+                    .as_ref()
+                    .map(|buffer| self.borrow(buffer))
+                    .transpose()?;
+                let dest = self.scalar(operation.result());
+                self.emit(Inst::Application {
+                    dest,
+                    operation: *operation,
+                    argument,
                     buffer,
                 });
                 dest

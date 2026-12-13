@@ -20,6 +20,7 @@ use crate::lower::ir_type;
 pub(crate) struct Runtime {
     pub streams: [Option<FuncId>; 2],
     pub allocator: [FuncId; 2],
+    pub application: Option<FuncId>,
 }
 
 struct Emitter<'a, 'm> {
@@ -781,6 +782,46 @@ impl Emitter<'_, '_> {
                 let results = self.builder.inst_results(call);
                 let (payload, tag) = (results[0], results[1]);
                 (dest, self.builder.ins().iconcat(payload, tag))
+            }
+            Instruction::Application {
+                dest,
+                operation,
+                argument,
+                buffer,
+            } => {
+                let code = self.builder.ins().iconst(types::I32, operation as i64);
+                let zero = self.builder.ins().iconst(types::I64, 0);
+                let argument = argument.map_or(zero, |arg| {
+                    let value = self.get(arg);
+                    self.builder.ins().uextend(types::I64, value)
+                });
+                let (pointer, length) = buffer.map_or((zero, zero), |buffer| {
+                    (
+                        self.get(buffer),
+                        self.lengths[buffer.0 as usize].expect("verified application buffer"),
+                    )
+                });
+                let function = self
+                    .runtime
+                    .application
+                    .expect("declared application provider");
+                let handle = self
+                    .module
+                    .declare_func_in_func(function, self.builder.func);
+                let call = self
+                    .builder
+                    .ins()
+                    .call(handle, &[code, argument, pointer, length]);
+                let value = self.builder.inst_results(call)[0];
+                let ty = ir_type(operation.result());
+                (
+                    dest,
+                    if ty == types::I64 {
+                        value
+                    } else {
+                        self.builder.ins().ireduce(ty, value)
+                    },
+                )
             }
             Instruction::Allocate { dest, size, span } => {
                 let length = self.get(size);

@@ -1,0 +1,67 @@
+//! Emit the validated project configuration and link its host provider.
+
+use std::{fmt::Write as _, fs, path::Path, process::Command};
+
+use segel_core::{ApplicationOp, Capabilities, MAX_SLEEP_MS};
+
+use crate::Result;
+
+fn pkg_config(argument: &str) -> Result<String> {
+    let dependency = "window capability requires SDL3 >= 3.2 development files and pkg-config";
+    let result = Command::new("pkg-config")
+        .args([argument, "sdl3"])
+        .output()
+        .map_err(|error| format!("{dependency}: {error}"))?;
+    if !result.status.success() {
+        return Err(dependency.into());
+    }
+    Ok(String::from_utf8(result.stdout)?.trim().to_owned())
+}
+
+pub(crate) fn link(link: &mut Command, staging: &Path, caps: &Capabilities) -> Result<()> {
+    let mut config = String::new();
+    for (name, op) in [
+        ("POLL", ApplicationOp::Poll),
+        ("PRESENT", ApplicationOp::Present),
+        ("MONOTONIC_MS", ApplicationOp::MonotonicMs),
+        ("SLEEP_MS", ApplicationOp::SleepMs),
+    ] {
+        writeln!(config, "#define OP_{name} {}", op as u32)?;
+        if op.granted(caps) {
+            writeln!(config, "#define SEGEL_{name} 1")?;
+        }
+    }
+    writeln!(config, "#define MAX_SLEEP_MS {MAX_SLEEP_MS}")?;
+    if let Some(window) = &caps.window {
+        writeln!(config, "#define WINDOW_WIDTH {}", window.width)?;
+        writeln!(config, "#define WINDOW_HEIGHT {}", window.height)?;
+        writeln!(
+            config,
+            "#define WINDOW_RESIZABLE {}",
+            u8::from(window.resizable)
+        )?;
+        config.push_str("static const char title[] = {");
+        for byte in window.title.bytes() {
+            write!(config, "{byte},")?;
+        }
+        config.push_str("0};\n");
+    }
+    if let Some(graphics) = caps.graphics {
+        writeln!(config, "#define FRAME_WIDTH {}", graphics.width)?;
+        writeln!(config, "#define FRAME_HEIGHT {}", graphics.height)?;
+        writeln!(config, "#define FRAME_BYTES {}", graphics.bytes())?;
+        writeln!(config, "#define FRAME_VSYNC {}", u8::from(graphics.vsync))?;
+    }
+    fs::write(staging.join("application_config.h"), config)?;
+    let runtime = staging.join("application.c");
+    fs::write(&runtime, include_bytes!("application.c"))?;
+    link.args(["-O2", "-std=c11", "-Werror=implicit-function-declaration"])
+        .arg(runtime);
+    if caps.window.is_some() {
+        pkg_config("--atleast-version=3.2")?;
+        link.arg("-I").arg(pkg_config("--variable=includedir")?);
+        link.arg("-L").arg(pkg_config("--variable=libdir")?);
+        link.arg("-lSDL3");
+    }
+    Ok(())
+}

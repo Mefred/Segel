@@ -518,7 +518,23 @@ impl Session {
             }
             functions.push(function);
         }
-        json!({"protocol": PROTOCOL, "version": self.version, "status": "ok", "functions": functions})
+        let mut context = json!({"protocol": PROTOCOL, "version": self.version, "status": "ok", "functions": functions});
+        let caps = module.capabilities();
+        if !caps.is_empty() {
+            use segel_core::ApplicationOp::*;
+            let operations: Vec<_> = [
+                (Poll, "host::poll() -> bool"),
+                (Present, "host::present(&[u8]) -> bool"),
+                (MonotonicMs, "host::monotonic_ms() -> u64"),
+                (SleepMs, "host::sleep_ms(u32) -> bool"),
+            ]
+            .into_iter()
+            .filter_map(|(op, signature)| op.granted(caps).then_some(signature))
+            .collect();
+            context["application"] =
+                json!({"capabilities": caps, "operations": operations, "effect": "io"});
+        }
+        context
     }
 
     fn edit(&mut self, edits: Vec<Edit>) -> Value {

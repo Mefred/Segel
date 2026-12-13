@@ -99,6 +99,13 @@ fn run(args: Vec<std::ffi::OsString>) -> Result<(), u8> {
     if command == "check" {
         return Ok(());
     }
+    if !module.capabilities().is_empty() {
+        eprintln!(
+            "{}: application projects use `test-ir` with a simulator or `build`",
+            path.display()
+        );
+        return Err(1);
+    }
     if !module.streams().is_empty() {
         eprintln!(
             "{}: hosted projects require `build` and OS streams",

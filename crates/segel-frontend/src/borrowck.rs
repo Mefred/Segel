@@ -281,6 +281,16 @@ impl<'a> Loans<'a> {
                 self.stream(*stream, expr.span)?;
                 self.borrow(buffer)?;
             }
+            ExprKind::Application {
+                argument, buffer, ..
+            } => {
+                if let Some(argument) = argument {
+                    self.expression(argument)?;
+                }
+                if let Some(buffer) = buffer {
+                    self.borrow(buffer)?;
+                }
+            }
             ExprKind::Binary { left, right, .. } => {
                 self.expression(left)?;
                 self.expression(right)?;

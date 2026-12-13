@@ -1,5 +1,6 @@
 //! x86-64 Linux native lowering for checked Segel modules.
 
+mod application;
 pub mod interpreter;
 mod ir_lower;
 #[cfg(feature = "llvm")]
@@ -182,7 +183,8 @@ fn build_objects(
             return Err(format!("unknown function override `{name}`").into());
         }
     }
-    if options.use_ir_lowering
+    if !checked.capabilities().is_empty()
+        || options.use_ir_lowering
         || options.llvm_island.is_some()
         || options.backend == Backend::Llvm
         || options
@@ -428,8 +430,12 @@ fn link_executable(
     }
     fs::write(startup.as_path(), include_bytes!("startup.S"))?;
     let mut link = Command::new("cc");
-    link.args(["-nostdlib", "-static", "-Wl,--build-id=none", "-o"])
-        .arg(&executable);
+    if checked.capabilities().is_empty() {
+        link.args(["-nostdlib", "-static"]);
+    } else {
+        link.args(["-no-pie", "-DSEGEL_APPLICATION"]);
+    }
+    link.args(["-Wl,--build-id=none", "-o"]).arg(&executable);
     for object_path in &object_paths {
         link.arg(object_path);
     }
@@ -444,6 +450,9 @@ fn link_executable(
         if checked.streams().contains(&Stream::Stdout) {
             link.arg("-DSEGEL_STDOUT");
         }
+    }
+    if !checked.capabilities().is_empty() {
+        application::link(&mut link, staging.path(), checked.capabilities())?;
     }
     let result = link.output()?;
     if !result.status.success() {

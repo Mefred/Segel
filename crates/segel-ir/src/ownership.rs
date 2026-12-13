@@ -91,6 +91,10 @@ pub(crate) fn verify(function: &IrFunction) -> Result<(), VerifyError> {
                 }
                 | Inst::ViewLength { view: value, .. }
                 | Inst::StreamIo { buffer: value, .. }
+                | Inst::Application {
+                    buffer: Some(value),
+                    ..
+                }
                 | Inst::Load { address: value, .. }
                 | Inst::Store { address: value, .. }
                 | Inst::ReadField {

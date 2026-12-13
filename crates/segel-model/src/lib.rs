@@ -966,6 +966,10 @@ impl Evaluator<'_, '_> {
                 buffer,
                 result,
             } => self.stream_io(frame, *stream, buffer, *result),
+            ExprKind::Application { .. } => Err(Failure::InvalidCore(
+                "application operations require the shared IR host profile",
+            )
+            .into()),
             ExprKind::Struct { ty, fields } => self.make_struct(*ty, fields, frame),
             ExprKind::Field { base, field } => {
                 let Value::Struct { mut fields, .. } = self.expr(base, frame)? else {

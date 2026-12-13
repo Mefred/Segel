@@ -1,4 +1,5 @@
 .text
+#ifndef SEGEL_APPLICATION
 .globl _start
 .type _start,@function
 _start:
@@ -21,6 +22,7 @@ _start:
     ud2
 #endif
 .size _start, .-_start
+#endif
 
 /* Rust source spans and trap kind as three little-endian u32 values. */
 .globl __segel_trap
@@ -37,9 +39,15 @@ __segel_trap:
     movq %rsp, %rsi
     movl $16, %edx
     syscall
+#ifdef SEGEL_APPLICATION
+    movl $125, %edi
+    subq $8, %rsp
+    call exit@PLT
+#else
     movl $60, %eax
     movl $125, %edi
     syscall
+#endif
     ud2
 .size __segel_trap, .-__segel_trap
 
@@ -84,6 +92,7 @@ __segel_release:
 .size __segel_release, .-__segel_release
 
 /* LLVM may lower verified fixed-frame copies and fills to these SysV calls. */
+#ifndef SEGEL_APPLICATION
 .globl memcpy
 .hidden memcpy
 .type memcpy,@function
@@ -124,5 +133,6 @@ memcmp:
 .globl bcmp
 .hidden bcmp
 .set bcmp, memcmp
+#endif
 
 .section .note.GNU-stack,"",@progbits

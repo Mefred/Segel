@@ -791,6 +791,7 @@ impl<'a, 'm> Lower<'a, 'm> {
                 let (payload, tag) = (results[0], results[1]);
                 (self.ir.ins().iconcat(payload, tag), Type::Enum(*result))
             }
+            ExprKind::Application { .. } => unreachable!("application builds use shared IR"),
             ExprKind::Struct { ty, fields } => {
                 let struct_id = *ty;
                 let ty = Type::Struct(struct_id);

@@ -1,0 +1,24 @@
+fn draw(pixels: &mut [u8], phase: usize) -> () {
+    for y in 0usize..32 {
+        for x in 0usize..64 {
+            let index = (y * 64 + x) * 4;
+            let light = (((x + phase) / 8 + y / 8) & 1) == 0;
+            pixels[index] = if light { 48 } else { 12 };
+            pixels[index + 1] = if light { 211 } else { 28 };
+            pixels[index + 2] = if light { 162 } else { 52 };
+            pixels[index + 3] = 255;
+        }
+    }
+}
+
+pub fn main() -> i32 effects(io) {
+    var pixels = [0u8; 8192];
+    var phase = 0usize;
+    while host::poll() {
+        draw(&mut pixels, phase);
+        if !host::present(&pixels) { return 2; }
+        if !host::sleep_ms(16) { return 3; }
+        phase = (phase + 1) & 15;
+    }
+    return 0;
+}

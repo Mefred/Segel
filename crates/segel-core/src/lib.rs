@@ -4,6 +4,9 @@
 
 use serde::{Deserialize, Serialize};
 
+mod application;
+pub use application::{ApplicationOp, Capabilities, Framebuffer, MAX_SLEEP_MS, Timing, Window};
+
 pub const FORMAT_VERSION: u32 = 16;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -232,6 +235,11 @@ pub enum ExprKind {
         buffer: Box<Borrow>,
         result: u32,
     },
+    Application {
+        operation: ApplicationOp,
+        argument: Option<Box<Expr>>,
+        buffer: Option<Box<Borrow>>,
+    },
     #[serde(alias = "record")]
     Struct {
         ty: u32,
@@ -449,6 +457,9 @@ impl IoError {
 pub trait Host {
     fn read(&mut self, capacity: usize) -> Result<Vec<u8>, IoError>;
     fn write(&mut self, bytes: &[u8]) -> Result<usize, IoError>;
+    fn application(&mut self, _: ApplicationOp, _: u64, _: &[u8]) -> Option<u64> {
+        None
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]

@@ -1,9 +1,30 @@
-use segel_core::{IoError, Value};
+use segel_core::{ApplicationOp, Capabilities, IoError, Value};
 use segel_frontend::Module;
 use segel_model::{Host, Limits, evaluate_hosted};
+use serde::Deserialize;
 use serde_json::{Value as Json, json};
 
 pub(crate) const IO_LIMIT: usize = 4096;
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct ApplicationSpec {
+    #[serde(default)]
+    open_polls: u32,
+    #[serde(default)]
+    poll_ms: u32,
+    #[serde(default)]
+    fail_present: bool,
+}
+
+struct Simulation {
+    open_polls: u32,
+    polls: u32,
+    poll_ms: u32,
+    time_ms: u64,
+    fail_present: bool,
+    frame_hashes: Vec<String>,
+}
 
 pub(crate) struct Streams<'a> {
     input: &'a [u8],
@@ -14,6 +35,7 @@ pub(crate) struct Streams<'a> {
     write_calls: usize,
     output_limit: bool,
     stdout_closed: bool,
+    application: Option<Simulation>,
 }
 
 impl<'a> Streams<'a> {
@@ -27,6 +49,7 @@ impl<'a> Streams<'a> {
             write_calls: 0,
             output_limit: false,
             stdout_closed,
+            application: None,
         }
     }
 
@@ -35,13 +58,44 @@ impl<'a> Streams<'a> {
     }
 
     pub(crate) fn report(&self) -> Json {
-        json!({
+        let mut report = json!({
             "output": self.output,
             "consumed": self.input_len - self.input.len(),
             "read_calls": self.read_calls,
             "write_calls": self.write_calls,
             "output_limit": self.output_limit,
-        })
+        });
+        if let Some(app) = &self.application {
+            report["application"] = json!({
+                "polls": app.polls, "time_ms": app.time_ms, "frames": app.frame_hashes,
+            });
+        }
+        report
+    }
+
+    pub(crate) fn simulate(
+        &mut self,
+        spec: &ApplicationSpec,
+        grants: &Capabilities,
+    ) -> Result<(), String> {
+        if grants.is_empty() || spec.open_polls > 65_536 || spec.poll_ms > 1_000 {
+            return Err("application simulation requires project grants, at most 65,536 open polls and at most 1,000 ms per poll".into());
+        }
+        self.application = Some(Simulation {
+            open_polls: spec.open_polls,
+            polls: 0,
+            poll_ms: spec.poll_ms,
+            time_ms: 0,
+            fail_present: spec.fail_present,
+            frame_hashes: Vec::new(),
+        });
+        Ok(())
+    }
+
+    pub(crate) fn frames(&self) -> Option<&[String]> {
+        self.application
+            .as_ref()
+            .map(|app| app.frame_hashes.as_slice())
     }
 }
 
@@ -66,6 +120,33 @@ impl Host for Streams<'_> {
         }
         self.output.extend_from_slice(&bytes[..count]);
         Ok(count)
+    }
+
+    fn application(&mut self, op: ApplicationOp, value: u64, bytes: &[u8]) -> Option<u64> {
+        let app = self.application.as_mut()?;
+        Some(match op {
+            ApplicationOp::Poll => {
+                app.polls = app.polls.saturating_add(1);
+                app.time_ms = app.time_ms.saturating_add(u64::from(app.poll_ms));
+                u64::from(app.polls <= app.open_polls)
+            }
+            ApplicationOp::Present => {
+                if app.fail_present || app.polls > app.open_polls || app.frame_hashes.len() == 256 {
+                    0
+                } else {
+                    let hash = bytes.iter().fold(0xcbf29ce484222325_u64, |hash, byte| {
+                        (hash ^ u64::from(*byte)).wrapping_mul(0x100000001b3)
+                    });
+                    app.frame_hashes.push(format!("{hash:016x}"));
+                    1
+                }
+            }
+            ApplicationOp::MonotonicMs => app.time_ms,
+            ApplicationOp::SleepMs => {
+                app.time_ms = app.time_ms.saturating_add(value);
+                1
+            }
+        })
     }
 }
 

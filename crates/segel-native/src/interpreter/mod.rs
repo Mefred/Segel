@@ -799,6 +799,45 @@ impl Interpreter {
                                 },
                             )
                         }
+                        Instruction::Application {
+                            dest,
+                            operation,
+                            argument,
+                            buffer,
+                        } => {
+                            let value = argument.map_or(0, |arg| frame.get(arg));
+                            let len = buffer.map_or(0, |buffer| frame.extra(buffer));
+                            let grants = &self.module.capabilities;
+                            let invalid = match operation {
+                                segel_core::ApplicationOp::Present => {
+                                    len != grants.graphics.unwrap().bytes()
+                                }
+                                segel_core::ApplicationOp::SleepMs => {
+                                    value > segel_core::MAX_SLEEP_MS
+                                }
+                                _ => false,
+                            };
+                            if invalid {
+                                frame.set(dest, 0);
+                                Ok(())
+                            } else {
+                                fuel.checked_sub(len).ok_or(ExecResult::OutOfFuel).and_then(|remaining| {
+                                    fuel = remaining;
+                                    let bytes: &[u8] = match buffer {
+                                        Some(buffer) => heap.bytes_mut(memory, frame.get(buffer), len as usize),
+                                        None => &[],
+                                    };
+                                    let bits = host.as_mut()
+                                        .and_then(|host| host.application(operation, value, bytes))
+                                        .ok_or_else(|| ExecResult::InvalidInvocation("application operation requires a simulator host".into()))?;
+                                    if operation.result() == Type::Bool && bits > 1 {
+                                        return Err(ExecResult::InvalidInvocation("host returned an invalid application boolean".into()));
+                                    }
+                                    frame.set(dest, bits);
+                                    Ok(())
+                                })
+                            }
+                        }
                         Instruction::Allocate { dest, size, span } => {
                             let size = frame.get(size);
                             if size > self.module.heap_limit() {
@@ -1317,6 +1356,7 @@ fn execute(
         Instruction::Call { .. }
         | Instruction::CallInto { .. }
         | Instruction::StreamIo { .. }
+        | Instruction::Application { .. }
         | Instruction::Allocate { .. }
         | Instruction::Release { .. } => {
             unreachable!("handled by the execution loop")

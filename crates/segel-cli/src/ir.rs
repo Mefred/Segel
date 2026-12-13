@@ -6,7 +6,7 @@ use std::{
     path::Path,
 };
 
-use segel_core::{Host, Parameter, Type, Value as CoreValue};
+use segel_core::{Capabilities, Host, Parameter, Type, Value as CoreValue};
 use segel_ir::{
     Instruction as Inst, IrFunction, MemoryBase, Module as IrModule, StructBase, Terminator,
     ValueType,
@@ -22,7 +22,7 @@ use crate::{
     Input, USAGE,
     session::{
         MAX_REQUEST_BYTES,
-        probe::{IO_LIMIT, Streams},
+        probe::{ApplicationSpec, IO_LIMIT, Streams},
     },
 };
 
@@ -73,6 +73,9 @@ pub fn emit(arguments: &[OsString]) -> Result<(), u8> {
         }).collect();
         let mut output = json!({"version": 2, "entry": ir.entry, "structs": ir.structs, "enums": ir.enums,
                                 "streams": ir.streams, "heap_limit": ir.heap_limit(), "functions": entries});
+        if !ir.capabilities.is_empty() {
+            output["capabilities"] = json!(ir.capabilities);
+        }
         if selected.is_some() {
             let (target, function) = functions[0];
             let callees: BTreeSet<_> = function
@@ -272,6 +275,19 @@ fn write_function(out: &mut String, ir: &IrModule, index: usize, function: &IrFu
                 } => {
                     writeln!(out, "stream %{}, %{}", capability.0, buffer.0)
                 }
+                Inst::Application {
+                    operation,
+                    argument,
+                    buffer,
+                    ..
+                } => {
+                    let operands: String = argument
+                        .into_iter()
+                        .chain(buffer)
+                        .map(|value| format!(" %{}", value.0))
+                        .collect();
+                    writeln!(out, "application {operation:?}{operands}")
+                }
                 Inst::Allocate { size, span, .. } => {
                     writeln!(out, "allocate %{} @{}..{}", size.0, span.start, span.end)
                 }
@@ -401,6 +417,7 @@ struct Case {
     expect_mutated: Option<Vec<Mutation>>,
     host: Option<HostSpec>,
     expect_stdout: Option<Vec<u8>>,
+    expect_frames: Option<Vec<String>>,
 }
 
 #[derive(Deserialize)]
@@ -411,17 +428,22 @@ struct HostSpec {
     chunk: Option<usize>,
     #[serde(default)]
     stdout_closed: bool,
+    application: Option<ApplicationSpec>,
 }
 
 impl HostSpec {
-    fn provider(&self) -> Result<Streams<'_>, String> {
+    fn provider(&self, caps: &Capabilities) -> Result<Streams<'_>, String> {
         let chunk = self.chunk.unwrap_or(IO_LIMIT);
         if self.input.len() > IO_LIMIT || !(1..=IO_LIMIT).contains(&chunk) {
             return Err(format!(
                 "stream input and transfer limits are {IO_LIMIT} bytes"
             ));
         }
-        Ok(Streams::new(&self.input, chunk, self.stdout_closed))
+        let mut host = Streams::new(&self.input, chunk, self.stdout_closed);
+        if let Some(spec) = &self.application {
+            host.simulate(spec, caps)?;
+        }
+        Ok(host)
     }
 }
 
@@ -539,7 +561,11 @@ impl Engines {
                     })
                     .collect::<Result<Vec<_>, _>>()
             };
-            let host = case.host.as_ref().map(HostSpec::provider).transpose();
+            let host = case
+                .host
+                .as_ref()
+                .map(|host| host.provider(&engine.module().capabilities))
+                .transpose();
             let (Invocation { result, mutated }, observations, host) =
                 match args.and_then(|args| Ok((args, host?))) {
                     Ok((args, mut host)) => {
@@ -564,6 +590,7 @@ impl Engines {
             let matched = if case.expect.is_some()
                 || case.expect_mutated.is_some()
                 || case.expect_stdout.is_some()
+                || case.expect_frames.is_some()
             {
                 Some(
                     case.expect
@@ -573,6 +600,11 @@ impl Engines {
                             .is_none_or(|expected| mutated == expected)
                         && case.expect_stdout.is_none_or(|expected| {
                             host.as_ref().is_some_and(|host| host.output() == expected)
+                        })
+                        && case.expect_frames.is_none_or(|expected| {
+                            host.as_ref()
+                                .and_then(Streams::frames)
+                                .is_some_and(|frames| frames == expected)
                         }),
                 )
             } else {

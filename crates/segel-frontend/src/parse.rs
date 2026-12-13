@@ -5,8 +5,8 @@ use std::collections::HashMap;
 pub(crate) use project::{Namespace, parse_project};
 
 use segel_core::{
-    ArrayBase, ArrayType, Binary, ByteOrder, CastMode, EnumType, EnumVariant, Parameter, Span,
-    Stream, StructField, StructType, Type, Unary, ViewType,
+    ApplicationOp, ArrayBase, ArrayType, Binary, ByteOrder, CastMode, EnumType, EnumVariant,
+    Parameter, Span, Stream, StructField, StructType, Type, Unary, ViewType,
 };
 
 use crate::{
@@ -52,6 +52,7 @@ impl<'s> Expr<'s> {
             ExprKind::StreamIo {
                 capability, buffer, ..
             } => capability.depth.max(buffer.depth),
+            ExprKind::Application(_, argument) => argument.as_ref().map_or(0, |arg| arg.depth),
             ExprKind::Borrow {
                 range: Some(range), ..
             } => range.0.depth.max(range.1.depth),
@@ -101,6 +102,7 @@ pub(crate) enum ExprKind<'s> {
         buffer: Box<Expr<'s>>,
         result: Type,
     },
+    Application(ApplicationOp, Option<Box<Expr<'s>>>),
     Field(Box<Expr<'s>>, &'s str),
     Struct(&'s str, Vec<(&'s str, Span, Expr<'s>)>),
     Deref(&'s str),
@@ -1358,6 +1360,19 @@ impl<'s> Parser<'_, 's> {
     }
 
     fn host_call(&mut self, span: Span, member: &str) -> Result<Expr<'s>> {
+        if let Some(operation) = ApplicationOp::named(member) {
+            self.expect("(")?;
+            let argument = if operation.has_buffer() || operation.argument().is_some() {
+                let argument = Box::new(self.expr(0)?);
+                self.take(",");
+                Some(argument)
+            } else {
+                None
+            };
+            self.expect(")")?;
+            let call = Expr::new(span, ExprKind::Application(operation, argument))?;
+            return self.postfix(call);
+        }
         let error = self.host_error(span)?;
         let stream = match member {
             "read" => Stream::Stdin,

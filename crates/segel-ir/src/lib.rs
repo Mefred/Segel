@@ -1,8 +1,8 @@
 //! Typed control-flow IR shared by the native backends and interpreter.
 
 use segel_core::{
-    Binary, ByteOrder, DEFAULT_HEAP_LIMIT, EnumType, IoError, Layout, Parameter, Span, Stream,
-    StructField, StructType, Trap, Type, Unary, ViewType,
+    ApplicationOp, Binary, ByteOrder, Capabilities, DEFAULT_HEAP_LIMIT, EnumType, IoError, Layout,
+    Parameter, Span, Stream, StructField, StructType, Trap, Type, Unary, ViewType,
 };
 use serde::{Deserialize, Serialize};
 
@@ -191,6 +191,12 @@ pub enum Instruction {
         capability: Value,
         buffer: Value,
     },
+    Application {
+        dest: Value,
+        operation: ApplicationOp,
+        argument: Option<Value>,
+        buffer: Option<Value>,
+    },
     /// Allocate a zeroed byte buffer, trapping on a per-buffer limit or failure.
     Allocate {
         dest: Value,
@@ -286,6 +292,7 @@ impl Instruction {
             | VariantPayload { dest, .. }
             | Call { dest, .. }
             | StreamIo { dest, .. }
+            | Application { dest, .. }
             | Allocate { dest, .. }
             | Address { dest, .. }
             | Borrow { dest, .. }
@@ -384,6 +391,8 @@ pub struct Module {
     pub enums: Vec<Option<EnumType>>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub streams: Vec<Stream>,
+    #[serde(default, skip_serializing_if = "Capabilities::is_empty")]
+    pub capabilities: Capabilities,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub heap_limit: Option<u64>,
 }

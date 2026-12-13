@@ -6,7 +6,7 @@ use std::{
     sync::Arc,
 };
 
-use segel_core::{Span, Stream};
+use segel_core::{Capabilities, Span, Stream};
 use segel_frontend::{
     Diagnostic, MAX_PROJECT_BYTES, MAX_PROJECT_MODULES, MAX_SOURCE_BYTES, Module, ProjectSource,
 };
@@ -21,6 +21,8 @@ struct Manifest {
     modules: Vec<Declaration>,
     #[serde(default)]
     streams: Vec<Stream>,
+    #[serde(default)]
+    capabilities: Capabilities,
 }
 
 #[derive(Deserialize)]
@@ -35,6 +37,7 @@ pub(crate) struct Project {
     root: String,
     sources: Vec<Source>,
     streams: Vec<Stream>,
+    capabilities: Capabilities,
 }
 
 #[derive(Clone)]
@@ -55,7 +58,11 @@ impl Project {
             .iter()
             .map(|source| json!({"name": source.module, "source": &*source.text}))
             .collect();
-        json!({"root": self.root, "streams": self.streams, "modules": modules})
+        let mut snapshot = json!({"root": self.root, "streams": self.streams, "modules": modules});
+        if !self.capabilities.is_empty() {
+            snapshot["capabilities"] = json!(self.capabilities);
+        }
+        snapshot
     }
 
     pub(crate) fn read(manifest_path: &Path) -> Result<Self, Box<dyn std::error::Error>> {
@@ -64,6 +71,7 @@ impl Project {
         if manifest.format != 1 {
             return Err("unsupported project manifest format".into());
         }
+        manifest.capabilities.validate()?;
         if manifest.modules.is_empty() || manifest.modules.len() > MAX_PROJECT_MODULES {
             return Err("a project must declare between 1 and 256 modules".into());
         }
@@ -112,6 +120,7 @@ impl Project {
             root: manifest.root,
             sources,
             streams: manifest.streams,
+            capabilities: manifest.capabilities,
         })
     }
 
@@ -124,7 +133,12 @@ impl Project {
                 source: &source.text,
             })
             .collect();
-        segel_frontend::check_project_with_streams(&input, &self.root, &self.streams)
+        segel_frontend::check_project_with_capabilities(
+            &input,
+            &self.root,
+            &self.streams,
+            &self.capabilities,
+        )
     }
 
     pub(crate) fn location(&self, span: Span) -> (&Path, &str, Span) {
