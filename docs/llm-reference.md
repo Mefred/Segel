@@ -25,8 +25,9 @@ can use `return value;` or end with a bare value expression, as in
 - Reserved: `_ fn pub enum let var if else while loop for in with free break continue return
   true false assert as match use struct noncopy mut requires ensures effects bool i8 i16
   i32 i64 isize u8 u16 u32 u64 usize`.
-- Integers use decimal digits or a `0x` prefix. Group digits with underscores. An adjacent suffix fixes the type:
-  `12_000_000u32`, `0xffu8`, `0xffff_ffffu32`, `-0x80i8`. Untyped literals infer.
+- Integers use decimal digits, `0x` for hexadecimal, or `0b` for binary.
+  Use underscores between digits and an adjacent suffix to fix the type,
+  as in `12_000_000u32`, `0xffu8`, or `-0b1000_0000i8`.
 
 ## 3. Types
 

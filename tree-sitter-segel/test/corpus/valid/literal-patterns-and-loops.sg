@@ -3,7 +3,7 @@ enum Input { Count(i8), Flag(bool) }
 fn main() -> i32 {
     let mut total = 0;
     for _ in 0..3 { total += 1; }
-    let input: Input = .Count(-128);
+    let input: Input = .Count(-0b1000_0000i8);
     return match (input) {
         .Count(-128) => total,
         .Flag(true) => 1,

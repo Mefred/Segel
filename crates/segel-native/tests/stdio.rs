@@ -128,6 +128,58 @@ fn record_batches_preserve_complete_and_partial_input_on_each_stop() {
 }
 
 #[test]
+fn invalid_record_prefix_traps_before_writing() {
+    let units = [
+        ProjectSource {
+            module: "app",
+            source: r#"
+                use stream::write_records;
+                fn main(input: &mut host::Reader, output: &mut host::Writer) -> i32 effects(io) {
+                    let data = b"abc";
+                    write_records(output, &data, 2, 0xffff_ffff_ffff_ffff);
+                    return 0;
+                }
+            "#,
+        },
+        ProjectSource {
+            module: "stream",
+            source: include_str!("../../../stdlib/stream.sg"),
+        },
+    ];
+    let streams = STREAMS;
+    let module = check_project_with_streams(&units, "app", &streams).unwrap();
+    let entry = module.entry().unwrap();
+    let mut host = Script(VecDeque::new());
+    assert!(
+        evaluate_hosted(
+            module.program(),
+            entry,
+            &streams,
+            &mut host,
+            Limits::default()
+        )
+        .is_err()
+    );
+    let ir = segel_native::lower_to_ir(&module).unwrap();
+    let interpreter = Interpreter::new(ir, 2_000_000, 256);
+    let (run, _) = interpreter.invoke_hosted(
+        entry,
+        streams.into_iter().map(Input::Capability).collect(),
+        &mut host,
+        None,
+    );
+    assert!(matches!(run.result, ExecResult::Trap { .. }));
+    let directory = tempfile::tempdir().unwrap();
+    let binary = directory.path().join("invalid-prefix");
+    for profile in profiles(Some("stream::write_records")) {
+        executable_with_options(&module, profile, &binary).unwrap();
+        let output = Command::new(&binary).output().unwrap();
+        assert_eq!(output.status.code(), Some(125));
+        assert!(output.stdout.is_empty());
+    }
+}
+
+#[test]
 fn stream_helpers_preserve_partial_transfers_and_no_progress() {
     let source = r#"
         use stream::read_up_to;

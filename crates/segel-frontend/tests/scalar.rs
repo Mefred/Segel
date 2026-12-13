@@ -661,12 +661,16 @@ fn propagation_requires_the_prelude_result_and_exact_error_identity() {
 fn integer_literal_radices_share_checked_type_and_length_limits() {
     assert_eq!(
         execute(
-            "pub fn main() -> i32 { let a: [i8; 0x2] = [-0x80i8; 0x2]; return (a[1] as i32) + 1_2_8; }"
+            "pub fn main() -> i32 { let a: [i8; 0x2] = [-0b1000_0000i8; 0b10]; return (a[1] as i32) + 1_2_8; }"
         ),
         Ok(Value::Int(Type::I32, 0))
     );
     for (literal, code) in [
         ("0x", "S0001"),
+        ("0b", "S0001"),
+        ("0b_1", "S0001"),
+        ("0b12", "S0001"),
+        ("0b1_0000_0000u8", "S0103"),
         ("0x_12", "S0001"),
         ("0x5__6", "S0001"),
         ("0x5_u32", "S0001"),

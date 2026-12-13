@@ -2852,7 +2852,7 @@
     },
     "integer_literal": {
       "type": "PATTERN",
-      "value": "(?:0x[0-9a-fA-F](?:_?[0-9a-fA-F])*|[0-9](?:_?[0-9])*)"
+      "value": "(?:0x[0-9a-fA-F](?:_?[0-9a-fA-F])*|0b[01](?:_?[01])*|[0-9](?:_?[0-9])*)"
     },
     "typed_integer_literal": {
       "type": "TOKEN",
@@ -2864,7 +2864,7 @@
           "members": [
             {
               "type": "PATTERN",
-              "value": "(?:0x[0-9a-fA-F](?:_?[0-9a-fA-F])*|[0-9](?:_?[0-9])*)"
+              "value": "(?:0x[0-9a-fA-F](?:_?[0-9a-fA-F])*|0b[01](?:_?[01])*|[0-9](?:_?[0-9])*)"
             },
             {
               "type": "PATTERN",

@@ -1508,9 +1508,13 @@ impl<'s> Parser<'_, 's> {
 }
 
 fn integer_value(text: &str) -> Option<u64> {
-    let (digits, base) = text
-        .strip_prefix("0x")
-        .map_or((text, 10), |digits| (digits, 16));
+    let (digits, base) = if let Some(digits) = text.strip_prefix("0x") {
+        (digits, 16)
+    } else if let Some(digits) = text.strip_prefix("0b") {
+        (digits, 2)
+    } else {
+        (text, 10)
+    };
     if !digits.contains('_') {
         return u64::from_str_radix(digits, base).ok();
     }

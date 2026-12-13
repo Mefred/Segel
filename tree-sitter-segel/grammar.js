@@ -16,7 +16,7 @@ function binary($, precedence, operators) {
   ));
 }
 
-const integer = /(?:0x[0-9a-fA-F](?:_?[0-9a-fA-F])*|[0-9](?:_?[0-9])*)/;
+const integer = /(?:0x[0-9a-fA-F](?:_?[0-9a-fA-F])*|0b[01](?:_?[01])*|[0-9](?:_?[0-9])*)/;
 const suffix = /(?:i8|i16|i32|i64|isize|u8|u16|u32|u64|usize)/;
 
 module.exports = grammar({

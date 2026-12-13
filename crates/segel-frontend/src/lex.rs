@@ -96,19 +96,21 @@ pub(crate) fn scan_prefix(source: &str, count: usize) -> Result<Vec<Token<'_>>> 
                 Kind::Word(&source[start..cursor])
             }
             b'0'..=b'9' => {
-                let hex = first == b'0' && bytes.get(cursor) == Some(&b'x');
-                let is_digit = if hex {
-                    u8::is_ascii_hexdigit
-                } else {
-                    u8::is_ascii_digit
+                let prefix = (first == b'0')
+                    .then(|| bytes.get(cursor).copied())
+                    .flatten();
+                let (is_digit, radix_prefix): (fn(&u8) -> bool, _) = match prefix {
+                    Some(b'x') => (u8::is_ascii_hexdigit, Some("0x")),
+                    Some(b'b') => (|byte| matches!(byte, b'0' | b'1'), Some("0b")),
+                    _ => (u8::is_ascii_digit, None),
                 };
-                if hex {
+                if let Some(prefix) = radix_prefix {
                     cursor += 1;
                     if !bytes.get(cursor).is_some_and(is_digit) {
                         return Err(Diagnostic::new(
                             "S0001",
                             span(start, cursor),
-                            "expected digits after `0x`",
+                            format!("expected digits after `{prefix}`"),
                         ));
                     }
                 }
