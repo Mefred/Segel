@@ -1,0 +1,35 @@
+use utf8::decode;
+
+pub fn main(input: &mut host::Reader) -> i32 effects(io) {
+    var window: [u8; 1024] = [0; 1024];
+    var trailing: usize = 0;
+    loop {
+        var received: usize = 0;
+        match host::read(input, &mut window[trailing..window.len]) {
+            .Ok(count) => { received = count; },
+            .Err(error) => {
+                if error == .Interrupted { continue; }
+                return 3;
+            },
+        }
+        let end = trailing + received;
+        var at: usize = 0;
+        while at < end {
+            match decode(&window[0..end], at) {
+                .Ok(scalar) => { at = scalar.next; },
+                .Err(error) => {
+                    if error == .Incomplete { break; }
+                    return 1;
+                },
+            }
+        }
+        if received == 0 {
+            if at == end { return 0; }
+            return 2;
+        }
+        trailing = end - at;
+        for i in 0usize..trailing {
+            window[i] = window[at + i];
+        }
+    }
+}

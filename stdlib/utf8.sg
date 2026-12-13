@@ -1,0 +1,46 @@
+// UTF-8 scalar decoding from a borrowed byte window.
+pub enum Error { End, OffsetOutOfRange, Invalid, Incomplete }
+
+pub struct Scalar {
+    value: u32,
+    next: usize,
+}
+
+pub fn decode(bytes: &[u8], offset: usize) -> Result<Scalar, Error> {
+    if offset == bytes.len { return .Err(.End); }
+    if offset > bytes.len { return .Err(.OffsetOutOfRange); }
+    let lead = bytes[offset];
+    if lead < 0x80 {
+        return .Ok(Scalar { value: lead as u32, next: offset + 1 });
+    }
+    if lead < 0xc2 || lead > 0xf4 { return .Err(.Invalid); }
+
+    let width: usize = if lead < 0xe0 { 2 } else if lead < 0xf0 { 3 } else { 4 };
+    let mask: u8 = if width == 2 { 0x1f } else if width == 3 { 0x0f } else { 0x07 };
+    var value = (lead & mask) as u32;
+    let available = bytes.len - offset;
+    for i in 1usize..width {
+        if i >= available { return .Err(.Incomplete); }
+        let byte = bytes[offset + i];
+        if byte < 0x80 || byte > 0xbf { return .Err(.Invalid); }
+        if i == 1 {
+            if (lead == 0xe0 && byte < 0xa0) || (lead == 0xed && byte >= 0xa0)
+                || (lead == 0xf0 && byte < 0x90) || (lead == 0xf4 && byte >= 0x90) {
+                return .Err(.Invalid);
+            }
+        }
+        value = (value << 6) | ((byte & 0x3f) as u32);
+    }
+    return .Ok(Scalar { value: value, next: offset + width });
+}
+
+pub fn count(bytes: &[u8]) -> Result<usize, Error> {
+    var offset: usize = 0;
+    var total: usize = 0;
+    while offset < bytes.len {
+        let scalar = decode(bytes, offset)?;
+        offset = scalar.next;
+        total += 1;
+    }
+    return .Ok(total);
+}

@@ -1,0 +1,9 @@
+{
+  "format": 1,
+  "root": "app",
+  "streams": ["stdin"],
+  "modules": [
+    { "name": "app", "path": "examples/utf8-check.sg" },
+    { "name": "utf8", "path": "utf8.sg" }
+  ]
+}

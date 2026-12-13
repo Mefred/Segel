@@ -248,6 +248,25 @@ Match both outcomes when a partial final record is an error.
 module checks and writes the complete encoded prefix. It uses the same
 partial-transfer behavior as `write_all`.
 
+### UTF-8 on borrowed bytes
+
+`decode(bytes, offset)` reads one Unicode scalar value and returns its
+numeric value and the byte offset of the next scalar. `count(bytes)`
+validates the whole slice and counts scalar values. No allocation or text
+normalization is performed. The error variants distinguish an end offset,
+an out-of-range offset, invalid UTF-8, and an incomplete final sequence.
+[UTF-8 module](../stdlib/utf8.sg) · [RFC 3629 byte grammar](https://www.rfc-editor.org/rfc/rfc3629.html#section-4)
+
+The stdin validator carries up to three trailing bytes between reads in a
+1,024-byte window. It exits with status 0 for valid input, 1 for malformed
+input, 2 for an incomplete final scalar, and 3 for an I/O failure.
+
+```sh
+segel build stdlib/utf8-check.sgproject -o /tmp/segel-utf8-check
+printf 'Segel ✓\n' | /tmp/segel-utf8-check
+python3 stdlib/examples/verify_utf8.py target/release/segel
+```
+
 ## 11. Validation
 
 ```sh

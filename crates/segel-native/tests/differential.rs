@@ -1579,6 +1579,81 @@ fn affine_enum_fields_can_be_replaced_and_moved_with_the_enclosing_struct() {
 }
 
 #[test]
+fn utf8_library_matches_rust_scalar_decoding_and_malformed_input() {
+    let mut values = [
+        vec![],
+        b"ascii".to_vec(),
+        b"a\0b".to_vec(),
+        "\u{7f}\u{80}\u{7ff}\u{800}\u{d7ff}\u{e000}\u{ffff}\u{10000}\u{10ffff}"
+            .as_bytes()
+            .to_vec(),
+        vec![0x80],
+        vec![0xc0, 0x80],
+        vec![0xed, 0xa0, 0x80],
+        vec![0xf4, 0x90],
+        vec![0xe0, 0x80],
+        vec![0xf0, 0x90, 0x80],
+        vec![0xe2, 0x82, b'A'],
+        vec![b'O', b'K', 0xe2, 0x82],
+        vec![0xfe],
+        vec![0xff],
+    ]
+    .to_vec();
+    let mut state = 419u32;
+    for length in (1..8).cycle().take(112) {
+        let bytes = (0..length)
+            .map(|_| {
+                state = state.wrapping_mul(1664525).wrapping_add(1013904223);
+                (state >> 24) as u8
+            })
+            .collect();
+        values.push(bytes);
+    }
+    let mut source = include_str!("../../../stdlib/utf8.sg").to_owned();
+    source.push_str("\npub fn main() -> i32 {\n");
+    for bytes in values {
+        source.push_str("{ let bytes = b\"");
+        for byte in &bytes {
+            write!(source, "\\x{byte:02x}").unwrap();
+        }
+        source.push_str("\";");
+        match std::str::from_utf8(&bytes) {
+            Ok(text) => {
+                writeln!(
+                    source,
+                    "assert(count(&bytes) == .Ok({}));",
+                    text.chars().count()
+                )
+                .unwrap();
+                for (index, scalar) in text.char_indices() {
+                    let next = index + scalar.len_utf8();
+                    let value = scalar as u32;
+                    writeln!(source, "assert(decode(&bytes, {index}) == .Ok(Scalar {{ value: {value}, next: {next} }}));").unwrap();
+                }
+            }
+            Err(error) => {
+                let expected = if error.error_len().is_some() {
+                    "Invalid"
+                } else {
+                    "Incomplete"
+                };
+                writeln!(source, "assert(count(&bytes) == .Err(.{expected}));").unwrap();
+                writeln!(
+                    source,
+                    "assert(decode(&bytes, {}) == .Err(.{expected}));",
+                    error.valid_up_to()
+                )
+                .unwrap();
+            }
+        }
+        source.push_str("assert(decode(&bytes, bytes.len) == .Err(.End));");
+        source.push_str("assert(decode(&bytes, bytes.len + 1) == .Err(.OffsetOutOfRange)); }\n");
+    }
+    source.push_str("return 0; }");
+    compare(&source);
+}
+
+#[test]
 fn byte_strings_lower_as_fixed_arrays_including_large_and_odd_sized_values() {
     for size in [0, 1, 7, 8, 15, 16, 31, 32, 33, 39, 64, 129, 4097] {
         let contents = (0..size)

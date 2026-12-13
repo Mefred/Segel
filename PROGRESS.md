@@ -1,5 +1,15 @@
 # Segel implementation log
 
+## UTF-8 text processing
+
+The [UTF-8 library](stdlib/utf8.sg) decodes scalar values and counts
+them on borrowed bytes. The streaming example validates stdin with a
+1,024-byte buffer and reports malformed and incomplete input separately.
+Differential tests compare the decoder with Rust's standard UTF-8
+validator. The [streaming verifier](stdlib/examples/verify_utf8.py)
+checks partial reads in both interpreter modes and every Unicode scalar
+value on four native routes under a 512 KiB stack limit.
+
 ## Wide enum destination construction
 
 The shared native adapters build a returned variant directly in
