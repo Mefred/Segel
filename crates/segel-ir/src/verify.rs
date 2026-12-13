@@ -804,10 +804,20 @@ impl<'a> Verifier<'a> {
             }
             Inst::Allocate { dest, size, .. } => {
                 self.operand_type(size, Scalar(Type::Usize))?;
-                self.expect_type(dest, ValueType::View(crate::OWNED_BYTES))
+                let ValueType::View(view) = self.value_type(dest)? else {
+                    return Err(self.error("allocation requires a mutable view"));
+                };
+                self.require(view.mutable, "allocation requires a mutable view")?;
+                self.require(
+                    segel_core::zeroed_storage_layout(view.element, |id| {
+                        self.module.struct_type(Type::Struct(id))
+                    })
+                    .is_some(),
+                    "allocation requires a zero-initializable copyable element",
+                )
             }
             Inst::Release { owner } => {
-                self.operand_type(owner, ValueType::View(crate::OWNED_BYTES))?;
+                self.operand(owner)?;
                 self.require(
                     matches!(
                         self.definitions[owner.0 as usize],

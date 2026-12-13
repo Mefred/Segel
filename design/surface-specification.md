@@ -158,7 +158,16 @@ The source borrow is suspended through the block. The two child views are disjoi
 
 ### Fallible owned byte buffers
 
-`with core::alloc(size) as buffer { ... }` allocates a mutable heap buffer of `size` bytes and binds it as an exclusive `u8` view inside the block. The buffer is freed on every block exit. `free(buffer)` releases it early. A size beyond the configured heap limit traps before the block body runs. Shared views of allocated memory are rejected, and allocated memory cannot escape its scope.
+`with core::alloc<T>(count) as buffer { ... }` binds an exclusive view of
+`count` zero-initialized elements for the block. `T` may be an integer,
+`bool`, or a copyable struct with zero-initializable fields.
+`with core::alloc(count)` uses `u8`. Length and indices count elements.
+Allocation checks the total byte size against the configured per-buffer limit
+before entering the block. A request that cannot be satisfied traps at the
+allocation site. The buffer supports shared and exclusive reborrows with
+the ordinary slice rules. Normal block exits release it, and
+`free(buffer)` releases it early. The original view and its reborrows
+cannot escape the scope.
 
 ### Fixed byte strings
 

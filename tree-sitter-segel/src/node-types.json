@@ -23,6 +23,16 @@
           }
         ]
       },
+      "element": {
+        "multiple": false,
+        "required": false,
+        "types": [
+          {
+            "type": "type",
+            "named": true
+          }
+        ]
+      },
       "size": {
         "multiple": false,
         "required": true,

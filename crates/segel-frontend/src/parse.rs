@@ -178,6 +178,7 @@ pub(crate) enum StmtKind<'s> {
     },
     Alloc {
         size: Expr<'s>,
+        element: Type,
         view: (&'s str, Span),
         body: Vec<Stmt<'s>>,
     },
@@ -1074,6 +1075,13 @@ impl<'s> Parser<'_, 's> {
                     body: self.block()?,
                 }
             } else if self.take("alloc") {
+                let element = if self.take("<") {
+                    let element = self.ty()?;
+                    self.close_type_arguments()?;
+                    element
+                } else {
+                    Type::U8
+                };
                 self.expect("(")?;
                 let size = self.expr(0)?;
                 self.expect(")")?;
@@ -1081,6 +1089,7 @@ impl<'s> Parser<'_, 's> {
                 let view = self.ident()?;
                 StmtKind::Alloc {
                     size,
+                    element,
                     view,
                     body: self.block()?,
                 }

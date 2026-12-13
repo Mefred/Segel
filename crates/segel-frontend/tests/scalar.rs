@@ -1387,6 +1387,42 @@ fn hosted_streams_check_manifest_authority_effects_and_exclusive_loans() {
 }
 
 #[test]
+fn typed_allocations_follow_scoped_ownership_and_require_zeroable_elements() {
+    for (source, code) in [
+        (
+            "fn f() -> () { with core::alloc<Option<u8>>(1) as b {} }",
+            "S0114",
+        ),
+        (
+            "struct noncopy Node { id: u64 } fn f() -> () { with core::alloc<Node>(1) as b {} }",
+            "S0114",
+        ),
+        (
+            "fn f() -> () { with core::alloc<u64>(1) as b { free(b); free(b); } }",
+            "S0116",
+        ),
+        (
+            "fn f() -> () { with core::alloc<u64>(1) as b { free(b); b[0] = 1; } }",
+            "S0116",
+        ),
+        (
+            "fn f() -> () { with core::alloc<u64>(1) as b { with core::split_at_mut(&mut *b, 1) as (l, r) { b[0] = 1; } } }",
+            "S0112",
+        ),
+        (
+            "fn f() -> usize { with core::alloc<u64>(1) as b {} return b.len; }",
+            "S0100",
+        ),
+        (
+            "fn f() -> u64 { with core::alloc<u64>(1) as b { return b; } }",
+            "S0004",
+        ),
+    ] {
+        assert_eq!(check(source).err().unwrap().code, code, "{source}");
+    }
+}
+
+#[test]
 fn scoped_buffer_liveness_tracks_branches_loops_and_loans() {
     for (source, code) in [
         ("fn f(data: &mut [u8]) -> () { free(data); }", "S0114"),

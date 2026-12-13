@@ -100,6 +100,13 @@ has no accessible elements. A request larger than the configured per-buffer
 limit or a failed allocation traps with `IoError::Other` at the allocation
 site. The view cannot escape the scope.
 
+Core format 17 adds an optional allocation element type, with `u8` as the
+default. The size expression is an element count. The allocator rejects
+counts greater than the byte limit divided by element stride before
+multiplying. Integers start at zero, booleans at false, and copyable
+structs at the recursive zero values of their fields. The exclusive view
+tracks elements, while allocation and release use bytes.
+
 `free(buffer)` releases the original buffer early. The checker rejects a
 release through a borrowed view and any access or release on a path where
 the buffer may already have been released. Normal completion, return,

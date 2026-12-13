@@ -44,6 +44,15 @@ impl Heap {
         ((address & !HEAP_ADDRESS) >> 32) as u32
     }
 
+    pub fn region_bytes_mut(&mut self, address: u64, size: usize) -> &mut [u8] {
+        let offset = address as u32 as usize;
+        let region = self
+            .regions
+            .get_mut(&Self::region(address))
+            .expect("verified live allocation");
+        &mut region[offset..offset + size]
+    }
+
     pub fn bytes_mut<'a>(
         &'a mut self,
         frames: &'a mut [u8],
@@ -51,12 +60,7 @@ impl Heap {
         size: usize,
     ) -> &'a mut [u8] {
         if Self::contains_address(address) {
-            let offset = address as u32 as usize;
-            let region = self
-                .regions
-                .get_mut(&Self::region(address))
-                .expect("verified live allocation");
-            &mut region[offset..offset + size]
+            self.region_bytes_mut(address, size)
         } else {
             let offset = address as usize;
             &mut frames[offset..offset + size]

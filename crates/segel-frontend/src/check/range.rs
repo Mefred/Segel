@@ -317,7 +317,9 @@ impl<'s> Constraints<'_, '_, 's> {
                     self.scopes.pop();
                     result?;
                 }
-                StmtKind::Alloc { size, view, body } => {
+                StmtKind::Alloc {
+                    size, view, body, ..
+                } => {
                     self.expression(size, Some(Type::Usize))?;
                     self.scoped(body, Some(view.0))?;
                 }

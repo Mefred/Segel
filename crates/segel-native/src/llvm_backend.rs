@@ -1165,19 +1165,26 @@ impl Emitter<'_> {
                 size: Value(size),
                 span,
             } => {
+                let stride = u64::from(self.ir.storage_size(self.ty(Value(dest))));
                 self.intrinsics
                     .insert("declare ptr @__segel_alloc(i64)".into());
                 emit!(
                     self,
                     "  %within{dest} = icmp ule i64 %v{size}, {}",
-                    self.ir.heap_limit()
+                    self.ir.heap_limit() / stride
                 );
                 self.guard(
                     &format!("%within{dest}"),
                     segel_ir::ALLOCATION_FAILURE,
                     span,
                 );
-                emit!(self, "  %v{dest} = call ptr @__segel_alloc(i64 %v{size})");
+                let bytes = if stride == 1 {
+                    format!("%v{size}")
+                } else {
+                    emit!(self, "  %bytes{dest} = mul i64 %v{size}, {stride}");
+                    format!("%bytes{dest}")
+                };
+                emit!(self, "  %v{dest} = call ptr @__segel_alloc(i64 {bytes})");
                 emit!(self, "  %allocated{dest} = icmp ne ptr %v{dest}, null");
                 self.guard(
                     &format!("%allocated{dest}"),
@@ -1197,9 +1204,14 @@ impl Emitter<'_> {
                     self,
                     "  %active{label} = load ptr, ptr %owner{owner}, align 8"
                 );
+                let bytes = if self.ir.storage_size(self.ty(Value(owner))) == 1 {
+                    format!("%l{owner}")
+                } else {
+                    format!("%bytes{owner}")
+                };
                 emit!(
                     self,
-                    "  call void @__segel_release(ptr %active{label}, i64 %l{owner})"
+                    "  call void @__segel_release(ptr %active{label}, i64 {bytes})"
                 );
                 emit!(self, "  store ptr null, ptr %owner{owner}, align 8");
             }

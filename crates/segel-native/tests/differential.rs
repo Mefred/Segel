@@ -2091,8 +2091,6 @@ fn shared_large_fixed_arrays_link_in_freestanding_executables() {
 
 #[test]
 fn scoped_buffers_release_on_every_control_flow_exit() {
-    use segel_native::interpreter::{ExecResult, Interpreter, RuntimeValue};
-
     let source = r#"
         fn returning(data: &[u8], early: bool) -> i32 ensures(result == 42) {
             with core::alloc(131072) as buf {
@@ -2129,6 +2127,17 @@ fn scoped_buffers_release_on_every_control_flow_exit() {
             return 42;
         }
     "#;
+    let typed = source
+        .replace("core::alloc(131072)", "core::alloc<u64>(16384)")
+        .replace("[65536]", "[8192]");
+    for source in [source, &typed] {
+        check_scoped_release(source);
+    }
+}
+
+fn check_scoped_release(source: &str) {
+    use segel_native::interpreter::{ExecResult, Interpreter, RuntimeValue};
+
     let checked = segel_frontend::check(source).unwrap();
     let expected = evaluate(
         checked.program(),
@@ -2169,6 +2178,37 @@ fn scoped_buffers_release_on_every_control_flow_exit() {
             ExecResult::Return(RuntimeValue::I32(42))
         );
     }
+}
+
+#[test]
+fn typed_scoped_storage_preserves_snapshots_and_checks_byte_limits() {
+    compare(include_str!("../../../examples/typed-scratch.sg"));
+    compare(
+        r#"
+        pub fn main() -> i32 {
+            with core::alloc<bool>(0) as empty { assert(empty.len == 0); }
+            with core::alloc<i16>(2) as words {
+                words[0] = -42;
+                assert(words[1] == 0);
+                return -words[0] as i32;
+            }
+        }
+    "#,
+    );
+    compare(
+        r#"
+        pub fn main() -> i32 {
+            with core::alloc<u64>(131073) as words { return words[0] as i32; }
+        }
+    "#,
+    );
+    compare(
+        r#"
+        pub fn main() -> i32 {
+            with core::alloc<u64>(18446744073709551615) as words { return words[0] as i32; }
+        }
+    "#,
+    );
 }
 
 #[test]

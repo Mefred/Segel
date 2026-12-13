@@ -10,8 +10,8 @@ use segel_core::{
 
 use crate::{
     Array, BasicBlock, Block, Func, Instruction as Inst, IrFunction, MemoryBase, Module,
-    OWNED_BYTES, OverflowOp, StructBase, Terminator as Term, Value, ValueType, comparison,
-    field_path, is_scalar,
+    OverflowOp, StructBase, Terminator as Term, Value, ValueType, comparison, field_path,
+    is_scalar,
 };
 
 #[derive(Debug)]
@@ -1087,9 +1087,17 @@ impl<'a> Lower<'a> {
                 self.views[*left] = None;
                 self.views[*right] = None;
             }
-            StmtKind::AllocScope { size, view, body } => {
+            StmtKind::AllocScope {
+                size,
+                element,
+                view,
+                body,
+            } => {
                 let size = self.expr(size)?;
-                let owner = self.value(ValueType::View(OWNED_BYTES));
+                let owner = self.value(ValueType::View(ViewType {
+                    element: *element,
+                    mutable: true,
+                }));
                 self.emit(Inst::Allocate {
                     dest: owner,
                     size,

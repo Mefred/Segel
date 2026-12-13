@@ -1046,10 +1046,26 @@ impl<'f, 's> Body<'f, 's> {
                         body,
                     }
                 }
-                Source::Alloc { size, view, body } => {
+                Source::Alloc {
+                    size,
+                    element,
+                    view,
+                    body,
+                } => {
                     let (size, _) = self.expr(size, Some(Type::Usize))?;
+                    if segel_core::zeroed_storage_layout(*element, |id| {
+                        self.structs.get(id as usize)
+                    })
+                    .is_none()
+                    {
+                        return Err(error(
+                            "S0114",
+                            span,
+                            "allocation elements must be zero-initializable copyable storage types",
+                        ));
+                    }
                     let ty = ViewType {
-                        element: Type::U8,
+                        element: *element,
                         mutable: true,
                     };
                     self.scopes.push(HashMap::new());
@@ -1062,6 +1078,7 @@ impl<'f, 's> Body<'f, 's> {
                     falls_through &= falls;
                     StmtKind::AllocScope {
                         size,
+                        element: *element,
                         view: slot,
                         body,
                     }
@@ -1071,7 +1088,7 @@ impl<'f, 's> Body<'f, 's> {
                         return Err(error(
                             "S0114",
                             target.span,
-                            "free requires an owned byte buffer",
+                            "free requires the original allocation",
                         ));
                     };
                     let binding = self.lookup(name, target.span)?;
@@ -1081,7 +1098,7 @@ impl<'f, 's> Body<'f, 's> {
                         return Err(error(
                             "S0114",
                             target.span,
-                            "free requires an owned byte buffer",
+                            "free requires the original allocation",
                         ));
                     }
                     if !self.array(name, target.span)?.mutable {

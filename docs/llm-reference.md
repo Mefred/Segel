@@ -311,11 +311,12 @@ Choose a signed or unsigned 16-, 32-, or 64-bit integer. Signed
 words use two's-complement bits. Offsets are `usize`. An out-of-bounds
 store traps before evaluating its value. [Byte buffer example](../examples/byte-buffer.sg).
 
-`with core::alloc(size) as bytes { ... }` opens a zero-filled byte buffer
-with a default per-buffer limit of 1 MiB. Use `&mut *bytes[start..end]`
-for a mutable slice argument. Scope exit and `free(bytes)` release the
-buffer. Shared native builds and interpreted batches use the same checks.
-[Owned buffer example](../examples/alloc-demo.sg).
+`with core::alloc<T>(count) as buffer { ... }` opens a scoped mutable view
+of zero-initialized integers, booleans, or copyable structs. Omitting
+`<T>` selects `u8`. The count is in elements. The default per-buffer
+limit is 1 MiB, including padding. Reborrow with `&*buffer` or
+`&mut *buffer`. Normal scope exits and `free(buffer)` release it.
+[Typed scratch example](../examples/typed-scratch.sg).
 
 
 ## Shared IR testing

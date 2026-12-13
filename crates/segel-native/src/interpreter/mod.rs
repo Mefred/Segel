@@ -870,25 +870,34 @@ impl Interpreter {
                             }
                         }
                         Instruction::Allocate { dest, size, span } => {
-                            let size = frame.get(size);
-                            if size > self.module.heap_limit() {
+                            let count = frame.get(size);
+                            let ValueType::View(view) = code.values[dest.0 as usize] else {
+                                unreachable!("verified allocation view");
+                            };
+                            let stride = u64::from(self.module.storage_size(view.element));
+                            if count > self.module.heap_limit() / stride {
                                 Err(ExecResult::Trap {
                                     kind: ALLOCATION_FAILURE,
                                     span,
                                 })
-                            } else if size > (limits.memory_bytes - used) as u64
-                                || size > u64::from(u32::MAX)
-                            {
-                                Err(ExecResult::MemoryLimitExceeded)
-                            } else if let Some(remaining) = fuel.checked_sub(size.div_ceil(4096)) {
-                                fuel = remaining;
-                                heap.allocate(size as usize).map(|address| {
-                                    used += size as usize;
-                                    frame.set(dest, address);
-                                    frame.set_extra(dest, size);
-                                })
                             } else {
-                                Err(ExecResult::OutOfFuel)
+                                let bytes = count * stride;
+                                if bytes > (limits.memory_bytes - used) as u64
+                                    || bytes > u64::from(u32::MAX)
+                                {
+                                    Err(ExecResult::MemoryLimitExceeded)
+                                } else if let Some(remaining) =
+                                    fuel.checked_sub(bytes.div_ceil(4096))
+                                {
+                                    fuel = remaining;
+                                    heap.allocate(bytes as usize).map(|address| {
+                                        used += bytes as usize;
+                                        frame.set(dest, address);
+                                        frame.set_extra(dest, count);
+                                    })
+                                } else {
+                                    Err(ExecResult::OutOfFuel)
+                                }
                             }
                         }
                         Instruction::Release { owner } => {
@@ -1216,9 +1225,9 @@ fn execute(
             let (ty, offset) = field_place(frame, code, module, base, path);
             let size = module.storage_size(ty) as usize;
             let bits = if module.indirect_layout(ty).is_some() {
-                frame.snapshot(layout, dest, offset, size, memory)
+                snapshot_place(frame, layout, dest, offset, size, memory, heap)
             } else {
-                read_word(&memory[offset..offset + size], ByteOrder::Little)
+                read_word(heap.bytes_mut(memory, offset, size), ByteOrder::Little)
             };
             (dest, bits)
         }
@@ -1228,13 +1237,14 @@ fn execute(
             value,
         } => {
             let (ty, offset) = field_place(frame, code, module, base, path);
-            store_value(
+            write_place(
                 module,
                 ty,
                 frame.get(value),
                 offset,
                 ByteOrder::Little,
                 memory,
+                heap,
             );
             return Ok(());
         }
@@ -1385,7 +1395,7 @@ fn execute(
             let size = module.storage_size(ty) as usize;
             let offset = frame.get(address);
             let bits = if module.indirect_layout(ty).is_some() {
-                frame.snapshot(layout, dest, offset as usize, size, memory)
+                snapshot_place(frame, layout, dest, offset, size, memory, heap)
             } else {
                 read_word(heap.bytes_mut(memory, offset, size), order)
             };
@@ -1399,12 +1409,7 @@ fn execute(
             let ty = ty(address);
             let bits = frame.get(value);
             let offset = frame.get(address);
-            if Heap::contains_address(offset) {
-                let size = module.storage_size(ty) as usize;
-                write_word(heap.bytes_mut(memory, offset, size), bits, order);
-            } else {
-                store_value(module, ty, bits, offset as usize, order, memory);
-            }
+            write_place(module, ty, bits, offset, order, memory, heap);
             return Ok(());
         }
         Instruction::ArrayEqual { dest, left, right } => {
@@ -1527,6 +1532,45 @@ fn store_value(
     }
 }
 
+fn snapshot_place(
+    frame: &Frame,
+    layout: &FrameLayout,
+    dest: Value,
+    address: u64,
+    size: usize,
+    memory: &mut [u8],
+    heap: &mut Heap,
+) -> u64 {
+    if !Heap::contains_address(address) {
+        return frame.snapshot(layout, dest, address as usize, size, memory);
+    }
+    let offset = frame.aggregate_offset(layout, dest);
+    memory[offset..offset + size].copy_from_slice(heap.region_bytes_mut(address, size));
+    offset as u64
+}
+
+fn write_place(
+    module: &Module,
+    ty: Type,
+    bits: u64,
+    address: u64,
+    order: ByteOrder,
+    memory: &mut [u8],
+    heap: &mut Heap,
+) {
+    if Heap::contains_address(address) {
+        let target = heap.region_bytes_mut(address, module.storage_size(ty) as usize);
+        if module.indirect_layout(ty).is_some() {
+            let offset = bits as usize;
+            target.copy_from_slice(&memory[offset..offset + target.len()]);
+        } else {
+            write_word(target, bits, order);
+        }
+    } else {
+        store_value(module, ty, bits, address as usize, order, memory);
+    }
+}
+
 fn write_word(destination: &mut [u8], bits: u64, order: ByteOrder) {
     let mut word = bits.to_le_bytes();
     let bytes = &mut word[..destination.len()];
@@ -1542,7 +1586,7 @@ fn field_place(
     module: &Module,
     base: StructBase,
     path: &[usize],
-) -> (Type, usize) {
+) -> (Type, u64) {
     let (ty, address) = match base {
         StructBase::Local(slot) => (code.locals[slot], frame.locals[slot]),
         StructBase::Address(address) => {
@@ -1553,7 +1597,7 @@ fn field_place(
         }
     };
     let (ty, offset) = module.field_path(ty, path).expect("verified field");
-    (ty, address as usize + offset as usize)
+    (ty, address + u64::from(offset))
 }
 
 fn frame_memory(

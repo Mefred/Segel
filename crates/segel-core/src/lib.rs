@@ -12,7 +12,15 @@ pub use application::{
 };
 pub use enum_layout::{ENUM_PAYLOAD_OFFSET, EnumLayoutError, wide_enum_layouts};
 
-pub const FORMAT_VERSION: u32 = 16;
+pub const FORMAT_VERSION: u32 = 17;
+
+fn byte_element() -> Type {
+    Type::U8
+}
+
+fn is_byte_element(ty: &Type) -> bool {
+    *ty == Type::U8
+}
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Span {
@@ -322,6 +330,8 @@ pub enum StmtKind {
     },
     AllocScope {
         size: Expr,
+        #[serde(default = "byte_element", skip_serializing_if = "is_byte_element")]
+        element: Type,
         view: usize,
         body: Vec<Stmt>,
     },
@@ -583,6 +593,41 @@ impl StructType {
 pub struct Layout {
     pub size: u32,
     pub align: u32,
+}
+
+/// A zero-filled allocation can hold primitive elements and finite copyable
+/// structs composed of those elements. The caller supplies checked layouts.
+pub fn zeroed_storage_layout<'a>(
+    ty: Type,
+    structure: impl Fn(u32) -> Option<&'a StructType>,
+) -> Option<Layout> {
+    fn resolve<'a>(
+        ty: Type,
+        structure: &impl Fn(u32) -> Option<&'a StructType>,
+        depth: u8,
+    ) -> Option<Layout> {
+        match ty {
+            Type::Struct(id) if depth < 32 => {
+                let ty = structure(id)?;
+                if !ty.copyable || ty.size == 0 {
+                    return None;
+                }
+                for field in &ty.fields {
+                    resolve(field.ty, structure, depth + 1)?;
+                }
+                Some(Layout {
+                    size: ty.size,
+                    align: ty.align,
+                })
+            }
+            Type::Struct(_) | Type::Enum(_) => None,
+            _ => Some(Layout::scalar(ty)),
+        }
+    }
+    if ty == Type::Unit {
+        return None;
+    }
+    resolve(ty, &structure, 0)
 }
 
 impl Layout {

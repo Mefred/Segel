@@ -1,5 +1,22 @@
 # Segel implementation log
 
+## Typed scoped storage
+
+`with core::alloc<T>(count)` allocates zero-initialized typed scratch
+storage for scalars and copyable structs. Bounds and reborrows use elements.
+Allocation, release, and quota checks use bytes, including struct padding.
+The [scratch example](examples/typed-scratch.sg) checks split mutable
+views, aggregate snapshots, and early release in the reference evaluator,
+both interpreter modes, Cranelift, and LLVM.
+
+The cleanup control uses 128 KiB buffers under a 140,000-byte interpreter
+limit and a 12,000 KiB native virtual-memory limit. It covers breaks,
+continues, returns, and explicit release with byte and typed buffers.
+The [paired headless control](benchmarks/application/typed-allocation-headless.json)
+emitted identical scalar and stdio executables against `bd79d6d`.
+Median build times changed from 16.28 to 15.99 ms and from 16.66 to
+16.88 ms respectively. The scoped interface traps on allocation failure.
+
 ## Wide copyable enum values
 
 Wide variants use verified fixed-size storage through the shared interpreter,

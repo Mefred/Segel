@@ -51,11 +51,6 @@ pub enum StructBase {
 }
 
 pub const ALLOCATION_FAILURE: Trap = Trap::IoError(IoError::Other);
-pub const OWNED_BYTES: ViewType = ViewType {
-    element: Type::U8,
-    mutable: true,
-};
-
 pub fn parameter_type(parameter: Parameter) -> ValueType {
     match parameter {
         Parameter::Scalar(ty) => ValueType::Scalar(ty),

@@ -1,0 +1,43 @@
+struct Sample {
+    valid: bool,
+    count: u64
+}
+
+struct Bucket {
+    source: u16,
+    sample: Sample
+}
+
+fn record(buckets: &mut [Bucket], index: usize, source: u16) -> () {
+    if buckets[index].sample.valid {
+        buckets[index].sample.count += 1;
+    } else {
+        buckets[index] = Bucket { source: source, sample: Sample { valid: true, count: 1 } };
+    }
+}
+
+fn read_count(buckets: &[Bucket]) -> u64 {
+    let entry = buckets[0];
+    return entry.sample.count;
+}
+
+pub fn main() -> i32 {
+    with core::alloc<Bucket>(4) as buckets {
+        assert(buckets.len == 4);
+        assert(buckets[0].sample.count == 0 && !buckets[0].sample.valid);
+        with core::split_at_mut(&mut *buckets, 2) as (left, right) {
+            record(left, 0, 12);
+            record(left, 0, 12);
+            record(right, 0, 17);
+        }
+        let snapshot = buckets[0];
+        buckets[1] = snapshot;
+        buckets[0].sample.count = 20;
+        assert(snapshot.sample.count == 2);
+        assert(buckets[2].source == 17);
+        let result = read_count(&buckets[1..3]) as i32;
+        free(buckets);
+        assert(result == 2);
+        return 0;
+    }
+}

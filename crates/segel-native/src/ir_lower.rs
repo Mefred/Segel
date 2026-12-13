@@ -37,7 +37,7 @@ struct Emitter<'a, 'm> {
     blocks: Vec<Block>,
     values: Vec<Option<Value>>,
     lengths: Vec<Option<Value>>,
-    owners: HashMap<Register, Variable>,
+    owners: HashMap<Register, (Variable, Value)>,
     locals: Vec<Local>,
     arrays: Vec<StackSlot>,
 }
@@ -933,33 +933,38 @@ impl Emitter<'_, '_> {
             }
             Instruction::Allocate { dest, size, span } => {
                 let length = self.get(size);
+                let stride = u64::from(self.ir.storage_size(self.ty(dest)));
                 let within = self.builder.ins().icmp_imm_u(
                     IntCC::UnsignedLessThanOrEqual,
                     length,
-                    self.ir.heap_limit() as i64,
+                    (self.ir.heap_limit() / stride) as i64,
                 );
                 self.guard(within, ALLOCATION_FAILURE, span);
+                let bytes = if stride == 1 {
+                    length
+                } else {
+                    self.builder.ins().imul_imm_u(length, stride as i64)
+                };
                 let handle = self
                     .module
                     .declare_func_in_func(self.runtime.allocator[0], self.builder.func);
-                let call = self.builder.ins().call(handle, &[length]);
+                let call = self.builder.ins().call(handle, &[bytes]);
                 let pointer = self.builder.inst_results(call)[0];
                 let valid = self.builder.ins().icmp_imm_u(IntCC::NotEqual, pointer, 0);
                 self.guard(valid, ALLOCATION_FAILURE, span);
                 let active = self.builder.declare_var(types::I64);
                 self.builder.def_var(active, pointer);
-                self.owners.insert(dest, active);
+                self.owners.insert(dest, (active, bytes));
                 self.lengths[dest.0 as usize] = Some(length);
                 (dest, pointer)
             }
             Instruction::Release { owner } => {
-                let active = self.owners[&owner];
+                let (active, bytes) = self.owners[&owner];
                 let pointer = self.builder.use_var(active);
-                let length = self.lengths[owner.0 as usize].expect("allocation length");
                 let handle = self
                     .module
                     .declare_func_in_func(self.runtime.allocator[1], self.builder.func);
-                self.builder.ins().call(handle, &[pointer, length]);
+                self.builder.ins().call(handle, &[pointer, bytes]);
                 let null = self.builder.ins().iconst(types::I64, 0);
                 self.builder.def_var(active, null);
                 return;

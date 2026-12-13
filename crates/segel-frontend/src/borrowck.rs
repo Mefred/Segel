@@ -131,7 +131,9 @@ fn statement(item: &Stmt, mut state: Freed) -> Result<Flow> {
             loans.expression(at)?;
             return sequence(body, state);
         }
-        StmtKind::AllocScope { size, view, body } => {
+        StmtKind::AllocScope {
+            size, view, body, ..
+        } => {
             loans.expression(size)?;
             let mut flow = sequence(body, state)?;
             flow.close_scope(*view);

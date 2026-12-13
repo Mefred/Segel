@@ -22,3 +22,4 @@ conditions for design decisions. For implemented behavior, see the
 | [013](013-copyable-structs.md) | Inline copyable structs |
 | [014](014-local-projects.md) | Local projects and explicit imports |
 | [015](015-scoped-generation-and-validation.md) | Scoped obligations and independent validation |
+| [016](016-typed-storage-and-owner-transfers.md) | Typed allocation, wide copyable storage, and the transferable ownership gate |

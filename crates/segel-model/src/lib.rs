@@ -180,6 +180,22 @@ impl Frame<'_> {
     }
 }
 
+fn zero_value(program: &Program, ty: Type) -> Value {
+    match ty {
+        Type::Unit => Value::Unit,
+        Type::Bool => Value::Bool(false),
+        Type::Struct(id) => Value::Struct {
+            ty: id,
+            fields: program.structs[id as usize]
+                .fields
+                .iter()
+                .map(|field| zero_value(program, field.ty))
+                .collect(),
+        },
+        _ => Value::Int(ty, 0),
+    }
+}
+
 impl Evaluator<'_, '_> {
     fn tick(&mut self) -> Result<(), Failure> {
         self.fuel = self.fuel.checked_sub(1).ok_or(Failure::FuelExhausted)?;
@@ -190,6 +206,7 @@ impl Evaluator<'_, '_> {
         &mut self,
         frame: &mut Frame<'_>,
         size: &Expr,
+        element: Type,
         view: usize,
         span: Span,
     ) -> Evaluation<()> {
@@ -198,23 +215,26 @@ impl Evaluator<'_, '_> {
             kind: Trap::IoError(IoError::Other),
             span,
         };
-        if size > self.program.heap_limit() {
+        let layout =
+            segel_core::zeroed_storage_layout(element, |id| self.program.structs.get(id as usize))
+                .ok_or(Failure::InvalidCore("invalid allocation element type"))?;
+        if size > self.program.heap_limit() / layout.size as usize {
             return Err(failed().into());
         }
         if frame.views.get(view).is_some() || frame.split_views.contains_key(&view) {
             return Err(Failure::InvalidCore("allocation reuses a live view slot").into());
         }
-        let mut bytes = Vec::new();
-        bytes.try_reserve_exact(size).map_err(|_| failed())?;
-        bytes.resize(size, Value::Int(Type::U8, 0));
+        let mut elements = Vec::new();
+        elements.try_reserve_exact(size).map_err(|_| failed())?;
+        elements.resize(size, zero_value(self.program, element));
         frame.allocated.insert(view);
         frame.split_views.insert(
             view,
             View {
-                memory: Rc::new(RefCell::new(bytes)),
+                memory: Rc::new(RefCell::new(elements)),
                 range: 0..size,
                 ty: ViewType {
-                    element: Type::U8,
+                    element,
                     mutable: true,
                 },
             },
@@ -369,8 +389,13 @@ impl Evaluator<'_, '_> {
                     Flow::Next => {}
                     exit => return Ok(exit),
                 },
-                StmtKind::AllocScope { size, view, body } => {
-                    self.allocate(frame, size, *view, span)?;
+                StmtKind::AllocScope {
+                    size,
+                    element,
+                    view,
+                    body,
+                } => {
+                    self.allocate(frame, size, *element, *view, span)?;
                     let flow = self.block(body, frame);
                     frame.allocated.remove(view);
                     frame.split_views.remove(view);
@@ -379,7 +404,9 @@ impl Evaluator<'_, '_> {
                         exit => return Ok(exit),
                     }
                 }
-                StmtKind::Alloc { size, view } => self.allocate(frame, size, *view, span)?,
+                StmtKind::Alloc { size, view } => {
+                    self.allocate(frame, size, Type::U8, *view, span)?
+                }
                 StmtKind::Free { view } => {
                     if !frame.allocated.remove(view) {
                         return Err(Failure::InvalidCore("no allocated memory at view slot").into());

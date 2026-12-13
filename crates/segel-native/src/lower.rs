@@ -344,18 +344,29 @@ impl<'a, 'm> Lower<'a, 'm> {
                     }
                     self.index_bound = None;
                 }
-                StmtKind::AllocScope { size, view, body } => {
+                StmtKind::AllocScope {
+                    size,
+                    element,
+                    view,
+                    body,
+                } => {
                     let length = self.expr(size).0;
+                    let stride = u64::from(self.program.layout(*element).size);
                     let oversized = self.ir.ins().icmp_imm_u(
                         IntCC::UnsignedGreaterThan,
                         length,
-                        self.program.heap_limit() as i64,
+                        (self.program.heap_limit() as u64 / stride) as i64,
                     );
                     self.guard(oversized, Trap::IoError(IoError::Other), stmt.span);
+                    let bytes = if stride == 1 {
+                        length
+                    } else {
+                        self.ir.ins().imul_imm_u(length, stride as i64)
+                    };
                     let handle = self
                         .module
                         .declare_func_in_func(self.allocate, self.ir.func);
-                    let call = self.ir.ins().call(handle, &[length]);
+                    let call = self.ir.ins().call(handle, &[bytes]);
                     let address = self.ir.inst_results(call)[0];
                     let failed = self.ir.ins().icmp_imm_u(IntCC::Equal, address, 0);
                     self.guard(failed, Trap::IoError(IoError::Other), stmt.span);
@@ -363,14 +374,14 @@ impl<'a, 'm> Lower<'a, 'm> {
                     self.views[*view] = Some(View {
                         address,
                         length,
-                        element: Type::U8,
+                        element: *element,
                     });
                     let pointer = self.ir.declare_var(types::I64);
                     self.ir.def_var(pointer, address);
                     self.owned.push(OwnedBuffer {
                         view: *view,
                         pointer,
-                        length,
+                        length: bytes,
                     });
                     self.index_bound = None;
                     let falls = self.statements(body);
