@@ -26,10 +26,10 @@ python3 benchmarks/application/measure_headless.py /path/to/baseline/segel /path
 [Raw comparison](headless-comparison.json)
 
 The interactive CHIP-8 executable with an LLVM sprite function was
-31,400 bytes. It dynamically requires SDL3 and libc. The installed
+31,360 bytes. It dynamically requires SDL3 and libc. The installed
 SDL 3.4.18 shared object is 3,316,184 bytes on the measurement host,
 before any transitive platform libraries. The freestanding CHIP-8
-headless executable was 17,912 bytes. Native desktop validation used
+headless executable was 17,776 bytes. Native desktop validation used
 SDL's X11 software renderer under XWayland and PipeWire audio.
 
 ## Ordered input authoring
@@ -99,3 +99,60 @@ independent arithmetic constants took 36.93 ms against 33.44 ms for
 literals. Each result is a median of 20 warm paired trials on CPU 0.
 The emulator keeps common sizes and pacing in a shared layout module.
 [Check-time samples and fixture parameters](module-constant-check-cost.json)
+
+## Complete graphical application screen
+
+The December 13 screen used GLM-5.3-Flash on the free NVIDIA route
+through OpenCode 2.5.1 at low reasoning effort. The task was to write a complete small
+application that animates a stripe across a 5×3 framebuffer, reacts to
+a flip action, exits on window close, and paces presentation. Segel was
+given an application manifest. Rust received an equivalent typed host
+adapter linked to the same C SDL3 provider. Trusted integration code
+was supplied in both lanes. The model wrote all application behavior.
+
+The second block reversed lane order with the same task, prompts, and
+deadline. All four first submissions compiled and failed the frame
+oracle. They left black pixels transparent, and both Segel drafts
+also retained pixels from earlier frames. A fresh session per lane
+received the same visible feedback and its previous response. All four
+repairs passed simulated profiles covering flips, close, presentation
+failure, and virtual time. They also compiled native executables. In
+the sandboxed SDL dummy driver, all five texture uploads per executable
+matched the independent frame hashes.
+
+| Block | Workflow | Validated | Requests | Input | Output | Reported reasoning | Request time | Local validation, build and run | Native bytes |
+| --- | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 1 | Rust | After repair | 2 | 1,091 | 428 | 96 | 106.65 s | 0.68 s | 17,960 |
+| 1 | Segel | After repair | 2 | 1,094 | 520 | 31 | 26.72 s | 0.23 s | 18,096 |
+| 2 | Rust | After repair | 2 | 1,091 | 427 | 162 | 31.48 s | 0.66 s | 17,960 |
+| 2 | Segel | After repair | 2 | 1,093 | 504 | 12 | 13.88 s | 0.22 s | 18,096 |
+
+The costs include both attempts. Local wall time sums simulation,
+compilation, linking and native validation. It excludes trusted fixture
+setup and the time to formulate the shared feedback. Segel used
+43 reported reasoning tokens across both blocks versus 258 for Rust,
+and 3,211 input-plus-output tokens versus Rust's 3,037. Summed request
+and local time was 41.05 s for Segel and 139.48 s for Rust. The 100.97 s
+Rust first request in block 1 accounts for most of that difference.
+The direction held in the second block with the reversed order.
+This result covers one repeated task and a matched host abstraction.
+Provider-reported tokens and request times cannot isolate remote
+computation. Practical ecosystem and larger application comparisons
+remain open.
+
+[First responses and failed validations](complete-application-screen.json) ·
+[First repairs](complete-application-repair.json) ·
+[Reversed-order first responses](complete-application-repeat.json) ·
+[Reversed-order repairs](complete-application-repeat-repair.json)
+
+```sh
+python3 benchmarks/application/complete_screen.py \
+  --opencode /path/to/opencode --segel /path/to/segel \
+  --out /tmp/segel-application-screen.json
+```
+
+Supply the authorized `NVIDIA_API_KEY` through the environment for a
+live run. `--controls-only` builds and validates the trusted controls.
+`--replay FILE` revalidates an archived response with the original
+compiler and host runtime. `--repair-from FILE` repeats the recorded
+repair setup for the specific black-pixel failure above.

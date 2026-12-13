@@ -1,0 +1,499 @@
+{
+  "model": "nvidia/z-ai/glm-5.3-flash",
+  "reasoning_effort": "low",
+  "timeout_s": 120,
+  "opencode_version": "opencode v2.5.1",
+  "sdl_version": "3.4.18",
+  "compiler_sha256": "223a52043c661c30143a68ce5460a553bf11295f84f17c8e311ca4e59aa10fad",
+  "runtime_sha256": "4ab776e2776b164b3983892fd10a93876d859ad1bd1e87a6e94bcd0706644ee3",
+  "rust_version": "rustc 1.99.0 (b940084d7 2026-09-28)",
+  "controls": {
+    "segel": {
+      "development": {
+        "wall_ns": 6148950,
+        "status": 0,
+        "stderr": "",
+        "stdout": "{\"cases\":[{\"host\":{\"application\":{\"frames\":[\"822e13a3a3974ae0\",\"1be3d474c0184a64\",\"a589a52ea2595400\",\"78c0dd3d08ec5e84\",\"7778993d501ee420\"],\"polls\":5,\"time_ms\":10},\"consumed\":0,\"output\":[],\"output_limit\":false,\"read_calls\":0,\"write_calls\":0},\"matched\":true,\"result\":{\"status\":\"return\",\"value\":{\"type\":\"i32\",\"value\":0}}},{\"host\":{\"application\":{\"frames\":[\"822e13a3a3974ae0\",\"78c0dd3d08ec5e84\",\"a589a52ea2595400\",\"78c0dd3d08ec5e84\"],\"polls\":5,\"time_ms\":8},\"consumed\":0,\"output\":[],\"output_limit\":false,\"read_calls\":0,\"write_calls\":0},\"matched\":true,\"result\":{\"status\":\"return\",\"value\":{\"type\":\"i32\",\"value\":0}}},{\"host\":{\"application\":{\"frames\":[],\"polls\":1,\"time_ms\":0},\"consumed\":0,\"output\":[],\"output_limit\":false,\"read_calls\":0,\"write_calls\":0},\"matched\":true,\"result\":{\"status\":\"return\",\"value\":{\"type\":\"i32\",\"value\":0}}},{\"host\":{\"application\":{\"frames\":[],\"polls\":1,\"time_ms\":0},\"consumed\":0,\"output\":[],\"output_limit\":false,\"read_calls\":0,\"write_calls\":0},\"matched\":true,\"result\":{\"status\":\"return\",\"value\":{\"type\":\"i32\",\"value\":3}}}],\"passed\":true}\n",
+        "passed": true
+      },
+      "native_build": {
+        "status": 0,
+        "timed_out": false,
+        "wall_ns": 204641134,
+        "cpu_seconds": 0.004137999999999999,
+        "max_rss_kib": 16848,
+        "output": ""
+      },
+      "bytes": 18096,
+      "executable_sha256": "9470efc2a2f63130d6f6056952a1c4a8695dce0bbb12bce5ad56d0a3b69ccb18",
+      "native_frames": {
+        "status": 0,
+        "timed_out": false,
+        "wall_ns": 24333573,
+        "cpu_seconds": 0.003792,
+        "max_rss_kib": 16848,
+        "output": "frame 822e13a3a3974ae0\nframe 1be3d474c0184a64\nframe a589a52ea2595400\nframe 78c0dd3d08ec5e84\nframe 7778993d501ee420\n",
+        "passed": true
+      },
+      "passed": true
+    },
+    "rust": {
+      "development": {
+        "compile": {
+          "status": 0,
+          "timed_out": false,
+          "wall_ns": 189578500,
+          "cpu_seconds": 0.0043619999999999996,
+          "max_rss_kib": 16848,
+          "output": ""
+        },
+        "execute": {
+          "status": 0,
+          "timed_out": false,
+          "wall_ns": 10289717,
+          "cpu_seconds": 0.004850999999999999,
+          "max_rss_kib": 16848,
+          "output": "0 5 10 822e13a3a3974ae0 1be3d474c0184a64 a589a52ea2595400 78c0dd3d08ec5e84 7778993d501ee420\n0 5 8 822e13a3a3974ae0 78c0dd3d08ec5e84 a589a52ea2595400 78c0dd3d08ec5e84\n0 1 0\n3 1 0\n"
+        },
+        "passed": true
+      },
+      "native_build": {
+        "status": 0,
+        "timed_out": false,
+        "wall_ns": 109678684,
+        "cpu_seconds": 0.003701,
+        "max_rss_kib": 16852,
+        "output": "warning: fields `polls`, `open`, `flip`, `fail`, `millis`, and `frames` are never read\n --> candidate.rs:5:5\n  |\n4 | struct Host {\n  |        ---- fields in this struct\n5 |     polls: u32, open: u32, flip: u32, fail: bool, millis: u32, frames: Vec<u64>,\n  |     ^^^^^       ^^^^       ^^^^       ^^^^        ^^^^^^       ^^^^^^\n  |\n  = note: `#[warn(dead_code)]` (part of `#[warn(unused)]`) on by default\n\nwarning: 1 warning emitted\n\n",
+        "link": {
+          "status": 0,
+          "timed_out": false,
+          "wall_ns": 170745317,
+          "cpu_seconds": 0.0032679999999999996,
+          "max_rss_kib": 16852,
+          "output": ""
+        }
+      },
+      "bytes": 17960,
+      "executable_sha256": "b98a7bb64d2f13cd41812bfdc03c9de550ac647796c74b4b0405879b0b83cc36",
+      "native_frames": {
+        "status": 0,
+        "timed_out": false,
+        "wall_ns": 22199472,
+        "cpu_seconds": 0.0036249999999999998,
+        "max_rss_kib": 16852,
+        "output": "frame 822e13a3a3974ae0\nframe 1be3d474c0184a64\nframe a589a52ea2595400\nframe 78c0dd3d08ec5e84\nframe 7778993d501ee420\n",
+        "passed": true
+      },
+      "passed": true
+    }
+  },
+  "results": [
+    {
+      "lane": "rust",
+      "prompt": "Implement a complete tiny graphical application. Create each 5-by-3 RGBA8 frame in a fixed byte array, in row order, with all alpha bytes 255. Use the supplied host API. Maintain a direction flag, initially forward. Poll once before making each frame, exiting 0 if the window closed. A flip action pressed at that poll reverses direction before drawing. On frame k (starting at 0), light column k going forward or 4-k going backward. The lit column has RGB (240,30,90) in all rows, all others are black. Present one frame and sleep 2 ms. Exit 3 if either operation fails. Stop after five successful frames and exit 0. Return the complete source file alone.\n\nThe project already configures the display and flip action. Write `fn run(host: &mut Host) -> i32`. Host and Action are already in scope. Use `host.poll()`, `host.pressed(Action::Flip)`, `host.present(&pixels)`, and `host.sleep_ms(2)`, all returning bool. Use `let mut pixels = [0u8; 60];` for a mutable array, `for y in 0usize..3 { ... }` for an index loop and `return value;` to exit.\n\nEarlier response:\n```rust\nfn run(host: &mut Host) -> i32 {\n    let mut forward = true;\n    for k in 0usize..5 {\n        if !host.poll() {\n            return 0;\n        }\n        if host.pressed(Action::Flip) {\n            forward = !forward;\n        }\n        let col = if forward { k } else { 4 - k };\n        let mut pixels = [0u8; 60];\n        for y in 0usize..3 {\n            let i = (y * 5 + col) * 4;\n            pixels[i] = 240;\n            pixels[i + 1] = 30;\n            pixels[i + 2] = 90;\n            pixels[i + 3] = 255;\n        }\n        if !host.present(&pixels) {\n            return 3;\n        }\n        if !host.sleep_ms(2) {\n            return 3;\n        }\n    }\n    0\n}\n```\n\nVisible feedback:\nThe first visible frame had the wrong bytes for a black pixel. Opaque black is [0, 0, 0, 255]. The entire frame must be rebuilt or cleared to opaque black at the start of each frame so prior lit pixels go black.",
+      "generation": {
+        "ok": true,
+        "text": "```rust\nfn run(host: &mut Host) -> i32 {\n    let mut forward = true;\n    for k in 0usize..5 {\n        if !host.poll() {\n            return 0;\n        }\n        if host.pressed(Action::Flip) {\n            forward = !forward;\n        }\n        let col = if forward { k } else { 4 - k };\n        let mut pixels = [0u8; 60];\n        for y in 0usize..3 {\n            for x in 0usize..5 {\n                let i = (y * 5 + x) * 4;\n                if x == col {\n                    pixels[i] = 240;\n                    pixels[i + 1] = 30;\n                    pixels[i + 2] = 90;\n                }\n                pixels[i + 3] = 255;\n            }\n        }\n        if !host.present(&pixels) {\n            return 3;\n        }\n        if !host.sleep_ms(2) {\n            return 3;\n        }\n    }\n    0\n}\n```",
+        "events": [
+          {
+            "type": "step_start",
+            "timestamp": 1797181674330,
+            "sessionID": "ses_d8f9ff300ffeLcXaUjttmEg4a8",
+            "part": {
+              "id": "prt_270601359001Ot3qFUlJc6t4DJ",
+              "sessionID": "ses_d8f9ff300ffeLcXaUjttmEg4a8",
+              "messageID": "msg_270600f28001IRLghLv9Yh361X",
+              "type": "step-start"
+            }
+          },
+          {
+            "type": "text",
+            "timestamp": 1797181677687,
+            "sessionID": "ses_d8f9ff300ffeLcXaUjttmEg4a8",
+            "part": {
+              "id": "prt_270601682002lBPPci3krLxS9o",
+              "sessionID": "ses_d8f9ff300ffeLcXaUjttmEg4a8",
+              "messageID": "msg_270600f28001IRLghLv9Yh361X",
+              "type": "text",
+              "text": "```rust\nfn run(host: &mut Host) -> i32 {\n    let mut forward = true;\n    for k in 0usize..5 {\n        if !host.poll() {\n            return 0;\n        }\n        if host.pressed(Action::Flip) {\n            forward = !forward;\n        }\n        let col = if forward { k } else { 4 - k };\n        let mut pixels = [0u8; 60];\n        for y in 0usize..3 {\n            for x in 0usize..5 {\n                let i = (y * 5 + x) * 4;\n                if x == col {\n                    pixels[i] = 240;\n                    pixels[i + 1] = 30;\n                    pixels[i + 2] = 90;\n                }\n                pixels[i + 3] = 255;\n            }\n        }\n        if !host.present(&pixels) {\n            return 3;\n        }\n        if !host.sleep_ms(2) {\n            return 3;\n        }\n    }\n    0\n}\n```",
+              "time": {
+                "start": 1797181675138,
+                "end": 1797181677687
+              }
+            }
+          },
+          {
+            "type": "step_finish",
+            "timestamp": 1797181677693,
+            "sessionID": "ses_d8f9ff300ffeLcXaUjttmEg4a8",
+            "part": {
+              "id": "prt_27060207d001RmobkoPHVBIyRs",
+              "sessionID": "ses_d8f9ff300ffeLcXaUjttmEg4a8",
+              "messageID": "msg_270600f28001IRLghLv9Yh361X",
+              "type": "step-finish",
+              "reason": "stop",
+              "cost": 0,
+              "tokens": {
+                "input": 677,
+                "output": 222,
+                "reasoning": 62,
+                "cache": {
+                  "read": 0,
+                  "write": 0
+                }
+              }
+            }
+          }
+        ],
+        "usage": [
+          {
+            "tokens": {
+              "input": 677,
+              "output": 222,
+              "reasoning": 62,
+              "cache": {
+                "read": 0,
+                "write": 0
+              }
+            },
+            "cost": 0,
+            "reason": "stop"
+          }
+        ],
+        "session_id": "ses_d8f9ff300ffeLcXaUjttmEg4a8",
+        "status": 0,
+        "timed_out": false,
+        "malformed_events": 0,
+        "failure": null,
+        "error": null,
+        "provider_error": {},
+        "stderr": "",
+        "wall_ms": 5684.750633,
+        "transmissions": [
+          {
+            "ok": true,
+            "text": "```rust\nfn run(host: &mut Host) -> i32 {\n    let mut forward = true;\n    for k in 0usize..5 {\n        if !host.poll() {\n            return 0;\n        }\n        if host.pressed(Action::Flip) {\n            forward = !forward;\n        }\n        let col = if forward { k } else { 4 - k };\n        let mut pixels = [0u8; 60];\n        for y in 0usize..3 {\n            for x in 0usize..5 {\n                let i = (y * 5 + x) * 4;\n                if x == col {\n                    pixels[i] = 240;\n                    pixels[i + 1] = 30;\n                    pixels[i + 2] = 90;\n                }\n                pixels[i + 3] = 255;\n            }\n        }\n        if !host.present(&pixels) {\n            return 3;\n        }\n        if !host.sleep_ms(2) {\n            return 3;\n        }\n    }\n    0\n}\n```",
+            "events": [
+              {
+                "type": "step_start",
+                "timestamp": 1797181674330,
+                "sessionID": "ses_d8f9ff300ffeLcXaUjttmEg4a8",
+                "part": {
+                  "id": "prt_270601359001Ot3qFUlJc6t4DJ",
+                  "sessionID": "ses_d8f9ff300ffeLcXaUjttmEg4a8",
+                  "messageID": "msg_270600f28001IRLghLv9Yh361X",
+                  "type": "step-start"
+                }
+              },
+              {
+                "type": "text",
+                "timestamp": 1797181677687,
+                "sessionID": "ses_d8f9ff300ffeLcXaUjttmEg4a8",
+                "part": {
+                  "id": "prt_270601682002lBPPci3krLxS9o",
+                  "sessionID": "ses_d8f9ff300ffeLcXaUjttmEg4a8",
+                  "messageID": "msg_270600f28001IRLghLv9Yh361X",
+                  "type": "text",
+                  "text": "```rust\nfn run(host: &mut Host) -> i32 {\n    let mut forward = true;\n    for k in 0usize..5 {\n        if !host.poll() {\n            return 0;\n        }\n        if host.pressed(Action::Flip) {\n            forward = !forward;\n        }\n        let col = if forward { k } else { 4 - k };\n        let mut pixels = [0u8; 60];\n        for y in 0usize..3 {\n            for x in 0usize..5 {\n                let i = (y * 5 + x) * 4;\n                if x == col {\n                    pixels[i] = 240;\n                    pixels[i + 1] = 30;\n                    pixels[i + 2] = 90;\n                }\n                pixels[i + 3] = 255;\n            }\n        }\n        if !host.present(&pixels) {\n            return 3;\n        }\n        if !host.sleep_ms(2) {\n            return 3;\n        }\n    }\n    0\n}\n```",
+                  "time": {
+                    "start": 1797181675138,
+                    "end": 1797181677687
+                  }
+                }
+              },
+              {
+                "type": "step_finish",
+                "timestamp": 1797181677693,
+                "sessionID": "ses_d8f9ff300ffeLcXaUjttmEg4a8",
+                "part": {
+                  "id": "prt_27060207d001RmobkoPHVBIyRs",
+                  "sessionID": "ses_d8f9ff300ffeLcXaUjttmEg4a8",
+                  "messageID": "msg_270600f28001IRLghLv9Yh361X",
+                  "type": "step-finish",
+                  "reason": "stop",
+                  "cost": 0,
+                  "tokens": {
+                    "input": 677,
+                    "output": 222,
+                    "reasoning": 62,
+                    "cache": {
+                      "read": 0,
+                      "write": 0
+                    }
+                  }
+                }
+              }
+            ],
+            "usage": [
+              {
+                "tokens": {
+                  "input": 677,
+                  "output": 222,
+                  "reasoning": 62,
+                  "cache": {
+                    "read": 0,
+                    "write": 0
+                  }
+                },
+                "cost": 0,
+                "reason": "stop"
+              }
+            ],
+            "session_id": "ses_d8f9ff300ffeLcXaUjttmEg4a8",
+            "status": 0,
+            "timed_out": false,
+            "malformed_events": 0,
+            "failure": null,
+            "error": null,
+            "provider_error": {},
+            "stderr": "",
+            "wall_ms": 5684.634037
+          }
+        ]
+      },
+      "validation": {
+        "development": {
+          "compile": {
+            "status": 0,
+            "timed_out": false,
+            "wall_ns": 175721282,
+            "cpu_seconds": 0.003215,
+            "max_rss_kib": 16868,
+            "output": ""
+          },
+          "execute": {
+            "status": 0,
+            "timed_out": false,
+            "wall_ns": 9889806,
+            "cpu_seconds": 0.004265,
+            "max_rss_kib": 16868,
+            "output": "0 5 10 822e13a3a3974ae0 1be3d474c0184a64 a589a52ea2595400 78c0dd3d08ec5e84 7778993d501ee420\n0 5 8 822e13a3a3974ae0 78c0dd3d08ec5e84 a589a52ea2595400 78c0dd3d08ec5e84\n0 1 0\n3 1 0\n"
+          },
+          "passed": true
+        },
+        "native_build": {
+          "status": 0,
+          "timed_out": false,
+          "wall_ns": 111457123,
+          "cpu_seconds": 0.003918,
+          "max_rss_kib": 16868,
+          "output": "warning: fields `polls`, `open`, `flip`, `fail`, `millis`, and `frames` are never read\n --> candidate.rs:5:5\n  |\n4 | struct Host {\n  |        ---- fields in this struct\n5 |     polls: u32, open: u32, flip: u32, fail: bool, millis: u32, frames: Vec<u64>,\n  |     ^^^^^       ^^^^       ^^^^       ^^^^        ^^^^^^       ^^^^^^\n  |\n  = note: `#[warn(dead_code)]` (part of `#[warn(unused)]`) on by default\n\nwarning: 1 warning emitted\n\n",
+          "link": {
+            "status": 0,
+            "timed_out": false,
+            "wall_ns": 158064075,
+            "cpu_seconds": 0.0033299999999999996,
+            "max_rss_kib": 16868,
+            "output": ""
+          }
+        },
+        "bytes": 17960,
+        "executable_sha256": "793ebb26ec1832f83d186208341581b700f0d983fefd138cc08de7121b47d0b5",
+        "native_frames": {
+          "status": 0,
+          "timed_out": false,
+          "wall_ns": 25538112,
+          "cpu_seconds": 0.004922999999999999,
+          "max_rss_kib": 16844,
+          "output": "frame 822e13a3a3974ae0\nframe 1be3d474c0184a64\nframe a589a52ea2595400\nframe 78c0dd3d08ec5e84\nframe 7778993d501ee420\n",
+          "passed": true
+        },
+        "passed": true
+      }
+    },
+    {
+      "lane": "segel",
+      "prompt": "Implement a complete tiny graphical application. Create each 5-by-3 RGBA8 frame in a fixed byte array, in row order, with all alpha bytes 255. Use the supplied host API. Maintain a direction flag, initially forward. Poll once before making each frame, exiting 0 if the window closed. A flip action pressed at that poll reverses direction before drawing. On frame k (starting at 0), light column k going forward or 4-k going backward. The lit column has RGB (240,30,90) in all rows, all others are black. Present one frame and sleep 2 ms. Exit 3 if either operation fails. Stop after five successful frames and exit 0. Return the complete source file alone.\n\nThe manifest already configures the display and flip action. Write `pub fn main() -> i32 effects(io)`. Use `host::poll()`, `host::pressed(.flip)`, `host::present(&pixels)`, and `host::sleep_ms(2)`, all returning bool. Use `var pixels = [0u8; 60];` for a mutable array, `for y in 0usize..3 { ... }` for an index loop and `return value;` to exit.\n\nEarlier response:\n```rust\npub fn main() -> i32 effects(io) {\n    var pixels = [0u8; 60];\n    var forward = true;\n\n    for k in 0usize..5 {\n        if !host::poll() {\n            return 0;\n        }\n        if host::pressed(.flip) {\n            forward = !forward;\n        }\n\n        var col: usize = 0;\n        if forward {\n            col = k;\n        } else {\n            col = 4 - k;\n        }\n\n        for y in 0usize..3 {\n            let base = (y * 5 + col) * 4;\n            pixels[base] = 240;\n            pixels[base + 1] = 30;\n            pixels[base + 2] = 90;\n            pixels[base + 3] = 255;\n        }\n\n        if !host::present(&pixels) {\n            return 3;\n        }\n        if !host::sleep_ms(2) {\n            return 3;\n        }\n    }\n\n    0\n}\n```\n\nVisible feedback:\nThe first visible frame had the wrong bytes for a black pixel. Opaque black is [0, 0, 0, 255]. The entire frame must be rebuilt or cleared to opaque black at the start of each frame so prior lit pixels go black.",
+      "generation": {
+        "ok": true,
+        "text": "```rust\npub fn main() -> i32 effects(io) {\n    var pixels = [0u8; 60];\n    var forward = true;\n\n    for k in 0usize..5 {\n        if !host::poll() {\n            return 0;\n        }\n        if host::pressed(.flip) {\n            forward = !forward;\n        }\n\n        // Clear the whole frame to opaque black first.\n        var i = 0usize;\n        while i < 60 {\n            pixels[i] = 0;\n            pixels[i + 1] = 0;\n            pixels[i + 2] = 0;\n            pixels[i + 3] = 255;\n            i += 4;\n        }\n\n        var col: usize = 0;\n        if forward {\n            col = k;\n        } else {\n            col = 4 - k;\n        }\n\n        for y in 0usize..3 {\n            let base = (y * 5 + col) * 4;\n            pixels[base] = 240;\n            pixels[base + 1] = 30;\n            pixels[base + 2] = 90;\n            pixels[base + 3] = 255;\n        }\n\n        if !host::present(&pixels) {\n            return 3;\n        }\n        if !host::sleep_ms(2) {\n            return 3;\n        }\n    }\n\n    0\n}\n```",
+        "events": [
+          {
+            "type": "step_start",
+            "timestamp": 1797181688591,
+            "sessionID": "ses_d8f9fdacfffeFQA4dDNK8CysAL",
+            "part": {
+              "id": "prt_270604b0f001FUKy2Nit3lNRSZ",
+              "sessionID": "ses_d8f9fdacfffeFQA4dDNK8CysAL",
+              "messageID": "msg_27060274b001R5CFVvY9t3ry4a",
+              "type": "step-start"
+            }
+          },
+          {
+            "type": "text",
+            "timestamp": 1797181688625,
+            "sessionID": "ses_d8f9fdacfffeFQA4dDNK8CysAL",
+            "part": {
+              "id": "prt_270604b20002Vjp7SDiCeswq46",
+              "sessionID": "ses_d8f9fdacfffeFQA4dDNK8CysAL",
+              "messageID": "msg_27060274b001R5CFVvY9t3ry4a",
+              "type": "text",
+              "text": "```rust\npub fn main() -> i32 effects(io) {\n    var pixels = [0u8; 60];\n    var forward = true;\n\n    for k in 0usize..5 {\n        if !host::poll() {\n            return 0;\n        }\n        if host::pressed(.flip) {\n            forward = !forward;\n        }\n\n        // Clear the whole frame to opaque black first.\n        var i = 0usize;\n        while i < 60 {\n            pixels[i] = 0;\n            pixels[i + 1] = 0;\n            pixels[i + 2] = 0;\n            pixels[i + 3] = 255;\n            i += 4;\n        }\n\n        var col: usize = 0;\n        if forward {\n            col = k;\n        } else {\n            col = 4 - k;\n        }\n\n        for y in 0usize..3 {\n            let base = (y * 5 + col) * 4;\n            pixels[base] = 240;\n            pixels[base + 1] = 30;\n            pixels[base + 2] = 90;\n            pixels[base + 3] = 255;\n        }\n\n        if !host::present(&pixels) {\n            return 3;\n        }\n        if !host::sleep_ms(2) {\n            return 3;\n        }\n    }\n\n    0\n}\n```",
+              "time": {
+                "start": 1797181688608,
+                "end": 1797181688625
+              }
+            }
+          },
+          {
+            "type": "step_finish",
+            "timestamp": 1797181688631,
+            "sessionID": "ses_d8f9fdacfffeFQA4dDNK8CysAL",
+            "part": {
+              "id": "prt_270604b360014MMxj1RRGT39QZ",
+              "sessionID": "ses_d8f9fdacfffeFQA4dDNK8CysAL",
+              "messageID": "msg_27060274b001R5CFVvY9t3ry4a",
+              "type": "step-finish",
+              "reason": "stop",
+              "cost": 0,
+              "tokens": {
+                "input": 688,
+                "output": 296,
+                "reasoning": 31,
+                "cache": {
+                  "read": 0,
+                  "write": 0
+                }
+              }
+            }
+          }
+        ],
+        "usage": [
+          {
+            "tokens": {
+              "input": 688,
+              "output": 296,
+              "reasoning": 31,
+              "cache": {
+                "read": 0,
+                "write": 0
+              }
+            },
+            "cost": 0,
+            "reason": "stop"
+          }
+        ],
+        "session_id": "ses_d8f9fdacfffeFQA4dDNK8CysAL",
+        "status": 0,
+        "timed_out": false,
+        "malformed_events": 0,
+        "failure": null,
+        "error": null,
+        "provider_error": {},
+        "stderr": "",
+        "wall_ms": 10451.647108,
+        "transmissions": [
+          {
+            "ok": true,
+            "text": "```rust\npub fn main() -> i32 effects(io) {\n    var pixels = [0u8; 60];\n    var forward = true;\n\n    for k in 0usize..5 {\n        if !host::poll() {\n            return 0;\n        }\n        if host::pressed(.flip) {\n            forward = !forward;\n        }\n\n        // Clear the whole frame to opaque black first.\n        var i = 0usize;\n        while i < 60 {\n            pixels[i] = 0;\n            pixels[i + 1] = 0;\n            pixels[i + 2] = 0;\n            pixels[i + 3] = 255;\n            i += 4;\n        }\n\n        var col: usize = 0;\n        if forward {\n            col = k;\n        } else {\n            col = 4 - k;\n        }\n\n        for y in 0usize..3 {\n            let base = (y * 5 + col) * 4;\n            pixels[base] = 240;\n            pixels[base + 1] = 30;\n            pixels[base + 2] = 90;\n            pixels[base + 3] = 255;\n        }\n\n        if !host::present(&pixels) {\n            return 3;\n        }\n        if !host::sleep_ms(2) {\n            return 3;\n        }\n    }\n\n    0\n}\n```",
+            "events": [
+              {
+                "type": "step_start",
+                "timestamp": 1797181688591,
+                "sessionID": "ses_d8f9fdacfffeFQA4dDNK8CysAL",
+                "part": {
+                  "id": "prt_270604b0f001FUKy2Nit3lNRSZ",
+                  "sessionID": "ses_d8f9fdacfffeFQA4dDNK8CysAL",
+                  "messageID": "msg_27060274b001R5CFVvY9t3ry4a",
+                  "type": "step-start"
+                }
+              },
+              {
+                "type": "text",
+                "timestamp": 1797181688625,
+                "sessionID": "ses_d8f9fdacfffeFQA4dDNK8CysAL",
+                "part": {
+                  "id": "prt_270604b20002Vjp7SDiCeswq46",
+                  "sessionID": "ses_d8f9fdacfffeFQA4dDNK8CysAL",
+                  "messageID": "msg_27060274b001R5CFVvY9t3ry4a",
+                  "type": "text",
+                  "text": "```rust\npub fn main() -> i32 effects(io) {\n    var pixels = [0u8; 60];\n    var forward = true;\n\n    for k in 0usize..5 {\n        if !host::poll() {\n            return 0;\n        }\n        if host::pressed(.flip) {\n            forward = !forward;\n        }\n\n        // Clear the whole frame to opaque black first.\n        var i = 0usize;\n        while i < 60 {\n            pixels[i] = 0;\n            pixels[i + 1] = 0;\n            pixels[i + 2] = 0;\n            pixels[i + 3] = 255;\n            i += 4;\n        }\n\n        var col: usize = 0;\n        if forward {\n            col = k;\n        } else {\n            col = 4 - k;\n        }\n\n        for y in 0usize..3 {\n            let base = (y * 5 + col) * 4;\n            pixels[base] = 240;\n            pixels[base + 1] = 30;\n            pixels[base + 2] = 90;\n            pixels[base + 3] = 255;\n        }\n\n        if !host::present(&pixels) {\n            return 3;\n        }\n        if !host::sleep_ms(2) {\n            return 3;\n        }\n    }\n\n    0\n}\n```",
+                  "time": {
+                    "start": 1797181688608,
+                    "end": 1797181688625
+                  }
+                }
+              },
+              {
+                "type": "step_finish",
+                "timestamp": 1797181688631,
+                "sessionID": "ses_d8f9fdacfffeFQA4dDNK8CysAL",
+                "part": {
+                  "id": "prt_270604b360014MMxj1RRGT39QZ",
+                  "sessionID": "ses_d8f9fdacfffeFQA4dDNK8CysAL",
+                  "messageID": "msg_27060274b001R5CFVvY9t3ry4a",
+                  "type": "step-finish",
+                  "reason": "stop",
+                  "cost": 0,
+                  "tokens": {
+                    "input": 688,
+                    "output": 296,
+                    "reasoning": 31,
+                    "cache": {
+                      "read": 0,
+                      "write": 0
+                    }
+                  }
+                }
+              }
+            ],
+            "usage": [
+              {
+                "tokens": {
+                  "input": 688,
+                  "output": 296,
+                  "reasoning": 31,
+                  "cache": {
+                    "read": 0,
+                    "write": 0
+                  }
+                },
+                "cost": 0,
+                "reason": "stop"
+              }
+            ],
+            "session_id": "ses_d8f9fdacfffeFQA4dDNK8CysAL",
+            "status": 0,
+            "timed_out": false,
+            "malformed_events": 0,
+            "failure": null,
+            "error": null,
+            "provider_error": {},
+            "stderr": "",
+            "wall_ms": 10451.517874
+          }
+        ]
+      },
+      "validation": {
+        "development": {
+          "wall_ns": 7830230,
+          "status": 0,
+          "stderr": "",
+          "stdout": "{\"cases\":[{\"host\":{\"application\":{\"frames\":[\"822e13a3a3974ae0\",\"1be3d474c0184a64\",\"a589a52ea2595400\",\"78c0dd3d08ec5e84\",\"7778993d501ee420\"],\"polls\":5,\"time_ms\":10},\"consumed\":0,\"output\":[],\"output_limit\":false,\"read_calls\":0,\"write_calls\":0},\"matched\":true,\"result\":{\"status\":\"return\",\"value\":{\"type\":\"i32\",\"value\":0}}},{\"host\":{\"application\":{\"frames\":[\"822e13a3a3974ae0\",\"78c0dd3d08ec5e84\",\"a589a52ea2595400\",\"78c0dd3d08ec5e84\"],\"polls\":5,\"time_ms\":8},\"consumed\":0,\"output\":[],\"output_limit\":false,\"read_calls\":0,\"write_calls\":0},\"matched\":true,\"result\":{\"status\":\"return\",\"value\":{\"type\":\"i32\",\"value\":0}}},{\"host\":{\"application\":{\"frames\":[],\"polls\":1,\"time_ms\":0},\"consumed\":0,\"output\":[],\"output_limit\":false,\"read_calls\":0,\"write_calls\":0},\"matched\":true,\"result\":{\"status\":\"return\",\"value\":{\"type\":\"i32\",\"value\":0}}},{\"host\":{\"application\":{\"frames\":[],\"polls\":1,\"time_ms\":0},\"consumed\":0,\"output\":[],\"output_limit\":false,\"read_calls\":0,\"write_calls\":0},\"matched\":true,\"result\":{\"status\":\"return\",\"value\":{\"type\":\"i32\",\"value\":3}}}],\"passed\":true}\n",
+          "passed": true
+        },
+        "native_build": {
+          "status": 0,
+          "timed_out": false,
+          "wall_ns": 194445485,
+          "cpu_seconds": 0.004711,
+          "max_rss_kib": 16872,
+          "output": ""
+        },
+        "bytes": 18096,
+        "executable_sha256": "f9e2b116bd933a06eab9652b83047604ac23d8c8a3401545e0bf8b2564d73b30",
+        "native_frames": {
+          "status": 0,
+          "timed_out": false,
+          "wall_ns": 22301418,
+          "cpu_seconds": 0.003679,
+          "max_rss_kib": 16836,
+          "output": "frame 822e13a3a3974ae0\nframe 1be3d474c0184a64\nframe a589a52ea2595400\nframe 78c0dd3d08ec5e84\nframe 7778993d501ee420\n",
+          "passed": true
+        },
+        "passed": true
+      }
+    }
+  ],
+  "repair_parent_sha256": "8154776f540b85489a4a427911d6463a7ffa56cc2ff8aeea9604bbe710fd353a"
+}

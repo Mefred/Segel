@@ -165,11 +165,13 @@ and use the CPU placement and compiler identified in their raw reports.
   packet-table fixture built in 180.41 ms and ran in 3.04 ms. Whole-program LLVM
   built in 196.48 ms and ran in 3.01 ms. Whole LLVM built faster on the smaller
   fixture. [Matched island results](benchmarks/structs/README.md#integrated-adjacent-llvm-island)
-- **Model-assisted edits.** GLM-5.3-Flash passed 10 of 10 scalar trials in both
-  Segel body-edit lanes. Statement-only transport took 66.80 s and the focused
-  block-body lane took 77.18 s. A separate matched pilot favored Rust source
-  generation, and the packed-record comparison remains incomplete.
-  [Model trials and limitations](benchmarks/llm-devcost/README.md)
+- **Frozen model-assisted maintenance.** Rust source validated 17 of 20
+  tasks at 47.21 s per validated task. Segel source validated 15 of 20 at
+  69.28 s. [Controlled comparison](benchmarks/llm-devcost/end-to-end.md)
+- **Small graphical application.** With equivalent SDL host APIs, both
+  languages validated in two paired runs after one repair per run. Segel
+  used 43 reported reasoning tokens across the two runs and Rust used
+  258. Segel used more output tokens. [Task, native checks and raw evidence](benchmarks/application/README.md#complete-graphical-application-screen)
 
 Segel is an experimental compiler. Native enum payloads must fit the
 supported one-word representation. Dynamic collections, general generics,
