@@ -193,6 +193,7 @@ fn write_function(out: &mut String, ir: &IrModule, index: usize, function: &IrFu
             match *instruction {
                 Inst::Constant { bits, .. } => writeln!(out, "const {bits}"),
                 Inst::ReadLocal { slot, .. } => writeln!(out, "read l{slot}"),
+                Inst::MoveLocal { slot, .. } => writeln!(out, "move l{slot}"),
                 Inst::WriteLocal { slot, value } => writeln!(out, "write l{slot}, %{}", value.0),
                 Inst::Unary {
                     operator, input, ..

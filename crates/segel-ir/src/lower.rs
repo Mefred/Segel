@@ -252,8 +252,17 @@ impl<'a> Lower<'a> {
     }
 
     fn read_local(&mut self, slot: usize) -> Value {
-        let dest = self.scalar(self.locals[slot]);
-        self.emit(Inst::ReadLocal { dest, slot });
+        let ty = self.locals[slot];
+        let dest = self.scalar(ty);
+        let inst = if self
+            .struct_type(ty)
+            .is_some_and(|structure| !structure.copyable)
+        {
+            Inst::MoveLocal { dest, slot }
+        } else {
+            Inst::ReadLocal { dest, slot }
+        };
+        self.emit(inst);
         dest
     }
 
@@ -856,6 +865,9 @@ impl<'a> Lower<'a> {
     fn field_expr(&mut self, mut base: &Expr, field: usize) -> Result<Value> {
         if let ExprKind::Local { slot } = base.kind
             && self.packed(self.locals[slot])
+            && self
+                .struct_type(self.locals[slot])
+                .is_some_and(|structure| structure.copyable)
         {
             let base = self.read_local(slot);
             return Ok(self.extract_field(base, field));
@@ -1162,6 +1174,9 @@ impl<'a> Lower<'a> {
                 };
                 if let StructBase::Local(slot) = base
                     && self.packed(ty)
+                    && self
+                        .struct_type(ty)
+                        .is_some_and(|structure| structure.copyable)
                 {
                     let &[field] = fields.as_slice() else {
                         unreachable!("packed fields contain only scalars");

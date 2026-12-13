@@ -744,6 +744,10 @@ impl Emitter<'_> {
             Inst::ReadLocal {
                 dest: Value(dest),
                 slot,
+            }
+            | Inst::MoveLocal {
+                dest: Value(dest),
+                slot,
             } => {
                 let ty = self.function.locals[slot];
                 if self.ir.indirect_layout(ty).is_some() {

@@ -1,5 +1,15 @@
 # Segel implementation log
 
+## Verified affine transfers
+
+Shared IR represents a consuming local read explicitly. The verifier
+rejects a second transfer through a local or register, including moves
+separated by calls or control-flow joins. Direct field projections keep
+the local available, and interpreter failure reports omit moved locals.
+The [paired headless comparison](benchmarks/application/affine-ir-headless.json)
+against `e8dac84` emitted byte-identical controls. Median build times
+were 8.75 and 12.33 ms at baseline and 8.98 and 12.64 ms with the IR change.
+
 ## Affine local availability
 
 Non-copyable locals have path-sensitive move checking. A move in one arm

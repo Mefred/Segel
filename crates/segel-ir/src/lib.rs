@@ -7,6 +7,7 @@ use segel_core::{
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
+mod affine;
 mod bounds;
 pub mod lower;
 pub mod optimize;
@@ -75,6 +76,10 @@ pub enum Instruction {
         bits: u64,
     },
     ReadLocal {
+        dest: Value,
+        slot: usize,
+    },
+    MoveLocal {
         dest: Value,
         slot: usize,
     },
@@ -276,6 +281,7 @@ impl Instruction {
         match *self {
             Constant { dest, .. }
             | ReadLocal { dest, .. }
+            | MoveLocal { dest, .. }
             | Unary { dest, .. }
             | Binary { dest, .. }
             | CheckedBinary { dest, .. }
@@ -416,6 +422,11 @@ impl Module {
             .filter(|layout| layout.packed_size().is_some())
     }
 
+    pub fn is_affine(&self, ty: Type) -> bool {
+        self.struct_type(ty)
+            .is_some_and(|structure| !structure.copyable)
+    }
+
     pub fn indirect_struct(&self, ty: Type) -> Option<&StructType> {
         self.struct_type(ty)
             .filter(|layout| layout.packed_size().is_none())
@@ -505,6 +516,7 @@ impl Module {
             .flat_map(|block| &block.instructions)
             .filter_map(|instruction| {
                 let (Instruction::ReadLocal { dest, .. }
+                | Instruction::MoveLocal { dest, .. }
                 | Instruction::PackStruct { dest, .. }
                 | Instruction::ReplaceField { dest, .. }
                 | Instruction::ReadField { dest, .. }

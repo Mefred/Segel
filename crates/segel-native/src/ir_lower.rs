@@ -441,6 +441,29 @@ impl Emitter<'_, '_> {
         }
     }
 
+    fn extract_packed(&mut self, bits: Value, shift: u32, ty: Type) -> Value {
+        let bits = self.builder.ins().ushr_imm_u(bits, i64::from(shift));
+        let width = ir_type(ty);
+        if width == types::I64 {
+            bits
+        } else {
+            self.builder.ins().ireduce(width, bits)
+        }
+    }
+
+    fn replace_packed(
+        &mut self,
+        bits: Value,
+        value: Register,
+        shift: u32,
+        mask: u64,
+        ty: Type,
+    ) -> Value {
+        let value = self.packed_field(value, shift, ty);
+        let retained = self.builder.ins().band_imm_u(bits, !(mask << shift) as i64);
+        self.builder.ins().bor(retained, value)
+    }
+
     fn memory(&mut self, base: MemoryBase) -> (Value, Value, u32) {
         match base {
             MemoryBase::Array(slot) => {
@@ -528,7 +551,7 @@ impl Emitter<'_, '_> {
             Instruction::Constant { dest, ty, bits } => {
                 (dest, self.builder.ins().iconst(ir_type(ty), bits as i64))
             }
-            Instruction::ReadLocal { dest, slot } => {
+            Instruction::ReadLocal { dest, slot } | Instruction::MoveLocal { dest, slot } => {
                 let value = match self.locals[slot] {
                     Local::Register(variable) => self.builder.use_var(variable),
                     Local::Memory(slot) => {
@@ -699,13 +722,7 @@ impl Emitter<'_, '_> {
                     }
                 } else {
                     let (shift, _) = segel_ir::field_bits(field);
-                    let bits = self.builder.ins().ushr_imm_u(bits, i64::from(shift));
-                    let width = ir_type(ty);
-                    if width == types::I64 {
-                        bits
-                    } else {
-                        self.builder.ins().ireduce(width, bits)
-                    }
+                    self.extract_packed(bits, shift, ty)
                 };
                 (dest, result)
             }
@@ -727,9 +744,7 @@ impl Emitter<'_, '_> {
                     (dest, destination)
                 } else {
                     let (shift, mask) = segel_ir::field_bits(field);
-                    let value = self.packed_field(value, shift, ty);
-                    let retained = self.builder.ins().band_imm_u(bits, !(mask << shift) as i64);
-                    (dest, self.builder.ins().bor(retained, value))
+                    (dest, self.replace_packed(bits, value, shift, mask, ty))
                 }
             }
             Instruction::ReadField {
@@ -737,6 +752,21 @@ impl Emitter<'_, '_> {
                 base,
                 ref path,
             } => {
+                if let StructBase::Local(slot) = base
+                    && let Local::Register(variable) = self.locals[slot]
+                {
+                    let field = &self
+                        .ir
+                        .struct_type(self.function.locals[slot])
+                        .unwrap()
+                        .fields[path[0]];
+                    let (shift, _) = segel_ir::field_bits(field);
+                    let ty = field.ty;
+                    let bits = self.builder.use_var(variable);
+                    let result = self.extract_packed(bits, shift, ty);
+                    self.set(dest, result);
+                    return;
+                }
                 let (ty, address) = self.field_place(base, path);
                 let value = if self.ir.indirect_layout(ty).is_some() {
                     self.snapshot(ty, address)
@@ -750,6 +780,21 @@ impl Emitter<'_, '_> {
                 ref path,
                 value,
             } => {
+                if let StructBase::Local(slot) = base
+                    && let Local::Register(variable) = self.locals[slot]
+                {
+                    let field = &self
+                        .ir
+                        .struct_type(self.function.locals[slot])
+                        .unwrap()
+                        .fields[path[0]];
+                    let (shift, mask) = segel_ir::field_bits(field);
+                    let ty = field.ty;
+                    let bits = self.builder.use_var(variable);
+                    let bits = self.replace_packed(bits, value, shift, mask, ty);
+                    self.builder.def_var(variable, bits);
+                    return;
+                }
                 let (ty, address) = self.field_place(base, path);
                 self.store_at(ty, self.get(value), address, ByteOrder::Little);
                 return;

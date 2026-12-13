@@ -59,6 +59,13 @@ Recoverable allocations branch immediately on their checked success result.
 The ownership verifier admits the allocation and its derived views only
 along the successful edge.
 
+Affine locals use a consuming IR instruction. The verifier propagates
+moved slots and values through normal control-flow edges and checks
+transfers at calls, assignments, and returns. Direct field projections
+can inspect an available affine local. Both native adapters use the
+existing aggregate ABI for these moves, and the interpreter marks a
+moved slot unavailable in failure reports.
+
 Native compilation assigns verified functions to objects by backend and
 optimization level. A direct call across objects adds an import to the
 caller and an export to the callee's object. The program entry is also

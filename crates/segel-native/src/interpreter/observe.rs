@@ -174,6 +174,14 @@ impl Observer {
         }
     }
 
+    pub fn move_local(&mut self, slot: usize) {
+        if self.options.locals_on_failure
+            && let Some(init) = self.initialized.last_mut().unwrap().get_mut(slot)
+        {
+            *init = false;
+        }
+    }
+
     pub fn enter(&mut self, frame: &Frame) {
         if self.options.coverage {
             let key = (frame.function, frame.block);

@@ -151,10 +151,18 @@ impl Module {
                 message: "invalid enum layout".into(),
             });
         }
+        let has_affine_types = self.has_affine_types();
         for function in &self.functions {
             Verifier::new(self, function).verify()?;
+            if has_affine_types {
+                crate::affine::verify(self, function)?;
+            }
         }
         Ok(())
+    }
+
+    fn has_affine_types(&self) -> bool {
+        self.structs.iter().flatten().any(|ty| !ty.copyable)
     }
 
     /// Validate a function whose stable identity and signature keep all call sites valid.
@@ -168,7 +176,11 @@ impl Module {
             }),
             "replacement changes function identity or signature",
         )?;
-        verifier.verify()
+        verifier.verify()?;
+        if self.has_affine_types() {
+            crate::affine::verify(self, function)?;
+        }
+        Ok(())
     }
 }
 
@@ -499,8 +511,8 @@ impl<'a> Verifier<'a> {
                     unreachable!("local has a scalar or aggregate type");
                 };
                 self.require(
-                    self.module.indirect_struct(ty).is_some(),
-                    "field access requires a memory-backed struct local",
+                    self.module.indirect_struct(ty).is_some() || self.module.is_affine(ty),
+                    "field access requires a memory-backed or affine struct local",
                 )?;
                 ty
             }
@@ -535,7 +547,15 @@ impl<'a> Verifier<'a> {
                 self.require(valid, "constant is outside its type")?;
                 self.expect_type(dest, Scalar(ty))
             }
-            Inst::ReadLocal { dest, slot } => self.expect_type(dest, self.local(slot)?),
+            Inst::ReadLocal { dest, slot } | Inst::MoveLocal { dest, slot } => {
+                let ty = self.local(slot)?;
+                self.require(
+                    matches!(ty, Scalar(ty) if self.module.is_affine(ty))
+                        == matches!(instruction, Inst::MoveLocal { .. }),
+                    "local transfer must match its copyability",
+                )?;
+                self.expect_type(dest, ty)
+            }
             Inst::WriteLocal { slot, value } => self.operand_type(value, self.local(slot)?),
             Inst::Unary {
                 dest,
@@ -647,7 +667,10 @@ impl<'a> Verifier<'a> {
             } => {
                 self.operand_type(condition, Scalar(Type::Bool))?;
                 let ty = self.operand(yes)?;
-                self.require(matches!(ty, Scalar(_)), "select requires scalar operands")?;
+                self.require(
+                    matches!(ty, Scalar(ty) if !self.module.is_affine(ty)),
+                    "select requires copyable scalar operands",
+                )?;
                 self.operand_type(no, ty)?;
                 self.expect_type(dest, ty)
             }
@@ -678,6 +701,7 @@ impl<'a> Verifier<'a> {
             } => {
                 let ty = self.operand(base)?;
                 let layout = self.structure(ty)?;
+                self.require(layout.copyable, "replacement requires a copyable value")?;
                 let field = layout
                     .fields
                     .get(field)
@@ -968,7 +992,9 @@ impl<'a> Verifier<'a> {
             for (index, inst) in body.instructions.iter().enumerate() {
                 let position = (block, index);
                 let read = match *inst {
-                    Inst::ReadLocal { slot, .. } => [Some(slot), None],
+                    Inst::ReadLocal { slot, .. } | Inst::MoveLocal { slot, .. } => {
+                        [Some(slot), None]
+                    }
                     Inst::ReadField {
                         base: StructBase::Local(slot),
                         ..
@@ -1144,6 +1170,33 @@ mod tests {
         let mut module = lowered("struct Pair { a: u64, b: u64 } fn f() -> Option<Pair> = .None;");
         module.wide_enums.values_mut().next().unwrap().size -= 8;
         assert_eq!(module.verify().unwrap_err().message, "invalid enum layout");
+    }
+
+    #[test]
+    fn rejects_a_second_move_of_an_affine_slot_or_value() {
+        let module = lowered("struct noncopy H { id: i32 } fn relay(h: H) -> H = h;");
+        let mut double_move = module.clone();
+        let f = &mut double_move.functions[0];
+        let dest = Value(f.values.len() as u32);
+        f.values.push(ValueType::Scalar(f.result));
+        f.blocks[0]
+            .instructions
+            .push(Inst::MoveLocal { dest, slot: 0 });
+        assert_eq!(
+            double_move.verify().unwrap_err().message,
+            "use of a moved affine local"
+        );
+
+        let mut moved_return = module;
+        let body = &mut moved_return.functions[0].blocks[0];
+        let Terminator::Return { value } = body.terminator else {
+            panic!("expected direct return");
+        };
+        body.instructions.push(Inst::WriteLocal { slot: 0, value });
+        assert_eq!(
+            moved_return.verify().unwrap_err().message,
+            "return of a moved affine value"
+        );
     }
 
     #[test]

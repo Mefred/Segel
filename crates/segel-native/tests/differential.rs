@@ -1283,10 +1283,16 @@ fn noncopy_struct_moves_and_use_after_move_match_model() {
     // Moving a non-copyable struct works in both model and native.
     compare(
         r#"
-        struct noncopy Node { next: u32 }
+        struct noncopy Node { tag: i32, next: u32 }
+        fn relay(n: Node) -> Node = n;
         fn main() -> i32 {
-            var a = Node { next: 42 };
-            var b = a;
+            var a = Node { tag: -3, next: 40 };
+            a.next += 2;
+            assert(a.tag == -3);
+            var b = relay(a);
+            a = Node { tag: 11, next: 9 };
+            b.tag = a.tag;
+            assert(b.tag == 11 && a.next == 9);
             return b.next as i32;
         }
         "#,

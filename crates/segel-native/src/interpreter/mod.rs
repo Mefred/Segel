@@ -941,8 +941,12 @@ impl Interpreter {
                             other => other,
                         };
                     }
-                    if OBSERVE && let Instruction::WriteLocal { slot, .. } = inst {
-                        observer.write_local(*slot);
+                    if OBSERVE {
+                        match *inst {
+                            Instruction::WriteLocal { slot, .. } => observer.write_local(slot),
+                            Instruction::MoveLocal { slot, .. } => observer.move_local(slot),
+                            _ => {}
+                        }
                     }
                 }
                 continue;
@@ -1056,7 +1060,7 @@ fn execute(
     };
     let (dest, result) = match *inst {
         Instruction::Constant { dest, bits, .. } => (dest, bits),
-        Instruction::ReadLocal { dest, slot } => {
+        Instruction::ReadLocal { dest, slot } | Instruction::MoveLocal { dest, slot } => {
             let mut bits = frame.locals[slot];
             if module.is_inline_enum(ty(dest)) {
                 frame.set_extra(dest, frame.local_tags[slot]);
@@ -1237,6 +1241,13 @@ fn execute(
             base,
             ref path,
         } => {
+            if let StructBase::Local(slot) = base
+                && let Some(record) = module.packed_struct(code.locals[slot])
+            {
+                let (shift, mask) = segel_ir::field_bits(&record.fields[path[0]]);
+                frame.set(dest, (frame.locals[slot] >> shift) & mask);
+                return Ok(());
+            }
             let (ty, offset) = field_place(frame, code, module, base, path);
             let size = module.storage_size(ty) as usize;
             let bits = if module.indirect_layout(ty).is_some() {
@@ -1251,6 +1262,14 @@ fn execute(
             ref path,
             value,
         } => {
+            if let StructBase::Local(slot) = base
+                && let Some(record) = module.packed_struct(code.locals[slot])
+            {
+                let (shift, mask) = segel_ir::field_bits(&record.fields[path[0]]);
+                frame.locals[slot] =
+                    (frame.locals[slot] & !(mask << shift)) | (frame.get(value) << shift);
+                return Ok(());
+            }
             let (ty, offset) = field_place(frame, code, module, base, path);
             write_place(
                 module,
