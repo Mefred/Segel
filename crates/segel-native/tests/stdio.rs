@@ -37,20 +37,26 @@ fn record_batches_preserve_complete_and_partial_input_on_each_stop() {
             module: "app",
             source: r#"
                 use records::read_records;
-                use records::record_stop;
+                use records::record_boundary;
                 fn main(input: &mut host::Reader) -> i32 effects(io) {
                     var bytes = [0u8; 5];
                     let batch = read_records(input, &mut bytes, 2);
-                    assert(bytes[0] == 97 && bytes[1] == 98 && bytes[2] == 99 && bytes[4] == 0);
-                    return match (record_stop(batch)) {
+                    assert(bytes[0] == 97 && bytes[1] == 98 && bytes[4] == 0);
+                    if batch.records == 2 || batch.trailing == 1 { assert(bytes[2] == 99); }
+                    return match (record_boundary(batch)) {
                         .Filled => filled(batch.records, batch.trailing),
-                        .Eof => partial(batch.records, batch.trailing, 1),
+                        .Eof => clean(batch.records, batch.trailing),
+                        .Truncated => partial(batch.records, batch.trailing, 1),
                         .Error(error) => retryable(error, batch.records, batch.trailing),
                     };
                 }
                 fn filled(records: usize, trailing: usize) -> i32 {
                     assert(records == 2 && trailing == 0);
                     return 0;
+                }
+                fn clean(records: usize, trailing: usize) -> i32 {
+                    assert(records == 1 && trailing == 0);
+                    return 3;
                 }
                 fn partial(records: usize, trailing: usize, status: i32) -> i32 {
                     assert(records == 1 && trailing == 1);
@@ -71,16 +77,17 @@ fn record_batches_preserve_complete_and_partial_input_on_each_stop() {
     let module = check_project_with_streams(&units, "app", &streams).unwrap();
     let entry = module.entry().unwrap();
     let ir = segel_native::lower_to_ir(&module).unwrap();
-    for (last, status) in [
-        (Ok(b"d".to_vec()), 0),
-        (Ok(Vec::new()), 1),
-        (Err(IoError::WouldBlock), 2),
+    for (prefix, last, status) in [
+        (b"abc".as_slice(), Ok(b"d".to_vec()), 0),
+        (b"abc".as_slice(), Ok(Vec::new()), 1),
+        (b"abc".as_slice(), Err(IoError::WouldBlock), 2),
+        (b"ab".as_slice(), Ok(Vec::new()), 3),
     ] {
         let script = || {
             Script(VecDeque::from([
                 Event::Read(4, Err(IoError::Interrupted)),
-                Event::Read(4, Ok(b"abc".to_vec())),
-                Event::Read(1, last.clone()),
+                Event::Read(4, Ok(prefix.to_vec())),
+                Event::Read(4 - prefix.len(), last.clone()),
             ]))
         };
         let mut host = script();
@@ -119,7 +126,11 @@ fn record_batches_preserve_complete_and_partial_input_on_each_stop() {
     let binary = directory.path().join("records");
     for profile in profiles(Some("records::read_records")) {
         executable_with_options(&module, profile, &binary).unwrap();
-        for (input, status) in [(b"abc".as_slice(), 1), (b"abcd".as_slice(), 0)] {
+        for (input, status) in [
+            (b"abc".as_slice(), 1),
+            (b"abcd".as_slice(), 0),
+            (b"ab".as_slice(), 3),
+        ] {
             let mut child = Command::new(&binary).stdin(Stdio::piped()).spawn().unwrap();
             child.stdin.take().unwrap().write_all(input).unwrap();
             assert_eq!(child.wait().unwrap().code(), Some(status));

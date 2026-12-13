@@ -1,5 +1,6 @@
 // The prefix contains complete records. Any trailing bytes remain in the buffer.
 pub enum RecordStop { Filled, Eof, Error(host::IoError) }
+pub enum RecordBoundary { Filled, Eof, Truncated, Error(host::IoError) }
 
 pub struct RecordBatch {
     records: usize,
@@ -14,6 +15,18 @@ pub fn record_stop(batch: RecordBatch) -> RecordStop {
     if batch.code == 3 return .Error(.WouldBlock);
     if batch.code == 4 return .Error(.Closed);
     return .Error(.Other);
+}
+
+// Classify EOF after the caller has consumed the complete prefix.
+pub fn record_boundary(batch: RecordBatch) -> RecordBoundary {
+    match record_stop(batch) {
+        .Filled => { return .Filled; },
+        .Eof => {
+            if batch.trailing != 0 return .Truncated;
+            return .Eof;
+        },
+        .Error(error) => { return .Error(error); },
+    }
 }
 
 pub fn read_records(input: &mut host::Reader, buffer: &mut [u8], width: usize)

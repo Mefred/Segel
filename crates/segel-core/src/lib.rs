@@ -4,7 +4,7 @@
 
 use serde::{Deserialize, Serialize};
 
-pub const FORMAT_VERSION: u32 = 15;
+pub const FORMAT_VERSION: u32 = 16;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Span {
@@ -402,10 +402,10 @@ pub enum StructPlace {
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct MatchArm<T> {
-    /// Absence selects the wildcard alternative.
+    /// Selected variant of an enum, absent for an enum wildcard or scalar arm.
     pub tag: Option<u32>,
     pub bind: Option<usize>,
-    /// A primitive payload's width-normalized bits, if the arm tests its value.
+    /// Width-normalized bits when testing a scalar or primitive variant payload.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub literal: Option<u64>,
     pub body: T,

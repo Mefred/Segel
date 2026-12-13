@@ -170,6 +170,10 @@ return match (decode(bytes)) {
 
 An integer or boolean payload literal covers just that value. Use a
 binding, `_` payload, or a final wildcard arm to cover the remaining values.
+Match an integer or boolean directly with literals of its type. For
+example, `match mode { 0 => idle(), 1 => run(), _ => 1 }` evaluates
+`mode` once and calls only the selected arm. Parentheses around the match
+input are optional.
 
 Value form (expression arms) and statement-block arms are both supported; the
 token after the first `=>` distinguishes them.
@@ -230,6 +234,8 @@ To batch fixed-size records, add [the records module](../stdlib/records.sg).
 prefix of caller storage. Process `batch.records` records before checking
 `record_stop(batch)` for `.Filled`, `.Eof`, or `.Error(error)`.
 `batch.trailing` counts incomplete record bytes after that prefix.
+`record_boundary(batch)` separates clean `.Eof` from `.Truncated`.
+Match both outcomes when a partial final record is an error.
 `width` must be nonzero and fit in the buffer.
 `write_records(output, &encoded, width, batch.records)` from the stream
 module checks and writes the complete encoded prefix. It uses the same

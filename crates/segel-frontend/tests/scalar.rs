@@ -146,6 +146,32 @@ fn stable_rejections_cover_names_types_and_flow() {
 }
 
 #[test]
+fn scalar_matches_are_exhaustive_and_respect_literal_width() {
+    let source = r#"
+        fn select(value: i8) -> i32 {
+            match value {
+                -128 => 4,
+                0b1 => 6,
+                _ => 7,
+            }
+        }
+        fn main() -> i32 = match select(-128) == 4 { true => select(1), false => 0 };
+    "#;
+    assert_eq!(execute(source), Ok(Value::Int(Type::I32, 6)));
+    for (input, arms, diagnostic) in [
+        ("true", "true => 1", "S0122"),
+        ("true", "true => 1, false => 0, _ => 2", "S0122"),
+        ("0u8", "0 => 1, 0b0 => 2, _ => 3", "S0122"),
+        ("0u8", "256 => 1, _ => 0", "S0103"),
+        ("0u8", ".Empty => 1, _ => 0", "S0122"),
+        ("E::Empty", "0 => 1, _ => 0", "S0122"),
+    ] {
+        let source = format!("enum E {{ Empty }} fn f() -> i32 = match {input} {{ {arms} }};");
+        assert_eq!(check(&source).err().unwrap().code, diagnostic, "{source}");
+    }
+}
+
+#[test]
 fn literal_payload_patterns_cover_only_the_values_they_match() {
     let source = "enum Count { Read(usize), End }
                   fn f(input: Count) -> i32 = match (input) { .Read(0) => 1, _ => 2 };

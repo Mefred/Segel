@@ -9,6 +9,7 @@ import project_hosted as hosted
 
 RUST_RECORDS = """
 pub enum RecordStop { Filled, Eof, Error(io::Error) }
+pub enum RecordBoundary { Filled, Eof, Truncated, Error(io::Error) }
 
 pub struct RecordBatch {
     pub records: usize,
@@ -38,6 +39,15 @@ pub fn write_records(output: &mut impl io::Write, bytes: &[u8], width: usize, re
     -> io::Result<()> {
     assert!(width > 0 && records <= bytes.len() / width);
     output.write_all(&bytes[..records * width])
+}
+
+pub fn record_boundary(batch: RecordBatch) -> RecordBoundary {
+    match batch.stop {
+        RecordStop::Filled => RecordBoundary::Filled,
+        RecordStop::Eof if batch.trailing != 0 => RecordBoundary::Truncated,
+        RecordStop::Eof => RecordBoundary::Eof,
+        RecordStop::Error(error) => RecordBoundary::Error(error),
+    }
 }
 """
 ORIGINAL_PROMPT = hosted.prompt
@@ -78,10 +88,24 @@ def focused_prompt(lane, task, numeric_reference, maintain=False):
     )
 
 
+def framed_prompt(lane, task, numeric_reference, maintain=False):
+    reference = focused_prompt(lane, task, numeric_reference, maintain)
+    if lane == "rust-tools":
+        return reference.replace("use stream::read_records and stream::RecordStop",
+                                 "use stream::{read_records, record_boundary, RecordBoundary}").replace(
+            "Match batch.stop on Filled, Eof, Error(_).",
+            "Match record_boundary(batch) on RecordBoundary::Filled, Eof, Truncated, and Error(_).")
+    return reference.replace("use stream::record_stop;", "use stream::record_boundary;").replace(
+        "Match (record_stop(batch)) on .Filled, .Eof, .Error(_).",
+        "Match (record_boundary(batch)) on .Filled, .Eof, .Truncated, and .Error(_).")
+
+
 def main():
-    focused = "--focused-records" in sys.argv
-    if focused:
-        sys.argv.remove("--focused-records")
+    profile = prompt
+    for flag, variant in (("--focused-records", focused_prompt), ("--framed-records", framed_prompt)):
+        if flag in sys.argv:
+            sys.argv.remove(flag)
+            profile = variant
     original_stream = hosted.STREAM
     paired_rust_stream = hosted.RUST_STREAM + RUST_RECORDS
     # Include this adapter's digest in the generated library identity so resume
@@ -90,12 +114,11 @@ def main():
     with tempfile.TemporaryDirectory(prefix="segel-hosted-records-") as directory:
         module = Path(directory) / "matched-record-stream.sg"
         module.write_text(
-            f"// Paired library and prompt sha256: {paired_digest}, focused: {focused}\n"
+            f"// Paired library sha256: {paired_digest}, prompt: {profile.__name__}\n"
             + original_stream.read_text() + "\n"
             + original_stream.with_name("records.sg").read_text()
         )
-        with patch.multiple(hosted, STREAM=module, RUST_STREAM=paired_rust_stream,
-                            prompt=focused_prompt if focused else prompt):
+        with patch.multiple(hosted, STREAM=module, RUST_STREAM=paired_rust_stream, prompt=profile):
             hosted.main()
 
 

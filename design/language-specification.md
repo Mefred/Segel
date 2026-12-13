@@ -48,11 +48,12 @@ statement   = ("let" | "var") ID [":" type] "=" expr ";"
             | "return" [expr] ";"
             | "if" "(" expr ")" block ["else" block]
             | "while" expr block
-            | "match" "(" expr ")" "{" arm { arm } "}"
+            | "match" expr "{" arm { arm } "}"
             | "assert" "(" expr ")" ";"
             | block | expr ["=" expr] ";" ;
-arm         = (path "(" list(binding) ")" | "_") "=>" block ;
+arm         = (path "(" list(binding) ")" | literal_pattern | "_") "=>" block ;
 binding     = ID | "_" | ["-"] INT | "true" | "false" ;
+literal_pattern = ["-"] INT | "true" | "false" ;
 expr        = prefix { binary_op prefix } ;
 prefix      = ("!" | "-" | "*" | "&" ["mut"]) prefix | postfix ;
 postfix     = atom { "." ID | "[" expr "]" } ;
@@ -66,7 +67,7 @@ binary_op   = "*" | "/" | "%" | "+" | "-" | "<" | "<=" | ">" | ">="
             | "==" | "!=" | "&&" | "||" ;
 ```
 
-The parser treats `::<` as the explicit type-argument marker and a terminal `::Variant` after a type path as part of the path. Generic constructors use the expected type or infer from payloads. Explicit type arguments apply to the full referenced constructor's nominal type, as in `Option::None::<u8>()`. Precedence descends from postfix and prefix to multiplication/division/remainder, addition/subtraction, ordering, equality, logical AND, and logical OR. Ordering and equality are non-associative within each level. The remaining binary operators associate left. Calls are direct named calls only. `()` is distinct from an empty array, which needs a contextual array type. Unit functions may use `return;` or fall through. Other functions must return on every syntactically reachable path. A conditional loop is conservatively considered able to exit. A `while` with literal `true` elaborates to an unconditional `loop`. A `match` evaluates its scrutinee once and selects the first matching arm. A variant arm may bind or ignore the full payload, or match its boolean or integer literal value. Integer literals use the payload type and must fit its range. Literal arms cover only their named values. The checker rejects duplicate literals and cases after complete coverage of the same variant. A complete match covers every variant and possible payload, explicitly or with a final wildcard for the remaining values.
+The parser treats `::<` as the explicit type-argument marker and a terminal `::Variant` after a type path as part of the path. Generic constructors use the expected type or infer from payloads. Explicit type arguments apply to the full referenced constructor's nominal type, as in `Option::None::<u8>()`. Precedence descends from postfix and prefix to multiplication/division/remainder, addition/subtraction, ordering, equality, logical AND, and logical OR. Ordering and equality are non-associative within each level. The remaining binary operators associate left. Calls are direct named calls only. `()` is distinct from an empty array, which needs a contextual array type. Unit functions may use `return;` or fall through. Other functions must return on every syntactically reachable path. A conditional loop is conservatively considered able to exit. A `while` with literal `true` elaborates to an unconditional `loop`. A `match` evaluates its scrutinee once and selects the first matching arm. A variant arm may bind or ignore the full payload, or match its boolean or integer literal value. Integer literals use the payload type and must fit its range. Literal arms cover only their named values. The checker rejects duplicate literals and cases after complete coverage of the same variant. A complete match covers every variant and possible payload, explicitly or with a final wildcard for the remaining values. A scalar match over an integer or boolean selects matching typed literals or a final wildcard covering all remaining values. Duplicate literals are rejected by their normalized value. Parentheses around the scrutinee are optional.
 
 ## 3. Types, generics and representation
 

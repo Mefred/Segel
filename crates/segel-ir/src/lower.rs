@@ -789,18 +789,25 @@ impl<'a> Lower<'a> {
         arms: &[MatchArm<T>],
         mut lower: impl FnMut(&mut Self, &T) -> Result<()>,
     ) -> Result<()> {
-        let discriminant = (arms.len() > 1).then(|| self.enum_tag(input));
+        let input_type = self.ty(input);
+        let discriminant =
+            (arms.len() > 1 && matches!(input_type, Type::Enum(_))).then(|| self.enum_tag(input));
         let join = self.block();
         let mut falls_through = false;
         for (index, arm) in arms.iter().enumerate() {
             let next = if index + 1 < arms.len() {
-                let tag = arm.tag.expect("checked arm order");
-                let condition = self.is_variant(discriminant.unwrap(), tag);
+                let condition = if let Some(discriminant) = discriminant {
+                    self.is_variant(discriminant, arm.tag.expect("checked arm order"))
+                } else {
+                    let expected =
+                        self.constant(input_type, arm.literal.expect("checked scalar arm"));
+                    self.raw_binary(Binary::Eq, input, expected)
+                };
                 let yes = self.block();
                 let no = self.block();
                 self.end(Term::Branch { condition, yes, no });
                 self.current = Some(yes);
-                if let Some(bits) = arm.literal {
+                if let (Some(tag), Some(bits)) = (arm.tag, arm.literal) {
                     let payload = self.variant_payload(input, tag);
                     let expected = self.constant(self.ty(payload), bits);
                     let condition = self.raw_binary(Binary::Eq, payload, expected);

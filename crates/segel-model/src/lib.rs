@@ -1110,6 +1110,18 @@ fn select_arm<'a, T>(
     arms: &'a [MatchArm<T>],
     frame: &mut Frame<'_>,
 ) -> Result<&'a T, Failure> {
+    let bits = match &value {
+        Value::Bool(bit) => Some(u64::from(*bit)),
+        Value::Int(_, bits) => Some(*bits),
+        _ => None,
+    };
+    if let Some(bits) = bits {
+        return arms
+            .iter()
+            .find(|arm| arm.literal.is_none_or(|literal| literal == bits))
+            .map(|arm| &arm.body)
+            .ok_or(Failure::InvalidCore("missing scalar match arm"));
+    }
     let Value::Enum { ty, tag, payload } = value else {
         return Err(Failure::InvalidCore("match expects an enum"));
     };

@@ -974,7 +974,7 @@ impl<'s> Parser<'_, 's> {
         } else if self.take("if") {
             self.if_statement(true)?
         } else if self.take("match") {
-            let scrutinee = self.condition()?;
+            let scrutinee = self.control_condition()?;
             match self.match_arms()? {
                 Arms::Blocks(arms) => StmtKind::Match(scrutinee, arms),
                 Arms::Values(arms) => self.finish_expression(
@@ -1233,7 +1233,7 @@ impl<'s> Parser<'_, 's> {
             }
             Kind::Word("match") => {
                 self.advance();
-                let input = self.condition()?;
+                let input = self.control_condition()?;
                 let Arms::Values(arms) = self.match_arms()? else {
                     return Err(Diagnostic::new(
                         "S0002",
@@ -1396,6 +1396,16 @@ impl<'s> Parser<'_, 's> {
                 payload: false,
             });
         }
+        if self.at_literal_pattern() {
+            return Ok(Pattern {
+                span,
+                qualifier: None,
+                variant: None,
+                binding: None,
+                literal: Some(self.unary()?),
+                payload: false,
+            });
+        }
         let qualifier = if self.take(".") {
             None
         } else {
@@ -1411,14 +1421,7 @@ impl<'s> Parser<'_, 's> {
             if !self.at(")") {
                 payload = true;
                 if !self.take("_") {
-                    if matches!(
-                        self.current().kind,
-                        Kind::Number(_)
-                            | Kind::TypedNumber(..)
-                            | Kind::Byte(_)
-                            | Kind::Word("true" | "false")
-                            | Kind::Symbol("-")
-                    ) {
+                    if self.at_literal_pattern() {
                         literal = Some(self.unary()?);
                     } else {
                         binding = Some(self.ident()?.0);
@@ -1435,6 +1438,17 @@ impl<'s> Parser<'_, 's> {
             literal,
             payload,
         })
+    }
+
+    fn at_literal_pattern(&self) -> bool {
+        matches!(
+            self.current().kind,
+            Kind::Number(_)
+                | Kind::TypedNumber(..)
+                | Kind::Byte(_)
+                | Kind::Word("true" | "false")
+                | Kind::Symbol("-")
+        )
     }
 
     fn match_arms(&mut self) -> Result<Arms<'s>> {

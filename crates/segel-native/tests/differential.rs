@@ -284,6 +284,21 @@ fn integer_min_and_max_preserve_types_order_and_operand_traps() {
 }
 
 #[test]
+fn scalar_matches_evaluate_the_scrutinee_once_and_skip_other_arms() {
+    compare(
+        "fn advance(bytes: &mut [u8]) -> i8 { bytes[0] += 1; return -128; }
+         fn main() -> i32 {
+             var bytes = [0u8];
+             let result = match advance(&mut bytes) { -128 => 6, _ => 1 / 0 };
+             match bytes[0] == 1 {
+                 true => { return result; },
+                 false => { return 1 / 0; },
+             }
+         }",
+    );
+}
+
+#[test]
 fn literal_enum_patterns_match_active_payloads_and_preserve_branch_order() {
     let source = "enum Count { Read(i8), Flag(bool), End }
          fn choose(input: Count) -> i32 {

@@ -1602,7 +1602,7 @@
         },
         {
           "type": "SYMBOL",
-          "name": "condition"
+          "name": "_control_condition"
         },
         {
           "type": "FIELD",
@@ -1935,6 +1935,10 @@
         {
           "type": "SYMBOL",
           "name": "variant_pattern"
+        },
+        {
+          "type": "SYMBOL",
+          "name": "literal_pattern"
         }
       ]
     },
@@ -2021,41 +2025,7 @@
                 },
                 {
                   "type": "SYMBOL",
-                  "name": "boolean_literal"
-                },
-                {
-                  "type": "SYMBOL",
-                  "name": "byte_literal"
-                },
-                {
-                  "type": "SEQ",
-                  "members": [
-                    {
-                      "type": "CHOICE",
-                      "members": [
-                        {
-                          "type": "STRING",
-                          "value": "-"
-                        },
-                        {
-                          "type": "BLANK"
-                        }
-                      ]
-                    },
-                    {
-                      "type": "CHOICE",
-                      "members": [
-                        {
-                          "type": "SYMBOL",
-                          "name": "integer_literal"
-                        },
-                        {
-                          "type": "SYMBOL",
-                          "name": "typed_integer_literal"
-                        }
-                      ]
-                    }
-                  ]
+                  "name": "literal_pattern"
                 }
               ]
             },
@@ -2067,6 +2037,49 @@
         {
           "type": "STRING",
           "value": ")"
+        }
+      ]
+    },
+    "literal_pattern": {
+      "type": "CHOICE",
+      "members": [
+        {
+          "type": "SYMBOL",
+          "name": "boolean_literal"
+        },
+        {
+          "type": "SYMBOL",
+          "name": "byte_literal"
+        },
+        {
+          "type": "SEQ",
+          "members": [
+            {
+              "type": "CHOICE",
+              "members": [
+                {
+                  "type": "STRING",
+                  "value": "-"
+                },
+                {
+                  "type": "BLANK"
+                }
+              ]
+            },
+            {
+              "type": "CHOICE",
+              "members": [
+                {
+                  "type": "SYMBOL",
+                  "name": "integer_literal"
+                },
+                {
+                  "type": "SYMBOL",
+                  "name": "typed_integer_literal"
+                }
+              ]
+            }
+          ]
         }
       ]
     },
@@ -3338,7 +3351,7 @@
         },
         {
           "type": "SYMBOL",
-          "name": "condition"
+          "name": "_control_condition"
         },
         {
           "type": "FIELD",

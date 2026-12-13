@@ -1820,11 +1820,14 @@ impl<'f, 's> Body<'f, 's> {
         arms: &[(parse::Pattern<'s>, T)],
         span: Span,
     ) -> Result<Vec<ArmShape<'s>>> {
+        if ty == Type::Bool || ty.width().is_some() {
+            return scalar_arms(ty, arms, span);
+        }
         let Type::Enum(id) = ty else {
             return Err(error(
                 "S0122",
                 span,
-                "match requires a nominal enum scrutinee",
+                "match requires an enum, integer, or boolean scrutinee",
             ));
         };
         let definition = &self.enums[id as usize];
@@ -1834,6 +1837,13 @@ impl<'f, 's> Body<'f, 's> {
         let mut shapes = Vec::with_capacity(arms.len());
         for (index, (pattern, _)) in arms.iter().enumerate() {
             let Some(name) = pattern.variant else {
+                if pattern.literal.is_some() {
+                    return Err(error(
+                        "S0122",
+                        pattern.span,
+                        "match an enum with variant patterns",
+                    ));
+                }
                 if index + 1 != arms.len() || seen.iter().all(|v| *v) {
                     return Err(error(
                         "S0122",
@@ -2385,7 +2395,7 @@ fn pattern_literal(source: &parse::Expr<'_>, ty: Type) -> Result<(u64, u32)> {
         error(
             "S0122",
             span,
-            "pattern requires a literal of the payload type",
+            "pattern requires a literal of the matched type",
         )
     };
     let (kind, negative) = match &source.kind {
@@ -2407,6 +2417,57 @@ fn pattern_literal(source: &parse::Expr<'_>, ty: Type) -> Result<(u64, u32)> {
         unreachable!("integer literal");
     };
     Ok((bits, width))
+}
+
+fn scalar_arms<'s, T>(
+    ty: Type,
+    arms: &[(parse::Pattern<'s>, T)],
+    span: Span,
+) -> Result<Vec<ArmShape<'s>>> {
+    let cardinality = 1u128 << ty.width().unwrap_or(1);
+    let mut literals = HashSet::new();
+    let mut shapes = Vec::with_capacity(arms.len());
+    for (index, (pattern, _)) in arms.iter().enumerate() {
+        if pattern.variant.is_some() {
+            return Err(error(
+                "S0122",
+                pattern.span,
+                "match a scalar with literal patterns or a wildcard",
+            ));
+        }
+        let literal = if let Some(value) = &pattern.literal {
+            let (bits, _) = pattern_literal(value, ty)?;
+            if !literals.insert(bits) {
+                return Err(error("S0122", pattern.span, "duplicate match literal"));
+            }
+            Some(bits)
+        } else {
+            if index + 1 != arms.len() || literals.len() as u128 == cardinality {
+                return Err(error(
+                    "S0122",
+                    pattern.span,
+                    "wildcard must be final and cover a value",
+                ));
+            }
+            None
+        };
+        shapes.push(ArmShape {
+            tag: None,
+            payload: None,
+            literal,
+        });
+    }
+    if shapes.last().is_some_and(|shape| shape.literal.is_none())
+        || literals.len() as u128 == cardinality
+    {
+        Ok(shapes)
+    } else {
+        Err(error(
+            "S0122",
+            span,
+            "non-exhaustive scalar match, add a final wildcard",
+        ))
+    }
 }
 
 fn inferred_operator_type(op: Binary, operand: Type, span: Span) -> Result<Type> {

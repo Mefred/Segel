@@ -608,8 +608,8 @@ impl<'a, 'm> Lower<'a, 'm> {
                     });
                 }
                 StmtKind::Match { input, arms } => {
-                    let value = self.expr(input).0;
-                    let (payload, branches) = self.dispatch(value, arms);
+                    let (value, ty) = self.expr(input);
+                    let (payload, branches) = self.dispatch(value, ty, arms);
                     let join = self.ir.create_block();
                     let mut falls = false;
                     for (arm, block) in arms.iter().zip(branches) {
@@ -886,8 +886,8 @@ impl<'a, 'm> Lower<'a, 'm> {
                 arms,
                 result,
             } => {
-                let value = self.expr(input).0;
-                let (payload, branches) = self.dispatch(value, arms);
+                let (value, ty) = self.expr(input);
+                let (payload, branches) = self.dispatch(value, ty, arms);
                 let join = self.ir.create_block();
                 let output = self.ir.append_block_param(join, ir_type(*result));
                 for (arm, block) in arms.iter().zip(branches) {
@@ -1060,9 +1060,19 @@ impl<'a, 'm> Lower<'a, 'm> {
         }
     }
 
-    fn dispatch<T>(&mut self, value: IrValue, arms: &[MatchArm<T>]) -> (IrValue, Vec<Block>) {
-        let (payload, tag) = self.ir.ins().isplit(value);
-        if arms.iter().any(|arm| arm.literal.is_some()) {
+    fn dispatch<T>(
+        &mut self,
+        value: IrValue,
+        ty: Type,
+        arms: &[MatchArm<T>],
+    ) -> (IrValue, Vec<Block>) {
+        let is_enum = matches!(ty, Type::Enum(_));
+        let (payload, tag) = if is_enum {
+            self.ir.ins().isplit(value)
+        } else {
+            (value, value)
+        };
+        if is_enum && arms.iter().any(|arm| arm.literal.is_some()) {
             let branches: Vec<_> = arms.iter().map(|_| self.ir.create_block()).collect();
             for (arm, &branch) in arms[..arms.len() - 1].iter().zip(&branches) {
                 let variant = arm.tag.expect("checked arm order");
@@ -1089,8 +1099,13 @@ impl<'a, 'm> Lower<'a, 'm> {
             .iter()
             .map(|arm| {
                 let block = self.ir.create_block();
-                if let Some(tag) = arm.tag {
-                    switch.set_entry(u128::from(tag), block);
+                let key = if is_enum {
+                    arm.tag.map(u128::from)
+                } else {
+                    arm.literal.map(u128::from)
+                };
+                if let Some(key) = key {
+                    switch.set_entry(key, block);
                 } else {
                     default = Some(block);
                 }

@@ -41,6 +41,11 @@ the complete prefix before handling either terminal case. Reads never
 touch the unused suffix past the aligned capacity. A full batch can be
 followed by a zero-record EOF batch. Callers opt into filling the batch
 and choose when to publish the transformed output.
+`write_records` checks the complete encoded prefix against the
+caller-owned output buffer before it calls `write_all`.
+`record_boundary` projects the framing outcome, including a distinct
+`.Truncated` variant for EOF after a partial record. It preserves the host
+error and lets the caller consume completed records first.
 
 - **Core.** Fixed-size layout values, arrays, bounded views, checked integer operations and explicit wrapping intrinsics, tagged results, pure parsing and byte algorithms, and operations that write into caller-provided storage. Provide a tiny reviewed target ABI for traps and compiler-required low-level helpers. Inspect linked imports and relocations for unexpected dependencies, math helpers, initialization code, or allocator or scheduler symbols.
 - **Hosted adapter.** Trusted startup handles process entry and supplies only the resources configured for that program. Thin target-specific wrappers implement operations on explicit authority handles, translate partial I/O and stable error classes, and prevent raw handles from crossing into safe code. Ordinary core code stays independent of process environment, clocks, filesystem, randomness and networking. Expose those services selectively in future milestones. A trap terminates without unwinding. Recoverable failures return tagged results. Final I/O such as delivering buffered output or recording a close error belongs to an explicit fallible operation.
