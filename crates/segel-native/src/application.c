@@ -4,13 +4,15 @@
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
 #include <time.h>
 
+#ifdef SEGEL_SDL
+#include <SDL3/SDL.h>
+#endif
 #include "application_config.h"
 
 #ifdef SEGEL_POLL
-#include <SDL3/SDL.h>
-
 static SDL_Window *window;
 static bool open = true;
 #ifdef SEGEL_PRESENT
@@ -24,12 +26,10 @@ static void close_video(void) {
     if (renderer) SDL_DestroyRenderer(renderer);
 #endif
     if (window) SDL_DestroyWindow(window);
-    SDL_Quit();
 }
 
 static bool open_video(void) {
     const SDL_WindowFlags flags = WINDOW_RESIZABLE ? SDL_WINDOW_RESIZABLE : 0;
-    if (!SDL_Init(SDL_INIT_VIDEO)) return false;
 #ifdef SEGEL_PRESENT
     if (!SDL_CreateWindowAndRenderer(title, WINDOW_WIDTH, WINDOW_HEIGHT, flags,
                                      &window, &renderer)) return false;
@@ -43,8 +43,84 @@ static bool open_video(void) {
         && (!FRAME_VSYNC || SDL_SetRenderVSync(renderer, 1));
 #else
     window = SDL_CreateWindow(title, WINDOW_WIDTH, WINDOW_HEIGHT, flags);
-    return window != NULL;
+    if (!window) return false;
+    SDL_Surface *surface = SDL_GetWindowSurface(window);
+    return surface && SDL_FillSurfaceRect(surface, NULL, SDL_MapSurfaceRGB(surface, 0, 0, 0))
+        && SDL_UpdateWindowSurface(window);
 #endif
+}
+#endif
+
+#ifdef INPUT_ACTIONS
+static bool keys[SDL_SCANCODE_COUNT];
+static uint32_t held, pressed, released;
+
+static void update_actions(void) {
+    uint32_t next = 0;
+    for (unsigned action = 0; action < INPUT_ACTIONS; ++action) {
+        for (unsigned slot = 0; slot < 8 && bindings[action][slot]; ++slot) {
+            if (keys[bindings[action][slot]]) {
+                next |= UINT32_C(1) << action;
+                break;
+            }
+        }
+    }
+    pressed |= next & ~held;
+    released |= held & ~next;
+    held = next;
+}
+
+static void input_event(const SDL_Event *event) {
+    if (event->type == SDL_EVENT_WINDOW_FOCUS_LOST) {
+        memset(keys, 0, sizeof(keys));
+        update_actions();
+    } else if (event->type == SDL_EVENT_KEY_DOWN || event->type == SDL_EVENT_KEY_UP) {
+        const unsigned key = (unsigned)event->key.scancode;
+        if (!event->key.repeat && key < SDL_SCANCODE_COUNT && event->key.windowID == SDL_GetWindowID(window)) {
+            keys[key] = event->key.down;
+            update_actions();
+        }
+    }
+}
+#endif
+
+#ifdef SEGEL_SUBMIT_PCM
+static SDL_AudioStream *audio;
+
+static bool open_audio(void) {
+    const SDL_AudioSpec spec = { .format = SDL_AUDIO_S16LE, .channels = AUDIO_CHANNELS, .freq = AUDIO_RATE };
+    audio = SDL_OpenAudioDeviceStream(SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK, &spec, NULL, NULL);
+    return audio && SDL_ResumeAudioStreamDevice(audio);
+}
+#endif
+
+#ifdef SEGEL_SDL
+static void close_sdl(void) {
+#ifdef SEGEL_SUBMIT_PCM
+    if (audio) SDL_DestroyAudioStream(audio);
+#endif
+#ifdef SEGEL_POLL
+    close_video();
+#endif
+    SDL_Quit();
+}
+
+static bool open_sdl(void) {
+    SDL_InitFlags flags = 0;
+#ifdef SEGEL_POLL
+    flags |= SDL_INIT_VIDEO;
+#endif
+#ifdef SEGEL_SUBMIT_PCM
+    flags |= SDL_INIT_AUDIO;
+#endif
+    if (!SDL_Init(flags)) return false;
+#ifdef SEGEL_POLL
+    if (!open_video()) return false;
+#endif
+#ifdef SEGEL_SUBMIT_PCM
+    if (!open_audio()) return false;
+#endif
+    return true;
 }
 #endif
 
@@ -63,10 +139,22 @@ uint64_t __segel_application(uint32_t op, uint64_t value, const uint8_t *bytes, 
 #ifdef SEGEL_POLL
         case OP_POLL: {
             SDL_Event event;
+#ifdef INPUT_ACTIONS
+            pressed = released = 0;
+#endif
             while (SDL_PollEvent(&event)) {
                 if (event.type == SDL_EVENT_QUIT || event.type == SDL_EVENT_WINDOW_CLOSE_REQUESTED)
                     open = false;
+#ifdef INPUT_ACTIONS
+                input_event(&event);
+#endif
             }
+#ifdef INPUT_ACTIONS
+            if (!open) {
+                memset(keys, 0, sizeof(keys));
+                update_actions();
+            }
+#endif
             return open;
         }
 #endif
@@ -96,6 +184,26 @@ uint64_t __segel_application(uint32_t op, uint64_t value, const uint8_t *bytes, 
             return true;
         }
 #endif
+#ifdef INPUT_ACTIONS
+        case OP_HELD:
+            return value < INPUT_ACTIONS && ((held >> value) & 1);
+        case OP_PRESSED:
+            return value < INPUT_ACTIONS && ((pressed >> value) & 1);
+        case OP_RELEASED:
+            return value < INPUT_ACTIONS && ((released >> value) & 1);
+#endif
+#ifdef SEGEL_SUBMIT_PCM
+        case OP_SUBMIT_PCM: {
+            if (count > AUDIO_QUEUE_BYTES || count % AUDIO_FRAME_BYTES != 0) return false;
+            const int queued = SDL_GetAudioStreamQueued(audio);
+            if (queued < 0 || (uint64_t)queued + count > AUDIO_QUEUE_BYTES) return false;
+            return count == 0 || SDL_PutAudioStreamData(audio, bytes, (int)count);
+        }
+        case OP_QUEUED_PCM_FRAMES: {
+            const int queued = SDL_GetAudioStreamQueued(audio);
+            return queued < 0 ? UINT32_MAX : ((uint64_t)queued + AUDIO_FRAME_BYTES - 1) / AUDIO_FRAME_BYTES;
+        }
+#endif
         default:
             abort();
     }
@@ -110,10 +218,10 @@ int main(void) {
 #ifdef SEGEL_STDOUT
     if (__segel_ignore_sigpipe() != 0) return 126;
 #endif
-#ifdef SEGEL_POLL
-    if (atexit(close_video) != 0) return 126;
-    if (!open_video()) {
-        fprintf(stderr, "Segel window startup: %s\n", SDL_GetError());
+#ifdef SEGEL_SDL
+    if (atexit(close_sdl) != 0) return 126;
+    if (!open_sdl()) {
+        fprintf(stderr, "Segel application startup: %s\n", SDL_GetError());
         return 126;
     }
 #endif

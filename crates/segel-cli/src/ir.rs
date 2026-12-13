@@ -418,6 +418,7 @@ struct Case {
     host: Option<HostSpec>,
     expect_stdout: Option<Vec<u8>>,
     expect_frames: Option<Vec<String>>,
+    expect_pcm: Option<Vec<String>>,
 }
 
 #[derive(Deserialize)]
@@ -591,6 +592,7 @@ impl Engines {
                 || case.expect_mutated.is_some()
                 || case.expect_stdout.is_some()
                 || case.expect_frames.is_some()
+                || case.expect_pcm.is_some()
             {
                 Some(
                     case.expect
@@ -605,6 +607,11 @@ impl Engines {
                             host.as_ref()
                                 .and_then(Streams::frames)
                                 .is_some_and(|frames| frames == expected)
+                        })
+                        && case.expect_pcm.is_none_or(|expected| {
+                            host.as_ref()
+                                .and_then(Streams::pcm)
+                                .is_some_and(|pcm| pcm == expected)
                         }),
                 )
             } else {

@@ -1087,8 +1087,14 @@ impl Emitter<'_> {
                     dest.0,
                     operation as u32
                 );
-                if operation.result() == Type::Bool {
-                    emit!(self, "  %v{} = trunc i64 %host{} to i8", dest.0, dest.0);
+                if operation.result() != Type::U64 {
+                    emit!(
+                        self,
+                        "  %v{} = trunc i64 %host{} to {}",
+                        dest.0,
+                        dest.0,
+                        llvm_type(operation.result())
+                    );
                 }
             }
             Inst::Allocate {

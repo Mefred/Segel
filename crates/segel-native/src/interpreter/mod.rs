@@ -815,6 +815,14 @@ impl Interpreter {
                                 segel_core::ApplicationOp::SleepMs => {
                                     value > segel_core::MAX_SLEEP_MS
                                 }
+                                segel_core::ApplicationOp::Held
+                                | segel_core::ApplicationOp::Pressed
+                                | segel_core::ApplicationOp::Released => {
+                                    value >= grants.input.as_ref().unwrap().bindings.len() as u64
+                                }
+                                segel_core::ApplicationOp::SubmitPcm => {
+                                    !grants.audio.unwrap().valid_submission(len)
+                                }
                                 _ => false,
                             };
                             if invalid {
@@ -830,8 +838,10 @@ impl Interpreter {
                                     let bits = host.as_mut()
                                         .and_then(|host| host.application(operation, value, bytes))
                                         .ok_or_else(|| ExecResult::InvalidInvocation("application operation requires a simulator host".into()))?;
-                                    if operation.result() == Type::Bool && bits > 1 {
-                                        return Err(ExecResult::InvalidInvocation("host returned an invalid application boolean".into()));
+                                    if (operation.result() == Type::Bool && bits > 1)
+                                        || (operation.result() == Type::U32 && bits > u64::from(u32::MAX))
+                                    {
+                                        return Err(ExecResult::InvalidInvocation("host returned an invalid application value".into()));
                                     }
                                     frame.set(dest, bits);
                                     Ok(())

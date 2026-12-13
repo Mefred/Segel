@@ -1,3 +1,5 @@
+use std::collections::BTreeMap;
+
 use serde::{Deserialize, Serialize};
 
 use crate::Type;
@@ -13,6 +15,10 @@ pub struct Capabilities {
     pub window: Option<Window>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub graphics: Option<Framebuffer>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub input: Option<Input>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub audio: Option<Audio>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub timing: Option<Timing>,
 }
@@ -40,7 +46,7 @@ pub struct Framebuffer {
 impl Framebuffer {
     /// Validated manifests and verified IR bound both dimensions to 1024.
     pub fn bytes(self) -> u64 {
-        u64::from(self.width) * u64::from(self.height) * 4
+        (u64::from(self.width) * u64::from(self.height)).saturating_mul(4)
     }
 }
 
@@ -53,15 +59,80 @@ pub struct Timing {
     pub sleep: bool,
 }
 
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Input {
+    pub keyboard: bool,
+    pub bindings: BTreeMap<String, Vec<String>>,
+}
+
+/// Resolve a supported physical key to the corresponding SDL scancode suffix.
+/// Symbols emitted by the linker never include manifest text verbatim.
+pub fn physical_key(key: &str) -> Option<&str> {
+    match key.as_bytes() {
+        [b'K', b'e', b'y', b'A'..=b'Z'] => return Some(&key[3..]),
+        [b'D', b'i', b'g', b'i', b't', b'0'..=b'9'] => return Some(&key[5..]),
+        _ => {}
+    }
+    match key {
+        "ArrowLeft" => Some("LEFT"),
+        "ArrowRight" => Some("RIGHT"),
+        "ArrowUp" => Some("UP"),
+        "ArrowDown" => Some("DOWN"),
+        "Space" => Some("SPACE"),
+        "Escape" => Some("ESCAPE"),
+        "Enter" => Some("RETURN"),
+        "Tab" => Some("TAB"),
+        "Backspace" => Some("BACKSPACE"),
+        "ShiftLeft" => Some("LSHIFT"),
+        "ShiftRight" => Some("RSHIFT"),
+        _ => None,
+    }
+}
+
+impl Input {
+    pub fn action(&self, name: &str) -> Option<u32> {
+        self.bindings
+            .keys()
+            .position(|key| key == name)
+            .map(|index| index as u32)
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Audio {
+    pub sample_rate: u32,
+    pub channels: u32,
+    pub queue_frames: u32,
+}
+
+impl Audio {
+    pub fn bytes_per_frame(self) -> u64 {
+        u64::from(self.channels) * 2
+    }
+
+    pub fn valid_submission(self, len: u64) -> bool {
+        len <= u64::from(self.queue_frames) * self.bytes_per_frame()
+            && len.is_multiple_of(self.bytes_per_frame())
+    }
+}
+
 impl Capabilities {
     pub const NONE: Self = Self {
         window: None,
         graphics: None,
+        input: None,
+        audio: None,
         timing: None,
     };
 
     pub fn is_empty(&self) -> bool {
-        self.window.is_none() && self.graphics.is_none() && self.timing.is_none()
+        self.window.is_none()
+            && self.graphics.is_none()
+            && self.timing.is_none()
+            && self.input.is_none()
+            && self.audio.is_none()
     }
 
     pub fn validate(&self) -> Result<(), &'static str> {
@@ -84,6 +155,42 @@ impl Capabilities {
                 return Err("framebuffer dimensions must be 1–1024");
             }
         }
+        if let Some(input) = &self.input {
+            if self.window.is_none() || !input.keyboard {
+                return Err("input requires the window capability and keyboard enabled");
+            }
+            if !(1..=32).contains(&input.bindings.len()) {
+                return Err("keyboard input requires 1–32 named bindings");
+            }
+            for (name, keys) in &input.bindings {
+                if name.len() > 32
+                    || !name
+                        .bytes()
+                        .next()
+                        .is_some_and(|c| c.is_ascii_alphabetic() || c == b'_')
+                    || !name.bytes().all(|c| c.is_ascii_alphanumeric() || c == b'_')
+                {
+                    return Err("an input action must be a 1–32 byte identifier");
+                }
+                if !(1..=8).contains(&keys.len())
+                    || keys
+                        .iter()
+                        .enumerate()
+                        .any(|(i, key)| physical_key(key).is_none() || keys[..i].contains(key))
+                {
+                    return Err("an input action needs 1–8 distinct supported physical keys");
+                }
+            }
+        }
+        if let Some(audio) = self.audio
+            && (!(8_000..=96_000).contains(&audio.sample_rate)
+                || !matches!(audio.channels, 1 | 2)
+                || !(1..=audio.sample_rate).contains(&audio.queue_frames))
+        {
+            return Err(
+                "audio requires 8000–96000 Hz, 1 or 2 channels, and a queue of at most one second",
+            );
+        }
         if self
             .timing
             .is_some_and(|timing| !timing.monotonic && !timing.sleep)
@@ -103,6 +210,11 @@ pub enum ApplicationOp {
     Present = 1,
     MonotonicMs = 2,
     SleepMs = 3,
+    Held = 4,
+    Pressed = 5,
+    Released = 6,
+    SubmitPcm = 7,
+    QueuedPcmFrames = 8,
 }
 
 impl ApplicationOp {
@@ -112,6 +224,11 @@ impl ApplicationOp {
             "present" => Some(Self::Present),
             "monotonic_ms" => Some(Self::MonotonicMs),
             "sleep_ms" => Some(Self::SleepMs),
+            "held" => Some(Self::Held),
+            "pressed" => Some(Self::Pressed),
+            "released" => Some(Self::Released),
+            "submit_pcm" => Some(Self::SubmitPcm),
+            "queued_pcm_frames" => Some(Self::QueuedPcmFrames),
             _ => None,
         }
     }
@@ -122,6 +239,8 @@ impl ApplicationOp {
             Self::Present => "graphics",
             Self::MonotonicMs => "timing.monotonic",
             Self::SleepMs => "timing.sleep",
+            Self::Held | Self::Pressed | Self::Released => "input",
+            Self::SubmitPcm | Self::QueuedPcmFrames => "audio",
         }
     }
 
@@ -131,23 +250,30 @@ impl ApplicationOp {
             Self::Present => caps.graphics.is_some(),
             Self::MonotonicMs => caps.timing.is_some_and(|timing| timing.monotonic),
             Self::SleepMs => caps.timing.is_some_and(|timing| timing.sleep),
+            Self::Held | Self::Pressed | Self::Released => caps.input.is_some(),
+            Self::SubmitPcm | Self::QueuedPcmFrames => caps.audio.is_some(),
         }
     }
 
     pub fn argument(self) -> Option<Type> {
         match self {
-            Self::SleepMs => Some(Type::U32),
+            Self::SleepMs | Self::Held | Self::Pressed | Self::Released => Some(Type::U32),
             _ => None,
         }
     }
 
     pub fn has_buffer(self) -> bool {
-        self == Self::Present
+        matches!(self, Self::Present | Self::SubmitPcm)
+    }
+
+    pub fn takes_action(self) -> bool {
+        matches!(self, Self::Held | Self::Pressed | Self::Released)
     }
 
     pub fn result(self) -> Type {
         match self {
             Self::MonotonicMs => Type::U64,
+            Self::QueuedPcmFrames => Type::U32,
             _ => Type::Bool,
         }
     }

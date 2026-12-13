@@ -107,6 +107,114 @@ fn framebuffer_headless_oracle_checks_frames_and_error_results() {
     }
 }
 
+#[test]
+fn scripted_actions_track_short_taps_aliases_and_focus_loss() {
+    let dir = tempfile::tempdir().unwrap();
+    let manifest = project(
+        dir.path(),
+        json!({
+            "window": {"title": "test", "width": 16, "height": 16},
+            "input": {"keyboard": true, "bindings": {"left": ["KeyA", "ArrowLeft"]}}
+        }),
+        r#"
+        pub fn main() -> i32 effects(io) {
+            assert(!host::held(.left));
+            assert(host::poll());
+            assert(host::pressed(.left) && host::released(.left) && !host::held(.left));
+            assert(host::poll());
+            assert(host::pressed(.left) && host::held(.left) && !host::released(.left));
+            assert(host::poll());
+            assert(!host::pressed(.left) && host::held(.left) && !host::released(.left));
+            assert(host::poll());
+            assert(!host::pressed(.left) && !host::held(.left) && host::released(.left));
+            assert(!host::poll());
+            assert(!host::released(.left));
+            return 0;
+        }
+    "#,
+    );
+    let result = request(
+        "test-ir",
+        &manifest,
+        &json!({
+            "function": "app::main", "optimized": true,
+            "cases": [{"host":{"application":{"open_polls": 4, "keys": [
+                {"poll": 1, "change": {"down": "KeyA"}},
+                {"poll": 1, "change": {"up": "KeyA"}},
+                {"poll": 2, "change": {"down": "KeyA"}},
+                {"poll": 3, "change": {"down": "ArrowLeft"}},
+                {"poll": 3, "change": {"up": "KeyA"}},
+                {"poll": 4, "change": "focus_lost"}
+            ]}}}]
+        }),
+    );
+    assert!(result.status.success(), "{result:?}");
+    let result = request(
+        "session",
+        &manifest,
+        &json!({"protocol":1,"op":"context","version":1,"names":[]}),
+    );
+    assert!(result.status.success(), "{result:?}");
+    let context: Value = serde_json::from_slice(&result.stdout).unwrap();
+    assert_eq!(
+        context["application"]["capabilities"]["input"]["bindings"]["left"][0],
+        "KeyA"
+    );
+
+    fs::write(
+        dir.path().join("app.sg"),
+        "fn main() -> i32 effects(io) { if host::held(.right) { return 1; } return 0; }",
+    )
+    .unwrap();
+    let result = cli()
+        .args(["check", "--json"])
+        .arg(manifest)
+        .output()
+        .unwrap();
+    assert!(!result.status.success());
+    assert!(String::from_utf8_lossy(&result.stderr).contains("unknown input action `.right`"));
+}
+
+#[test]
+fn simulated_pcm_bounds_queue_and_checks_sample_bytes() {
+    let dir = tempfile::tempdir().unwrap();
+    let manifest = project(
+        dir.path(),
+        json!({
+            "audio": {"sample_rate": 8000, "channels": 1, "queue_frames": 2},
+            "timing": {"sleep": true}
+        }),
+        r#"
+        pub fn main() -> i32 effects(io) {
+            let incomplete = b"\x00";
+            let sample = b"\x01\x00\xff\xff";
+            assert(!host::submit_pcm(&incomplete));
+            if !host::submit_pcm(&sample) {
+                assert(host::queued_pcm_frames() == 4294967295);
+                return 1;
+            }
+            assert(host::queued_pcm_frames() == 2);
+            assert(!host::submit_pcm(&sample));
+            assert(host::sleep_ms(1));
+            assert(host::queued_pcm_frames() == 0);
+            return 0;
+        }
+    "#,
+    );
+    let result = request(
+        "test-ir",
+        &manifest,
+        &json!({
+            "function": "app::main", "cases": [
+                {"host":{"application":{}}, "expect_pcm":["ab59b177460d9ada"]},
+                {"host":{"application":{"fail_audio":true}}, "expect_pcm":[],
+                 "expect":{"status":"return","value":{"type":"i32","value":1}}}
+            ]
+        }),
+    );
+    assert!(result.status.success(), "{result:?}");
+}
+
 #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
 #[test]
 fn timing_links_without_sdl_and_runs_natively() {

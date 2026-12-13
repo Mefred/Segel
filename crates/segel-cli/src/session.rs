@@ -527,6 +527,11 @@ impl Session {
                 (Present, "host::present(&[u8]) -> bool"),
                 (MonotonicMs, "host::monotonic_ms() -> u64"),
                 (SleepMs, "host::sleep_ms(u32) -> bool"),
+                (Held, "host::held(.action) -> bool"),
+                (Pressed, "host::pressed(.action) -> bool"),
+                (Released, "host::released(.action) -> bool"),
+                (SubmitPcm, "host::submit_pcm(&[u8]) -> bool"),
+                (QueuedPcmFrames, "host::queued_pcm_frames() -> u32"),
             ]
             .into_iter()
             .filter_map(|(op, signature)| op.granted(caps).then_some(signature))

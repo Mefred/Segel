@@ -5,7 +5,10 @@
 use serde::{Deserialize, Serialize};
 
 mod application;
-pub use application::{ApplicationOp, Capabilities, Framebuffer, MAX_SLEEP_MS, Timing, Window};
+pub use application::{
+    ApplicationOp, Audio, Capabilities, Framebuffer, Input as ApplicationInput, MAX_SLEEP_MS,
+    Timing, Window, physical_key,
+};
 
 pub const FORMAT_VERSION: u32 = 16;
 
