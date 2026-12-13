@@ -16,7 +16,7 @@ function binary($, precedence, operators) {
   ));
 }
 
-const integer = /(?:0x[0-9a-fA-F](?:_?[0-9a-fA-F])*|[0-9](?:_?[0-9])*)/;
+const integer = /(?:0x[0-9a-fA-F](?:_?[0-9a-fA-F])*|0b[01](?:_?[01])*|[0-9](?:_?[0-9])*)/;
 const suffix = /(?:i8|i16|i32|i64|isize|u8|u16|u32|u64|usize)/;
 
 module.exports = grammar({
@@ -279,7 +279,7 @@ module.exports = grammar({
 
     match_statement: $ => seq(
       'match',
-      $.condition,
+      $._control_condition,
       field('arms', $.match_block),
     ),
 
@@ -342,6 +342,7 @@ module.exports = grammar({
     pattern: $ => choice(
       $.wildcard_pattern,
       $.variant_pattern,
+      $.literal_pattern,
     ),
 
     wildcard_pattern: _ => '_',
@@ -356,14 +357,14 @@ module.exports = grammar({
 
     pattern_payload: $ => seq(
       '(',
-      optional(choice(
-        $.wildcard_pattern,
-        $.identifier,
-        $.boolean_literal,
-        $.byte_literal,
-        seq(optional('-'), choice($.integer_literal, $.typed_integer_literal)),
-      )),
+      optional(choice($.wildcard_pattern, $.identifier, $.literal_pattern)),
       ')',
+    ),
+
+    literal_pattern: $ => choice(
+      $.boolean_literal,
+      $.byte_literal,
+      seq(optional('-'), choice($.integer_literal, $.typed_integer_literal)),
     ),
 
     // -------------------------------------------------------------- expressions
@@ -575,7 +576,7 @@ module.exports = grammar({
 
     match_expression: $ => seq(
       'match',
-      $.condition,
+      $._control_condition,
       field('arms', $.match_value_block),
     ),
 
