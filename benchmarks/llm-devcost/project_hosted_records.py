@@ -1,6 +1,7 @@
 """Offer matched fixed-record batching libraries in the hosted application trial."""
 
 from pathlib import Path
+import sys
 import tempfile
 from unittest.mock import patch
 
@@ -32,6 +33,12 @@ pub fn read_records(input: &mut impl Read, buffer: &mut [u8], width: usize) -> R
     };
     RecordBatch { records: used / width, trailing: used % width, stop }
 }
+
+pub fn write_records(output: &mut impl io::Write, bytes: &[u8], width: usize, records: usize)
+    -> io::Result<()> {
+    assert!(width > 0 && records <= bytes.len() / width);
+    output.write_all(&bytes[..records * width])
+}
 """
 ORIGINAL_PROMPT = hosted.prompt
 
@@ -53,7 +60,28 @@ def prompt(lane, task, numeric_reference, maintain=False):
     return ORIGINAL_PROMPT(lane, task, numeric_reference, maintain) + common + adapter
 
 
+def focused_prompt(lane, task, numeric_reference, maintain=False):
+    reference = prompt(lane, task, numeric_reference, maintain)
+    for older_hint in (
+        "The provided read_up_to fills the given buffer or returns how many bytes it read before EOF. ",
+        "In root.rs, declare mod stream to use stream::read_up_to(&mut reader, &mut bytes) -> std::io::Result<usize>. ",
+        "Import use stream::read_up_to; and use stream::write_all;. ",
+        "read_up_to(input, &mut bytes) returns Result<usize, host::IoError>. ",
+        "write_all(output, &bytes) returns Result<(), host::IoError>. ",
+        "Use std::io::Write::write_all and i32::to_le_bytes. ",
+    ):
+        reference = reference.replace(older_hint, "")
+    return reference + (
+        " Import stream::write_records; call write_records(&mut writer, &encoded, 4, batch.records)."
+        if lane == "rust-tools" else
+        " Import use stream::write_records;. Call write_records(output, &encoded, 4, batch.records)."
+    )
+
+
 def main():
+    focused = "--focused-records" in sys.argv
+    if focused:
+        sys.argv.remove("--focused-records")
     original_stream = hosted.STREAM
     paired_rust_stream = hosted.RUST_STREAM + RUST_RECORDS
     # Include this adapter's digest in the generated library identity so resume
@@ -62,11 +90,12 @@ def main():
     with tempfile.TemporaryDirectory(prefix="segel-hosted-records-") as directory:
         module = Path(directory) / "matched-record-stream.sg"
         module.write_text(
-            f"// Paired library and prompt sha256: {paired_digest}\n"
+            f"// Paired library and prompt sha256: {paired_digest}, focused: {focused}\n"
             + original_stream.read_text() + "\n"
             + original_stream.with_name("records.sg").read_text()
         )
-        with patch.multiple(hosted, STREAM=module, RUST_STREAM=paired_rust_stream, prompt=prompt):
+        with patch.multiple(hosted, STREAM=module, RUST_STREAM=paired_rust_stream,
+                            prompt=focused_prompt if focused else prompt):
             hosted.main()
 
 

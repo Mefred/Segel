@@ -168,6 +168,41 @@ fn literal_payload_patterns_cover_only_the_values_they_match() {
 }
 
 #[test]
+fn bit_composition_uses_a_lossless_result_width_and_proves_extracted_ranges() {
+    let source = r#"
+        fn pack(high: u8, low: u8) -> u16 {
+            let mut packed: u16 = low;
+            packed |= high << 8;
+            return packed;
+        }
+        fn main() -> i32 {
+            let word = pack(255, 128);
+            let low: u8 = core::extract_bits(word, 0, 8);
+            let upper: i8 = core::extract_bits(word, 12, 4);
+            let inserted = core::insert_bits(0u32, low, 20, 8);
+            assert(word == 65408u16 && inserted == 134217728u32);
+            let high: i32 = upper;
+            let combined = (low | high) + 1;
+            return combined - 1;
+        }
+    "#;
+    assert_eq!(execute(source), Ok(Value::Int(Type::I32, 143)));
+    for source in [
+        "fn f(word: u16) -> i8 = core::extract_bits(word, 0, 8);",
+        "fn f(word: u16) -> u8 = word | 1u8;",
+        "fn f(word: u16) -> u32 = word | (-1i8);",
+        "fn f(word: u16) -> u32 = word >> 1;",
+        "fn f(word: u16) -> u32 = word + 1;",
+    ] {
+        assert_eq!(check(source).err().unwrap().code, "S0102", "{source}");
+    }
+    assert!(matches!(
+        execute("fn main() -> i32 { let word = 128u8 << 8; return word; }"),
+        Err(Failure::Trap { .. })
+    ));
+}
+
+#[test]
 fn integer_type_errors_offer_only_lossless_casts() {
     let widening = check("fn f(word: i16) -> i32 = word + 1;").err().unwrap();
     assert!(widening.message.contains("convert with `as i32`"));

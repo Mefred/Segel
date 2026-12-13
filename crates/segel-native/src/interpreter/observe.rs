@@ -8,6 +8,7 @@ use serde::{Deserialize, Serialize};
 use super::{EnumValue, Fields, Frame, Module, RuntimeValue, decode_fields, decode_variant};
 
 const MAX_TRACE_EVENTS: usize = 256;
+const MAX_SCALAR_RETURNS: usize = 32;
 const MAX_COVERAGE_BLOCKS: usize = 4096;
 const MAX_INSPECTED_LOCALS: usize = 128;
 
@@ -17,12 +18,16 @@ pub struct ObservationOptions {
     pub trace_limit: usize,
     pub coverage: bool,
     pub locals_on_failure: bool,
+    pub return_limit: usize,
 }
 
 impl ObservationOptions {
     pub fn validate(&self) -> Result<(), String> {
         if self.trace_limit > MAX_TRACE_EVENTS {
             return Err(format!("trace_limit must be at most {MAX_TRACE_EVENTS}"));
+        }
+        if self.return_limit > MAX_SCALAR_RETURNS {
+            return Err(format!("return_limit must be at most {MAX_SCALAR_RETURNS}"));
         }
         Ok(())
     }
@@ -40,6 +45,16 @@ pub struct Observations {
     pub coverage_truncated: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub failure: Option<FailureFrame>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub returns: Vec<ScalarReturn>,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub returns_truncated: bool,
+}
+
+#[derive(Debug, Serialize)]
+pub struct ScalarReturn {
+    pub function: String,
+    pub value: RuntimeValue,
 }
 
 #[derive(Debug, Serialize)]
@@ -126,6 +141,8 @@ pub(super) struct Observer {
     coverage_truncated: bool,
     initialized: Vec<Vec<bool>>,
     failure: Option<FailureFrame>,
+    returns: Vec<(usize, RuntimeValue)>,
+    returns_truncated: bool,
 }
 
 impl Observer {
@@ -183,6 +200,17 @@ impl Observer {
                 instruction,
                 event,
             });
+        }
+    }
+
+    pub fn returned(&mut self, function: usize, ty: Type, bits: u64) {
+        if self.options.return_limit != 0 && (ty == Type::Bool || ty.width().is_some()) {
+            if self.returns.len() < self.options.return_limit {
+                self.returns
+                    .push((function, RuntimeValue::from_bits(ty, bits)));
+            } else {
+                self.returns_truncated = true;
+            }
         }
     }
 
@@ -262,6 +290,15 @@ impl Observer {
                 .collect(),
             coverage_truncated: self.coverage_truncated,
             failure: self.failure,
+            returns: self
+                .returns
+                .into_iter()
+                .map(|(id, value)| ScalarReturn {
+                    function: module.functions[id].name.clone(),
+                    value,
+                })
+                .collect(),
+            returns_truncated: self.returns_truncated,
         }
     }
 }

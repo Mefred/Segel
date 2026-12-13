@@ -856,11 +856,12 @@ impl Interpreter {
             frame.pc = 0;
             match block.terminator {
                 Terminator::Return { value } => {
+                    let result = frame.get(value);
                     if OBSERVE {
                         observer.trace(frame, pc, Event::Return);
+                        observer.returned(frame.function, code.result, result);
                         observer.pop();
                     }
-                    let result = frame.get(value);
                     let tag = matches!(code.result, Type::Enum(_)).then(|| frame.extra(value));
                     let indirect = self.module.indirect_struct(code.result);
                     let return_to = frame.return_to;

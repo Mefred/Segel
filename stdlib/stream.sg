@@ -34,3 +34,10 @@ pub fn write_all(output: &mut host::Writer, bytes: &[u8])
     }
     return .Ok(());
 }
+
+// Write the encoded prefix. Bounds are checked before any host transfer.
+pub fn write_records(output: &mut host::Writer, bytes: &[u8], width: usize, records: usize)
+    -> Result<(), host::IoError> effects(io) requires(width > 0) {
+    assert(records <= bytes.len / width);
+    return write_all(output, &bytes[0..records * width]);
+}

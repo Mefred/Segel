@@ -1,4 +1,5 @@
 use std::{
+    borrow::Cow,
     cell::OnceCell,
     collections::BTreeMap,
     io::{self, BufRead, Read, Write},
@@ -57,8 +58,8 @@ enum Command {
     },
     ReplaceBody {
         version: u64,
-        function: String,
-        body: String,
+        #[serde(flatten)]
+        edit: NamedBody,
     },
     ReplaceBodies {
         version: u64,
@@ -69,6 +70,8 @@ enum Command {
         names: Vec<String>,
         #[serde(default)]
         bodies: bool,
+        #[serde(default)]
+        callees: bool,
     },
     Find {
         version: u64,
@@ -107,6 +110,27 @@ struct ProjectEdit {
 struct NamedBody {
     function: String,
     body: String,
+    #[serde(default)]
+    form: BodyForm,
+}
+
+#[derive(Default, Deserialize)]
+#[serde(rename_all = "snake_case")]
+enum BodyForm {
+    #[default]
+    Body,
+    Expression,
+    Statements,
+}
+
+impl BodyForm {
+    fn replacement<'a>(&self, header: &str, input: &'a str) -> Option<Cow<'a, str>> {
+        match self {
+            Self::Body => named_body(header, input).map(Cow::Borrowed),
+            Self::Expression => Some(Cow::Owned(format!("= {}\n;", input.trim()))),
+            Self::Statements => Some(Cow::Owned(format!("{{\n{}\n}}", input.trim()))),
+        }
+    }
 }
 
 #[derive(Default)]
@@ -335,13 +359,18 @@ impl Session {
                 no_opt,
                 ..
             } => self.build_native(llvm_island, no_opt),
-            Command::Context { names, bodies, .. } => self.context(names, bodies),
+            Command::Context {
+                names,
+                bodies,
+                callees,
+                ..
+            } => self.context(names, bodies, callees),
             Command::Find { prefix, .. } => self.find(&prefix),
             Command::TestIr { batch, .. } => self.test_ir(batch),
             Command::ProbeStreams { input, chunk, .. } => self.probe_streams(&input, chunk),
             Command::Edit { edits, .. } => self.edit(edits),
             Command::EditProject { edits, .. } => self.edit_project(edits),
-            Command::ReplaceBody { function, body, .. } => self.replace_body(&function, &body),
+            Command::ReplaceBody { edit, .. } => self.replace_body(&edit),
             Command::ReplaceBodies { bodies, .. } => self.replace_bodies(bodies),
             Command::Open { .. } => unreachable!(),
         }
@@ -439,7 +468,7 @@ impl Session {
         self.report(false)
     }
 
-    fn context(&self, names: Vec<String>, bodies: bool) -> Value {
+    fn context(&self, names: Vec<String>, bodies: bool, callees: bool) -> Value {
         let Some(document) = &self.document else {
             return self.error("no_document");
         };
@@ -471,6 +500,22 @@ impl Session {
             if bodies {
                 function["body"] = json!(body);
             }
+            if callees {
+                let mut dependencies = Vec::new();
+                for &id in symbol.callees.iter().take(32) {
+                    let callee = &symbols[id];
+                    let (_, header, _, _) = document.sources.function_text(callee);
+                    bytes += callee.name.len() + header.len();
+                    if bytes > 64 * 1024 {
+                        return self.error("context_too_large");
+                    }
+                    dependencies.push(json!({"name": callee.name, "header": header}));
+                }
+                function["callees"] = json!(dependencies);
+                if dependencies.len() < symbol.callees.len() {
+                    function["callees_truncated"] = json!(true);
+                }
+            }
             functions.push(function);
         }
         json!({"protocol": PROTOCOL, "version": self.version, "status": "ok", "functions": functions})
@@ -491,20 +536,20 @@ impl Session {
         }
     }
 
-    fn replace_body(&mut self, name: &str, body: &str) -> Value {
+    fn replace_body(&mut self, edit: &NamedBody) -> Value {
         let Some(document) = &self.document else {
             return self.error("no_document");
         };
         let Ok(module) = &document.checked else {
             return self.report(false);
         };
-        let Some(index) = document.function_index(module, name) else {
+        let Some(index) = document.function_index(module, &edit.function) else {
             return self.error("unknown_function");
         };
         let original = module.symbols()[index].body_span;
         let (_, header, _, _) = document.sources.function_text(&module.symbols()[index]);
-        let Some(body) = named_body(header, body) else {
-            return self.expected_named_body(name);
+        let Some(body) = edit.form.replacement(header, &edit.body) else {
+            return self.expected_named_body(&edit.function);
         };
         let (module_name, text, local) = document.sources.location(original);
         let start = local.start as usize;
@@ -518,7 +563,7 @@ impl Session {
         }
         let mut updated = String::with_capacity(len);
         updated.push_str(&text[..start]);
-        updated.push_str(body);
+        updated.push_str(&body);
         updated.push_str(&text[end..]);
         let sources = match &document.sources {
             Sources::Single(_) => Sources::Single(updated),
@@ -551,13 +596,18 @@ impl Session {
             return self.error("too_many_edits");
         }
         let mut replacements = BTreeMap::new();
-        for NamedBody { function, body } in bodies {
+        for NamedBody {
+            function,
+            body,
+            form,
+        } in bodies
+        {
             let Some(index) = document.function_index(module, &function) else {
                 return self.error("unknown_function");
             };
             let symbol = &module.symbols()[index];
             let (module_name, header, expected, span) = document.sources.function_text(symbol);
-            let Some(replacement) = named_body(header, &body) else {
+            let Some(replacement) = form.replacement(header, &body) else {
                 return self.expected_named_body(&function);
             };
             if replacement.len() > MAX_SOURCE_BYTES {
@@ -569,7 +619,7 @@ impl Session {
                     start: span.start as usize,
                     end: span.end as usize,
                     expected: expected.into(),
-                    replacement: replacement.into(),
+                    replacement: replacement.into_owned(),
                 },
             };
             if replacements

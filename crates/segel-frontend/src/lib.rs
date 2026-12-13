@@ -70,6 +70,8 @@ pub struct Symbol {
     pub public: bool,
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub io: bool,
+    #[serde(skip_serializing)]
+    pub callees: Vec<usize>,
 }
 
 pub struct Module {

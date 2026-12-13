@@ -192,6 +192,11 @@ traps at the cast site.
 Typed local initializers, plain assignments, scalar arguments, and returns
 accept lossless widening, as in `let value: i32 = word;` for an `i16`
 word. Use explicit casts for narrowing or same-width changes.
+Bitwise operands can losslessly widen to the selected result type. An
+expected integer type also supplies the width of a left shift. For example,
+`let word: u16 = (high << 8) | low;` works with two `u8` inputs. A left
+shift without a wider context uses its operand width. Right shifts and
+arithmetic keep their existing operand rules.
 
 ## 10. Current limitations
 
@@ -225,6 +230,9 @@ prefix of caller storage. Process `batch.records` records before checking
 `record_stop(batch)` for `.Filled`, `.Eof`, or `.Error(error)`.
 `batch.trailing` counts incomplete record bytes after that prefix.
 `width` must be nonzero and fit in the buffer.
+`write_records(output, &encoded, width, batch.records)` from the stream
+module checks and writes the complete encoded prefix. It uses the same
+partial-transfer behavior as `write_all`.
 
 ## 11. Validation
 
@@ -240,7 +248,16 @@ target/release/segel build file.sg -o /tmp/prog
 
 ### Binary operations
 
-Use `core::extract_bits(word, 12, 4)` for a four-bit unsigned field, or `core::insert_bits(word, field, 12, 4)` to replace it with the low four bits of a same-typed value. Offset and width must be literals and the field must fit. Use `core::rotate_left(word, count)` and `core::rotate_right(word, count)` with a `usize` count, `core::pop_count(word)` for population count, and `core::saturating_add` or `core::saturating_sub` for clamped arithmetic. These calls are also available in scalar construction fragments.
+Use `let tag: u8 = core::extract_bits(word, 12, 4);` for a four-bit
+field in a wider unsigned word. The field width must fit the result's
+nonnegative range. `core::insert_bits(word, tag, 12, 4)` replaces the
+field with the low four bits of a losslessly widenable value. Offset
+and width are literals and must fit the base word.
+
+Use `core::rotate_left(word, count)` and `core::rotate_right(word, count)`
+with a `usize` count, `core::pop_count(word)` for population count, and
+`core::saturating_add` or `core::saturating_sub` for clamped arithmetic.
+These calls are also available in scalar construction fragments.
 
 Saturating arithmetic clamps at the integer type's bounds. A signed
 saturating subtraction can return a negative value. To floor at zero

@@ -63,6 +63,7 @@ pub struct BodyChanges {
 struct Update {
     index: usize,
     function: Function,
+    callees: Vec<usize>,
     name_span: Span,
     body_span: Span,
     declaration_start: u32,
@@ -76,7 +77,7 @@ impl Module {
             let index = lookup.local.get("")?.get(name)?;
             lookup.signatures.get(*index)
         };
-        check::recheck(function, &signature, &self.program, None)
+        check::recheck(function, &signature, &self.program, None).map(|(function, _)| function)
     }
 
     /// Check and replace function bodies in declaration order. Each
@@ -161,7 +162,7 @@ impl Module {
             let lookup_type = |name: &str| scoped_types.and_then(|scope| scope.get(name)).copied();
             let name_span = function.span;
             let body_span = function.body_span;
-            let mut checked = check::recheck(
+            let (mut checked, callees) = check::recheck(
                 function,
                 &signature,
                 &self.program,
@@ -171,6 +172,7 @@ impl Module {
             updates.push(Update {
                 index,
                 function: checked,
+                callees,
                 name_span,
                 body_span,
                 declaration_start,
@@ -187,6 +189,7 @@ impl Module {
             symbol.name_span = update.name_span;
             symbol.declaration_start = update.declaration_start;
             symbol.body_span = update.body_span;
+            symbol.callees = update.callees;
             self.program.functions[update.index] = update.function;
             relocated |= update.growth != 0;
             start = update.index + 1;

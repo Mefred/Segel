@@ -72,21 +72,26 @@ budget before editing.
   optional qualified `prefix` to narrow discovery. Responses
   identify the current revision and include the selected headers and bodies.
   Set `bodies: false` with a list of names to retrieve checked signatures and
-  contracts for dependencies without their implementations.
+  contracts. Set `callees: true` to include up to 32 direct callee names and
+  signatures per function. Body edits update this information in the same revision.
 - `edit` takes that revision and a list of changes. Use
   `{"function":"app::decode","body":"{ return low + high; }"}` for a body.
   A transaction of named edits accepts blocks, expression bodies, and
   declarations that repeat the header from `context`. Whitespace and
   comments in a submitted declaration can differ. When combining named
   edits with byte patches, supply the body fragment for each named edit.
-  To change a
-  declaration header, pass the module, UTF-8 byte `start` and `end` offsets,
+  In an all-named transaction, `form: "expression"` accepts a single
+  expression and `form: "statements"` accepts statements without outer braces.
+  To change a declaration header, pass the module, UTF-8 byte `start` and `end` offsets,
   `expected` text and `replacement`. Transactions can span modules.
   Failed compiler checks leave the accepted revision intact. Pass an optional
   `suite` to test the checked edit in the same tool call. A test failure
   keeps the checked revision available for inspection and repair.
 - `test` takes a revision and suite name. On failure it returns the failed
-  case, input, expected value, and actual interpreter outcome.
+  case, input, expected value, and actual interpreter outcome. Set
+  `return_limit` in a visible suite to include up to 16 integer or boolean
+  returns from the same invocation. Returns appear in completion order,
+  with a truncation flag when the bound is reached.
 - `build` takes a revision and reports the published artifact size and
   local build time. Run an independent executable oracle from the harness.
 

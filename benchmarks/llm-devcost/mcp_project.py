@@ -128,6 +128,8 @@ def mcp_control(command, *, limits=None):
         ], signatures
         first = call("test", revision=1, suite="decode")
         assert first["failure"]["input"]["args"] == [1, 2], first
+        dependencies = call("context", names=["app::decode"], bodies=False, callees=True)
+        assert dependencies["functions"][0]["callees"] == [], dependencies
         edits = [{"function": "wire::word", "body": "= low | (high << 8);"},
                  {"function": "app::decode", "body":
                   "{ let value = word(low, high); if (value < 500) { return 0; } return value - 500; }"}]
@@ -135,8 +137,13 @@ def mcp_control(command, *, limits=None):
                         changes=[edits[0], {**edits[1], "body": "= missing;"}])
         assert rejected["revision"] == 1 and "candidate_diagnostic" in rejected and "test" not in rejected, rejected
         assert call("context", names=["wire::word"])["functions"][0]["body"] == "= high + low;"
-        wrong = call("edit", revision=1, suite="decode", changes=[edits[0], {**edits[1], "body": "= 0;"}])
+        wrong = call("edit", revision=1, suite="decode",
+                     changes=[edits[0], {**edits[1], "body": "= word(low, high);"}])
         assert wrong["revision"] == 2 and wrong["valid"] and not wrong["test"]["passed"], wrong
+        dependencies = call("context", names=["app::decode"], bodies=False, callees=True)
+        assert [callee["name"] for callee in dependencies["functions"][0]["callees"]] == ["wire::word"]
+        assert wrong["test"]["failure"]["case"]["observations"]["returns"][0] == {
+            "function": "wire::word", "value": {"type": "i32", "value": 513}}, wrong
         accepted = call("edit", revision=2, suite="decode", changes=[edits[1]])
         assert accepted["revision"] == 3 and accepted["valid"] and accepted["test"]["passed"], accepted
         assert call("test", revision=1, suite="decode")["error"] == "stale_revision"
@@ -176,7 +183,7 @@ def main():
         artifact.mkdir()
         sources = {"project.sgproject": json.dumps(MANIFEST), "app.sg": MAIN, "wire.sg": START,
                    "cases.json": json.dumps({"decode": {"function": "app::decode", "cases": cases(visible),
-                                                        "limits": {"max_depth": 8}}})}
+                                                        "limits": {"max_depth": 8}, "return_limit": 4}})}
         for name, source in sources.items():
             (fixture / name).write_text(source)
         report["fixture_sha256"] = {name: hashlib.sha256(source.encode()).hexdigest()

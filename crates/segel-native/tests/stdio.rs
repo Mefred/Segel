@@ -131,7 +131,7 @@ fn record_batches_preserve_complete_and_partial_input_on_each_stop() {
 fn stream_helpers_preserve_partial_transfers_and_no_progress() {
     let source = r#"
         use stream::read_up_to;
-        use stream::write_all;
+        use stream::write_records;
         fn main(input: &mut host::Reader, output: &mut host::Writer) -> i32 effects(io) {
             var bytes = [0u8; 3];
             match (read_up_to(input, &mut bytes[0..0])) {
@@ -143,11 +143,11 @@ fn stream_helpers_preserve_partial_transfers_and_no_progress() {
                 .Err(_) => { return 2; },
             }
             assert(bytes[2] == 0);
-            match (write_all(output, &bytes[0..0])) {
+            match (write_records(output, &bytes, 2, 0)) {
                 .Ok(_) => {},
                 .Err(_) => { return 3; },
             }
-            return match (write_all(output, &bytes[0..2])) {
+            return match (write_records(output, &bytes, 2, 1)) {
                 .Ok(_) => 0,
                 .Err(error) => write_error(error),
             };

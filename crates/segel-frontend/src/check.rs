@@ -131,7 +131,7 @@ pub(crate) fn check(file: parse::File<'_>, streams: &[Stream]) -> Result<Module>
         let module = function.module;
         let namespace = namespaces.get(module);
         let name = namespace.map(|ns| format!("{}::{}", ns.name, function.name));
-        symbols.push(Symbol {
+        let mut symbol = Symbol {
             name: name.clone().unwrap_or_else(|| function.name.to_owned()),
             name_span: function.span,
             declaration_start: function.declaration_start,
@@ -140,7 +140,8 @@ pub(crate) fn check(file: parse::File<'_>, streams: &[Stream]) -> Result<Module>
             result: function.result,
             public: function.public,
             io: function.io,
-        });
+            callees: Vec::new(),
+        };
         let signature = |name: &str| {
             signatures[module].get(name).or_else(|| {
                 let origin = namespace?.call_imports.get(name)?;
@@ -148,7 +149,7 @@ pub(crate) fn check(file: parse::File<'_>, streams: &[Stream]) -> Result<Module>
             })
         };
         let lookup_type = |name: &str| namespace.and_then(|scope| scope.types.get(name)).copied();
-        let mut checked = Body::lower(
+        let (mut checked, callees) = Body::lower(
             function,
             &signature,
             &enums,
@@ -159,6 +160,8 @@ pub(crate) fn check(file: parse::File<'_>, streams: &[Stream]) -> Result<Module>
         if let Some(name) = name {
             checked.name = name;
         }
+        symbol.callees = callees;
+        symbols.push(symbol);
         functions.push(checked);
     }
     let imports = namespaces
@@ -229,7 +232,7 @@ pub(crate) fn recheck<'a>(
     signature: &'a SignatureLookup<'a>,
     program: &'a Program,
     types: Option<&'a TypeLookup<'a>>,
-) -> Result<Function> {
+) -> Result<(Function, Vec<usize>)> {
     Body::lower(
         function,
         signature,
@@ -276,6 +279,7 @@ struct Body<'f, 's> {
     loop_kind: Option<Loop>,
     result: Type,
     moved: Vec<bool>,
+    callees: Vec<usize>,
     partial: bool,
     io: bool,
 }
@@ -288,7 +292,7 @@ impl<'f, 's> Body<'f, 's> {
         structs: &'f [StructType],
         types: Option<&'f TypeLookup<'f>>,
         partial: bool,
-    ) -> Result<Function> {
+    ) -> Result<(Function, Vec<usize>)> {
         let mut this = Body {
             signature,
             enums,
@@ -304,6 +308,7 @@ impl<'f, 's> Body<'f, 's> {
             loop_kind: None,
             result: function.result,
             moved: Vec::new(),
+            callees: Vec::new(),
             partial,
             io: function.io,
         };
@@ -360,21 +365,26 @@ impl<'f, 's> Body<'f, 's> {
             ));
         }
         crate::borrowck::check(&body)?;
-        Ok(Function {
-            name: function.name.to_owned(),
-            span_offset: None,
-            parameters: function
-                .parameters
-                .into_iter()
-                .map(|(_, _, ty)| ty)
-                .collect(),
-            result: function.result,
-            io: function.io,
-            locals: this.locals,
-            arrays: this.arrays,
-            postcondition,
-            body,
-        })
+        this.callees.sort_unstable();
+        this.callees.dedup();
+        Ok((
+            Function {
+                name: function.name.to_owned(),
+                span_offset: None,
+                parameters: function
+                    .parameters
+                    .into_iter()
+                    .map(|(_, _, ty)| ty)
+                    .collect(),
+                result: function.result,
+                io: function.io,
+                locals: this.locals,
+                arrays: this.arrays,
+                postcondition,
+                body,
+            },
+            this.callees,
+        ))
     }
 
     fn expect_type(&self, got: Type, expected: Option<Type>, span: Span) -> Result<()> {
@@ -1203,7 +1213,11 @@ impl<'f, 's> Body<'f, 's> {
         };
         inferred_operator_type(op, ty, span)?;
         let expected = if is_shift(op) { Type::Usize } else { ty };
-        self.expr(value, Some(expected)).map(|v| v.0)
+        if bitwise(op) {
+            self.value_at_boundary(value, Some(expected)).map(|v| v.0)
+        } else {
+            self.expr(value, Some(expected)).map(|v| v.0)
+        }
     }
 
     fn hint(&self, expression: &parse::Expr<'s>) -> Option<Type> {
@@ -1256,6 +1270,7 @@ impl<'f, 's> Body<'f, 's> {
             Call("len", true, _) => Some(Type::Usize),
             Unary(_, input) => self.hint(input),
             Binary(op, ..) if comparison(*op) || logical(*op) => Some(Type::Bool),
+            Binary(op, lhs, rhs) if bitwise(*op) => bitwise_hint(self.hint(lhs), self.hint(rhs)),
             Binary(op, lhs, rhs) => self
                 .hint(lhs)
                 .or_else(|| if is_shift(*op) { None } else { self.hint(rhs) }),
@@ -1734,6 +1749,7 @@ impl<'f, 's> Body<'f, 's> {
                         }
                     })
                     .collect::<Result<_>>()?;
+                self.callees.push(signature.id);
                 (
                     ExprKind::Call {
                         function: signature.id,
@@ -2108,20 +2124,33 @@ impl<'f, 's> Body<'f, 's> {
             };
             return Ok((result, Type::Bool));
         }
+        let bitwise = bitwise(op);
         let hint = if logical(op) {
             Some(Type::Bool)
         } else {
-            expected
-                .filter(|_| !comparison(op))
-                .or_else(|| self.hint(left))
-                .or_else(|| if is_shift(op) { None } else { self.hint(right) })
+            expected.filter(|_| !comparison(op)).or_else(|| {
+                let left_type = self.hint(left);
+                if bitwise {
+                    bitwise_hint(left_type, self.hint(right))
+                } else {
+                    left_type.or_else(|| if is_shift(op) { None } else { self.hint(right) })
+                }
+            })
         };
-        let (left, operand) = self.expr(left, hint)?;
+        let (left, operand) = if bitwise || (op == Binary::Shl && expected.is_some()) {
+            self.value_at_boundary(left, hint)?
+        } else {
+            self.expr(left, hint)?
+        };
         let ty = inferred_operator_type(op, operand, span)?;
-        let (right, _) = self.expr(
-            right,
-            Some(if is_shift(op) { Type::Usize } else { operand }),
-        )?;
+        let (right, _) = if bitwise {
+            self.value_at_boundary(right, Some(operand))?
+        } else {
+            self.expr(
+                right,
+                Some(if is_shift(op) { Type::Usize } else { operand }),
+            )?
+        };
         self.expect_type(ty, expected, span)?;
         Ok((binary(op, left, right, span), ty))
     }
@@ -2144,8 +2173,14 @@ impl<'f, 's> Body<'f, 's> {
                 ));
             }
         };
-        let expected = expected.or_else(|| field.and_then(|field| self.hint(field)));
-        let (base, ty) = self.expr(base, expected)?;
+        let base_type = if insert {
+            expected
+                .or_else(|| self.hint(base))
+                .or_else(|| field.and_then(|field| self.hint(field)))
+        } else {
+            self.hint(base).or(expected)
+        };
+        let (base, ty) = self.expr(base, base_type)?;
         let width = u64::from(integer(ty, span)?);
         if ty.signed() {
             return Err(error(
@@ -2179,7 +2214,7 @@ impl<'f, 's> Body<'f, 's> {
         };
         let mask = u64::MAX >> (64 - count);
         let output = if let Some(field) = field {
-            let (field, _) = self.expr(field, Some(ty))?;
+            let (field, _) = self.value_at_boundary(field, Some(ty))?;
             let keep = (u64::MAX >> (64 - width)) ^ (mask << offset);
             let kept = binary(Binary::BitAnd, base, constant(ty, keep), span);
             let field = binary(Binary::BitAnd, field, constant(ty, mask), span);
@@ -2189,7 +2224,37 @@ impl<'f, 's> Body<'f, 's> {
             let shifted = binary(Binary::Shr, base, constant(Type::Usize, offset), span);
             binary(Binary::BitAnd, shifted, constant(ty, mask), span)
         };
-        Ok((output, ty))
+        let result = expected.unwrap_or(ty);
+        if insert || result == ty {
+            return Ok((output, ty));
+        }
+        let result_width = u64::from(integer(result, span)?);
+        if count > result_width - u64::from(result.signed()) {
+            return Err(error(
+                "S0102",
+                span,
+                format!(
+                    "a {count}-bit field does not always fit in {}",
+                    display(result)
+                ),
+            ));
+        }
+        let mode = match result_width.cmp(&width) {
+            std::cmp::Ordering::Less => CastMode::Truncate,
+            std::cmp::Ordering::Equal => CastMode::BitPreserve,
+            std::cmp::Ordering::Greater => CastMode::Checked,
+        };
+        Ok((
+            Expr {
+                span,
+                kind: ExprKind::Cast {
+                    target: result,
+                    input: Box::new(output),
+                    mode,
+                },
+            },
+            result,
+        ))
     }
 }
 
@@ -2397,6 +2462,15 @@ fn display(ty: Type) -> &'static str {
 }
 fn logical(op: Binary) -> bool {
     matches!(op, Binary::And | Binary::Or)
+}
+fn bitwise(op: Binary) -> bool {
+    matches!(op, Binary::BitAnd | Binary::BitOr | Binary::BitXor)
+}
+fn bitwise_hint(left: Option<Type>, right: Option<Type>) -> Option<Type> {
+    match (left, right) {
+        (Some(left), Some(right)) if lossless_widening(left, right) => Some(right),
+        _ => left.or(right),
+    }
 }
 fn is_shift(op: Binary) -> bool {
     matches!(

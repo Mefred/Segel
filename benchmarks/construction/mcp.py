@@ -36,6 +36,7 @@ def array(items, maximum):
 
 
 BODY = tool("body", "", function=STRING, body=STRING)["inputSchema"]
+BODY["properties"]["form"] = {"enum": ["body", "expression", "statements"]}
 PATCH = tool("patch", "", module=STRING, start=REVISION, end=REVISION, expected=STRING,
              replacement=STRING)["inputSchema"]
 PROJECT_TOOLS = [
@@ -53,6 +54,9 @@ PROJECT_TOOLS[0]["inputSchema"]["properties"]["prefix"] = {
 }
 PROJECT_TOOLS[0]["inputSchema"]["properties"]["bodies"] = {
     "type": "boolean", "description": "Set false to return checked headers without bodies."
+}
+PROJECT_TOOLS[0]["inputSchema"]["properties"]["callees"] = {
+    "type": "boolean", "description": "Include direct callee signatures."
 }
 PROJECT_TOOLS[1]["inputSchema"]["properties"]["suite"] = {
     **STRING, "description": "Visible suite to run immediately after accepting the edit."
@@ -128,7 +132,7 @@ class Project:
             raise ValueError("the project must open as a checked project")
 
     def call(self, name, arguments):
-        if name == "context" and "names" in arguments and arguments.keys() <= {"names", "prefix", "bodies"}:
+        if name == "context" and "names" in arguments and arguments.keys() <= {"names", "prefix", "bodies", "callees"}:
             names = arguments["names"]
             if not isinstance(names, list) or len(names) > 32 or not all(isinstance(n, str) for n in names):
                 raise ValueError("supply at most 32 function names")
@@ -136,11 +140,12 @@ class Project:
                 if "prefix" in arguments:
                     raise ValueError("use prefix with an empty names list")
                 bodies = arguments.get("bodies", True)
-                if not isinstance(bodies, bool):
-                    raise ValueError("bodies must be a boolean")
-                return self.send("context", names=names, bodies=bodies)
-            if "bodies" in arguments:
-                raise ValueError("use bodies with selected names")
+                callees = arguments.get("callees", False)
+                if not isinstance(bodies, bool) or not isinstance(callees, bool):
+                    raise ValueError("bodies and callees must be booleans")
+                return self.send("context", names=names, bodies=bodies, callees=callees)
+            if arguments.keys() & {"bodies", "callees"}:
+                raise ValueError("use bodies or callees with selected names")
             prefix = arguments.get("prefix", "")
             if not isinstance(prefix, str):
                 raise ValueError("prefix must be a string")
@@ -172,7 +177,10 @@ class Project:
         }}
 
     def test(self, suite):
-        reply = self.send("test_ir", **suite, first_failure=True)
+        request = {key: value for key, value in suite.items() if key != "return_limit"}
+        if "return_limit" in suite:
+            request["observe"] = {"return_limit": suite["return_limit"]}
+        reply = self.send("test_ir", **request, first_failure=True)
         if failure := reply.get("failure"):
             expected = suite["cases"][failure["index"]]
             failure["input"] = {key: expected[key] for key in ("args", "host") if key in expected}
@@ -187,7 +195,9 @@ class Project:
         for change in changes:
             if not isinstance(change, dict):
                 raise ValueError("each change must be an object")
-            if change.keys() == {"function", "body"} and all(isinstance(v, str) for v in change.values()):
+            if (change.keys() - {"form"} == {"function", "body"}
+                    and all(isinstance(v, str) for v in change.values())
+                    and change.get("form", "body") in ("body", "expression", "statements")):
                 bodies.append(change)
             elif (change.keys() == {"module", "start", "end", "expected", "replacement"}
                   and all(isinstance(change[key], str) for key in ("module", "expected", "replacement"))
@@ -198,6 +208,8 @@ class Project:
         if not patches:
             return self.send("replace_bodies", bodies=bodies)
         if bodies:
+            if any(item.get("form", "body") != "body" for item in bodies):
+                raise ValueError("use complete body fragments when mixing named edits and byte patches")
             context = self.send("context", names=[item["function"] for item in bodies], bodies=True)
             if context["status"] != "ok":
                 return context
@@ -276,12 +288,14 @@ def main():
                 and all(isinstance(case, dict) and "expect" in case for case in items))
 
     def valid_suite(suite):
-        if (not isinstance(suite, dict) or suite.keys() - {"limits"} != {"function", "cases"}
+        if (not isinstance(suite, dict) or suite.keys() - {"limits", "return_limit"} != {"function", "cases"}
                 or not isinstance(suite["function"], str) or not valid_cases(suite["cases"])):
             return False
         limits = suite.get("limits", {})
+        returns = suite.get("return_limit", 0)
         return (isinstance(limits, dict) and limits.keys() <= {"fuel", "max_depth", "memory_bytes"}
-                and all(type(value) is int and value >= 0 for value in limits.values()))
+                and all(type(value) is int and value >= 0 for value in limits.values())
+                and type(returns) is int and 0 <= returns <= 16)
 
     if args.project:
         if args.function or args.hole:

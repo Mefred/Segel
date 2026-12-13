@@ -203,6 +203,22 @@ fn array_addresses_are_guarded_and_compound_traps_are_ordered() {
 }
 
 #[test]
+fn lossless_bit_fields_lower_to_the_same_native_values_and_traps() {
+    compare(
+        "fn compose(hi: u8, lo: u8) -> u16 = (hi << 8) | lo;
+         fn get(word: u16) -> i8 = core::extract_bits(word, 8, 7);
+         fn main() -> i32 {
+             let tag = get(compose(191, 97));
+             let updated = core::insert_bits(0u32, 119u8, 24, 8);
+             if tag == 63i8 && updated == 1996488704u32 { return tag; }
+             return 1 / 0;
+         }",
+    );
+    compare("fn main() -> i32 { let narrow = 1u8 << 8; return narrow; }");
+    compare("fn pack(n: usize) -> u16 = 1u8 << n; fn main() -> i32 = pack(16);");
+}
+
+#[test]
 fn contextual_integer_widening_preserves_signed_and_unsigned_extremes() {
     compare(
         "fn signed(x: i16) -> i32 = x;
