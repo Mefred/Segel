@@ -141,6 +141,24 @@ const PROFILES: [(Backend, Optimization); 4] = [
     (Backend::Llvm, Optimization::Speed),
 ];
 
+fn reachable_functions(ir: &IrModule) -> Vec<bool> {
+    let Some(entry) = ir.entry else {
+        return vec![true; ir.functions.len()];
+    };
+    let entry = entry.0 as usize;
+    let mut reachable = vec![false; ir.functions.len()];
+    reachable[entry] = true;
+    let mut pending = vec![entry];
+    while let Some(index) = pending.pop() {
+        for callee in callees(&ir.functions[index]) {
+            if !std::mem::replace(&mut reachable[callee], true) {
+                pending.push(callee);
+            }
+        }
+    }
+    reachable
+}
+
 #[derive(Default)]
 pub(crate) struct Partition {
     count: usize,
@@ -148,12 +166,16 @@ pub(crate) struct Partition {
     pub exports: HashSet<usize>,
 }
 
-fn plan(ir: &IrModule, options: &BuildOptions) -> (Vec<u8>, [Partition; PROFILES.len()]) {
+fn plan(ir: &IrModule, options: &BuildOptions) -> (Vec<Option<u8>>, [Partition; PROFILES.len()]) {
     let mut partitions: [_; PROFILES.len()] = std::array::from_fn(|_| Partition::default());
     let groups: Vec<_> = ir
         .functions
         .iter()
-        .map(|function| {
+        .zip(reachable_functions(ir))
+        .map(|(function, reachable)| {
+            if !reachable {
+                return None;
+            }
             let backend = options.backend_for(&function.name);
             let optimization = options.optimization_for(&function.name);
             let index = PROFILES
@@ -161,7 +183,7 @@ fn plan(ir: &IrModule, options: &BuildOptions) -> (Vec<u8>, [Partition; PROFILES
                 .position(|&profile| profile == (backend, optimization))
                 .expect("all backend and optimization profiles");
             partitions[index].count += 1;
-            index as u8
+            Some(index as u8)
         })
         .collect();
     if partitions
@@ -171,9 +193,9 @@ fn plan(ir: &IrModule, options: &BuildOptions) -> (Vec<u8>, [Partition; PROFILES
         > 1
     {
         for (caller, function) in ir.functions.iter().enumerate() {
-            let from = groups[caller];
+            let Some(from) = groups[caller] else { continue };
             for callee in callees(function) {
-                let to = groups[callee];
+                let to = groups[callee].expect("reachable caller's direct dependency");
                 if from != to {
                     partitions[usize::from(from)].imports.insert(callee);
                     partitions[usize::from(to)].exports.insert(callee);
@@ -183,7 +205,8 @@ fn plan(ir: &IrModule, options: &BuildOptions) -> (Vec<u8>, [Partition; PROFILES
     }
     if let Some(entry) = ir.entry {
         let index = entry.0 as usize;
-        partitions[usize::from(groups[index])].exports.insert(index);
+        let group = groups[index].expect("entry is reachable");
+        partitions[usize::from(group)].exports.insert(index);
     }
     (groups, partitions)
 }
@@ -201,7 +224,7 @@ pub(crate) fn objects(
         if partition.count == 0 {
             continue;
         }
-        let included = |index: usize| usize::from(groups[index]) == group;
+        let included = |index: usize| groups[index] == Some(group as u8);
         objects.push(match backend {
             Backend::Cranelift => cranelift(ir, included, partition, optimization)?,
             Backend::Llvm => {
@@ -385,8 +408,9 @@ mod tests {
                 fn leaf(x: i32) -> i32 = x + 1;
                 fn private_helper(x: i32) -> i32 = leaf(x) * 3;
                 fn kernel(x: i32) -> i32 = private_helper(x);
-                fn unused() -> i32 = 15;
+                pub fn unused() -> i32 = unused_cycle();
                 pub fn main() -> i32 = kernel(13);
+                fn unused_cycle() -> i32 = unused() + leaf(15);
             "#,
         )
         .unwrap();
@@ -401,7 +425,9 @@ mod tests {
             .function_optimization
             .insert("leaf".into(), Optimization::None);
         let (groups, plans) = plan(&ir, &options);
-        let partition = |function| &plans[usize::from(groups[function])];
+        let partition = |function: usize| &plans[usize::from(groups[function].unwrap())];
+        assert_eq!(groups[3], None);
+        assert_eq!(groups[5], None);
         assert_eq!(partition(0).exports, HashSet::from([0]));
         assert!(partition(0).imports.is_empty());
         assert_eq!(partition(1).exports, HashSet::from([2]));

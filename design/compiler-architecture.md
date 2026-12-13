@@ -81,8 +81,10 @@ can inspect an available affine local. Both native adapters use the
 existing aggregate ABI for these moves, and the interpreter marks a
 moved slot unavailable in failure reports.
 
-Native compilation assigns verified functions to objects by backend and
-optimization level. A direct call across objects adds an import to the
+Shared native executable builds follow direct calls from the checked entry
+before assigning reachable functions to objects by backend and optimization
+level. Every declared function still goes through checking and IR verification.
+A direct call across objects adds an import to the
 caller and an export to the callee's object. The program entry is also
 exported for the runtime. Private definitions remain available for
 optimization within their own object.

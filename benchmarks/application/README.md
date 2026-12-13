@@ -25,6 +25,28 @@ python3 benchmarks/application/measure_headless.py /path/to/baseline/segel /path
 
 [Raw comparison](headless-comparison.json)
 
+### Shared executable reachability
+
+The shared build emits native objects for functions reachable from the
+entry. It still checks and lowers every declaration. In 30 randomized
+paired trials on CPU 0, the synthetic fixture declared 1,000 unused
+public helpers and reached one. The scalar control was byte-identical.
+
+| Fixture | Build before → after | Executable bytes before → after |
+| --- | ---: | ---: |
+| Scalar frame decoder | 8.48 → 8.57 ms | 6,008 → 6,008 |
+| UTF-8 text buffer | 15.43 → 15.28 ms | 13,576 → 13,544 |
+| Synthetic library | 44.00 → 10.36 ms | 94,856 → 5,208 |
+
+The baseline was `8648d67`. Both builds use `--shared-ir` and the runner
+checks output and exit status on every trial. The large saving applies to
+the library-heavy fixture where most functions are unused.
+[Raw reachability results](shared-reachability.json)
+
+```sh
+python3 benchmarks/application/measure_headless.py --reachability /path/to/baseline/segel /path/to/current/segel
+```
+
 The interactive CHIP-8 executable with an LLVM sprite function was
 31,360 bytes. It dynamically requires SDL3 and libc. The installed
 SDL 3.4.18 shared object is 3,316,184 bytes on the measurement host,

@@ -1,5 +1,13 @@
 # Segel implementation log
 
+## Reachable native functions
+
+Shared builds emit functions reachable from the entry through verified
+direct calls. All functions remain available for checking and semantic
+sessions. The [paired comparison](benchmarks/application/README.md#shared-executable-reachability)
+lowered median build time from 44.00 to 10.36 ms on a synthetic program
+with 1,000 unused library functions. The scalar control was byte-identical.
+
 ## UTF-8 text buffer edits
 
 `text::replace` inserts, deletes, and replaces UTF-8 in caller-owned storage.

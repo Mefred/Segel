@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Compare headless Segel builds before and after application capabilities."""
+"""Measure paired headless Segel builds and verify their executable behavior."""
 
 import argparse
 import hashlib
@@ -45,6 +45,8 @@ def main():
     parser.add_argument("current", type=Path)
     parser.add_argument("--cpu", type=int, default=min(os.sched_getaffinity(0)))
     parser.add_argument("--trials", type=int, default=30)
+    parser.add_argument("--reachability", action="store_true",
+                        help="measure shared builds with unused library functions")
     args = parser.parse_args()
     compilers = [path.resolve(strict=True) for path in [args.baseline, args.current]]
     if sha(compilers[0]) == sha(compilers[1]):
@@ -55,16 +57,31 @@ def main():
         "cpu": args.cpu, "host": platform.machine(), "kernel": platform.release(),
         "trials": args.trials, "compiler_sha256": list(map(sha, compilers)), "workloads": {},
     }
-    for name, source, input_bytes, exit_status, output_bytes in [
+    workloads = [
         ("scalar", "examples/frame.sg", b"", 0, b""),
         ("stdio", "examples/stream-project/project.sgproject", b"Segel\n", 0, b"SEGEL\n"),
-    ]:
+    ]
+    flags = ["--shared-ir"] if args.reachability else []
+    if args.reachability:
+        workloads = workloads[:1] + [
+            ("text-buffer", "stdlib/text-buffer.sgproject", b"", 0, "café.\n".encode()),
+            ("library-1000", "generated-library.sg", b"", 0, b""),
+        ]
+        report["build_flags"] = flags
+    for name, source, input_bytes, exit_status, output_bytes in workloads:
         with (
             tempfile.TemporaryDirectory() as tmp,
             tempfile.TemporaryFile() as stdin,
             tempfile.TemporaryFile() as stdout,
         ):
             binaries = [Path(tmp) / lane for lane in ["baseline", "current"]]
+            source_path = ROOT / source
+            if name == "library-1000":
+                source_path = Path(tmp) / source
+                source_path.write_text("pub fn main() -> i32 = helper_0(0);\n" + "".join(
+                    f"pub fn helper_{index}(x: i32) -> i32 = x + {index};\n"
+                    for index in range(1_001)
+                ))
             peak = Path(tmp) / "peak-rss"
             subprocess.run(["cc", "-O2", ROOT / "benchmarks/tools/peak-rss.c", "-o", peak],
                            check=True)
@@ -72,7 +89,7 @@ def main():
             stdin.flush()
 
             def build(lane):
-                return measure([compilers[lane], "build", ROOT / source, "-o", binaries[lane]],
+                return measure([compilers[lane], "build", *flags, source_path, "-o", binaries[lane]],
                                stdin, stdout, 0)
 
             def execute(lane):
@@ -94,7 +111,8 @@ def main():
                     builds[lane].append(build(lane))
                     startups[lane].append(execute(lane))
             hashes = list(map(sha, binaries))
-            assert hashes[0] == hashes[1], hashes
+            if not args.reachability or name == "scalar":
+                assert hashes[0] == hashes[1], hashes
             peak_rss = []
             for binary in binaries:
                 peaks = []
