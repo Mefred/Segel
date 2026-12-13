@@ -33,6 +33,16 @@
           }
         ]
       },
+      "initializer": {
+        "multiple": false,
+        "required": false,
+        "types": [
+          {
+            "type": "expression",
+            "named": true
+          }
+        ]
+      },
       "on_failure": {
         "multiple": false,
         "required": false,
