@@ -1,0 +1,216 @@
+{
+  "model": {
+    "name": "qwen2.5-coder:3b",
+    "model": "qwen2.5-coder:3b",
+    "modified_at": "2026-12-08T22:34:27.132798305-08:00",
+    "size": 1929912626,
+    "digest": "f72c60cabf6237b07f6e632b2c48d533cef25eda2efbd34bed21c5e9c01e6225",
+    "details": {
+      "parent_model": "",
+      "format": "gguf",
+      "family": "qwen2",
+      "families": [
+        "qwen2"
+      ],
+      "parameter_size": "3.1B",
+      "quantization_level": "Q4_K_M"
+    }
+  },
+  "ollama": {
+    "version": "0.24.0"
+  },
+  "rustc": "rustc 1.99.0 (b940084d7 2026-09-28)",
+  "compiler_sha256": "b8e6d3b6a6b5adfe0b6f5bd93b73c69bfe39d6e43db3609d65894d84ab8e5e66",
+  "options": {
+    "temperature": 0.15,
+    "num_predict": 320,
+    "num_thread": 8,
+    "num_gpu": 0
+  },
+  "seeds": [
+    761142,
+    761143
+  ],
+  "timeout": 60,
+  "presentation": "scaffold",
+  "results": [
+    {
+      "lane": "rust",
+      "seed": 761142,
+      "prompt": "Fill IMPLEMENTATION with statements only. The enclosing code\nalready provides y zeroed u16 counters and handles allocation errors.\nBuild a histogram over the eight nibbles of the u32 x, including leading zeros.\nFor each nibble strictly below y, increment its counter. Ignore the others.\nReturn the sum of the squares of the counters as i32. Return 0 when y is zero.\nProcess the nibbles in an ordinary loop. Use a usize index.\nThe surrounding function and storage setup will be supplied as shown.\n\nfn solve(x: u32, y: usize) -> i32 {\n    if y > 524288 { return -1; }\n    let mut counts = Vec::<u16>::new();\n    if counts.try_reserve_exact(y).is_err() { return -1; }\n    counts.resize(y, 0);\n    /* IMPLEMENTATION */\n}",
+      "generation": {
+        "ok": true,
+        "wall_ms": 12157.987682,
+        "error": null,
+        "observed": {
+          "model": "qwen2.5-coder:3b",
+          "created_at": "2026-12-13T22:20:02.88942217Z",
+          "done": true,
+          "done_reason": "stop",
+          "total_duration": 12150245428,
+          "load_duration": 1284239670,
+          "prompt_eval_count": 215,
+          "prompt_eval_duration": 4618300084,
+          "eval_count": 68,
+          "eval_duration": 6158789256
+        },
+        "text": "```rust\nfor i in 0..8 {\n    let nibble = (x >> (4 * i)) & 0xF;\n    if nibble < y {\n        counts[nibble as usize] += 1;\n    }\n}\ncounts.iter().map(|&count| count as i32).sum()\n```",
+        "thinking_chars": 0
+      },
+      "source": "for i in 0..8 {\n    let nibble = (x >> (4 * i)) & 0xF;\n    if nibble < y {\n        counts[nibble as usize] += 1;\n    }\n}\ncounts.iter().map(|&count| count as i32).sum()\n",
+      "native": {
+        "command": [
+          "/toolchain/rust/bin/rustc",
+          "--edition=2024",
+          "-O",
+          "-C",
+          "overflow-checks=yes",
+          "candidate.rs",
+          "-o",
+          "program"
+        ],
+        "build": {
+          "status": 1,
+          "timed_out": false,
+          "wall_ns": 58590913,
+          "cpu_seconds": 0.00313,
+          "max_rss_kib": 18748,
+          "output": "error[E0308]: mismatched types\n --> candidate.rs:8:17\n  |\n8 |     if nibble < y {\n  |        ------   ^ expected `u32`, found `usize`\n  |        |\n  |        expected because this is `u32`\n  |\nhelp: you can convert a `usize` to a `u32` and panic if the converted value doesn't fit\n  |\n8 |     if nibble < y.try_into().unwrap() {\n  |                  ++++++++++++++++++++\n\nerror: aborting due to 1 previous error\n\nFor more information about this error, try `rustc --explain E0308`.\n"
+        }
+      },
+      "passed": false
+    },
+    {
+      "lane": "segel",
+      "seed": 761142,
+      "prompt": "Fill IMPLEMENTATION with statements only. The enclosing code\nalready provides y zeroed u16 counters and handles allocation errors.\nBuild a histogram over the eight nibbles of the u32 x, including leading zeros.\nFor each nibble strictly below y, increment its counter. Ignore the others.\nReturn the sum of the squares of the counters as i32. Return 0 when y is zero.\nProcess the nibbles in an ordinary loop. Use a usize index.\nThe surrounding function and storage setup will be supplied as shown.\n\nfn solve(x: u32, y: usize) -> i32 {\n    with core::alloc<u16>(y) as counts {\n        /* IMPLEMENTATION */\n    } else {\n        return -1;\n    }\n}\n\nUse var for mutable locals, for i in 0usize..8 for an exclusive range, and counts[index] for an element.",
+      "generation": {
+        "ok": true,
+        "wall_ms": 9858.595388,
+        "error": null,
+        "observed": {
+          "model": "qwen2.5-coder:3b",
+          "created_at": "2026-12-13T22:20:12.809798133Z",
+          "done": true,
+          "done_reason": "stop",
+          "total_duration": 9847121157,
+          "load_duration": 152040414,
+          "prompt_eval_count": 212,
+          "prompt_eval_duration": 1538510613,
+          "eval_count": 125,
+          "eval_duration": 8022806061
+        },
+        "text": "```rust\nfn solve(x: u32, y: usize) -> i32 {\n    with core::alloc<u16>(y) as counts {\n        if y == 0 {\n            return 0;\n        }\n\n        for i in 0..8 {\n            let nibble = (x >> (4 * i)) & 0xF;\n            if nibble < y {\n                counts[i] += 1;\n            }\n        }\n\n        counts.iter().map(|&count| count as i32).sum()\n    } else {\n        return -1;\n    }\n}\n```",
+        "thinking_chars": 0
+      },
+      "source": "fn solve(x: u32, y: usize) -> i32 {\n    with core::alloc<u16>(y) as counts {\n        if y == 0 {\n            return 0;\n        }\n\n        for i in 0..8 {\n            let nibble = (x >> (4 * i)) & 0xF;\n            if nibble < y {\n                counts[i] += 1;\n            }\n        }\n\n        counts.iter().map(|&count| count as i32).sum()\n    } else {\n        return -1;\n    }\n}\n",
+      "native": {
+        "command": [
+          "/toolchain/segel",
+          "build",
+          "candidate.sg",
+          "-o",
+          "program"
+        ],
+        "build": {
+          "status": 1,
+          "timed_out": false,
+          "wall_ns": 6000753,
+          "cpu_seconds": 0.002463,
+          "max_rss_kib": 19448,
+          "output": "candidate.sg:3:9: [S0002] expected a scalar expression\n"
+        }
+      },
+      "passed": false
+    },
+    {
+      "lane": "segel",
+      "seed": 761143,
+      "prompt": "Fill IMPLEMENTATION with statements only. The enclosing code\nalready provides y zeroed u16 counters and handles allocation errors.\nBuild a histogram over the eight nibbles of the u32 x, including leading zeros.\nFor each nibble strictly below y, increment its counter. Ignore the others.\nReturn the sum of the squares of the counters as i32. Return 0 when y is zero.\nProcess the nibbles in an ordinary loop. Use a usize index.\nThe surrounding function and storage setup will be supplied as shown.\n\nfn solve(x: u32, y: usize) -> i32 {\n    with core::alloc<u16>(y) as counts {\n        /* IMPLEMENTATION */\n    } else {\n        return -1;\n    }\n}\n\nUse var for mutable locals, for i in 0usize..8 for an exclusive range, and counts[index] for an element.",
+      "generation": {
+        "ok": true,
+        "wall_ms": 9815.507723,
+        "error": null,
+        "observed": {
+          "model": "qwen2.5-coder:3b",
+          "created_at": "2026-12-13T22:20:22.631286225Z",
+          "done": true,
+          "done_reason": "stop",
+          "total_duration": 9808723103,
+          "load_duration": 96417137,
+          "prompt_eval_count": 212,
+          "prompt_eval_duration": 56530493,
+          "eval_count": 137,
+          "eval_duration": 9487205308
+        },
+        "text": "```rust\nfn solve(x: u32, y: usize) -> i32 {\n    with core::alloc<u16>(y) as counts {\n        let mut sum_of_squares = 0;\n        \n        for i in 0..8 {\n            let nibble = (x >> (4 * i)) & 0xF;\n            \n            if nibble < y {\n                counts[i] += 1;\n            }\n        }\n        \n        sum_of_squares = counts.iter().map(|&count| count as i32).sum();\n        \n        sum_of_squares\n    } else {\n        return -1;\n    }\n}\n```",
+        "thinking_chars": 0
+      },
+      "source": "fn solve(x: u32, y: usize) -> i32 {\n    with core::alloc<u16>(y) as counts {\n        let mut sum_of_squares = 0;\n        \n        for i in 0..8 {\n            let nibble = (x >> (4 * i)) & 0xF;\n            \n            if nibble < y {\n                counts[i] += 1;\n            }\n        }\n        \n        sum_of_squares = counts.iter().map(|&count| count as i32).sum();\n        \n        sum_of_squares\n    } else {\n        return -1;\n    }\n}\n",
+      "native": {
+        "command": [
+          "/toolchain/segel",
+          "build",
+          "candidate.sg",
+          "-o",
+          "program"
+        ],
+        "build": {
+          "status": 1,
+          "timed_out": false,
+          "wall_ns": 8857158,
+          "cpu_seconds": 0.003077,
+          "max_rss_kib": 20144,
+          "output": "candidate.sg:3:9: [S0002] expected a scalar expression\n"
+        }
+      },
+      "passed": false
+    },
+    {
+      "lane": "rust",
+      "seed": 761143,
+      "prompt": "Fill IMPLEMENTATION with statements only. The enclosing code\nalready provides y zeroed u16 counters and handles allocation errors.\nBuild a histogram over the eight nibbles of the u32 x, including leading zeros.\nFor each nibble strictly below y, increment its counter. Ignore the others.\nReturn the sum of the squares of the counters as i32. Return 0 when y is zero.\nProcess the nibbles in an ordinary loop. Use a usize index.\nThe surrounding function and storage setup will be supplied as shown.\n\nfn solve(x: u32, y: usize) -> i32 {\n    if y > 524288 { return -1; }\n    let mut counts = Vec::<u16>::new();\n    if counts.try_reserve_exact(y).is_err() { return -1; }\n    counts.resize(y, 0);\n    /* IMPLEMENTATION */\n}",
+      "generation": {
+        "ok": true,
+        "wall_ms": 5789.917491,
+        "error": null,
+        "observed": {
+          "model": "qwen2.5-coder:3b",
+          "created_at": "2026-12-13T22:20:28.431866697Z",
+          "done": true,
+          "done_reason": "stop",
+          "total_duration": 5779945345,
+          "load_duration": 112246718,
+          "prompt_eval_count": 215,
+          "prompt_eval_duration": 1624784775,
+          "eval_count": 68,
+          "eval_duration": 3954999085
+        },
+        "text": "```rust\nfor i in 0..8 {\n    let nibble = (x >> (4 * i)) & 0xF;\n    if nibble < y {\n        counts[nibble as usize] += 1;\n    }\n}\ncounts.iter().map(|&count| count as i32).sum()\n```",
+        "thinking_chars": 0
+      },
+      "source": "for i in 0..8 {\n    let nibble = (x >> (4 * i)) & 0xF;\n    if nibble < y {\n        counts[nibble as usize] += 1;\n    }\n}\ncounts.iter().map(|&count| count as i32).sum()\n",
+      "native": {
+        "command": [
+          "/toolchain/rust/bin/rustc",
+          "--edition=2024",
+          "-O",
+          "-C",
+          "overflow-checks=yes",
+          "candidate.rs",
+          "-o",
+          "program"
+        ],
+        "build": {
+          "status": 1,
+          "timed_out": false,
+          "wall_ns": 33120035,
+          "cpu_seconds": 0.002617,
+          "max_rss_kib": 20836,
+          "output": "error[E0308]: mismatched types\n --> candidate.rs:8:17\n  |\n8 |     if nibble < y {\n  |        ------   ^ expected `u32`, found `usize`\n  |        |\n  |        expected because this is `u32`\n  |\nhelp: you can convert a `usize` to a `u32` and panic if the converted value doesn't fit\n  |\n8 |     if nibble < y.try_into().unwrap() {\n  |                  ++++++++++++++++++++\n\nerror: aborting due to 1 previous error\n\nFor more information about this error, try `rustc --explain E0308`.\n"
+        }
+      },
+      "passed": false
+    }
+  ]
+}

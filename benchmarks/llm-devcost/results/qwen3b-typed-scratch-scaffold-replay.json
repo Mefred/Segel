@@ -1,0 +1,51 @@
+{
+  "compiler_sha256": "b8e6d3b6a6b5adfe0b6f5bd93b73c69bfe39d6e43db3609d65894d84ab8e5e66",
+  "results": [
+    {
+      "lane": "segel",
+      "seed": 761142,
+      "source": "fn solve(x: u32, y: usize) -> i32 {\n    with core::alloc<u16>(y) as counts {\n        if y == 0 {\n            return 0;\n        }\n\n        for i in 0..8 {\n            let nibble = (x >> (4 * i)) & 0xF;\n            if nibble < y {\n                counts[i] += 1;\n            }\n        }\n\n        counts.iter().map(|&count| count as i32).sum()\n    } else {\n        return -1;\n    }\n}\n",
+      "native": {
+        "command": [
+          "/toolchain/segel",
+          "build",
+          "candidate.sg",
+          "-o",
+          "program"
+        ],
+        "build": {
+          "status": 1,
+          "timed_out": false,
+          "wall_ns": 5634565,
+          "cpu_seconds": 0.001729,
+          "max_rss_kib": 16488,
+          "output": "candidate.sg:14:20: [S0002] expected `;`\n"
+        }
+      },
+      "passed": false
+    },
+    {
+      "lane": "segel",
+      "seed": 761143,
+      "source": "fn solve(x: u32, y: usize) -> i32 {\n    with core::alloc<u16>(y) as counts {\n        let mut sum_of_squares = 0;\n        \n        for i in 0..8 {\n            let nibble = (x >> (4 * i)) & 0xF;\n            \n            if nibble < y {\n                counts[i] += 1;\n            }\n        }\n        \n        sum_of_squares = counts.iter().map(|&count| count as i32).sum();\n        \n        sum_of_squares\n    } else {\n        return -1;\n    }\n}\n",
+      "native": {
+        "command": [
+          "/toolchain/segel",
+          "build",
+          "candidate.sg",
+          "-o",
+          "program"
+        ],
+        "build": {
+          "status": 1,
+          "timed_out": false,
+          "wall_ns": 5464970,
+          "cpu_seconds": 0.002142,
+          "max_rss_kib": 16488,
+          "output": "candidate.sg:13:37: [S0002] expected `;`\n"
+        }
+      },
+      "passed": false
+    }
+  ]
+}

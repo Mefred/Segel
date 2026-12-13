@@ -1,0 +1,215 @@
+{
+  "model": {
+    "name": "qwen2.5-coder:3b",
+    "model": "qwen2.5-coder:3b",
+    "modified_at": "2026-12-08T22:34:27.132798305-08:00",
+    "size": 1929912626,
+    "digest": "f72c60cabf6237b07f6e632b2c48d533cef25eda2efbd34bed21c5e9c01e6225",
+    "details": {
+      "parent_model": "",
+      "format": "gguf",
+      "family": "qwen2",
+      "families": [
+        "qwen2"
+      ],
+      "parameter_size": "3.1B",
+      "quantization_level": "Q4_K_M"
+    }
+  },
+  "ollama": {
+    "version": "0.24.0"
+  },
+  "rustc": "rustc 1.99.0 (b940084d7 2026-09-28)",
+  "compiler_sha256": "b8e6d3b6a6b5adfe0b6f5bd93b73c69bfe39d6e43db3609d65894d84ab8e5e66",
+  "options": {
+    "temperature": 0.15,
+    "num_predict": 320,
+    "num_thread": 8,
+    "num_gpu": 0
+  },
+  "seeds": [
+    761142,
+    761143
+  ],
+  "timeout": 60,
+  "results": [
+    {
+      "lane": "rust",
+      "seed": 761142,
+      "prompt": "Write only the function, with no main and no comments.\nBuild a histogram over the eight nibbles of the u32 x, including leading zeros.\nAllocate exactly y mutable u16 counters initially zero using fallible heap storage.\nFor each nibble strictly below y, increment its counter. Ignore the others.\nReturn the sum of the squares of the counters as i32. Return 0 when y is zero.\nThe storage limit is 1,048,576 bytes. If the allocation exceeds that limit\nor fails, return -1. Process the nibbles in an ordinary loop.\n\nSignature: fn solve(x: u32, y: usize) -> i32\nUse Vec::<u16>::new(), try_reserve_exact(y), and resize(y, 0).\nCheck y <= 524288 before calling the allocator.",
+      "generation": {
+        "ok": true,
+        "wall_ms": 19821.622655,
+        "error": null,
+        "observed": {
+          "model": "qwen2.5-coder:3b",
+          "created_at": "2026-12-13T17:53:52.649956214Z",
+          "done": true,
+          "done_reason": "stop",
+          "total_duration": 19800318380,
+          "load_duration": 2413218612,
+          "prompt_eval_count": 208,
+          "prompt_eval_duration": 5516208197,
+          "eval_count": 174,
+          "eval_duration": 11580702302
+        },
+        "text": "```rust\nfn solve(x: u32, y: usize) -> i32 {\n    if y == 0 {\n        return 0;\n    }\n    \n    if y > 524288 {\n        return -1;\n    }\n\n    let mut counters = Vec::<u16>::new();\n    match counters.try_reserve_exact(y) {\n        Ok(_) => (),\n        Err(_) => return -1,\n    }\n    counters.resize(y, 0);\n\n    for i in 0..y {\n        let nibble = (x >> (4 * i)) & 0xF;\n        if nibble < y {\n            counters[nibble as usize] += 1;\n        }\n    }\n\n    counters.iter().map(|&count| count as i32 * count as i32).sum()\n}\n```",
+        "thinking_chars": 0
+      },
+      "source": "fn solve(x: u32, y: usize) -> i32 {\n    if y == 0 {\n        return 0;\n    }\n    \n    if y > 524288 {\n        return -1;\n    }\n\n    let mut counters = Vec::<u16>::new();\n    match counters.try_reserve_exact(y) {\n        Ok(_) => (),\n        Err(_) => return -1,\n    }\n    counters.resize(y, 0);\n\n    for i in 0..y {\n        let nibble = (x >> (4 * i)) & 0xF;\n        if nibble < y {\n            counters[nibble as usize] += 1;\n        }\n    }\n\n    counters.iter().map(|&count| count as i32 * count as i32).sum()\n}\n",
+      "native": {
+        "command": [
+          "/toolchain/rust/bin/rustc",
+          "--edition=2024",
+          "-O",
+          "-C",
+          "overflow-checks=yes",
+          "candidate.rs",
+          "-o",
+          "program"
+        ],
+        "build": {
+          "status": 1,
+          "timed_out": false,
+          "wall_ns": 52515114,
+          "cpu_seconds": 0.0033940000000000003,
+          "max_rss_kib": 18680,
+          "output": "error[E0308]: mismatched types\n  --> candidate.rs:19:21\n   |\n19 |         if nibble < y {\n   |            ------   ^ expected `u32`, found `usize`\n   |            |\n   |            expected because this is `u32`\n   |\nhelp: you can convert a `usize` to a `u32` and panic if the converted value doesn't fit\n   |\n19 |         if nibble < y.try_into().unwrap() {\n   |                      ++++++++++++++++++++\n\nerror: aborting due to 1 previous error\n\nFor more information about this error, try `rustc --explain E0308`.\n"
+        }
+      },
+      "passed": false
+    },
+    {
+      "lane": "segel",
+      "seed": 761142,
+      "prompt": "Write only the function, with no main and no comments.\nBuild a histogram over the eight nibbles of the u32 x, including leading zeros.\nAllocate exactly y mutable u16 counters initially zero using fallible heap storage.\nFor each nibble strictly below y, increment its counter. Ignore the others.\nReturn the sum of the squares of the counters as i32. Return 0 when y is zero.\nThe storage limit is 1,048,576 bytes. If the allocation exceeds that limit\nor fails, return -1. Process the nibbles in an ordinary loop.\n\nSignature: fn solve(x: u32, y: usize) -> i32\nUse with core::alloc<u16>(y) as counts { ... } else { return -1; }\nThe buffer starts at zero. Its built-in byte limit is 1,048,576.\nUse var for mutable locals and semicolons after assignments and returns.\nFor loops use for i in 0usize..8 { ... }. Shift counts and indexes use usize.\nWrite casts as (expression) as T. Use counts[index] to read or write one element.",
+      "generation": {
+        "ok": true,
+        "wall_ms": 20947.073175,
+        "error": null,
+        "observed": {
+          "model": "qwen2.5-coder:3b",
+          "created_at": "2026-12-13T17:54:13.651119188Z",
+          "done": true,
+          "done_reason": "stop",
+          "total_duration": 20932608761,
+          "load_duration": 169891581,
+          "prompt_eval_count": 273,
+          "prompt_eval_duration": 2985765296,
+          "eval_count": 246,
+          "eval_duration": 17348809982
+        },
+        "text": "```rust\nfn solve(x: u32, y: usize) -> i32 {\n    if y == 0 {\n        return 0;\n    }\n    \n    let mut counts = core::alloc::alloc(y as usize * std::mem::size_of::<u16>()) as *mut u16;\n    if counts.is_null() {\n        return -1;\n    }\n\n    for i in 0..y {\n        unsafe { *counts.add(i) = 0; }\n    }\n\n    let mut sum_of_squares = 0;\n\n    for _ in 0..8 {\n        let nibble = (x >> ((7 - _) << 4)) & 0xF;\n        if nibble < y {\n            unsafe { (*counts.add(nibble as usize) += 1); }\n        }\n    }\n\n    for i in 0..y {\n        sum_of_squares += (unsafe { *counts.add(i) } as i32).pow(2);\n    }\n\n    unsafe { core::alloc::dealloc(counts, y as usize * std::mem::size_of::<u16>()); }\n    \n    sum_of_squares\n}\n```",
+        "thinking_chars": 0
+      },
+      "source": "fn solve(x: u32, y: usize) -> i32 {\n    if y == 0 {\n        return 0;\n    }\n    \n    let mut counts = core::alloc::alloc(y as usize * std::mem::size_of::<u16>()) as *mut u16;\n    if counts.is_null() {\n        return -1;\n    }\n\n    for i in 0..y {\n        unsafe { *counts.add(i) = 0; }\n    }\n\n    let mut sum_of_squares = 0;\n\n    for _ in 0..8 {\n        let nibble = (x >> ((7 - _) << 4)) & 0xF;\n        if nibble < y {\n            unsafe { (*counts.add(nibble as usize) += 1); }\n        }\n    }\n\n    for i in 0..y {\n        sum_of_squares += (unsafe { *counts.add(i) } as i32).pow(2);\n    }\n\n    unsafe { core::alloc::dealloc(counts, y as usize * std::mem::size_of::<u16>()); }\n    \n    sum_of_squares\n}\n",
+      "native": {
+        "command": [
+          "/toolchain/segel",
+          "build",
+          "candidate.sg",
+          "-o",
+          "program"
+        ],
+        "build": {
+          "status": 1,
+          "timed_out": false,
+          "wall_ns": 9390435,
+          "cpu_seconds": 0.0038529999999999997,
+          "max_rss_kib": 19352,
+          "output": "candidate.sg:6:33: [S0002] expected a call to the intrinsic\n"
+        }
+      },
+      "passed": false
+    },
+    {
+      "lane": "segel",
+      "seed": 761143,
+      "prompt": "Write only the function, with no main and no comments.\nBuild a histogram over the eight nibbles of the u32 x, including leading zeros.\nAllocate exactly y mutable u16 counters initially zero using fallible heap storage.\nFor each nibble strictly below y, increment its counter. Ignore the others.\nReturn the sum of the squares of the counters as i32. Return 0 when y is zero.\nThe storage limit is 1,048,576 bytes. If the allocation exceeds that limit\nor fails, return -1. Process the nibbles in an ordinary loop.\n\nSignature: fn solve(x: u32, y: usize) -> i32\nUse with core::alloc<u16>(y) as counts { ... } else { return -1; }\nThe buffer starts at zero. Its built-in byte limit is 1,048,576.\nUse var for mutable locals and semicolons after assignments and returns.\nFor loops use for i in 0usize..8 { ... }. Shift counts and indexes use usize.\nWrite casts as (expression) as T. Use counts[index] to read or write one element.",
+      "generation": {
+        "ok": true,
+        "wall_ms": 19615.214754,
+        "error": null,
+        "observed": {
+          "model": "qwen2.5-coder:3b",
+          "created_at": "2026-12-13T17:54:33.278140591Z",
+          "done": true,
+          "done_reason": "stop",
+          "total_duration": 19603744352,
+          "load_duration": 153561753,
+          "prompt_eval_count": 273,
+          "prompt_eval_duration": 75933386,
+          "eval_count": 188,
+          "eval_duration": 18995486683
+        },
+        "text": "```rust\nfn solve(x: u32, y: usize) -> i32 {\n    if y == 0 {\n        return 0;\n    }\n\n    let mut counts = match core::alloc::alloc(y * std::mem::size_of::<u16>()) as *mut u16 {\n        ptr => ptr,\n        None => return -1,\n    };\n\n    for i in 0..8 {\n        let index = (x >> (4 * i)) & 0xF;\n        counts[index] += 1;\n    }\n\n    let mut sum_of_squares = 0;\n    for count in counts.iter() {\n        sum_of_squares += (*count as i32) * (*count as i32);\n    }\n\n    core::alloc::dealloc(counts, y * std::mem::size_of::<u16>());\n    sum_of_squares\n}\n```",
+        "thinking_chars": 0
+      },
+      "source": "fn solve(x: u32, y: usize) -> i32 {\n    if y == 0 {\n        return 0;\n    }\n\n    let mut counts = match core::alloc::alloc(y * std::mem::size_of::<u16>()) as *mut u16 {\n        ptr => ptr,\n        None => return -1,\n    };\n\n    for i in 0..8 {\n        let index = (x >> (4 * i)) & 0xF;\n        counts[index] += 1;\n    }\n\n    let mut sum_of_squares = 0;\n    for count in counts.iter() {\n        sum_of_squares += (*count as i32) * (*count as i32);\n    }\n\n    core::alloc::dealloc(counts, y * std::mem::size_of::<u16>());\n    sum_of_squares\n}\n",
+      "native": {
+        "command": [
+          "/toolchain/segel",
+          "build",
+          "candidate.sg",
+          "-o",
+          "program"
+        ],
+        "build": {
+          "status": 1,
+          "timed_out": false,
+          "wall_ns": 8636707,
+          "cpu_seconds": 0.0031209999999999996,
+          "max_rss_kib": 20076,
+          "output": "candidate.sg:6:39: [S0002] expected a call to the intrinsic\n"
+        }
+      },
+      "passed": false
+    },
+    {
+      "lane": "rust",
+      "seed": 761143,
+      "prompt": "Write only the function, with no main and no comments.\nBuild a histogram over the eight nibbles of the u32 x, including leading zeros.\nAllocate exactly y mutable u16 counters initially zero using fallible heap storage.\nFor each nibble strictly below y, increment its counter. Ignore the others.\nReturn the sum of the squares of the counters as i32. Return 0 when y is zero.\nThe storage limit is 1,048,576 bytes. If the allocation exceeds that limit\nor fails, return -1. Process the nibbles in an ordinary loop.\n\nSignature: fn solve(x: u32, y: usize) -> i32\nUse Vec::<u16>::new(), try_reserve_exact(y), and resize(y, 0).\nCheck y <= 524288 before calling the allocator.",
+      "generation": {
+        "ok": true,
+        "wall_ms": 13693.324831,
+        "error": null,
+        "observed": {
+          "model": "qwen2.5-coder:3b",
+          "created_at": "2026-12-13T17:54:46.979587156Z",
+          "done": true,
+          "done_reason": "stop",
+          "total_duration": 13680676393,
+          "load_duration": 149166506,
+          "prompt_eval_count": 208,
+          "prompt_eval_duration": 1069032683,
+          "eval_count": 157,
+          "eval_duration": 12189143826
+        },
+        "text": "```rust\nfn solve(x: u32, y: usize) -> i32 {\n    if y > 524288 {\n        return -1;\n    }\n\n    let mut counters = Vec::<u16>::new();\n    match counters.try_reserve_exact(y) {\n        Ok(_) => (),\n        Err(_) => return -1,\n    }\n    counters.resize(y, 0);\n\n    for i in 0..y {\n        let nibble = (x >> ((7 - i) * 4)) & 0xF;\n        if nibble < y {\n            counters[nibble as usize] += 1;\n        }\n    }\n\n    counters.iter().map(|&count| count as i32).sum()\n}\n```",
+        "thinking_chars": 0
+      },
+      "source": "fn solve(x: u32, y: usize) -> i32 {\n    if y > 524288 {\n        return -1;\n    }\n\n    let mut counters = Vec::<u16>::new();\n    match counters.try_reserve_exact(y) {\n        Ok(_) => (),\n        Err(_) => return -1,\n    }\n    counters.resize(y, 0);\n\n    for i in 0..y {\n        let nibble = (x >> ((7 - i) * 4)) & 0xF;\n        if nibble < y {\n            counters[nibble as usize] += 1;\n        }\n    }\n\n    counters.iter().map(|&count| count as i32).sum()\n}\n",
+      "native": {
+        "command": [
+          "/toolchain/rust/bin/rustc",
+          "--edition=2024",
+          "-O",
+          "-C",
+          "overflow-checks=yes",
+          "candidate.rs",
+          "-o",
+          "program"
+        ],
+        "build": {
+          "status": 1,
+          "timed_out": false,
+          "wall_ns": 51005621,
+          "cpu_seconds": 0.003871,
+          "max_rss_kib": 20772,
+          "output": "error[E0308]: mismatched types\n  --> candidate.rs:15:21\n   |\n15 |         if nibble < y {\n   |            ------   ^ expected `u32`, found `usize`\n   |            |\n   |            expected because this is `u32`\n   |\nhelp: you can convert a `usize` to a `u32` and panic if the converted value doesn't fit\n   |\n15 |         if nibble < y.try_into().unwrap() {\n   |                      ++++++++++++++++++++\n\nerror: aborting due to 1 previous error\n\nFor more information about this error, try `rustc --explain E0308`.\n"
+        }
+      },
+      "passed": false
+    }
+  ]
+}

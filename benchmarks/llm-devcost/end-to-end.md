@@ -940,3 +940,44 @@ python3 benchmarks/llm-devcost/maintenance_runtime.py \
   --checkpoint benchmarks/llm-devcost/results/glm-53-flash-project-maintenance-balanced-first.json \
   --out /tmp/segel-generated-runtime.json
 ```
+## Typed scratch allocation screen
+
+Qwen2.5-Coder 3B generated an eight-nibble histogram with fallible,
+zero-initialized `u16` scratch storage. The Segel compiler was
+`4eb8eb8`. Each configuration had one request per language and seed,
+with two seeds and alternating lane order. Native validation used
+46 independent cases per seed, including empty storage, the exact
+1 MiB boundary and an over-limit request. Rust used its ordinary fallible
+`Vec` interface. This was one task with three authoring configurations.
+
+| Authoring | Language | Validated | Input tokens | Output tokens | Request wall time |
+| --- | --- | ---: | ---: | ---: | ---: |
+| Focused reference | Rust | 0/2 | 416 | 331 | 33.51 s |
+| Focused reference | Segel | 0/2 | 546 | 434 | 40.56 s |
+| Verified example | Rust | 0/2 | 638 | 348 | 32.36 s |
+| Verified example | Segel | 0/2 | 712 | 280 | 25.36 s |
+| Allocation scaffold | Rust | 0/2 | 430 | 136 | 17.95 s |
+| Allocation scaffold | Segel | 0/2 | 424 | 262 | 19.67 s |
+
+Three Segel responses in the full-function lanes attempted Rust-style raw
+allocation. The fourth called `core::alloc` as an expression. Both Segel
+scaffold responses used the correct allocation form but returned complete
+declarations instead of statements. Replaying the declarations directly
+still failed to parse. The Rust reference and scaffold responses compared
+a `u32` nibble with a `usize` length. Both Rust examples compiled and
+failed the all-zero input with one counter. No measured configuration
+validated, so cost per validated task is undefined.
+
+Run the screen with a release compiler built from the pinned revision.
+Omit the presentation option for the focused reference, or pass
+`--example` or `--scaffold` for the other two modes.
+
+```sh
+python3 benchmarks/llm-devcost/typed_scratch.py --segel target/release/segel \
+  --out /tmp/typed-scratch-reference.json
+```
+
+[Runner](typed_scratch.py) · [Reference results](results/qwen3b-typed-scratch-reference.json) ·
+[Example results](results/qwen3b-typed-scratch-example.json) ·
+[Scaffold results](results/qwen3b-typed-scratch-scaffold.json) ·
+[Declaration replay](results/qwen3b-typed-scratch-scaffold-replay.json)

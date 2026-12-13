@@ -1,0 +1,234 @@
+{
+  "model": {
+    "name": "qwen2.5-coder:3b",
+    "model": "qwen2.5-coder:3b",
+    "modified_at": "2026-12-08T22:34:27.132798305-08:00",
+    "size": 1929912626,
+    "digest": "f72c60cabf6237b07f6e632b2c48d533cef25eda2efbd34bed21c5e9c01e6225",
+    "details": {
+      "parent_model": "",
+      "format": "gguf",
+      "family": "qwen2",
+      "families": [
+        "qwen2"
+      ],
+      "parameter_size": "3.1B",
+      "quantization_level": "Q4_K_M"
+    }
+  },
+  "ollama": {
+    "version": "0.24.0"
+  },
+  "rustc": "rustc 1.99.0 (b940084d7 2026-09-28)",
+  "compiler_sha256": "b8e6d3b6a6b5adfe0b6f5bd93b73c69bfe39d6e43db3609d65894d84ab8e5e66",
+  "options": {
+    "temperature": 0.15,
+    "num_predict": 320,
+    "num_thread": 8,
+    "num_gpu": 0
+  },
+  "seeds": [
+    761142,
+    761143
+  ],
+  "timeout": 60,
+  "verified_example": true,
+  "results": [
+    {
+      "lane": "rust",
+      "seed": 761142,
+      "prompt": "Write only the function, with no main and no comments.\nBuild a histogram over the eight nibbles of the u32 x, including leading zeros.\nAllocate exactly y mutable u16 counters initially zero using fallible heap storage.\nFor each nibble strictly below y, increment its counter. Ignore the others.\nReturn the sum of the squares of the counters as i32. Return 0 when y is zero.\nThe storage limit is 1,048,576 bytes. If the allocation exceeds that limit\nor fails, return -1. Process the nibbles in an ordinary loop.\n\nSignature: fn solve(x: u32, y: usize) -> i32\nUse Vec::<u16>::new(), try_reserve_exact(y), and resize(y, 0).\nCheck y <= 524288 before calling the allocator.\n\nVerified example for a different operation:\nfn scratch_example(n: usize) -> i32 {\n    if n > 524288 { return -1; }\n    let mut scratch = Vec::<u16>::new();\n    if scratch.try_reserve_exact(n).is_err() { return -1; }\n    scratch.resize(n, 0);\n    if scratch.is_empty() { return 0; }\n    scratch[n - 1] = 12;\n    scratch[n - 1] as i32\n}",
+      "generation": {
+        "ok": true,
+        "wall_ms": 15631.254046,
+        "error": null,
+        "observed": {
+          "model": "qwen2.5-coder:3b",
+          "created_at": "2026-12-13T17:55:25.534832069Z",
+          "done": true,
+          "done_reason": "stop",
+          "total_duration": 15617710149,
+          "load_duration": 153729002,
+          "prompt_eval_count": 319,
+          "prompt_eval_duration": 3307536821,
+          "eval_count": 174,
+          "eval_duration": 11891222563
+        },
+        "text": "```rust\nfn solve(x: u32, y: usize) -> i32 {\n    if y == 0 {\n        return 0;\n    }\n\n    if y > 524288 {\n        return -1;\n    }\n\n    let mut counters = Vec::<u16>::new();\n    if counters.try_reserve_exact(y).is_err() {\n        return -1;\n    }\n    counters.resize(y, 0);\n\n    for i in 0..y {\n        let nibble = (x >> ((7 - i) * 4)) & 0xF;\n        counters[i] += nibble as u16;\n    }\n\n    let sum_of_squares: i32 = counters.iter().map(|&count| count as i32).sum();\n    sum_of_squares\n}\n```",
+        "thinking_chars": 0
+      },
+      "source": "fn solve(x: u32, y: usize) -> i32 {\n    if y == 0 {\n        return 0;\n    }\n\n    if y > 524288 {\n        return -1;\n    }\n\n    let mut counters = Vec::<u16>::new();\n    if counters.try_reserve_exact(y).is_err() {\n        return -1;\n    }\n    counters.resize(y, 0);\n\n    for i in 0..y {\n        let nibble = (x >> ((7 - i) * 4)) & 0xF;\n        counters[i] += nibble as u16;\n    }\n\n    let sum_of_squares: i32 = counters.iter().map(|&count| count as i32).sum();\n    sum_of_squares\n}\n",
+      "native": {
+        "command": [
+          "/toolchain/rust/bin/rustc",
+          "--edition=2024",
+          "-O",
+          "-C",
+          "overflow-checks=yes",
+          "candidate.rs",
+          "-o",
+          "program"
+        ],
+        "build": {
+          "status": 0,
+          "timed_out": false,
+          "wall_ns": 151715220,
+          "cpu_seconds": 0.002819,
+          "max_rss_kib": 18736,
+          "output": ""
+        },
+        "executable_bytes": 4532944,
+        "validate": {
+          "status": 2,
+          "timed_out": false,
+          "wall_ns": 9317365,
+          "cpu_seconds": 0.0034029999999999998,
+          "max_rss_kib": 18744,
+          "output": ""
+        }
+      },
+      "passed": false
+    },
+    {
+      "lane": "segel",
+      "seed": 761142,
+      "prompt": "Write only the function, with no main and no comments.\nBuild a histogram over the eight nibbles of the u32 x, including leading zeros.\nAllocate exactly y mutable u16 counters initially zero using fallible heap storage.\nFor each nibble strictly below y, increment its counter. Ignore the others.\nReturn the sum of the squares of the counters as i32. Return 0 when y is zero.\nThe storage limit is 1,048,576 bytes. If the allocation exceeds that limit\nor fails, return -1. Process the nibbles in an ordinary loop.\n\nSignature: fn solve(x: u32, y: usize) -> i32\nUse with core::alloc<u16>(y) as counts { ... } else { return -1; }\nThe buffer starts at zero. Its built-in byte limit is 1,048,576.\nUse var for mutable locals and semicolons after assignments and returns.\nFor loops use for i in 0usize..8 { ... }. Shift counts and indexes use usize.\nWrite casts as (expression) as T. Use counts[index] to read or write one element.\n\nVerified example for a different operation:\nfn scratch_example(n: usize) -> i32 {\n    with core::alloc<u16>(n) as scratch {\n        if scratch.len == 0 { return 0; }\n        scratch[n - 1] = 12;\n        return scratch[n - 1] as i32;\n    } else {\n        return -1;\n    }\n}",
+      "generation": {
+        "ok": true,
+        "wall_ms": 17534.020974,
+        "error": null,
+        "observed": {
+          "model": "qwen2.5-coder:3b",
+          "created_at": "2026-12-13T17:55:43.275617729Z",
+          "done": true,
+          "done_reason": "stop",
+          "total_duration": 17519209489,
+          "load_duration": 165295544,
+          "prompt_eval_count": 356,
+          "prompt_eval_duration": 5393333413,
+          "eval_count": 171,
+          "eval_duration": 11725436715
+        },
+        "text": "```rust\nfn solve(x: u32, y: usize) -> i32 {\n    if y == 0 { return 0; }\n\n    let mut counts = match core::alloc::alloc(y * std::mem::size_of::<u16>()) as *mut u16 {\n        Some(ptr) => ptr,\n        None => return -1,\n    };\n\n    for i in 0..8 {\n        if i < y {\n            unsafe { *counts.offset(i as isize) += 1; }\n        }\n    }\n\n    let sum_of_squares: i32 = counts.iter().map(|&count| count as i32).sum();\n    core::alloc::dealloc(counts, y * std::mem::size_of::<u16>());\n\n    sum_of_squares\n}\n```",
+        "thinking_chars": 0
+      },
+      "source": "fn solve(x: u32, y: usize) -> i32 {\n    if y == 0 { return 0; }\n\n    let mut counts = match core::alloc::alloc(y * std::mem::size_of::<u16>()) as *mut u16 {\n        Some(ptr) => ptr,\n        None => return -1,\n    };\n\n    for i in 0..8 {\n        if i < y {\n            unsafe { *counts.offset(i as isize) += 1; }\n        }\n    }\n\n    let sum_of_squares: i32 = counts.iter().map(|&count| count as i32).sum();\n    core::alloc::dealloc(counts, y * std::mem::size_of::<u16>());\n\n    sum_of_squares\n}\n",
+      "native": {
+        "command": [
+          "/toolchain/segel",
+          "build",
+          "candidate.sg",
+          "-o",
+          "program"
+        ],
+        "build": {
+          "status": 1,
+          "timed_out": false,
+          "wall_ns": 11260629,
+          "cpu_seconds": 0.0055119999999999995,
+          "max_rss_kib": 19448,
+          "output": "candidate.sg:4:39: [S0002] expected a call to the intrinsic\n"
+        }
+      },
+      "passed": false
+    },
+    {
+      "lane": "segel",
+      "seed": 761143,
+      "prompt": "Write only the function, with no main and no comments.\nBuild a histogram over the eight nibbles of the u32 x, including leading zeros.\nAllocate exactly y mutable u16 counters initially zero using fallible heap storage.\nFor each nibble strictly below y, increment its counter. Ignore the others.\nReturn the sum of the squares of the counters as i32. Return 0 when y is zero.\nThe storage limit is 1,048,576 bytes. If the allocation exceeds that limit\nor fails, return -1. Process the nibbles in an ordinary loop.\n\nSignature: fn solve(x: u32, y: usize) -> i32\nUse with core::alloc<u16>(y) as counts { ... } else { return -1; }\nThe buffer starts at zero. Its built-in byte limit is 1,048,576.\nUse var for mutable locals and semicolons after assignments and returns.\nFor loops use for i in 0usize..8 { ... }. Shift counts and indexes use usize.\nWrite casts as (expression) as T. Use counts[index] to read or write one element.\n\nVerified example for a different operation:\nfn scratch_example(n: usize) -> i32 {\n    with core::alloc<u16>(n) as scratch {\n        if scratch.len == 0 { return 0; }\n        scratch[n - 1] = 12;\n        return scratch[n - 1] as i32;\n    } else {\n        return -1;\n    }\n}",
+      "generation": {
+        "ok": true,
+        "wall_ms": 7822.060376,
+        "error": null,
+        "observed": {
+          "model": "qwen2.5-coder:3b",
+          "created_at": "2026-12-13T17:55:51.153810943Z",
+          "done": true,
+          "done_reason": "stop",
+          "total_duration": 7808742157,
+          "load_duration": 163128848,
+          "prompt_eval_count": 356,
+          "prompt_eval_duration": 72719085,
+          "eval_count": 109,
+          "eval_duration": 7419360416
+        },
+        "text": "```rust\nfn solve(x: u32, y: usize) -> i32 {\n    if y == 0 { return 0; }\n\n    let mut counts = core::alloc(y * 2).ok_or(-1)?;\n    for i in 0..8 {\n        let index = (x >> (4 * i)) & 0xF;\n        counts[index as usize] += 1;\n    }\n    \n    counts.iter().map(|&count| count as i32).sum()\n}\n```",
+        "thinking_chars": 0
+      },
+      "source": "fn solve(x: u32, y: usize) -> i32 {\n    if y == 0 { return 0; }\n\n    let mut counts = core::alloc(y * 2).ok_or(-1)?;\n    for i in 0..8 {\n        let index = (x >> (4 * i)) & 0xF;\n        counts[index as usize] += 1;\n    }\n    \n    counts.iter().map(|&count| count as i32).sum()\n}\n",
+      "native": {
+        "command": [
+          "/toolchain/segel",
+          "build",
+          "candidate.sg",
+          "-o",
+          "program"
+        ],
+        "build": {
+          "status": 1,
+          "timed_out": false,
+          "wall_ns": 11506017,
+          "cpu_seconds": 0.004155,
+          "max_rss_kib": 20148,
+          "output": "candidate.sg:4:46: [S0002] expected `;`\n"
+        }
+      },
+      "passed": false
+    },
+    {
+      "lane": "rust",
+      "seed": 761143,
+      "prompt": "Write only the function, with no main and no comments.\nBuild a histogram over the eight nibbles of the u32 x, including leading zeros.\nAllocate exactly y mutable u16 counters initially zero using fallible heap storage.\nFor each nibble strictly below y, increment its counter. Ignore the others.\nReturn the sum of the squares of the counters as i32. Return 0 when y is zero.\nThe storage limit is 1,048,576 bytes. If the allocation exceeds that limit\nor fails, return -1. Process the nibbles in an ordinary loop.\n\nSignature: fn solve(x: u32, y: usize) -> i32\nUse Vec::<u16>::new(), try_reserve_exact(y), and resize(y, 0).\nCheck y <= 524288 before calling the allocator.\n\nVerified example for a different operation:\nfn scratch_example(n: usize) -> i32 {\n    if n > 524288 { return -1; }\n    let mut scratch = Vec::<u16>::new();\n    if scratch.try_reserve_exact(n).is_err() { return -1; }\n    scratch.resize(n, 0);\n    if scratch.is_empty() { return 0; }\n    scratch[n - 1] = 12;\n    scratch[n - 1] as i32\n}",
+      "generation": {
+        "ok": true,
+        "wall_ms": 16729.668733,
+        "error": null,
+        "observed": {
+          "model": "qwen2.5-coder:3b",
+          "created_at": "2026-12-13T17:56:08.033283106Z",
+          "done": true,
+          "done_reason": "stop",
+          "total_duration": 16716662164,
+          "load_duration": 163255930,
+          "prompt_eval_count": 319,
+          "prompt_eval_duration": 4326032738,
+          "eval_count": 174,
+          "eval_duration": 11941568226
+        },
+        "text": "```rust\nfn solve(x: u32, y: usize) -> i32 {\n    if y == 0 {\n        return 0;\n    }\n\n    if y > 524288 {\n        return -1;\n    }\n\n    let mut counters = Vec::<u16>::new();\n    if counters.try_reserve_exact(y).is_err() {\n        return -1;\n    }\n    counters.resize(y, 0);\n\n    for i in 0..y {\n        let nibble = (x >> ((7 - i) * 4)) & 0xF;\n        counters[i] += nibble as u16;\n    }\n\n    let sum_of_squares: i32 = counters.iter().map(|&count| count as i32).sum();\n    sum_of_squares\n}\n```",
+        "thinking_chars": 0
+      },
+      "source": "fn solve(x: u32, y: usize) -> i32 {\n    if y == 0 {\n        return 0;\n    }\n\n    if y > 524288 {\n        return -1;\n    }\n\n    let mut counters = Vec::<u16>::new();\n    if counters.try_reserve_exact(y).is_err() {\n        return -1;\n    }\n    counters.resize(y, 0);\n\n    for i in 0..y {\n        let nibble = (x >> ((7 - i) * 4)) & 0xF;\n        counters[i] += nibble as u16;\n    }\n\n    let sum_of_squares: i32 = counters.iter().map(|&count| count as i32).sum();\n    sum_of_squares\n}\n",
+      "native": {
+        "command": [
+          "/toolchain/rust/bin/rustc",
+          "--edition=2024",
+          "-O",
+          "-C",
+          "overflow-checks=yes",
+          "candidate.rs",
+          "-o",
+          "program"
+        ],
+        "build": {
+          "status": 0,
+          "timed_out": false,
+          "wall_ns": 151987824,
+          "cpu_seconds": 0.003194,
+          "max_rss_kib": 20852,
+          "output": ""
+        },
+        "executable_bytes": 4532944,
+        "validate": {
+          "status": 2,
+          "timed_out": false,
+          "wall_ns": 9218616,
+          "cpu_seconds": 0.0038069999999999996,
+          "max_rss_kib": 20856,
+          "output": ""
+        }
+      },
+      "passed": false
+    }
+  ]
+}
