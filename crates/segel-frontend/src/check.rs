@@ -392,17 +392,28 @@ impl<'f, 's> Body<'f, 's> {
             && expected != got
             && (matches!(got, Type::Struct(_)) || matches!(expected, Type::Struct(_)))
         {
-            let name = |ty| match ty {
-                Type::Struct(id) => self.structs[id as usize].name.as_str(),
-                _ => display(ty),
-            };
             return Err(error(
                 "S0102",
                 span,
-                format!("expected {}, found {}", name(expected), name(got)),
+                format!(
+                    "expected {}, found {}",
+                    self.type_name(expected),
+                    self.type_name(got)
+                ),
             ));
         }
         exact(got, expected, span)
+    }
+
+    fn type_name(&self, ty: Type) -> &str {
+        match ty {
+            Type::Struct(id) => &self.structs[id as usize].name,
+            Type::Enum(id) => self
+                .enums
+                .get(id as usize)
+                .map_or(display(ty), |definition| &definition.name),
+            _ => display(ty),
+        }
     }
 
     fn reserve(&mut self, bytes: u32, span: Span) -> Result<()> {
@@ -1724,10 +1735,33 @@ impl<'f, 's> Body<'f, 's> {
                     self.require_io(span)?;
                 }
                 if arguments.len() != signature.parameters.len() {
+                    let mut parameters: Vec<_> = signature
+                        .parameters
+                        .iter()
+                        .take(8)
+                        .map(|parameter| match *parameter {
+                            Parameter::Scalar(ty) => self.type_name(ty).to_owned(),
+                            Parameter::View(view) => format!(
+                                "&{}[{}]",
+                                if view.mutable { "mut " } else { "" },
+                                self.type_name(view.element)
+                            ),
+                            Parameter::Stream(Stream::Stdin) => "&mut host::Reader".into(),
+                            Parameter::Stream(Stream::Stdout) => "&mut host::Writer".into(),
+                        })
+                        .collect();
+                    if signature.parameters.len() > parameters.len() {
+                        parameters.push("…".into());
+                    }
                     return Err(error(
                         "S0105",
                         span,
-                        format!("`{name}` expects {} arguments", signature.parameters.len()),
+                        format!(
+                            "`{name}` expects {} arguments ({}), found {}",
+                            signature.parameters.len(),
+                            parameters.join(", "),
+                            arguments.len()
+                        ),
                     ));
                 }
                 self.reserve_struct(signature.result, span)?;
@@ -1827,7 +1861,10 @@ impl<'f, 's> Body<'f, 's> {
             return Err(error(
                 "S0122",
                 span,
-                "match requires an enum, integer, or boolean scrutinee",
+                format!(
+                    "match requires an enum, integer, or boolean scrutinee, found {}",
+                    self.type_name(ty)
+                ),
             ));
         };
         let definition = &self.enums[id as usize];

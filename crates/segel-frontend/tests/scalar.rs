@@ -39,6 +39,51 @@ fn branch_control_and_forward_signatures() {
 }
 
 #[test]
+fn module_constant_diagnostic_points_to_a_local_binding() {
+    for source in ["const WIDTH: usize = 2;", "pub const WIDTH: usize = 2;"] {
+        let failure = check(source).err().unwrap();
+        assert_eq!(failure.code, "S0004");
+        assert_eq!(
+            failure.message,
+            "module-level constants are unsupported; use a local `let` binding inside a function"
+        );
+        assert_eq!(
+            &source[failure.span.start as usize..failure.span.end as usize],
+            "const"
+        );
+    }
+}
+
+#[test]
+fn repair_diagnostics_show_the_checked_parameters_and_scrutinee_type() {
+    let source = "
+        struct Batch { count: usize, }
+        fn read(bytes: &mut [u8], width: usize) -> Batch = Batch { count: width };
+        fn count(bytes: &mut [u8]) -> usize {
+            let batch = read(bytes);
+            return batch.count;
+        }
+    ";
+    let arity = check(source).err().unwrap();
+    assert_eq!(arity.code, "S0105");
+    assert_eq!(
+        arity.message,
+        "`read` expects 2 arguments (&mut [u8], usize), found 1"
+    );
+
+    let source = source.replace("read(bytes);", "read(bytes, 2);").replace(
+        "return batch.count;",
+        "match batch { _ => { return batch.count; }, }",
+    );
+    let scrutinee = check(&source).err().unwrap();
+    assert_eq!(scrutinee.code, "S0122");
+    assert_eq!(
+        scrutinee.message,
+        "match requires an enum, integer, or boolean scrutinee, found Batch"
+    );
+}
+
+#[test]
 fn traps_identify_surface_operator() {
     let source = "pub fn main() -> i32 { let a: i8 = 127; return (a + 1) as i32; }";
     let start = source.find('+').unwrap() as u32;

@@ -1,0 +1,69 @@
+{
+  "trace_sha256": "7ca6e93f2850d5cd77798072221448b630209291197ef9e851a80acae5b32979",
+  "compiler_sha256": "99c29f265f56fe259cb8307b82d64557427475b7223000852264d9089efe20de",
+  "original_compiler_sha256": "49c10f13b92ab5f278f9bb22126d7153fcc2bc6525635f0c8db0e7a2875d819d",
+  "library_source_sha256": "db3d1104635bbcc3b0b63ca2c33caba018f943f28b7c067000bb0421e202dfb8",
+  "method": "Recheck unchanged recorded Segel edits with the same stream definitions and check-only sandbox.",
+  "results": [
+    {
+      "edit": 1,
+      "code": "S0004",
+      "span": {
+        "end": 88,
+        "start": 83
+      },
+      "before": "this profile supports function declarations in a single module",
+      "after": "module-level constants are unsupported; use a local `let` binding inside a function"
+    },
+    {
+      "edit": 2,
+      "code": "S0004",
+      "span": {
+        "end": 5,
+        "start": 0
+      },
+      "before": "this profile supports function declarations in a single module",
+      "after": "module-level constants are unsupported; use a local `let` binding inside a function"
+    },
+    {
+      "edit": 3,
+      "code": "S0100",
+      "span": {
+        "end": 492,
+        "start": 480
+      },
+      "before": "unknown function `read_records`",
+      "after": "unknown function `read_records`"
+    },
+    {
+      "edit": 4,
+      "code": "S0105",
+      "span": {
+        "end": 575,
+        "start": 563
+      },
+      "before": "`read_records` expects 3 arguments",
+      "after": "`read_records` expects 3 arguments (&mut host::Reader, &mut [u8], usize), found 2"
+    },
+    {
+      "edit": 5,
+      "code": "S0122",
+      "span": {
+        "end": 561,
+        "start": 556
+      },
+      "before": "match requires an enum, integer, or boolean scrutinee",
+      "after": "match requires an enum, integer, or boolean scrutinee, found RecordBatch"
+    },
+    {
+      "edit": 6,
+      "code": "S0102",
+      "span": {
+        "end": 687,
+        "start": 682
+      },
+      "before": "expected i32, found usize",
+      "after": "expected i32, found usize"
+    }
+  ]
+}

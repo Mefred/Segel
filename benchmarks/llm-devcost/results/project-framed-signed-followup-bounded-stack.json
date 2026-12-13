@@ -1,0 +1,18 @@
+{
+  "trace_sha256": "7ca6e93f2850d5cd77798072221448b630209291197ef9e851a80acae5b32979",
+  "compiler_sha256": "49c10f13b92ab5f278f9bb22126d7153fcc2bc6525635f0c8db0e7a2875d819d",
+  "results": [
+    {
+      "lane": "segel-mcp",
+      "task": "signed_center",
+      "original_solved": false,
+      "solved": false
+    },
+    {
+      "lane": "rust-tools",
+      "task": "signed_center",
+      "original_solved": false,
+      "solved": false
+    }
+  ]
+}

@@ -387,6 +387,25 @@ algorithm, and passed all native checks.
 [Bounded-stack replay](results/project-focused-signed-followup-bounded-stack.json) ·
 [Manual framing repair](results/project-explicit-truncation-replay.json)
 
+In a fresh matched follow-up with the explicit framing interface, every
+Segel submission used `record_boundary` and handled `.Truncated`. The
+session ended in 152.84 s after six compiler rejections. The rejected
+edits included module-level constants, an omitted width argument,
+and matching directly on the batch struct. Rust timed out at 160 s
+after two submissions. Neither session produced an executable accepted
+for independent verification. The Segel request reported 2,570
+reasoning tokens. Rust reported 587 reasoning tokens in partial usage
+events before the timeout.
+[Framed follow-up](results/glm-53-flash-application-framed-signed-followup.json) ·
+[Independent replay](results/project-framed-signed-followup-bounded-stack.json)
+
+The compiler now suggests a local `let` for module-level constants, shows
+checked parameter types on arity errors, and names the actual scrutinee
+type when a match is invalid. Rechecking the same six submissions
+preserved all six rejections, error codes, and source spans, while
+making four of the messages more specific.
+[Diagnostic replay](results/project-framed-diagnostic-replay.json)
+
 ### Local small-model maintenance and record generation
 
 Qwen2.5-Coder 3B repeated the existing byte-splice maintenance task with

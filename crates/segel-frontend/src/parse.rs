@@ -729,6 +729,11 @@ impl<'s> Parser<'_, 's> {
     fn function(&mut self) -> Result<Function<'s>> {
         let declaration_start = self.current().span.start;
         let public = self.take("pub");
+        if self.at("const") {
+            return Err(self.unsupported(
+                "module-level constants are unsupported; use a local `let` binding inside a function",
+            ));
+        }
         if !self.at("fn") {
             return Err(
                 self.unsupported("this profile supports function declarations in a single module")
