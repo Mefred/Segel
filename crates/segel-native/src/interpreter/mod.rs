@@ -891,7 +891,9 @@ impl Interpreter {
                                 Ok(None)
                             } else {
                                 let bytes = count * stride;
-                                if bytes > (limits.memory_bytes - used) as u64
+                                if !heap.fits_budget(bytes, self.module.heap_budget) {
+                                    Ok(None)
+                                } else if bytes > (limits.memory_bytes - used) as u64
                                     || bytes > u64::from(u32::MAX)
                                 {
                                     Err(ExecResult::MemoryLimitExceeded)

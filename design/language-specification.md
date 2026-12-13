@@ -114,6 +114,14 @@ while evaluating the count takes its original control path. Interpreter
 fuel, memory and call-depth exhaustion terminate validation independently
 of program-level allocation recovery.
 
+Core format 20 adds an optional `heap_budget` for the sum of live
+allocation bytes across all functions. The existing per-buffer limit
+still applies. A request that exceeds the remaining budget fails before
+acquiring storage. Early release and normal scope exit return the
+charged bytes. Zero-length allocations consume no budget. The budget
+counts logical storage bytes, including element padding. OS page rounding
+and interpreter validation ceilings are separate.
+
 `free(buffer)` releases the original buffer early. The checker rejects a
 release through a borrowed view and any access or release on a path where
 the buffer may already have been released. Normal completion, return,

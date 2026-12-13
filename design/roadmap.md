@@ -24,6 +24,7 @@ The next general-purpose storage gate is transferable typed ownership. It
 requires explicit move and cleanup verification for returned values, aggregate
 fields, and active variant payloads. Scoped allocation supports integers,
 booleans, and copyable structs with an optional failure handler.
+Projects can cap total live heap bytes across calls using `heap_budget`.
 General generics, growable collections, owned and borrowed UTF-8 text, and
 floating point follow as independently tested slices. Returned views require
 an explicit checked lifetime relationship to their source. The graphics engine

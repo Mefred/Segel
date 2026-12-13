@@ -58,6 +58,10 @@ __segel_trap:
 __segel_alloc:
     testq %rdi, %rdi
     jz .Lempty_allocation
+#ifdef SEGEL_HEAP_BUDGET
+    cmpq .Lheap_remaining(%rip), %rdi
+    ja .Lallocation_failed
+#endif
     movq %rdi, %rsi
     xorl %edi, %edi
     movl $3, %edx
@@ -68,6 +72,9 @@ __segel_alloc:
     syscall
     cmpq $-4095, %rax
     jae .Lallocation_failed
+#ifdef SEGEL_HEAP_BUDGET
+    subq %rsi, .Lheap_remaining(%rip)
+#endif
     ret
 .Lempty_allocation:
     movl $1, %eax
@@ -87,9 +94,20 @@ __segel_release:
     jz .Lreleased
     movl $11, %eax
     syscall
+#ifdef SEGEL_HEAP_BUDGET
+    addq %rsi, .Lheap_remaining(%rip)
+#endif
 .Lreleased:
     ret
 .size __segel_release, .-__segel_release
+
+#ifdef SEGEL_HEAP_BUDGET
+.pushsection .data
+.balign 8
+.Lheap_remaining:
+    .quad SEGEL_HEAP_BUDGET
+.popsection
+#endif
 
 /* LLVM may lower verified fixed-frame copies and fills to these SysV calls. */
 #ifndef SEGEL_APPLICATION

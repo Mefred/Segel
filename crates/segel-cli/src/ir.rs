@@ -79,6 +79,9 @@ pub fn emit(arguments: &[OsString]) -> Result<(), u8> {
         if !ir.wide_enums.is_empty() {
             output["wide_enums"] = json!(ir.wide_enums);
         }
+        if let Some(heap_budget) = ir.heap_budget {
+            output["heap_budget"] = json!(heap_budget);
+        }
         if selected.is_some() {
             let (target, function) = functions[0];
             let callees: BTreeSet<_> = function

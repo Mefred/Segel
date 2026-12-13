@@ -61,6 +61,7 @@ pub(crate) fn evaluate_constant(
         structs: Vec::new(),
         wide_enums: Default::default(),
         heap_limit: None,
+        heap_budget: None,
         functions: vec![Function {
             name: String::new(),
             span_offset: None,
@@ -344,6 +345,7 @@ pub(crate) fn check(
             structs,
             wide_enums,
             heap_limit: None,
+            heap_budget: None,
             functions,
         },
         entry,

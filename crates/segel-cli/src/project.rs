@@ -23,6 +23,8 @@ struct Manifest {
     streams: Vec<Stream>,
     #[serde(default)]
     capabilities: Capabilities,
+    #[serde(default)]
+    heap_budget: Option<u64>,
 }
 
 #[derive(Deserialize)]
@@ -38,6 +40,7 @@ pub(crate) struct Project {
     sources: Vec<Source>,
     streams: Vec<Stream>,
     capabilities: Capabilities,
+    heap_budget: Option<u64>,
 }
 
 #[derive(Clone)]
@@ -59,6 +62,9 @@ impl Project {
             .map(|source| json!({"name": source.module, "source": &*source.text}))
             .collect();
         let mut snapshot = json!({"root": self.root, "streams": self.streams, "modules": modules});
+        if let Some(heap_budget) = self.heap_budget {
+            snapshot["heap_budget"] = json!(heap_budget);
+        }
         if !self.capabilities.is_empty() {
             snapshot["capabilities"] = json!(self.capabilities);
         }
@@ -121,6 +127,7 @@ impl Project {
             sources,
             streams: manifest.streams,
             capabilities: manifest.capabilities,
+            heap_budget: manifest.heap_budget,
         })
     }
 
@@ -139,6 +146,7 @@ impl Project {
             &self.streams,
             &self.capabilities,
         )
+        .map(|module| module.with_heap_budget(self.heap_budget))
     }
 
     pub(crate) fn location(&self, span: Span) -> (&Path, &str, Span) {

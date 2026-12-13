@@ -2669,6 +2669,76 @@ fn native_allocator_failure_is_recoverable_under_memory_pressure() {
 }
 
 #[test]
+fn project_heap_budget_recovers_and_reclaims_storage_across_calls() {
+    let source = r#"
+        enum Fault { Stop }
+        fn stop() -> Result<(), Fault> = .Err(.Stop);
+        fn reserve(count: usize) -> i32 {
+            with core::alloc<u64>(count) as bytes {
+                assert(bytes.len == count);
+                return 1;
+            } else {
+                return 0;
+            }
+        }
+        fn interrupted() -> Result<(), Fault> {
+            with core::alloc<u64>(4) as words {
+                words[0] = 7;
+                stop()?;
+                return .Ok(());
+            }
+        }
+        pub fn main() -> i32 {
+            with core::alloc<u64>(4) as outer {
+                assert(reserve(5) == 0);
+                assert(reserve(4) == 1);
+                assert(reserve(4) == 1);
+                assert(reserve(0) == 1);
+                assert(interrupted() == .Err(.Stop));
+                assert(reserve(4) == 1);
+                free(outer);
+                assert(reserve(8) == 1);
+            }
+            return 42;
+        }
+    "#;
+    let checked = segel_frontend::check(source)
+        .unwrap()
+        .with_heap_budget(Some(64));
+    let expected = evaluate(
+        checked.program(),
+        checked.entry().unwrap(),
+        &[],
+        Limits::default(),
+    );
+    assert_eq!(expected, Ok(Value::Int(segel_core::Type::I32, 42)));
+    let mut modes = shared_profiles();
+    modes.push(BuildOptions::default());
+    compare_lowered(source, &checked, expected, modes);
+
+    let source = "pub fn main() -> i32 { with core::alloc<u16>(1) as b { return b[0] as i32; } }";
+    let checked = segel_frontend::check(source)
+        .unwrap()
+        .with_heap_budget(Some(1));
+    let expected = evaluate(
+        checked.program(),
+        checked.entry().unwrap(),
+        &[],
+        Limits::default(),
+    );
+    assert!(matches!(
+        expected,
+        Err(Failure::Trap {
+            kind: segel_core::Trap::IoError(segel_core::IoError::Other),
+            ..
+        })
+    ));
+    let mut modes = shared_profiles();
+    modes.push(BuildOptions::default());
+    compare_lowered(source, &checked, expected, modes);
+}
+
+#[test]
 fn owned_buffer_errors_have_the_allocation_or_access_site() {
     for source in [
         "pub fn main() -> i32 { with core::alloc(18446744073709551615) as b { return b[0] as i32; } }",

@@ -405,6 +405,8 @@ pub struct Module {
     pub capabilities: Capabilities,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub heap_limit: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub heap_budget: Option<u64>,
 }
 
 impl Module {

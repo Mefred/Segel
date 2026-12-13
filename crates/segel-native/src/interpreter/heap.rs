@@ -11,6 +11,7 @@ const HEAP_ADDRESS: u64 = 1 << 63;
 pub(super) struct Heap {
     regions: BTreeMap<u32, Vec<u8>>,
     next: u32,
+    used: u64,
 }
 
 impl Heap {
@@ -30,6 +31,7 @@ impl Heap {
         let region = self.next;
         self.next += 1;
         self.regions.insert(region, bytes);
+        self.used += size as u64;
         Ok(Some(HEAP_ADDRESS | (u64::from(region) << 32)))
     }
 
@@ -38,9 +40,16 @@ impl Heap {
             return 0;
         }
         debug_assert!(Self::contains_address(address) && address as u32 == 0);
-        self.regions
+        let released = self
+            .regions
             .remove(&Self::region(address))
-            .map_or(0, |bytes| bytes.len())
+            .map_or(0, |bytes| bytes.len());
+        self.used -= released as u64;
+        released
+    }
+
+    pub fn fits_budget(&self, bytes: u64, budget: Option<u64>) -> bool {
+        budget.is_none_or(|budget| bytes <= budget - self.used)
     }
 
     fn region(address: u64) -> u32 {

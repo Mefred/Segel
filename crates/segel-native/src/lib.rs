@@ -451,6 +451,9 @@ fn link_executable(
     } else {
         link.args(["-no-pie", "-DSEGEL_APPLICATION"]);
     }
+    if let Some(heap_budget) = checked.program().heap_budget {
+        link.arg(format!("-DSEGEL_HEAP_BUDGET={heap_budget}"));
+    }
     link.args(["-Wl,--build-id=none", "-o"]).arg(&executable);
     for object_path in &object_paths {
         link.arg(object_path);

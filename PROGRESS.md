@@ -1,5 +1,16 @@
 # Segel implementation log
 
+## Project heap budgets
+
+The optional `.sgproject` `heap_budget` limits simultaneous live
+allocation bytes across calls. Allocation failure takes the existing
+fallback or trap path. Differential tests exercise exact limits,
+zero-sized requests, early release, and release during propagation.
+Project sessions preserve the budget across body edits. In 30
+[paired headless trials](benchmarks/application/heap-budget-headless.json)
+against `4615361`, the scalar and hosted stdio controls emitted
+byte-identical executables with the budget omitted.
+
 ## Lossless integer comparisons
 
 Integer comparisons can widen the narrower operand when its entire range

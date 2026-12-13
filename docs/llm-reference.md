@@ -351,6 +351,9 @@ limit is 1 MiB, including padding. Reborrow with `&*buffer` or
 `&mut *buffer`. Normal scope exits and `free(buffer)` release it.
 Add `else { ... }` after the allocation body to handle a size-limit or
 allocator failure. The buffer name is only in scope in the success body.
+A `.sgproject` can set `"heap_budget": 65536` to cap total live
+allocation bytes across calls. Scope exits and `free` return bytes to
+the budget.
 [Typed scratch example](../examples/typed-scratch.sg).
 
 

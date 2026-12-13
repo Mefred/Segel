@@ -111,6 +111,11 @@ impl Module {
         &self.program.wide_enums
     }
 
+    pub fn with_heap_budget(mut self, budget: Option<u64>) -> Self {
+        self.program.heap_budget = budget;
+        self
+    }
+
     /// Resolve a checked module constant, including a module's visible imports.
     pub fn constant(&self, qualified_name: &str) -> Option<segel_core::Value> {
         let (module, name) = qualified_name

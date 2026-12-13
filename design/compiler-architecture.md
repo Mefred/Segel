@@ -69,6 +69,10 @@ one scope exit can cover paths with and without an early `free`.
 Recoverable allocations branch immediately on their checked success result.
 The ownership verifier admits the allocation and its derived views only
 along the successful edge.
+An optional project heap budget limits simultaneous live bytes across
+calls. The model and interpreter update it on allocation and release.
+The native linker supplies an initial budget to the shared startup
+assembly only for projects that set a budget.
 
 Affine locals use a consuming IR instruction. The verifier propagates
 moved slots and values through normal control-flow edges and checks

@@ -601,6 +601,97 @@ fn ir_batch_accepts_and_reports_mutated_slices_of_copyable_variants() {
 }
 
 #[test]
+fn manifest_heap_budget_is_shared_by_ir_tests_and_native_builds() {
+    use serde_json::{Value, json};
+    use std::{io::Write, process::Stdio};
+
+    let directory = tempfile::tempdir().unwrap();
+    let manifest = directory.path().join("app.sgproject");
+    std::fs::write(
+        &manifest,
+        r#"{"format":1,"root":"app","heap_budget":0,"modules":[{"name":"app","path":"app.sg"}]}"#,
+    )
+    .unwrap();
+    std::fs::write(
+        directory.path().join("app.sg"),
+        r#"
+        pub fn main() -> i32 {
+            with core::alloc<u32>(0) as empty { assert(empty.len == 0); }
+            with core::alloc<u64>(1) as words { return words[0] as i32; } else { return 9; }
+        }
+    "#,
+    )
+    .unwrap();
+    let mut child = Command::new(env!("CARGO_BIN_EXE_segel"))
+        .arg("test-ir")
+        .arg(&manifest)
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .spawn()
+        .unwrap();
+    write!(child.stdin.take().unwrap(), "{}", json!({
+        "function":"app::main", "cases":[{"expect":{"status":"return","value":{"type":"i32","value":9}}}]
+    })).unwrap();
+    let result = child.wait_with_output().unwrap();
+    assert!(
+        result.status.success(),
+        "{}",
+        String::from_utf8_lossy(&result.stdout)
+    );
+    let reply: Value = serde_json::from_slice(&result.stdout).unwrap();
+    assert_eq!(reply["cases"][0]["matched"], true, "{reply}");
+
+    let mut session = Command::new(env!("CARGO_BIN_EXE_segel"))
+        .arg("session")
+        .arg(&manifest)
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .spawn()
+        .unwrap();
+    let mut input = session.stdin.take().unwrap();
+    let test = |version, value| {
+        json!({
+            "protocol":1, "version":version, "op":"test_ir", "function":"app::main", "optimized":true,
+            "cases":[{"expect":{"status":"return","value":{"type":"i32","value":value}}}]
+        })
+    };
+    for request in [
+        test(1, 9),
+        json!({"protocol":1,"version":1,"op":"replace_body","function":"app::main",
+               "form":"statements","body":"with core::alloc<u64>(1) as words { return words[0] as i32; } else { return 10; }"}),
+        test(2, 10),
+    ] {
+        writeln!(input, "{request}").unwrap();
+    }
+    drop(input);
+    let output = session.wait_with_output().unwrap();
+    assert!(output.status.success(), "{output:?}");
+    let replies: Vec<Value> = String::from_utf8(output.stdout)
+        .unwrap()
+        .lines()
+        .map(|line| serde_json::from_str(line).unwrap())
+        .collect();
+    assert_eq!(replies[0]["cases"][0]["matched"], true, "{replies:?}");
+    assert_eq!(replies[1]["rechecked_functions"], 1, "{replies:?}");
+    assert_eq!(replies[2]["cases"][0]["matched"], true, "{replies:?}");
+
+    let executable = directory.path().join("check-quota");
+    let build = Command::new(env!("CARGO_BIN_EXE_segel"))
+        .arg("build")
+        .arg(manifest)
+        .arg("-o")
+        .arg(&executable)
+        .output()
+        .unwrap();
+    assert!(
+        build.status.success(),
+        "{}",
+        String::from_utf8_lossy(&build.stderr)
+    );
+    assert_eq!(Command::new(executable).status().unwrap().code(), Some(9));
+}
+
+#[test]
 fn incremental_project_body_edits_reuse_imported_signatures_and_interpreters() {
     use serde_json::{Value, json};
     use std::{fs, io::Write, process::Stdio};

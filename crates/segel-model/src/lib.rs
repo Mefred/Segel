@@ -1,10 +1,6 @@
 //! Tree-walking reference evaluator for versioned, checked scalar core fixtures.
 
-use std::{
-    cell::RefCell,
-    collections::{HashMap, HashSet},
-    rc::Rc,
-};
+use std::{cell::RefCell, collections::HashMap, rc::Rc};
 
 use segel_core::{
     Argument, ArrayBase, ArrayType, Binary, Borrow, ByteOrder, Expr, ExprKind, FORMAT_VERSION,
@@ -107,6 +103,7 @@ fn evaluate_with(
         fuel: limits.fuel,
         depth: limits.call_depth.min(128),
         nesting: 0,
+        heap_used: 0,
         host,
     };
     evaluator.call(entry, arguments)
@@ -118,6 +115,7 @@ struct Evaluator<'p, 'h> {
     fuel: u64,
     depth: u32,
     nesting: u16,
+    heap_used: u64,
 }
 
 enum Flow {
@@ -160,7 +158,7 @@ struct Frame<'p> {
     arrays: Vec<Option<Memory>>,
     views: Vec<View>,
     split_views: HashMap<usize, View>,
-    allocated: HashSet<usize>,
+    allocated: HashMap<usize, u64>,
     array_types: &'p [ArrayType],
     streams: [bool; 2],
     io: bool,
@@ -222,6 +220,11 @@ impl Evaluator<'_, '_> {
         if count > self.program.heap_limit() / layout.size as usize {
             return Ok(false);
         }
+        let bytes = (count * layout.size as usize) as u64;
+        let budget = self.program.heap_budget.unwrap_or(u64::MAX);
+        if bytes > budget - self.heap_used {
+            return Ok(false);
+        }
         if frame.views.get(view).is_some() || frame.split_views.contains_key(&view) {
             return Err(Failure::InvalidCore("allocation reuses a live view slot").into());
         }
@@ -230,7 +233,8 @@ impl Evaluator<'_, '_> {
             return Ok(false);
         }
         elements.resize(count, zero_value(self.program, element));
-        frame.allocated.insert(view);
+        self.heap_used += bytes;
+        frame.allocated.insert(view, bytes);
         frame.split_views.insert(
             view,
             View {
@@ -243,6 +247,15 @@ impl Evaluator<'_, '_> {
             },
         );
         Ok(true)
+    }
+
+    fn release_allocation(&mut self, frame: &mut Frame<'_>, view: usize) -> bool {
+        let Some(bytes) = frame.allocated.remove(&view) else {
+            return false;
+        };
+        self.heap_used -= bytes;
+        frame.split_views.remove(&view);
+        true
     }
 
     fn call(&mut self, id: usize, args: &[RuntimeArg]) -> Result<Value, Failure> {
@@ -262,7 +275,7 @@ impl Evaluator<'_, '_> {
             array_types: &fun.arrays,
             views: Vec::new(),
             split_views: HashMap::new(),
-            allocated: HashSet::new(),
+            allocated: HashMap::new(),
             streams: [false; 2],
             io: fun.io,
             span_offset: fun.span_offset.unwrap_or_default(),
@@ -315,6 +328,8 @@ impl Evaluator<'_, '_> {
             .ok_or(Failure::CallDepthExceeded)?;
         let result = self.block(&fun.body, &mut frame);
         let result = self.finish_call(fun, result, &mut frame);
+        // Legacy unscoped allocations end with their function frame.
+        self.heap_used -= frame.allocated.values().sum::<u64>();
         self.depth += 1;
         result
     }
@@ -402,8 +417,7 @@ impl Evaluator<'_, '_> {
                     let count = index_value(self.expr(size, frame)?)?;
                     let flow = if self.allocate(frame, count, *element, *view)? {
                         let flow = self.block(body, frame);
-                        frame.allocated.remove(view);
-                        frame.split_views.remove(view);
+                        self.release_allocation(frame, *view);
                         flow
                     } else if let Some(on_failure) = on_failure {
                         self.block(on_failure, frame)
@@ -422,10 +436,9 @@ impl Evaluator<'_, '_> {
                     }
                 }
                 StmtKind::Free { view } => {
-                    if !frame.allocated.remove(view) {
+                    if !self.release_allocation(frame, *view) {
                         return Err(Failure::InvalidCore("no allocated memory at view slot").into());
                     }
-                    frame.split_views.remove(view);
                 }
                 StmtKind::Set { slot, value } => {
                     let ty = *frame

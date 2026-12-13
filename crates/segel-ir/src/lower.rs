@@ -41,6 +41,7 @@ pub fn lower_module(checked: &segel_frontend::Module) -> Result<Module> {
         streams: checked.streams().to_vec(),
         capabilities: checked.capabilities().clone(),
         heap_limit: program.heap_limit,
+        heap_budget: program.heap_budget,
         structs: program.structs.iter().cloned().map(Some).collect(),
         enums: program.enums.iter().cloned().map(Some).collect(),
         wide_enums: checked.wide_enums().clone(),

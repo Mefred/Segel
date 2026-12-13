@@ -13,7 +13,7 @@ pub use application::{
     Timing, Window, physical_key,
 };
 
-pub const FORMAT_VERSION: u32 = 19;
+pub const FORMAT_VERSION: u32 = 20;
 
 fn byte_element() -> Type {
     Type::U8
@@ -695,6 +695,8 @@ pub struct Program {
     pub wide_enums: BTreeMap<u32, Layout>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub heap_limit: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub heap_budget: Option<u64>,
     pub functions: Vec<Function>,
 }
 
