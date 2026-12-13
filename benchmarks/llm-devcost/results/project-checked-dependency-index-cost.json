@@ -1,0 +1,115 @@
+{
+  "functions": 20000,
+  "source_sha256": "3e3b07ef007eaaa44cf9ee8c783222806c095a094b9bcf6b17766582b3861268",
+  "affinity": [
+    0
+  ],
+  "platform": "Linux-7.2.11-arch1-1-x86_64-with-glibc2.44",
+  "seed": 58192,
+  "compilers": {
+    "before": "9c22330229662fbffce6f3d9c7e00fc4f2a3142805a191dff41ad859ab86b0e3",
+    "after": "31b5156fda26ff51de7ebbbf560f7eb9ec063c67b1c7e76e9ec6772c329715e8"
+  },
+  "rounds": [
+    {
+      "after": {
+        "wall_ns": 64193281,
+        "max_rss_kib": 56048
+      },
+      "before": {
+        "wall_ns": 59974821,
+        "max_rss_kib": 55404
+      }
+    },
+    {
+      "after": {
+        "wall_ns": 62173419,
+        "max_rss_kib": 56048
+      },
+      "before": {
+        "wall_ns": 64793961,
+        "max_rss_kib": 55532
+      }
+    },
+    {
+      "before": {
+        "wall_ns": 64194504,
+        "max_rss_kib": 56948
+      },
+      "after": {
+        "wall_ns": 66060131,
+        "max_rss_kib": 56048
+      }
+    },
+    {
+      "before": {
+        "wall_ns": 63131129,
+        "max_rss_kib": 55404
+      },
+      "after": {
+        "wall_ns": 64655227,
+        "max_rss_kib": 56048
+      }
+    },
+    {
+      "after": {
+        "wall_ns": 71179392,
+        "max_rss_kib": 56048
+      },
+      "before": {
+        "wall_ns": 66851225,
+        "max_rss_kib": 55372
+      }
+    },
+    {
+      "before": {
+        "wall_ns": 64904832,
+        "max_rss_kib": 55376
+      },
+      "after": {
+        "wall_ns": 66835114,
+        "max_rss_kib": 56048
+      }
+    },
+    {
+      "before": {
+        "wall_ns": 66268605,
+        "max_rss_kib": 55660
+      },
+      "after": {
+        "wall_ns": 87904114,
+        "max_rss_kib": 57516
+      }
+    },
+    {
+      "after": {
+        "wall_ns": 72280573,
+        "max_rss_kib": 56040
+      },
+      "before": {
+        "wall_ns": 71392419,
+        "max_rss_kib": 55404
+      }
+    }
+  ],
+  "warmups": {
+    "before": {
+      "wall_ns": 98319131,
+      "max_rss_kib": 55404
+    },
+    "after": {
+      "wall_ns": 103219524,
+      "max_rss_kib": 55984
+    }
+  },
+  "median": {
+    "before": {
+      "wall_ns": 64849396.5,
+      "max_rss_kib": 55404.0
+    },
+    "after": {
+      "wall_ns": 66447622.5,
+      "max_rss_kib": 56048.0
+    }
+  }
+}

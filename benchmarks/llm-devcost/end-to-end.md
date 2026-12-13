@@ -62,18 +62,18 @@ hosted alias and run, with only one repetition per task so far.
 
 ### Resumed controlled checkpoint
 
-The frozen comparison has 17 of 20 balanced blocks. These totals include all
-68 matched trials. The extra timeouts and validation attempts are charged to
-their original lanes.
+The frozen comparison completed all 20 balanced blocks. These totals include
+all 80 matched trials, including timeouts and other unsuccessful attempts.
+[Complete frozen comparison](results/glm-53-flash-project-maintenance-20-blocks.json) ·
 [17-block checkpoint](results/glm-53-flash-project-maintenance-17-blocks.json) ·
 [15-block checkpoint](results/glm-53-flash-project-maintenance-15-blocks.json)
 
 | Workflow | Validated | Total elapsed | Elapsed per validated task |
 | --- | ---: | ---: | ---: |
-| Rust source | 14 / 17 | 730.49 s | 52.18 s |
-| Rust bodies | 12 / 17 | 743.98 s | 62.00 s |
-| Segel source | 13 / 17 | 901.92 s | 69.38 s |
-| Segel statements and persistent IR | 11 / 17 | 986.20 s | 89.65 s |
+| Rust source | 17 / 20 | 802.53 s | 47.21 s |
+| Rust bodies | 15 / 20 | 824.46 s | 54.96 s |
+| Segel source | 15 / 20 | 1,039.26 s | 69.28 s |
+| Segel statements and persistent IR | 13 / 20 | 1,175.68 s | 90.44 s |
 
 The added network-bias block exposed a specific repair failure.
 Structured Rust used signed `i32::saturating_sub(500)` to implement
@@ -338,6 +338,8 @@ agents retrieved the starting files and timed out at the 160-second
 deadline without submitting an edit. This block provides no validated
 follow-up and no complete reasoning counts.
 [Tagged-counter trace](results/glm-53-flash-application-tagged-followup-low.json)
+The retry timed out in both lanes as well.
+[Tagged-counter retry](results/glm-53-flash-application-tagged-followup-repeat.json)
 
 ### Hosted record-library comparison
 
@@ -363,6 +365,27 @@ generated implementations on this task.
 [Hosted trace](results/glm-53-flash-application-seven-bit-record-library-low.json) ·
 [Bounded-stack verification](results/project-seven-bit-record-library-bounded-stack.json) ·
 [Native measurements](results/project-seven-bit-record-library-native.json)
+
+The focused batching profile removed the competing unbatched guidance
+and supplied the same output-prefix abstraction to both languages.
+Both adopted the helper in their seven-bit drafts. Segel timed out after
+three compiler-rejected edits. Rust passed visible validation but
+returned success for the incomplete record in a native holdout.
+[Focused generation trace](results/glm-53-flash-application-focused-records-low.json) ·
+[Independent replay](results/project-focused-records-bounded-stack.json)
+
+A signed-center maintenance block started from the two previously
+validated seven-bit applications. Both generated batched executables
+processed all 65,536 records under a 512 KiB stack limit. Rust passed
+all holdouts in two edits. Segel passed ordinary and empty inputs after
+four edits and returned success on the truncated stream. Both models
+used the batch helpers. The record library now exposes a distinct
+`.Truncated` outcome alongside clean EOF. A manual repair to that exact
+Segel submission used the new outcome, preserved the rest of its
+algorithm, and passed all native checks.
+[Signed-center maintenance trace](results/glm-53-flash-application-focused-signed-followup.json) ·
+[Bounded-stack replay](results/project-focused-signed-followup-bounded-stack.json) ·
+[Manual framing repair](results/project-explicit-truncation-replay.json)
 
 ### Local small-model maintenance and record generation
 
@@ -518,6 +541,50 @@ removed one failure category while leaving the implementation problems
 observable.
 [Constrained envelope comparison](results/qwen-3b-multi-module-seven-bit-schema.json)
 
+### Checked field widths, scalar dispatch, and repair witnesses
+
+A requested field type can now be narrower than the input word when
+the literal field width proves representability. In the four-bit
+`u16`-to-`u8` extraction probe, the checked spelling used 61 bytes
+and seven IR instructions. The explicit checked-cast spelling used 67
+bytes and ten instructions. These counts also held after ordinary
+shared IR optimization.
+[Field width probe](results/project-bit-field-width-proof.json)
+
+The fresh 256-token polynomial trial moved both Segel attempts from
+type errors to incorrect results. Losslessly widening the byte before
+its left shift recovered legal execution. It did not repair the
+algorithm. On a different matched task, checked scalar matching recovered
+Qwen's opcode dispatcher unchanged. A fresh matched repetition validated
+both current Segel and Rust on the first attempt. Pre-match Segel failed
+both attempts. Current Segel used 250 evaluated input tokens and 80
+output tokens. Rust used 160 and 86. The independent expanded-length
+screen validated in neither language.
+[Bit-composition screen](results/qwen-3b-bit-composition-screen.json) ·
+[Scalar-match replay](results/project-scalar-match-replay.json) ·
+[Fresh scalar-match screen](results/qwen-3b-scalar-match-screen.json)
+
+Source-first sessions can return direct callee signatures from the
+checked revision and bounded scalar returns from a failed invocation.
+On a 20,000-function cold-check probe with one direct call per function
+after the first, median elapsed time changed from 64.85 to 66.45 ms.
+Median peak RSS changed from 55,404 to 56,048 KiB over eight paired runs
+on CPU 0. This compares compiler revisions containing all the semantic
+changes, with other inference activity on the host.
+[Cold-check probe](results/project-checked-dependency-index-cost.json)
+
+For seven-bit groups and tagged counter, four Qwen lanes compared
+visible output-only feedback with an additional observed helper return.
+Rust got the equivalent value from a sandboxed native probe. Every
+lane had the same visible reference cases and made one repair request
+per task. None passed. The added helper value increased evaluated
+input by 38 tokens per language across the two tasks. Both tagged
+Segel candidates also used binary literals. The compiler now accepts
+that spelling. Both exact replays reached the oracle and still failed
+on the wire semantics.
+[Matched witness screen](results/qwen-3b-visible-dependency-witness.json) ·
+[Binary literal replay](results/project-binary-literal-model-replay.json)
+
 ### Hosted authoring and maintenance
 
 In the first recorded autonomous maintenance block, both lanes timed out
@@ -645,6 +712,10 @@ python3 benchmarks/llm-devcost/project_local.py \
 Add `--constrain-envelope` and choose a fresh output path to apply the
 same two-string JSON schema to each lane.
 
+Repeat the bounded repair comparison with
+`python3 benchmarks/llm-devcost/project_checkpoint.py --segel target/release/segel --out /tmp/segel-witness.json`.
+It uses locally installed Qwen 3B with one request for each task and lane.
+
 Use the authorized NVIDIA configuration in the
 [OpenCode setup guide](opencode.md#reproduction). Run one model
 experiment at a time. The runners checkpoint completed trials and
@@ -755,6 +826,9 @@ Run a separate hosted comparison with equivalent fixed-record helpers
 available in both languages. Its prompt asks both agents to process
 batches in caller-owned buffers. Use the same runner with `--replay`
 to verify the resulting executables under the sustained stack limit.
+Use `--focused-records` to describe the batch reader and prefix writer
+directly. Use `--framed-records` to expose the explicit truncated-record
+outcome in either language.
 
 ```sh
 python3 benchmarks/llm-devcost/project_hosted_records.py \

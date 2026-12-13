@@ -1,0 +1,102 @@
+{
+  "trace_sha256": "eb9e7b865accd5509357e2d026c76c0ac6dd1d005e3b5625f08907cd3f20d0a3",
+  "compiler_sha256": "31b5156fda26ff51de7ebbbf560f7eb9ec063c67b1c7e76e9ec6772c329715e8",
+  "results": [
+    {
+      "lane": "segel-mcp",
+      "task": "signed_center",
+      "original_solved": false,
+      "build": {
+        "status": 0,
+        "timed_out": false,
+        "wall_ns": 31078206,
+        "cpu_seconds": 0.002678,
+        "max_rss_kib": 30708,
+        "output": ""
+      },
+      "holdouts": [
+        {
+          "passed": true,
+          "status": 0,
+          "actual": "30050000ed720000a05400002b500000d82300009c3f0000357e0000f813000079310000e5630000912800004a6c00001c6c000009150000095000002d750000ab600000db270000d660000008610000ad2e00001b1600000e540000040b0000d75f00008e070000aa1b00001d2f0000bf580000093f0000196b0000ee3100001a5a000034740000716f00000575000030510000cf270000db770000e1200000fc42000048020000d7190000be110000b649000035220000547c000092350000",
+          "expected": "30050000ed720000a05400002b500000d82300009c3f0000357e0000f813000079310000e5630000912800004a6c00001c6c000009150000095000002d750000ab600000db270000d660000008610000ad2e00001b1600000e540000040b0000d75f00008e070000aa1b00001d2f0000bf580000093f0000196b0000ee3100001a5a000034740000716f00000575000030510000cf270000db770000e1200000fc42000048020000d7190000be110000b649000035220000547c000092350000",
+          "wall_ns": 5251142
+        },
+        {
+          "passed": true,
+          "status": 0,
+          "actual": "",
+          "expected": "",
+          "wall_ns": 4534644
+        },
+        {
+          "passed": false,
+          "status": 0,
+          "actual": "30050000ed720000",
+          "expected": "30050000ed720000",
+          "wall_ns": 4864066
+        }
+      ],
+      "executable_sha256": "84cdc6faac14a1e406fb6215066f61cb316de39184e3b1826940aac5e87bb10a",
+      "executable_bytes": 9472,
+      "bounded_stack": {
+        "stack_kib": 512,
+        "records": 65536,
+        "expected_bytes": 262144,
+        "passed": true,
+        "status": 0,
+        "actual_bytes": 262144,
+        "wall_ns": 6028491
+      },
+      "solved": false
+    },
+    {
+      "lane": "rust-tools",
+      "task": "signed_center",
+      "original_solved": true,
+      "build": {
+        "status": 0,
+        "timed_out": false,
+        "wall_ns": 105918817,
+        "cpu_seconds": 0.002562,
+        "max_rss_kib": 32864,
+        "output": "warning: unused import: `Read`\n --> app.rs:1:15\n  |\n1 | use std::io::{Read, Write};\n  |               ^^^^\n  |\n  = note: `#[warn(unused_imports)]` (part of `#[warn(unused)]`) on by default\n\nwarning: function `read_up_to` is never used\n --> stream.rs:2:8\n  |\n2 | pub fn read_up_to(input: &mut impl Read, bytes: &mut [u8]) -> io::Result<usize> {\n  |        ^^^^^^^^^^\n  |\n  = note: `#[warn(dead_code)]` (part of `#[warn(unused)]`) on by default\n\nwarning: field `0` is never read\n  --> stream.rs:15:42\n   |\n15 | pub enum RecordStop { Filled, Eof, Error(io::Error) }\n   |                                    ----- ^^^^^^^^^\n   |                                    |\n   |                                    field in this variant\n   |\nhelp: consider changing the field to be of unit type to suppress this warning while preserving the field numbering, or remove the field\n   |\n15 - pub enum RecordStop { Filled, Eof, Error(io::Error) }\n15 + pub enum RecordStop { Filled, Eof, Error(()) }\n   |\n\nwarning: function `write_records` is never used\n  --> stream.rs:41:8\n   |\n41 | pub fn write_records(output: &mut impl io::Write, bytes: &[u8], width: usize, records: usize)\n   |        ^^^^^^^^^^^^^\n\nwarning: 4 warnings emitted\n\n"
+      },
+      "holdouts": [
+        {
+          "passed": true,
+          "status": 0,
+          "actual": "30050000ed720000a05400002b500000d82300009c3f0000357e0000f813000079310000e5630000912800004a6c00001c6c000009150000095000002d750000ab600000db270000d660000008610000ad2e00001b1600000e540000040b0000d75f00008e070000aa1b00001d2f0000bf580000093f0000196b0000ee3100001a5a000034740000716f00000575000030510000cf270000db770000e1200000fc42000048020000d7190000be110000b649000035220000547c000092350000",
+          "expected": "30050000ed720000a05400002b500000d82300009c3f0000357e0000f813000079310000e5630000912800004a6c00001c6c000009150000095000002d750000ab600000db270000d660000008610000ad2e00001b1600000e540000040b0000d75f00008e070000aa1b00001d2f0000bf580000093f0000196b0000ee3100001a5a000034740000716f00000575000030510000cf270000db770000e1200000fc42000048020000d7190000be110000b649000035220000547c000092350000",
+          "wall_ns": 5194244
+        },
+        {
+          "passed": true,
+          "status": 0,
+          "actual": "",
+          "expected": "",
+          "wall_ns": 4836630
+        },
+        {
+          "passed": true,
+          "status": 1,
+          "actual": "30050000ed720000",
+          "expected": "30050000ed720000",
+          "wall_ns": 9022450
+        }
+      ],
+      "executable_sha256": "2b93f2c06210b990c636e32a2491bd5e4f1acf3f950adc7cd88eca886f8250da",
+      "executable_bytes": 4540376,
+      "bounded_stack": {
+        "stack_kib": 512,
+        "records": 65536,
+        "expected_bytes": 262144,
+        "passed": true,
+        "status": 0,
+        "actual_bytes": 262144,
+        "wall_ns": 6180274
+      },
+      "solved": true
+    }
+  ]
+}

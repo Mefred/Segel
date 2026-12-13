@@ -1,0 +1,3524 @@
+{
+  "metadata": {
+    "model": {
+      "name": "qwen2.5-coder:3b",
+      "model": "qwen2.5-coder:3b",
+      "modified_at": "2026-12-08T22:34:27.132798305-08:00",
+      "size": 1929912626,
+      "digest": "f72c60cabf6237b07f6e632b2c48d533cef25eda2efbd34bed21c5e9c01e6225",
+      "details": {
+        "parent_model": "",
+        "format": "gguf",
+        "family": "qwen2",
+        "families": [
+          "qwen2"
+        ],
+        "parameter_size": "3.1B",
+        "quantization_level": "Q4_K_M"
+      }
+    },
+    "server": {
+      "version": "0.24.0"
+    },
+    "options": {
+      "temperature": 0.15,
+      "seed": 58192,
+      "num_predict": 384,
+      "num_thread": 8,
+      "num_gpu": 0
+    },
+    "compiler_sha256": "3ced35f006e5e5ca4041752aa87dd2c743d31eead4ba50870f4511c05126524d",
+    "schema": {
+      "type": "object",
+      "properties": {
+        "wire": {
+          "type": "string"
+        },
+        "app": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "wire",
+        "app"
+      ],
+      "additionalProperties": false
+    },
+    "visible_cases": 16,
+    "timeout": 60
+  },
+  "results": [
+    {
+      "task": "seven_bit_groups",
+      "lane": "rust-source",
+      "checkpoint": true,
+      "prompt": "Maintain a binary decoder for a new record format. Both inputs are bytes in 0..255. Change word in wire and decode in app. Keep both signatures and call word from decode. New format: Decode an unsigned base-128 word, first byte least significant. Both bytes must be below 128. Return -1 from both functions for an invalid input. Otherwise return the decoded word from word and twice the word plus one from decode.\nRust edition 2024; overflow checks are enabled.\nReturn both complete updated module files as JSON strings. Keys wire and app only.\nwire:\npub fn word(first: i32, second: i32) -> i32 {\nreturn first | (second << 8);\n}\n\napp:\nuse crate::wire::word;\npub fn decode(first: i32, second: i32) -> i32 {\nreturn word(first, second);\n}\n\nVisible rows [first, second, word, decode]: [[0,0,0,1],[1,2,257,515],[255,0,-1,-1],[0,255,-1,-1],[127,128,-1,-1],[128,127,-1,-1],[160,0,-1,-1],[191,255,-1,-1],[18,153,-1,-1],[153,153,-1,-1],[127,255,-1,-1],[255,255,-1,-1],[202,96,-1,-1],[186,142,-1,-1],[136,118,-1,-1],[168,87,-1,-1]]\nOn this revision decode(1, 2) returned 513, expected 515. Its helper word(1, 2) returned 513, expected 257.",
+      "generation": {
+        "ok": true,
+        "wall_ms": 23889.882944,
+        "error": null,
+        "observed": {
+          "model": "qwen2.5-coder:3b",
+          "created_at": "2026-12-13T00:05:59.287683353Z",
+          "done": true,
+          "done_reason": "stop",
+          "total_duration": 23883470784,
+          "load_duration": 1100536358,
+          "prompt_eval_count": 457,
+          "prompt_eval_duration": 9503408124,
+          "eval_count": 154,
+          "eval_duration": 9866289817
+        },
+        "text": "{\n\"wire\": \"pub fn word(first: i32, second: i32) -> i32 {\\n    if first < 0 || first >= 128 || second < 0 || second >= 128 {\\n        return -1;\\n    }\\n    return first | (second << 8);\\n}\",\n\"app\": \"use crate::wire::word;\\npub fn decode(first: i32, second: i32) -> i32 {\\n    if first < 0 || first >= 128 || second < 0 || second >= 128 {\\n        return -1;\\n    }\\n    return word(first, second);\\n}\"\n}",
+        "thinking_chars": 0
+      },
+      "cases": [
+        [
+          0,
+          0,
+          0,
+          1
+        ],
+        [
+          1,
+          2,
+          257,
+          515
+        ],
+        [
+          255,
+          0,
+          -1,
+          -1
+        ],
+        [
+          0,
+          255,
+          -1,
+          -1
+        ],
+        [
+          127,
+          128,
+          -1,
+          -1
+        ],
+        [
+          128,
+          127,
+          -1,
+          -1
+        ],
+        [
+          160,
+          0,
+          -1,
+          -1
+        ],
+        [
+          191,
+          255,
+          -1,
+          -1
+        ],
+        [
+          18,
+          153,
+          -1,
+          -1
+        ],
+        [
+          153,
+          153,
+          -1,
+          -1
+        ],
+        [
+          127,
+          255,
+          -1,
+          -1
+        ],
+        [
+          255,
+          255,
+          -1,
+          -1
+        ],
+        [
+          202,
+          96,
+          -1,
+          -1
+        ],
+        [
+          186,
+          142,
+          -1,
+          -1
+        ],
+        [
+          136,
+          118,
+          -1,
+          -1
+        ],
+        [
+          168,
+          87,
+          -1,
+          -1
+        ],
+        [
+          172,
+          99,
+          -1,
+          -1
+        ],
+        [
+          8,
+          36,
+          4616,
+          9233
+        ],
+        [
+          4,
+          91,
+          11652,
+          23305
+        ],
+        [
+          161,
+          216,
+          -1,
+          -1
+        ],
+        [
+          49,
+          55,
+          7089,
+          14179
+        ],
+        [
+          201,
+          167,
+          -1,
+          -1
+        ],
+        [
+          184,
+          209,
+          -1,
+          -1
+        ],
+        [
+          83,
+          2,
+          339,
+          679
+        ],
+        [
+          23,
+          105,
+          13463,
+          26927
+        ],
+        [
+          189,
+          2,
+          -1,
+          -1
+        ],
+        [
+          113,
+          130,
+          -1,
+          -1
+        ],
+        [
+          214,
+          126,
+          -1,
+          -1
+        ],
+        [
+          175,
+          225,
+          -1,
+          -1
+        ],
+        [
+          4,
+          71,
+          9092,
+          18185
+        ],
+        [
+          213,
+          44,
+          -1,
+          -1
+        ],
+        [
+          175,
+          150,
+          -1,
+          -1
+        ],
+        [
+          83,
+          84,
+          10835,
+          21671
+        ],
+        [
+          106,
+          206,
+          -1,
+          -1
+        ],
+        [
+          178,
+          122,
+          -1,
+          -1
+        ],
+        [
+          118,
+          81,
+          10486,
+          20973
+        ],
+        [
+          247,
+          37,
+          -1,
+          -1
+        ],
+        [
+          173,
+          157,
+          -1,
+          -1
+        ],
+        [
+          4,
+          19,
+          2436,
+          4873
+        ],
+        [
+          45,
+          175,
+          -1,
+          -1
+        ],
+        [
+          181,
+          120,
+          -1,
+          -1
+        ],
+        [
+          152,
+          84,
+          -1,
+          -1
+        ],
+        [
+          66,
+          43,
+          5570,
+          11141
+        ],
+        [
+          180,
+          23,
+          -1,
+          -1
+        ],
+        [
+          69,
+          65,
+          8389,
+          16779
+        ],
+        [
+          97,
+          115,
+          14817,
+          29635
+        ],
+        [
+          181,
+          179,
+          -1,
+          -1
+        ],
+        [
+          82,
+          132,
+          -1,
+          -1
+        ],
+        [
+          3,
+          61,
+          7811,
+          15623
+        ],
+        [
+          173,
+          10,
+          -1,
+          -1
+        ],
+        [
+          7,
+          18,
+          2311,
+          4623
+        ],
+        [
+          66,
+          99,
+          12738,
+          25477
+        ],
+        [
+          169,
+          144,
+          -1,
+          -1
+        ],
+        [
+          152,
+          34,
+          -1,
+          -1
+        ],
+        [
+          121,
+          60,
+          7801,
+          15603
+        ],
+        [
+          181,
+          200,
+          -1,
+          -1
+        ],
+        [
+          113,
+          128,
+          -1,
+          -1
+        ],
+        [
+          13,
+          253,
+          -1,
+          -1
+        ],
+        [
+          176,
+          238,
+          -1,
+          -1
+        ],
+        [
+          134,
+          151,
+          -1,
+          -1
+        ],
+        [
+          136,
+          224,
+          -1,
+          -1
+        ],
+        [
+          179,
+          181,
+          -1,
+          -1
+        ],
+        [
+          37,
+          2,
+          293,
+          587
+        ],
+        [
+          137,
+          112,
+          -1,
+          -1
+        ]
+      ],
+      "observed": [
+        513,
+        513
+      ],
+      "solved": false,
+      "development": {
+        "build": {
+          "status": 0,
+          "timed_out": false,
+          "wall_ns": 53626357,
+          "cpu_seconds": 0.001944,
+          "max_rss_kib": 22728,
+          "output": ""
+        },
+        "validate": {
+          "status": 2,
+          "timed_out": false,
+          "wall_ns": 6101421,
+          "cpu_seconds": 0.0025659999999999997,
+          "max_rss_kib": 22736,
+          "output": ""
+        }
+      },
+      "diagnostic": "decode(0, 0) must return 1.",
+      "wall_ms": 24083.95022
+    },
+    {
+      "task": "seven_bit_groups",
+      "lane": "segel-source",
+      "checkpoint": true,
+      "prompt": "Maintain a binary decoder for a new record format. Both inputs are bytes in 0..255. Change word in wire and decode in app. Keep both signatures and call word from decode. New format: Decode an unsigned base-128 word, first byte least significant. Both bytes must be below 128. Return -1 from both functions for an invalid input. Otherwise return the decoded word from word and twice the word plus one from decode.\nSegel uses var for mutable bindings, explicit return and semicolons. Conditionals use parentheses. Integers have no methods. Call the imported helper as word(first, second).\nReturn both complete updated module files as JSON strings. Keys wire and app only.\nwire:\npub fn word(first: i32, second: i32) -> i32 {\nreturn first | (second << 8);\n}\n\napp:\nuse wire::word;\npub fn decode(first: i32, second: i32) -> i32 {\nreturn word(first, second);\n}\n\nVisible rows [first, second, word, decode]: [[0,0,0,1],[1,2,257,515],[255,0,-1,-1],[0,255,-1,-1],[127,128,-1,-1],[128,127,-1,-1],[160,0,-1,-1],[191,255,-1,-1],[18,153,-1,-1],[153,153,-1,-1],[127,255,-1,-1],[255,255,-1,-1],[202,96,-1,-1],[186,142,-1,-1],[136,118,-1,-1],[168,87,-1,-1]]\nOn this revision decode(1, 2) returned 513, expected 515. Its helper word(1, 2) returned 513, expected 257.",
+      "generation": {
+        "ok": true,
+        "wall_ms": 16164.097776,
+        "error": null,
+        "observed": {
+          "model": "qwen2.5-coder:3b",
+          "created_at": "2026-12-13T00:06:15.514508785Z",
+          "done": true,
+          "done_reason": "stop",
+          "total_duration": 16156259145,
+          "load_duration": 100626298,
+          "prompt_eval_count": 477,
+          "prompt_eval_duration": 8845809560,
+          "eval_count": 80,
+          "eval_duration": 5372446939
+        },
+        "text": "{\n\"wire\": \"pub fn word(first: i32, second: i32) -> i32 {\\n    return first | (second << 8);\\n}\",\n\"app\": \"use wire::word;\\npub fn decode(first: i32, second: i32) -> i32 {\\n    return word(first, second);\\n}\"\n}",
+        "thinking_chars": 0
+      },
+      "cases": [
+        [
+          0,
+          0,
+          0,
+          1
+        ],
+        [
+          1,
+          2,
+          257,
+          515
+        ],
+        [
+          255,
+          0,
+          -1,
+          -1
+        ],
+        [
+          0,
+          255,
+          -1,
+          -1
+        ],
+        [
+          127,
+          128,
+          -1,
+          -1
+        ],
+        [
+          128,
+          127,
+          -1,
+          -1
+        ],
+        [
+          160,
+          0,
+          -1,
+          -1
+        ],
+        [
+          191,
+          255,
+          -1,
+          -1
+        ],
+        [
+          18,
+          153,
+          -1,
+          -1
+        ],
+        [
+          153,
+          153,
+          -1,
+          -1
+        ],
+        [
+          127,
+          255,
+          -1,
+          -1
+        ],
+        [
+          255,
+          255,
+          -1,
+          -1
+        ],
+        [
+          202,
+          96,
+          -1,
+          -1
+        ],
+        [
+          186,
+          142,
+          -1,
+          -1
+        ],
+        [
+          136,
+          118,
+          -1,
+          -1
+        ],
+        [
+          168,
+          87,
+          -1,
+          -1
+        ],
+        [
+          172,
+          99,
+          -1,
+          -1
+        ],
+        [
+          8,
+          36,
+          4616,
+          9233
+        ],
+        [
+          4,
+          91,
+          11652,
+          23305
+        ],
+        [
+          161,
+          216,
+          -1,
+          -1
+        ],
+        [
+          49,
+          55,
+          7089,
+          14179
+        ],
+        [
+          201,
+          167,
+          -1,
+          -1
+        ],
+        [
+          184,
+          209,
+          -1,
+          -1
+        ],
+        [
+          83,
+          2,
+          339,
+          679
+        ],
+        [
+          23,
+          105,
+          13463,
+          26927
+        ],
+        [
+          189,
+          2,
+          -1,
+          -1
+        ],
+        [
+          113,
+          130,
+          -1,
+          -1
+        ],
+        [
+          214,
+          126,
+          -1,
+          -1
+        ],
+        [
+          175,
+          225,
+          -1,
+          -1
+        ],
+        [
+          4,
+          71,
+          9092,
+          18185
+        ],
+        [
+          213,
+          44,
+          -1,
+          -1
+        ],
+        [
+          175,
+          150,
+          -1,
+          -1
+        ],
+        [
+          83,
+          84,
+          10835,
+          21671
+        ],
+        [
+          106,
+          206,
+          -1,
+          -1
+        ],
+        [
+          178,
+          122,
+          -1,
+          -1
+        ],
+        [
+          118,
+          81,
+          10486,
+          20973
+        ],
+        [
+          247,
+          37,
+          -1,
+          -1
+        ],
+        [
+          173,
+          157,
+          -1,
+          -1
+        ],
+        [
+          4,
+          19,
+          2436,
+          4873
+        ],
+        [
+          45,
+          175,
+          -1,
+          -1
+        ],
+        [
+          181,
+          120,
+          -1,
+          -1
+        ],
+        [
+          152,
+          84,
+          -1,
+          -1
+        ],
+        [
+          66,
+          43,
+          5570,
+          11141
+        ],
+        [
+          180,
+          23,
+          -1,
+          -1
+        ],
+        [
+          69,
+          65,
+          8389,
+          16779
+        ],
+        [
+          97,
+          115,
+          14817,
+          29635
+        ],
+        [
+          181,
+          179,
+          -1,
+          -1
+        ],
+        [
+          82,
+          132,
+          -1,
+          -1
+        ],
+        [
+          3,
+          61,
+          7811,
+          15623
+        ],
+        [
+          173,
+          10,
+          -1,
+          -1
+        ],
+        [
+          7,
+          18,
+          2311,
+          4623
+        ],
+        [
+          66,
+          99,
+          12738,
+          25477
+        ],
+        [
+          169,
+          144,
+          -1,
+          -1
+        ],
+        [
+          152,
+          34,
+          -1,
+          -1
+        ],
+        [
+          121,
+          60,
+          7801,
+          15603
+        ],
+        [
+          181,
+          200,
+          -1,
+          -1
+        ],
+        [
+          113,
+          128,
+          -1,
+          -1
+        ],
+        [
+          13,
+          253,
+          -1,
+          -1
+        ],
+        [
+          176,
+          238,
+          -1,
+          -1
+        ],
+        [
+          134,
+          151,
+          -1,
+          -1
+        ],
+        [
+          136,
+          224,
+          -1,
+          -1
+        ],
+        [
+          179,
+          181,
+          -1,
+          -1
+        ],
+        [
+          37,
+          2,
+          293,
+          587
+        ],
+        [
+          137,
+          112,
+          -1,
+          -1
+        ]
+      ],
+      "observed": [
+        513,
+        513
+      ],
+      "solved": false,
+      "development": {
+        "build": {
+          "status": 0,
+          "timed_out": false,
+          "wall_ns": 22796499,
+          "cpu_seconds": 0.002742,
+          "max_rss_kib": 23420,
+          "output": ""
+        },
+        "validate": {
+          "status": 2,
+          "timed_out": false,
+          "wall_ns": 6386808,
+          "cpu_seconds": 0.002832,
+          "max_rss_kib": 23428,
+          "output": ""
+        }
+      },
+      "diagnostic": "decode(0, 0) must return 1.",
+      "wall_ms": 16196.289165
+    },
+    {
+      "task": "seven_bit_groups",
+      "lane": "segel-source",
+      "checkpoint": false,
+      "prompt": "Maintain a binary decoder for a new record format. Both inputs are bytes in 0..255. Change word in wire and decode in app. Keep both signatures and call word from decode. New format: Decode an unsigned base-128 word, first byte least significant. Both bytes must be below 128. Return -1 from both functions for an invalid input. Otherwise return the decoded word from word and twice the word plus one from decode.\nSegel uses var for mutable bindings, explicit return and semicolons. Conditionals use parentheses. Integers have no methods. Call the imported helper as word(first, second).\nReturn both complete updated module files as JSON strings. Keys wire and app only.\nwire:\npub fn word(first: i32, second: i32) -> i32 {\nreturn first | (second << 8);\n}\n\napp:\nuse wire::word;\npub fn decode(first: i32, second: i32) -> i32 {\nreturn word(first, second);\n}\n\nVisible rows [first, second, word, decode]: [[0,0,0,1],[1,2,257,515],[255,0,-1,-1],[0,255,-1,-1],[127,128,-1,-1],[128,127,-1,-1],[160,0,-1,-1],[191,255,-1,-1],[18,153,-1,-1],[153,153,-1,-1],[127,255,-1,-1],[255,255,-1,-1],[202,96,-1,-1],[186,142,-1,-1],[136,118,-1,-1],[168,87,-1,-1]]\nOn this revision decode(1, 2) returned 513, expected 515.",
+      "generation": {
+        "ok": true,
+        "wall_ms": 9780.576832,
+        "error": null,
+        "observed": {
+          "model": "qwen2.5-coder:3b",
+          "created_at": "2026-12-13T00:06:25.327841233Z",
+          "done": true,
+          "done_reason": "stop",
+          "total_duration": 9773132705,
+          "load_duration": 102071220,
+          "prompt_eval_count": 456,
+          "prompt_eval_duration": 136532603,
+          "eval_count": 104,
+          "eval_duration": 7297491251
+        },
+        "text": "{\n    \"wire\": \"pub fn word(first: i32, second: i32) -> i32 {\\nreturn first | (second << 8);\\n}\",\n    \"app\": \"use wire::word;\\npub fn decode(first: i32, second: i32) -> i32 {\\nif first >= 128 || second >= 128 {\\n    return -1;\\n}\\nreturn word(first, second);\\n}\"\n}",
+        "thinking_chars": 0
+      },
+      "cases": [
+        [
+          0,
+          0,
+          0,
+          1
+        ],
+        [
+          1,
+          2,
+          257,
+          515
+        ],
+        [
+          255,
+          0,
+          -1,
+          -1
+        ],
+        [
+          0,
+          255,
+          -1,
+          -1
+        ],
+        [
+          127,
+          128,
+          -1,
+          -1
+        ],
+        [
+          128,
+          127,
+          -1,
+          -1
+        ],
+        [
+          160,
+          0,
+          -1,
+          -1
+        ],
+        [
+          191,
+          255,
+          -1,
+          -1
+        ],
+        [
+          18,
+          153,
+          -1,
+          -1
+        ],
+        [
+          153,
+          153,
+          -1,
+          -1
+        ],
+        [
+          127,
+          255,
+          -1,
+          -1
+        ],
+        [
+          255,
+          255,
+          -1,
+          -1
+        ],
+        [
+          202,
+          96,
+          -1,
+          -1
+        ],
+        [
+          186,
+          142,
+          -1,
+          -1
+        ],
+        [
+          136,
+          118,
+          -1,
+          -1
+        ],
+        [
+          168,
+          87,
+          -1,
+          -1
+        ],
+        [
+          172,
+          99,
+          -1,
+          -1
+        ],
+        [
+          8,
+          36,
+          4616,
+          9233
+        ],
+        [
+          4,
+          91,
+          11652,
+          23305
+        ],
+        [
+          161,
+          216,
+          -1,
+          -1
+        ],
+        [
+          49,
+          55,
+          7089,
+          14179
+        ],
+        [
+          201,
+          167,
+          -1,
+          -1
+        ],
+        [
+          184,
+          209,
+          -1,
+          -1
+        ],
+        [
+          83,
+          2,
+          339,
+          679
+        ],
+        [
+          23,
+          105,
+          13463,
+          26927
+        ],
+        [
+          189,
+          2,
+          -1,
+          -1
+        ],
+        [
+          113,
+          130,
+          -1,
+          -1
+        ],
+        [
+          214,
+          126,
+          -1,
+          -1
+        ],
+        [
+          175,
+          225,
+          -1,
+          -1
+        ],
+        [
+          4,
+          71,
+          9092,
+          18185
+        ],
+        [
+          213,
+          44,
+          -1,
+          -1
+        ],
+        [
+          175,
+          150,
+          -1,
+          -1
+        ],
+        [
+          83,
+          84,
+          10835,
+          21671
+        ],
+        [
+          106,
+          206,
+          -1,
+          -1
+        ],
+        [
+          178,
+          122,
+          -1,
+          -1
+        ],
+        [
+          118,
+          81,
+          10486,
+          20973
+        ],
+        [
+          247,
+          37,
+          -1,
+          -1
+        ],
+        [
+          173,
+          157,
+          -1,
+          -1
+        ],
+        [
+          4,
+          19,
+          2436,
+          4873
+        ],
+        [
+          45,
+          175,
+          -1,
+          -1
+        ],
+        [
+          181,
+          120,
+          -1,
+          -1
+        ],
+        [
+          152,
+          84,
+          -1,
+          -1
+        ],
+        [
+          66,
+          43,
+          5570,
+          11141
+        ],
+        [
+          180,
+          23,
+          -1,
+          -1
+        ],
+        [
+          69,
+          65,
+          8389,
+          16779
+        ],
+        [
+          97,
+          115,
+          14817,
+          29635
+        ],
+        [
+          181,
+          179,
+          -1,
+          -1
+        ],
+        [
+          82,
+          132,
+          -1,
+          -1
+        ],
+        [
+          3,
+          61,
+          7811,
+          15623
+        ],
+        [
+          173,
+          10,
+          -1,
+          -1
+        ],
+        [
+          7,
+          18,
+          2311,
+          4623
+        ],
+        [
+          66,
+          99,
+          12738,
+          25477
+        ],
+        [
+          169,
+          144,
+          -1,
+          -1
+        ],
+        [
+          152,
+          34,
+          -1,
+          -1
+        ],
+        [
+          121,
+          60,
+          7801,
+          15603
+        ],
+        [
+          181,
+          200,
+          -1,
+          -1
+        ],
+        [
+          113,
+          128,
+          -1,
+          -1
+        ],
+        [
+          13,
+          253,
+          -1,
+          -1
+        ],
+        [
+          176,
+          238,
+          -1,
+          -1
+        ],
+        [
+          134,
+          151,
+          -1,
+          -1
+        ],
+        [
+          136,
+          224,
+          -1,
+          -1
+        ],
+        [
+          179,
+          181,
+          -1,
+          -1
+        ],
+        [
+          37,
+          2,
+          293,
+          587
+        ],
+        [
+          137,
+          112,
+          -1,
+          -1
+        ]
+      ],
+      "observed": [
+        513,
+        513
+      ],
+      "solved": false,
+      "development": {
+        "build": {
+          "status": 0,
+          "timed_out": false,
+          "wall_ns": 20880598,
+          "cpu_seconds": 0.002819,
+          "max_rss_kib": 24124,
+          "output": ""
+        },
+        "validate": {
+          "status": 2,
+          "timed_out": false,
+          "wall_ns": 6185040,
+          "cpu_seconds": 0.002632,
+          "max_rss_kib": 24128,
+          "output": ""
+        }
+      },
+      "diagnostic": "decode(0, 0) must return 1.",
+      "wall_ms": 9810.386102
+    },
+    {
+      "task": "seven_bit_groups",
+      "lane": "rust-source",
+      "checkpoint": false,
+      "prompt": "Maintain a binary decoder for a new record format. Both inputs are bytes in 0..255. Change word in wire and decode in app. Keep both signatures and call word from decode. New format: Decode an unsigned base-128 word, first byte least significant. Both bytes must be below 128. Return -1 from both functions for an invalid input. Otherwise return the decoded word from word and twice the word plus one from decode.\nRust edition 2024; overflow checks are enabled.\nReturn both complete updated module files as JSON strings. Keys wire and app only.\nwire:\npub fn word(first: i32, second: i32) -> i32 {\nreturn first | (second << 8);\n}\n\napp:\nuse crate::wire::word;\npub fn decode(first: i32, second: i32) -> i32 {\nreturn word(first, second);\n}\n\nVisible rows [first, second, word, decode]: [[0,0,0,1],[1,2,257,515],[255,0,-1,-1],[0,255,-1,-1],[127,128,-1,-1],[128,127,-1,-1],[160,0,-1,-1],[191,255,-1,-1],[18,153,-1,-1],[153,153,-1,-1],[127,255,-1,-1],[255,255,-1,-1],[202,96,-1,-1],[186,142,-1,-1],[136,118,-1,-1],[168,87,-1,-1]]\nOn this revision decode(1, 2) returned 513, expected 515.",
+      "generation": {
+        "ok": true,
+        "wall_ms": 21212.194966,
+        "error": null,
+        "observed": {
+          "model": "qwen2.5-coder:3b",
+          "created_at": "2026-12-13T00:06:46.696044675Z",
+          "done": true,
+          "done_reason": "stop",
+          "total_duration": 21205411674,
+          "load_duration": 90295801,
+          "prompt_eval_count": 436,
+          "prompt_eval_duration": 8079945563,
+          "eval_count": 154,
+          "eval_duration": 9748927885
+        },
+        "text": "{\n\"wire\": \"pub fn word(first: i32, second: i32) -> i32 {\\n    if first < 0 || first >= 128 || second < 0 || second >= 128 {\\n        return -1;\\n    }\\n    return first | (second << 8);\\n}\",\n\"app\": \"use crate::wire::word;\\npub fn decode(first: i32, second: i32) -> i32 {\\n    if first < 0 || first >= 128 || second < 0 || second >= 128 {\\n        return -1;\\n    }\\n    return word(first, second);\\n}\"\n}",
+        "thinking_chars": 0
+      },
+      "cases": [
+        [
+          0,
+          0,
+          0,
+          1
+        ],
+        [
+          1,
+          2,
+          257,
+          515
+        ],
+        [
+          255,
+          0,
+          -1,
+          -1
+        ],
+        [
+          0,
+          255,
+          -1,
+          -1
+        ],
+        [
+          127,
+          128,
+          -1,
+          -1
+        ],
+        [
+          128,
+          127,
+          -1,
+          -1
+        ],
+        [
+          160,
+          0,
+          -1,
+          -1
+        ],
+        [
+          191,
+          255,
+          -1,
+          -1
+        ],
+        [
+          18,
+          153,
+          -1,
+          -1
+        ],
+        [
+          153,
+          153,
+          -1,
+          -1
+        ],
+        [
+          127,
+          255,
+          -1,
+          -1
+        ],
+        [
+          255,
+          255,
+          -1,
+          -1
+        ],
+        [
+          202,
+          96,
+          -1,
+          -1
+        ],
+        [
+          186,
+          142,
+          -1,
+          -1
+        ],
+        [
+          136,
+          118,
+          -1,
+          -1
+        ],
+        [
+          168,
+          87,
+          -1,
+          -1
+        ],
+        [
+          172,
+          99,
+          -1,
+          -1
+        ],
+        [
+          8,
+          36,
+          4616,
+          9233
+        ],
+        [
+          4,
+          91,
+          11652,
+          23305
+        ],
+        [
+          161,
+          216,
+          -1,
+          -1
+        ],
+        [
+          49,
+          55,
+          7089,
+          14179
+        ],
+        [
+          201,
+          167,
+          -1,
+          -1
+        ],
+        [
+          184,
+          209,
+          -1,
+          -1
+        ],
+        [
+          83,
+          2,
+          339,
+          679
+        ],
+        [
+          23,
+          105,
+          13463,
+          26927
+        ],
+        [
+          189,
+          2,
+          -1,
+          -1
+        ],
+        [
+          113,
+          130,
+          -1,
+          -1
+        ],
+        [
+          214,
+          126,
+          -1,
+          -1
+        ],
+        [
+          175,
+          225,
+          -1,
+          -1
+        ],
+        [
+          4,
+          71,
+          9092,
+          18185
+        ],
+        [
+          213,
+          44,
+          -1,
+          -1
+        ],
+        [
+          175,
+          150,
+          -1,
+          -1
+        ],
+        [
+          83,
+          84,
+          10835,
+          21671
+        ],
+        [
+          106,
+          206,
+          -1,
+          -1
+        ],
+        [
+          178,
+          122,
+          -1,
+          -1
+        ],
+        [
+          118,
+          81,
+          10486,
+          20973
+        ],
+        [
+          247,
+          37,
+          -1,
+          -1
+        ],
+        [
+          173,
+          157,
+          -1,
+          -1
+        ],
+        [
+          4,
+          19,
+          2436,
+          4873
+        ],
+        [
+          45,
+          175,
+          -1,
+          -1
+        ],
+        [
+          181,
+          120,
+          -1,
+          -1
+        ],
+        [
+          152,
+          84,
+          -1,
+          -1
+        ],
+        [
+          66,
+          43,
+          5570,
+          11141
+        ],
+        [
+          180,
+          23,
+          -1,
+          -1
+        ],
+        [
+          69,
+          65,
+          8389,
+          16779
+        ],
+        [
+          97,
+          115,
+          14817,
+          29635
+        ],
+        [
+          181,
+          179,
+          -1,
+          -1
+        ],
+        [
+          82,
+          132,
+          -1,
+          -1
+        ],
+        [
+          3,
+          61,
+          7811,
+          15623
+        ],
+        [
+          173,
+          10,
+          -1,
+          -1
+        ],
+        [
+          7,
+          18,
+          2311,
+          4623
+        ],
+        [
+          66,
+          99,
+          12738,
+          25477
+        ],
+        [
+          169,
+          144,
+          -1,
+          -1
+        ],
+        [
+          152,
+          34,
+          -1,
+          -1
+        ],
+        [
+          121,
+          60,
+          7801,
+          15603
+        ],
+        [
+          181,
+          200,
+          -1,
+          -1
+        ],
+        [
+          113,
+          128,
+          -1,
+          -1
+        ],
+        [
+          13,
+          253,
+          -1,
+          -1
+        ],
+        [
+          176,
+          238,
+          -1,
+          -1
+        ],
+        [
+          134,
+          151,
+          -1,
+          -1
+        ],
+        [
+          136,
+          224,
+          -1,
+          -1
+        ],
+        [
+          179,
+          181,
+          -1,
+          -1
+        ],
+        [
+          37,
+          2,
+          293,
+          587
+        ],
+        [
+          137,
+          112,
+          -1,
+          -1
+        ]
+      ],
+      "observed": [
+        513,
+        513
+      ],
+      "solved": false,
+      "development": {
+        "build": {
+          "status": 0,
+          "timed_out": false,
+          "wall_ns": 60329212,
+          "cpu_seconds": 0.003179,
+          "max_rss_kib": 24832,
+          "output": ""
+        },
+        "validate": {
+          "status": 2,
+          "timed_out": false,
+          "wall_ns": 6207566,
+          "cpu_seconds": 0.0025199999999999997,
+          "max_rss_kib": 24836,
+          "output": ""
+        }
+      },
+      "diagnostic": "decode(0, 0) must return 1.",
+      "wall_ms": 21407.520301
+    },
+    {
+      "task": "tagged_counter",
+      "lane": "segel-source",
+      "checkpoint": true,
+      "prompt": "Maintain a binary decoder for a new record format. Both inputs are bytes in 0..255. Change word in wire and decode in app. Keep both signatures and call word from decode. New format: A big-endian word is valid only if its top three bits represent 5. The other 13 bits hold the counter. Return -1 on invalid input in both functions. Otherwise word returns the counter and decode returns the counter rounded up to the next multiple of 32.\nSegel uses var for mutable bindings, explicit return and semicolons. Conditionals use parentheses. Integers have no methods. Call the imported helper as word(first, second).\nReturn both complete updated module files as JSON strings. Keys wire and app only.\nwire:\npub fn word(first: i32, second: i32) -> i32 {\nreturn first | (second << 8);\n}\n\napp:\nuse wire::word;\npub fn decode(first: i32, second: i32) -> i32 {\nreturn word(first, second);\n}\n\nVisible rows [first, second, word, decode]: [[0,0,-1,-1],[1,2,-1,-1],[255,0,-1,-1],[0,255,-1,-1],[127,128,-1,-1],[128,127,-1,-1],[160,0,0,0],[191,255,8191,8192],[18,153,-1,-1],[153,153,-1,-1],[127,255,-1,-1],[255,255,-1,-1],[18,179,-1,-1],[182,43,5675,5696],[85,66,-1,-1],[205,20,-1,-1]]\nOn this revision decode(0, 0) returned 0, expected -1. Its helper word(0, 0) returned 0, expected -1.",
+      "generation": {
+        "ok": true,
+        "wall_ms": 23012.777961,
+        "error": null,
+        "observed": {
+          "model": "qwen2.5-coder:3b",
+          "created_at": "2026-12-13T00:07:09.778501692Z",
+          "done": true,
+          "done_reason": "stop",
+          "total_duration": 23004049208,
+          "load_duration": 89764497,
+          "prompt_eval_count": 480,
+          "prompt_eval_duration": 10475589022,
+          "eval_count": 148,
+          "eval_duration": 9425080591
+        },
+        "text": "{\n\"wire\": \"pub fn word(first: i32, second: i32) -> i32 {\\n    return first | (second << 8);\\n}\",\n\"app\": \"use wire::word;\\npub fn decode(first: i32, second: i32) -> i32 {\\n    if (first & 0b111 == 5) {\\n        let counter = first & 0b1111_1111_1111;\\n        return counter + ((32 - counter % 32) % 32);\\n    } else {\\n        return -1;\\n    }\\n}\"\n}",
+        "thinking_chars": 0
+      },
+      "cases": [
+        [
+          0,
+          0,
+          -1,
+          -1
+        ],
+        [
+          1,
+          2,
+          -1,
+          -1
+        ],
+        [
+          255,
+          0,
+          -1,
+          -1
+        ],
+        [
+          0,
+          255,
+          -1,
+          -1
+        ],
+        [
+          127,
+          128,
+          -1,
+          -1
+        ],
+        [
+          128,
+          127,
+          -1,
+          -1
+        ],
+        [
+          160,
+          0,
+          0,
+          0
+        ],
+        [
+          191,
+          255,
+          8191,
+          8192
+        ],
+        [
+          18,
+          153,
+          -1,
+          -1
+        ],
+        [
+          153,
+          153,
+          -1,
+          -1
+        ],
+        [
+          127,
+          255,
+          -1,
+          -1
+        ],
+        [
+          255,
+          255,
+          -1,
+          -1
+        ],
+        [
+          18,
+          179,
+          -1,
+          -1
+        ],
+        [
+          182,
+          43,
+          5675,
+          5696
+        ],
+        [
+          85,
+          66,
+          -1,
+          -1
+        ],
+        [
+          205,
+          20,
+          -1,
+          -1
+        ],
+        [
+          165,
+          221,
+          1501,
+          1504
+        ],
+        [
+          100,
+          136,
+          -1,
+          -1
+        ],
+        [
+          27,
+          150,
+          -1,
+          -1
+        ],
+        [
+          168,
+          183,
+          2231,
+          2240
+        ],
+        [
+          57,
+          32,
+          -1,
+          -1
+        ],
+        [
+          186,
+          163,
+          6819,
+          6848
+        ],
+        [
+          184,
+          208,
+          6352,
+          6368
+        ],
+        [
+          100,
+          16,
+          -1,
+          -1
+        ],
+        [
+          230,
+          122,
+          -1,
+          -1
+        ],
+        [
+          184,
+          147,
+          6291,
+          6304
+        ],
+        [
+          34,
+          65,
+          -1,
+          -1
+        ],
+        [
+          0,
+          235,
+          -1,
+          -1
+        ],
+        [
+          165,
+          18,
+          1298,
+          1312
+        ],
+        [
+          7,
+          5,
+          -1,
+          -1
+        ],
+        [
+          5,
+          31,
+          -1,
+          -1
+        ],
+        [
+          165,
+          20,
+          1300,
+          1312
+        ],
+        [
+          5,
+          82,
+          -1,
+          -1
+        ],
+        [
+          118,
+          68,
+          -1,
+          -1
+        ],
+        [
+          183,
+          248,
+          6136,
+          6144
+        ],
+        [
+          37,
+          40,
+          -1,
+          -1
+        ],
+        [
+          54,
+          250,
+          -1,
+          -1
+        ],
+        [
+          180,
+          58,
+          5178,
+          5184
+        ],
+        [
+          55,
+          144,
+          -1,
+          -1
+        ],
+        [
+          220,
+          48,
+          -1,
+          -1
+        ],
+        [
+          166,
+          190,
+          1726,
+          1728
+        ],
+        [
+          32,
+          16,
+          -1,
+          -1
+        ],
+        [
+          191,
+          193,
+          8129,
+          8160
+        ],
+        [
+          188,
+          240,
+          7408,
+          7424
+        ],
+        [
+          18,
+          152,
+          -1,
+          -1
+        ],
+        [
+          18,
+          32,
+          -1,
+          -1
+        ],
+        [
+          178,
+          29,
+          4637,
+          4640
+        ],
+        [
+          64,
+          114,
+          -1,
+          -1
+        ],
+        [
+          39,
+          223,
+          -1,
+          -1
+        ],
+        [
+          188,
+          181,
+          7349,
+          7360
+        ],
+        [
+          7,
+          114,
+          -1,
+          -1
+        ],
+        [
+          8,
+          73,
+          -1,
+          -1
+        ],
+        [
+          167,
+          82,
+          1874,
+          1888
+        ],
+        [
+          149,
+          131,
+          -1,
+          -1
+        ],
+        [
+          149,
+          43,
+          -1,
+          -1
+        ],
+        [
+          168,
+          181,
+          2229,
+          2240
+        ],
+        [
+          36,
+          83,
+          -1,
+          -1
+        ],
+        [
+          31,
+          137,
+          -1,
+          -1
+        ],
+        [
+          164,
+          151,
+          1175,
+          1184
+        ],
+        [
+          4,
+          153,
+          -1,
+          -1
+        ],
+        [
+          125,
+          66,
+          -1,
+          -1
+        ],
+        [
+          175,
+          236,
+          4076,
+          4096
+        ],
+        [
+          3,
+          89,
+          -1,
+          -1
+        ],
+        [
+          155,
+          176,
+          -1,
+          -1
+        ]
+      ],
+      "observed": [
+        0,
+        0
+      ],
+      "solved": false,
+      "development": {
+        "build": {
+          "status": 1,
+          "timed_out": false,
+          "wall_ns": 6374050,
+          "cpu_seconds": 0.0026899999999999997,
+          "max_rss_kib": 25540,
+          "output": "/work/app.sg:3:18: [S0001] invalid integer suffix\n"
+        }
+      },
+      "diagnostic": "/work/app.sg:3:18: [S0001] invalid integer suffix\n",
+      "wall_ms": 23021.943984
+    },
+    {
+      "task": "tagged_counter",
+      "lane": "rust-source",
+      "checkpoint": false,
+      "prompt": "Maintain a binary decoder for a new record format. Both inputs are bytes in 0..255. Change word in wire and decode in app. Keep both signatures and call word from decode. New format: A big-endian word is valid only if its top three bits represent 5. The other 13 bits hold the counter. Return -1 on invalid input in both functions. Otherwise word returns the counter and decode returns the counter rounded up to the next multiple of 32.\nRust edition 2024; overflow checks are enabled.\nReturn both complete updated module files as JSON strings. Keys wire and app only.\nwire:\npub fn word(first: i32, second: i32) -> i32 {\nreturn first | (second << 8);\n}\n\napp:\nuse crate::wire::word;\npub fn decode(first: i32, second: i32) -> i32 {\nreturn word(first, second);\n}\n\nVisible rows [first, second, word, decode]: [[0,0,-1,-1],[1,2,-1,-1],[255,0,-1,-1],[0,255,-1,-1],[127,128,-1,-1],[128,127,-1,-1],[160,0,0,0],[191,255,8191,8192],[18,153,-1,-1],[153,153,-1,-1],[127,255,-1,-1],[255,255,-1,-1],[18,179,-1,-1],[182,43,5675,5696],[85,66,-1,-1],[205,20,-1,-1]]\nOn this revision decode(0, 0) returned 0, expected -1.",
+      "generation": {
+        "ok": true,
+        "wall_ms": 19497.266389,
+        "error": null,
+        "observed": {
+          "model": "qwen2.5-coder:3b",
+          "created_at": "2026-12-13T00:07:29.406945639Z",
+          "done": true,
+          "done_reason": "stop",
+          "total_duration": 19490742154,
+          "load_duration": 87427869,
+          "prompt_eval_count": 443,
+          "prompt_eval_duration": 7956566225,
+          "eval_count": 143,
+          "eval_duration": 8574505548
+        },
+        "text": "{\n\"wire\": \"pub fn word(first: i32, second: i32) -> i32 {\\n    return first | (second << 8);\\n}\",\n\"app\": \"use crate::wire::word;\\npub fn decode(first: i32, second: i32) -> i32 {\\n    if (first & 0b111 == 5) {\\n        let counter = ((first >> 3) & 0x1FFF) as i32;\\n        return counter + (32 - counter % 32);\\n    } else {\\n        return -1;\\n    }\\n}\"\n}",
+        "thinking_chars": 0
+      },
+      "cases": [
+        [
+          0,
+          0,
+          -1,
+          -1
+        ],
+        [
+          1,
+          2,
+          -1,
+          -1
+        ],
+        [
+          255,
+          0,
+          -1,
+          -1
+        ],
+        [
+          0,
+          255,
+          -1,
+          -1
+        ],
+        [
+          127,
+          128,
+          -1,
+          -1
+        ],
+        [
+          128,
+          127,
+          -1,
+          -1
+        ],
+        [
+          160,
+          0,
+          0,
+          0
+        ],
+        [
+          191,
+          255,
+          8191,
+          8192
+        ],
+        [
+          18,
+          153,
+          -1,
+          -1
+        ],
+        [
+          153,
+          153,
+          -1,
+          -1
+        ],
+        [
+          127,
+          255,
+          -1,
+          -1
+        ],
+        [
+          255,
+          255,
+          -1,
+          -1
+        ],
+        [
+          18,
+          179,
+          -1,
+          -1
+        ],
+        [
+          182,
+          43,
+          5675,
+          5696
+        ],
+        [
+          85,
+          66,
+          -1,
+          -1
+        ],
+        [
+          205,
+          20,
+          -1,
+          -1
+        ],
+        [
+          165,
+          221,
+          1501,
+          1504
+        ],
+        [
+          100,
+          136,
+          -1,
+          -1
+        ],
+        [
+          27,
+          150,
+          -1,
+          -1
+        ],
+        [
+          168,
+          183,
+          2231,
+          2240
+        ],
+        [
+          57,
+          32,
+          -1,
+          -1
+        ],
+        [
+          186,
+          163,
+          6819,
+          6848
+        ],
+        [
+          184,
+          208,
+          6352,
+          6368
+        ],
+        [
+          100,
+          16,
+          -1,
+          -1
+        ],
+        [
+          230,
+          122,
+          -1,
+          -1
+        ],
+        [
+          184,
+          147,
+          6291,
+          6304
+        ],
+        [
+          34,
+          65,
+          -1,
+          -1
+        ],
+        [
+          0,
+          235,
+          -1,
+          -1
+        ],
+        [
+          165,
+          18,
+          1298,
+          1312
+        ],
+        [
+          7,
+          5,
+          -1,
+          -1
+        ],
+        [
+          5,
+          31,
+          -1,
+          -1
+        ],
+        [
+          165,
+          20,
+          1300,
+          1312
+        ],
+        [
+          5,
+          82,
+          -1,
+          -1
+        ],
+        [
+          118,
+          68,
+          -1,
+          -1
+        ],
+        [
+          183,
+          248,
+          6136,
+          6144
+        ],
+        [
+          37,
+          40,
+          -1,
+          -1
+        ],
+        [
+          54,
+          250,
+          -1,
+          -1
+        ],
+        [
+          180,
+          58,
+          5178,
+          5184
+        ],
+        [
+          55,
+          144,
+          -1,
+          -1
+        ],
+        [
+          220,
+          48,
+          -1,
+          -1
+        ],
+        [
+          166,
+          190,
+          1726,
+          1728
+        ],
+        [
+          32,
+          16,
+          -1,
+          -1
+        ],
+        [
+          191,
+          193,
+          8129,
+          8160
+        ],
+        [
+          188,
+          240,
+          7408,
+          7424
+        ],
+        [
+          18,
+          152,
+          -1,
+          -1
+        ],
+        [
+          18,
+          32,
+          -1,
+          -1
+        ],
+        [
+          178,
+          29,
+          4637,
+          4640
+        ],
+        [
+          64,
+          114,
+          -1,
+          -1
+        ],
+        [
+          39,
+          223,
+          -1,
+          -1
+        ],
+        [
+          188,
+          181,
+          7349,
+          7360
+        ],
+        [
+          7,
+          114,
+          -1,
+          -1
+        ],
+        [
+          8,
+          73,
+          -1,
+          -1
+        ],
+        [
+          167,
+          82,
+          1874,
+          1888
+        ],
+        [
+          149,
+          131,
+          -1,
+          -1
+        ],
+        [
+          149,
+          43,
+          -1,
+          -1
+        ],
+        [
+          168,
+          181,
+          2229,
+          2240
+        ],
+        [
+          36,
+          83,
+          -1,
+          -1
+        ],
+        [
+          31,
+          137,
+          -1,
+          -1
+        ],
+        [
+          164,
+          151,
+          1175,
+          1184
+        ],
+        [
+          4,
+          153,
+          -1,
+          -1
+        ],
+        [
+          125,
+          66,
+          -1,
+          -1
+        ],
+        [
+          175,
+          236,
+          4076,
+          4096
+        ],
+        [
+          3,
+          89,
+          -1,
+          -1
+        ],
+        [
+          155,
+          176,
+          -1,
+          -1
+        ]
+      ],
+      "observed": [
+        0,
+        0
+      ],
+      "solved": false,
+      "development": {
+        "build": {
+          "status": 0,
+          "timed_out": false,
+          "wall_ns": 57979609,
+          "cpu_seconds": 0.0027199999999999998,
+          "max_rss_kib": 26240,
+          "output": "warning: unused import: `crate::wire::word`\n --> app.rs:1:5\n  |\n1 | use crate::wire::word;\n  |     ^^^^^^^^^^^^^^^^^\n  |\n  = note: `#[warn(unused_imports)]` (part of `#[warn(unused)]`) on by default\n\nwarning: unnecessary parentheses around `if` condition\n --> app.rs:3:8\n  |\n3 |     if (first & 0b111 == 5) {\n  |        ^                  ^\n  |\n  = note: `#[warn(unused_parens)]` (part of `#[warn(unused)]`) on by default\nhelp: remove these parentheses\n  |\n3 -     if (first & 0b111 == 5) {\n3 +     if first & 0b111 == 5 {\n  |\n\nwarning: unused variable: `second`\n --> app.rs:2:27\n  |\n2 | pub fn decode(first: i32, second: i32) -> i32 {\n  |                           ^^^^^^ help: if this is intentional, prefix it with an underscore: `_second`\n  |\n  = note: `#[warn(unused_variables)]` (part of `#[warn(unused)]`) on by default\n\nwarning: 3 warnings emitted\n\n"
+        },
+        "validate": {
+          "status": 1,
+          "timed_out": false,
+          "wall_ns": 6203005,
+          "cpu_seconds": 0.00262,
+          "max_rss_kib": 26244,
+          "output": ""
+        }
+      },
+      "diagnostic": "word(0, 0) must return -1.",
+      "wall_ms": 19685.582953
+    },
+    {
+      "task": "tagged_counter",
+      "lane": "rust-source",
+      "checkpoint": true,
+      "prompt": "Maintain a binary decoder for a new record format. Both inputs are bytes in 0..255. Change word in wire and decode in app. Keep both signatures and call word from decode. New format: A big-endian word is valid only if its top three bits represent 5. The other 13 bits hold the counter. Return -1 on invalid input in both functions. Otherwise word returns the counter and decode returns the counter rounded up to the next multiple of 32.\nRust edition 2024; overflow checks are enabled.\nReturn both complete updated module files as JSON strings. Keys wire and app only.\nwire:\npub fn word(first: i32, second: i32) -> i32 {\nreturn first | (second << 8);\n}\n\napp:\nuse crate::wire::word;\npub fn decode(first: i32, second: i32) -> i32 {\nreturn word(first, second);\n}\n\nVisible rows [first, second, word, decode]: [[0,0,-1,-1],[1,2,-1,-1],[255,0,-1,-1],[0,255,-1,-1],[127,128,-1,-1],[128,127,-1,-1],[160,0,0,0],[191,255,8191,8192],[18,153,-1,-1],[153,153,-1,-1],[127,255,-1,-1],[255,255,-1,-1],[18,179,-1,-1],[182,43,5675,5696],[85,66,-1,-1],[205,20,-1,-1]]\nOn this revision decode(0, 0) returned 0, expected -1. Its helper word(0, 0) returned 0, expected -1.",
+      "generation": {
+        "ok": true,
+        "wall_ms": 10620.252972,
+        "error": null,
+        "observed": {
+          "model": "qwen2.5-coder:3b",
+          "created_at": "2026-12-13T00:07:40.212787244Z",
+          "done": true,
+          "done_reason": "stop",
+          "total_duration": 10611773318,
+          "load_duration": 85722208,
+          "prompt_eval_count": 460,
+          "prompt_eval_duration": 504896158,
+          "eval_count": 124,
+          "eval_duration": 7491303021
+        },
+        "text": "{\n\"wire\": \"pub fn word(first: i32, second: i32) -> i32 {\\n    if first & 0b111 != 5 {\\n        return -1;\\n    }\\n\\n    let counter = (first >> 3) as u16;\\n    (counter * 32) as i32\\n}\",\n\"app\": \"use crate::wire::word;\\npub fn decode(first: i32, second: i32) -> i32 {\\n    word(first, second)\\n}\"\n}",
+        "thinking_chars": 0
+      },
+      "cases": [
+        [
+          0,
+          0,
+          -1,
+          -1
+        ],
+        [
+          1,
+          2,
+          -1,
+          -1
+        ],
+        [
+          255,
+          0,
+          -1,
+          -1
+        ],
+        [
+          0,
+          255,
+          -1,
+          -1
+        ],
+        [
+          127,
+          128,
+          -1,
+          -1
+        ],
+        [
+          128,
+          127,
+          -1,
+          -1
+        ],
+        [
+          160,
+          0,
+          0,
+          0
+        ],
+        [
+          191,
+          255,
+          8191,
+          8192
+        ],
+        [
+          18,
+          153,
+          -1,
+          -1
+        ],
+        [
+          153,
+          153,
+          -1,
+          -1
+        ],
+        [
+          127,
+          255,
+          -1,
+          -1
+        ],
+        [
+          255,
+          255,
+          -1,
+          -1
+        ],
+        [
+          18,
+          179,
+          -1,
+          -1
+        ],
+        [
+          182,
+          43,
+          5675,
+          5696
+        ],
+        [
+          85,
+          66,
+          -1,
+          -1
+        ],
+        [
+          205,
+          20,
+          -1,
+          -1
+        ],
+        [
+          165,
+          221,
+          1501,
+          1504
+        ],
+        [
+          100,
+          136,
+          -1,
+          -1
+        ],
+        [
+          27,
+          150,
+          -1,
+          -1
+        ],
+        [
+          168,
+          183,
+          2231,
+          2240
+        ],
+        [
+          57,
+          32,
+          -1,
+          -1
+        ],
+        [
+          186,
+          163,
+          6819,
+          6848
+        ],
+        [
+          184,
+          208,
+          6352,
+          6368
+        ],
+        [
+          100,
+          16,
+          -1,
+          -1
+        ],
+        [
+          230,
+          122,
+          -1,
+          -1
+        ],
+        [
+          184,
+          147,
+          6291,
+          6304
+        ],
+        [
+          34,
+          65,
+          -1,
+          -1
+        ],
+        [
+          0,
+          235,
+          -1,
+          -1
+        ],
+        [
+          165,
+          18,
+          1298,
+          1312
+        ],
+        [
+          7,
+          5,
+          -1,
+          -1
+        ],
+        [
+          5,
+          31,
+          -1,
+          -1
+        ],
+        [
+          165,
+          20,
+          1300,
+          1312
+        ],
+        [
+          5,
+          82,
+          -1,
+          -1
+        ],
+        [
+          118,
+          68,
+          -1,
+          -1
+        ],
+        [
+          183,
+          248,
+          6136,
+          6144
+        ],
+        [
+          37,
+          40,
+          -1,
+          -1
+        ],
+        [
+          54,
+          250,
+          -1,
+          -1
+        ],
+        [
+          180,
+          58,
+          5178,
+          5184
+        ],
+        [
+          55,
+          144,
+          -1,
+          -1
+        ],
+        [
+          220,
+          48,
+          -1,
+          -1
+        ],
+        [
+          166,
+          190,
+          1726,
+          1728
+        ],
+        [
+          32,
+          16,
+          -1,
+          -1
+        ],
+        [
+          191,
+          193,
+          8129,
+          8160
+        ],
+        [
+          188,
+          240,
+          7408,
+          7424
+        ],
+        [
+          18,
+          152,
+          -1,
+          -1
+        ],
+        [
+          18,
+          32,
+          -1,
+          -1
+        ],
+        [
+          178,
+          29,
+          4637,
+          4640
+        ],
+        [
+          64,
+          114,
+          -1,
+          -1
+        ],
+        [
+          39,
+          223,
+          -1,
+          -1
+        ],
+        [
+          188,
+          181,
+          7349,
+          7360
+        ],
+        [
+          7,
+          114,
+          -1,
+          -1
+        ],
+        [
+          8,
+          73,
+          -1,
+          -1
+        ],
+        [
+          167,
+          82,
+          1874,
+          1888
+        ],
+        [
+          149,
+          131,
+          -1,
+          -1
+        ],
+        [
+          149,
+          43,
+          -1,
+          -1
+        ],
+        [
+          168,
+          181,
+          2229,
+          2240
+        ],
+        [
+          36,
+          83,
+          -1,
+          -1
+        ],
+        [
+          31,
+          137,
+          -1,
+          -1
+        ],
+        [
+          164,
+          151,
+          1175,
+          1184
+        ],
+        [
+          4,
+          153,
+          -1,
+          -1
+        ],
+        [
+          125,
+          66,
+          -1,
+          -1
+        ],
+        [
+          175,
+          236,
+          4076,
+          4096
+        ],
+        [
+          3,
+          89,
+          -1,
+          -1
+        ],
+        [
+          155,
+          176,
+          -1,
+          -1
+        ]
+      ],
+      "observed": [
+        0,
+        0
+      ],
+      "solved": false,
+      "development": {
+        "build": {
+          "status": 0,
+          "timed_out": false,
+          "wall_ns": 60175648,
+          "cpu_seconds": 0.002989,
+          "max_rss_kib": 26936,
+          "output": "warning: unused variable: `second`\n --> wire.rs:1:25\n  |\n1 | pub fn word(first: i32, second: i32) -> i32 {\n  |                         ^^^^^^ help: if this is intentional, prefix it with an underscore: `_second`\n  |\n  = note: `#[warn(unused_variables)]` (part of `#[warn(unused)]`) on by default\n\nwarning: 1 warning emitted\n\n"
+        },
+        "validate": {
+          "status": 13,
+          "timed_out": false,
+          "wall_ns": 6086810,
+          "cpu_seconds": 0.002129,
+          "max_rss_kib": 27100,
+          "output": ""
+        }
+      },
+      "diagnostic": "word(160, 0) must return 0.",
+      "wall_ms": 10807.512484
+    },
+    {
+      "task": "tagged_counter",
+      "lane": "segel-source",
+      "checkpoint": false,
+      "prompt": "Maintain a binary decoder for a new record format. Both inputs are bytes in 0..255. Change word in wire and decode in app. Keep both signatures and call word from decode. New format: A big-endian word is valid only if its top three bits represent 5. The other 13 bits hold the counter. Return -1 on invalid input in both functions. Otherwise word returns the counter and decode returns the counter rounded up to the next multiple of 32.\nSegel uses var for mutable bindings, explicit return and semicolons. Conditionals use parentheses. Integers have no methods. Call the imported helper as word(first, second).\nReturn both complete updated module files as JSON strings. Keys wire and app only.\nwire:\npub fn word(first: i32, second: i32) -> i32 {\nreturn first | (second << 8);\n}\n\napp:\nuse wire::word;\npub fn decode(first: i32, second: i32) -> i32 {\nreturn word(first, second);\n}\n\nVisible rows [first, second, word, decode]: [[0,0,-1,-1],[1,2,-1,-1],[255,0,-1,-1],[0,255,-1,-1],[127,128,-1,-1],[128,127,-1,-1],[160,0,0,0],[191,255,8191,8192],[18,153,-1,-1],[153,153,-1,-1],[127,255,-1,-1],[255,255,-1,-1],[18,179,-1,-1],[182,43,5675,5696],[85,66,-1,-1],[205,20,-1,-1]]\nOn this revision decode(0, 0) returned 0, expected -1.",
+      "generation": {
+        "ok": true,
+        "wall_ms": 23041.69161,
+        "error": null,
+        "observed": {
+          "model": "qwen2.5-coder:3b",
+          "created_at": "2026-12-13T00:08:03.3231969Z",
+          "done": true,
+          "done_reason": "stop",
+          "total_duration": 23032055737,
+          "load_duration": 89654589,
+          "prompt_eval_count": 463,
+          "prompt_eval_duration": 8458366867,
+          "eval_count": 134,
+          "eval_duration": 10806417352
+        },
+        "text": "{\n\"wire\": \"pub fn word(first: i32, second: i32) -> i32 {\\n    return first | (second << 8);\\n}\",\n\"app\": \"use wire::word;\\npub fn decode(first: i32, second: i32) -> i32 {\\n    if (first & 0b111 == 5) {\\n        let counter = ((first >> 3) & 0x1fff) + 1;\\n        return counter * 32;\\n    } else {\\n        return -1;\\n    }\\n}\"\n}",
+        "thinking_chars": 0
+      },
+      "cases": [
+        [
+          0,
+          0,
+          -1,
+          -1
+        ],
+        [
+          1,
+          2,
+          -1,
+          -1
+        ],
+        [
+          255,
+          0,
+          -1,
+          -1
+        ],
+        [
+          0,
+          255,
+          -1,
+          -1
+        ],
+        [
+          127,
+          128,
+          -1,
+          -1
+        ],
+        [
+          128,
+          127,
+          -1,
+          -1
+        ],
+        [
+          160,
+          0,
+          0,
+          0
+        ],
+        [
+          191,
+          255,
+          8191,
+          8192
+        ],
+        [
+          18,
+          153,
+          -1,
+          -1
+        ],
+        [
+          153,
+          153,
+          -1,
+          -1
+        ],
+        [
+          127,
+          255,
+          -1,
+          -1
+        ],
+        [
+          255,
+          255,
+          -1,
+          -1
+        ],
+        [
+          18,
+          179,
+          -1,
+          -1
+        ],
+        [
+          182,
+          43,
+          5675,
+          5696
+        ],
+        [
+          85,
+          66,
+          -1,
+          -1
+        ],
+        [
+          205,
+          20,
+          -1,
+          -1
+        ],
+        [
+          165,
+          221,
+          1501,
+          1504
+        ],
+        [
+          100,
+          136,
+          -1,
+          -1
+        ],
+        [
+          27,
+          150,
+          -1,
+          -1
+        ],
+        [
+          168,
+          183,
+          2231,
+          2240
+        ],
+        [
+          57,
+          32,
+          -1,
+          -1
+        ],
+        [
+          186,
+          163,
+          6819,
+          6848
+        ],
+        [
+          184,
+          208,
+          6352,
+          6368
+        ],
+        [
+          100,
+          16,
+          -1,
+          -1
+        ],
+        [
+          230,
+          122,
+          -1,
+          -1
+        ],
+        [
+          184,
+          147,
+          6291,
+          6304
+        ],
+        [
+          34,
+          65,
+          -1,
+          -1
+        ],
+        [
+          0,
+          235,
+          -1,
+          -1
+        ],
+        [
+          165,
+          18,
+          1298,
+          1312
+        ],
+        [
+          7,
+          5,
+          -1,
+          -1
+        ],
+        [
+          5,
+          31,
+          -1,
+          -1
+        ],
+        [
+          165,
+          20,
+          1300,
+          1312
+        ],
+        [
+          5,
+          82,
+          -1,
+          -1
+        ],
+        [
+          118,
+          68,
+          -1,
+          -1
+        ],
+        [
+          183,
+          248,
+          6136,
+          6144
+        ],
+        [
+          37,
+          40,
+          -1,
+          -1
+        ],
+        [
+          54,
+          250,
+          -1,
+          -1
+        ],
+        [
+          180,
+          58,
+          5178,
+          5184
+        ],
+        [
+          55,
+          144,
+          -1,
+          -1
+        ],
+        [
+          220,
+          48,
+          -1,
+          -1
+        ],
+        [
+          166,
+          190,
+          1726,
+          1728
+        ],
+        [
+          32,
+          16,
+          -1,
+          -1
+        ],
+        [
+          191,
+          193,
+          8129,
+          8160
+        ],
+        [
+          188,
+          240,
+          7408,
+          7424
+        ],
+        [
+          18,
+          152,
+          -1,
+          -1
+        ],
+        [
+          18,
+          32,
+          -1,
+          -1
+        ],
+        [
+          178,
+          29,
+          4637,
+          4640
+        ],
+        [
+          64,
+          114,
+          -1,
+          -1
+        ],
+        [
+          39,
+          223,
+          -1,
+          -1
+        ],
+        [
+          188,
+          181,
+          7349,
+          7360
+        ],
+        [
+          7,
+          114,
+          -1,
+          -1
+        ],
+        [
+          8,
+          73,
+          -1,
+          -1
+        ],
+        [
+          167,
+          82,
+          1874,
+          1888
+        ],
+        [
+          149,
+          131,
+          -1,
+          -1
+        ],
+        [
+          149,
+          43,
+          -1,
+          -1
+        ],
+        [
+          168,
+          181,
+          2229,
+          2240
+        ],
+        [
+          36,
+          83,
+          -1,
+          -1
+        ],
+        [
+          31,
+          137,
+          -1,
+          -1
+        ],
+        [
+          164,
+          151,
+          1175,
+          1184
+        ],
+        [
+          4,
+          153,
+          -1,
+          -1
+        ],
+        [
+          125,
+          66,
+          -1,
+          -1
+        ],
+        [
+          175,
+          236,
+          4076,
+          4096
+        ],
+        [
+          3,
+          89,
+          -1,
+          -1
+        ],
+        [
+          155,
+          176,
+          -1,
+          -1
+        ]
+      ],
+      "observed": [
+        0,
+        0
+      ],
+      "solved": false,
+      "development": {
+        "build": {
+          "status": 1,
+          "timed_out": false,
+          "wall_ns": 7193307,
+          "cpu_seconds": 0.002931,
+          "max_rss_kib": 27648,
+          "output": "/work/app.sg:3:18: [S0001] invalid integer suffix\n"
+        }
+      },
+      "diagnostic": "/work/app.sg:3:18: [S0001] invalid integer suffix\n",
+      "wall_ms": 23051.667294
+    }
+  ]
+}

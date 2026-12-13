@@ -1,0 +1,56 @@
+{
+  "trace_sha256": "eb9e7b865accd5509357e2d026c76c0ac6dd1d005e3b5625f08907cd3f20d0a3",
+  "compiler_sha256": "49c10f13b92ab5f278f9bb22126d7153fcc2bc6525635f0c8db0e7a2875d819d",
+  "root_sha256": "5b488c316984796807b63496c30ccc021a8b398ade181f9db4f2b0184c5a9f1e",
+  "root_replacement": [
+    "record_stop",
+    "record_boundary"
+  ],
+  "insert_before": "            .Error(_) => {\n                return 1;\n            },",
+  "insertion": "            .Truncated => { return 1; },\n",
+  "verification": {
+    "build": {
+      "status": 0,
+      "timed_out": false,
+      "wall_ns": 33052426,
+      "cpu_seconds": 0.0027849999999999997,
+      "max_rss_kib": 20732,
+      "output": ""
+    },
+    "root_bytes": 1470,
+    "holdouts": [
+      {
+        "passed": true,
+        "status": 0,
+        "actual": "30050000ed720000a05400002b500000d82300009c3f0000357e0000f813000079310000e5630000912800004a6c00001c6c000009150000095000002d750000ab600000db270000d660000008610000ad2e00001b1600000e540000040b0000d75f00008e070000aa1b00001d2f0000bf580000093f0000196b0000ee3100001a5a000034740000716f00000575000030510000cf270000db770000e1200000fc42000048020000d7190000be110000b649000035220000547c000092350000",
+        "expected": "30050000ed720000a05400002b500000d82300009c3f0000357e0000f813000079310000e5630000912800004a6c00001c6c000009150000095000002d750000ab600000db270000d660000008610000ad2e00001b1600000e540000040b0000d75f00008e070000aa1b00001d2f0000bf580000093f0000196b0000ee3100001a5a000034740000716f00000575000030510000cf270000db770000e1200000fc42000048020000d7190000be110000b649000035220000547c000092350000",
+        "wall_ns": 5398856
+      },
+      {
+        "passed": true,
+        "status": 0,
+        "actual": "",
+        "expected": "",
+        "wall_ns": 5020403
+      },
+      {
+        "passed": true,
+        "status": 1,
+        "actual": "30050000ed720000",
+        "expected": "30050000ed720000",
+        "wall_ns": 5105148
+      }
+    ],
+    "executable_sha256": "667a654c543c4a3f8a95314ebcb995479a316d03749ee3df6d09dd2596778402",
+    "executable_bytes": 9512,
+    "bounded_stack": {
+      "stack_kib": 512,
+      "records": 65536,
+      "expected_bytes": 262144,
+      "passed": true,
+      "status": 0,
+      "actual_bytes": 262144,
+      "wall_ns": 7367282
+    }
+  }
+}

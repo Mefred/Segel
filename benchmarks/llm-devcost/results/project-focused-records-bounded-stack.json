@@ -1,0 +1,60 @@
+{
+  "trace_sha256": "fb4a8142c37c2832663e6b4b65d810ed2d6d0de7bebd84930bbcc1ae3bfe7a6f",
+  "compiler_sha256": "3ced35f006e5e5ca4041752aa87dd2c743d31eead4ba50870f4511c05126524d",
+  "results": [
+    {
+      "lane": "rust-tools",
+      "task": "seven_bit_groups",
+      "original_solved": false,
+      "build": {
+        "status": 0,
+        "timed_out": false,
+        "wall_ns": 166607627,
+        "cpu_seconds": 0.002669,
+        "max_rss_kib": 30608,
+        "output": "warning: unused imports: `Read` and `Write`\n --> root.rs:5:15\n  |\n5 | use std::io::{Read, Write};\n  |               ^^^^  ^^^^^\n  |\n  = note: `#[warn(unused_imports)]` (part of `#[warn(unused)]`) on by default\n\nwarning: function `read_up_to` is never used\n --> stream.rs:2:8\n  |\n2 | pub fn read_up_to(input: &mut impl Read, bytes: &mut [u8]) -> io::Result<usize> {\n  |        ^^^^^^^^^^\n  |\n  = note: `#[warn(dead_code)]` (part of `#[warn(unused)]`) on by default\n\nwarning: field `0` is never read\n  --> stream.rs:15:42\n   |\n15 | pub enum RecordStop { Filled, Eof, Error(io::Error) }\n   |                                    ----- ^^^^^^^^^\n   |                                    |\n   |                                    field in this variant\n   |\nhelp: consider changing the field to be of unit type to suppress this warning while preserving the field numbering, or remove the field\n   |\n15 - pub enum RecordStop { Filled, Eof, Error(io::Error) }\n15 + pub enum RecordStop { Filled, Eof, Error(()) }\n   |\n\nwarning: field `trailing` is never read\n  --> stream.rs:19:9\n   |\n17 | pub struct RecordBatch {\n   |            ----------- field in this struct\n18 |     pub records: usize,\n19 |     pub trailing: usize,\n   |         ^^^^^^^^\n\nwarning: unused `Result` that must be used\n  --> root.rs:26:9\n   |\n26 |         write_records(&mut writer, &encoded, 4, batch.records);\n   |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n   |\n   = note: this `Result` may be an `Err` variant, which should be handled\n   = note: `#[warn(unused_must_use)]` (part of `#[warn(unused)]`) on by default\nhelp: use `let _ = ...` to ignore the resulting value\n   |\n26 |         let _ = write_records(&mut writer, &encoded, 4, batch.records);\n   |         +++++++\n\nwarning: 5 warnings emitted\n\n"
+      },
+      "holdouts": [
+        {
+          "passed": true,
+          "status": 0,
+          "actual": "ffffffff6f000000ffffffffffffffff71300000ffffffffffffffffffffffff4d620000ffffffff53620000ffffffffffffffff2b180000ffffffffffffffffcb610000ffffffffffffffff2d010000ffffffffffffffff2f21000047780000ffffffff31790000ffffffffffffffffffffffffffffffffffffffff2772000015130000ffffffff71500000ffffffffffffffff4d150000fb480000ffffffffffffffffbd390000ffffffffc3560000f1690000ffffffffffffffffffffffff",
+          "expected": "ffffffff6f000000ffffffffffffffff71300000ffffffffffffffffffffffff4d620000ffffffff53620000ffffffffffffffff2b180000ffffffffffffffffcb610000ffffffffffffffff2d010000ffffffffffffffff2f21000047780000ffffffff31790000ffffffffffffffffffffffffffffffffffffffff2772000015130000ffffffff71500000ffffffffffffffff4d150000fb480000ffffffffffffffffbd390000ffffffffc3560000f1690000ffffffffffffffffffffffff",
+          "wall_ns": 6463210
+        },
+        {
+          "passed": true,
+          "status": 0,
+          "actual": "",
+          "expected": "",
+          "wall_ns": 9634391
+        },
+        {
+          "passed": false,
+          "status": 0,
+          "actual": "ffffffff6f000000",
+          "expected": "ffffffff6f000000",
+          "wall_ns": 9971566
+        }
+      ],
+      "executable_sha256": "92a2ef43a87aec58f80c7dc61ec1f63c6bb8be4be96cbdc78a112a1b44d7ca0d",
+      "executable_bytes": 4540664,
+      "bounded_stack": {
+        "stack_kib": 512,
+        "records": 65536,
+        "expected_bytes": 262144,
+        "passed": true,
+        "status": 0,
+        "actual_bytes": 262144,
+        "wall_ns": 7567356
+      },
+      "solved": false
+    },
+    {
+      "lane": "segel-mcp",
+      "task": "seven_bit_groups",
+      "original_solved": false,
+      "solved": false
+    }
+  ]
+}

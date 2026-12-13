@@ -1,0 +1,48 @@
+{
+  "results": [
+    {
+      "witness": true,
+      "development": {
+        "build": {
+          "status": 0,
+          "timed_out": false,
+          "wall_ns": 22997003,
+          "cpu_seconds": 0.0034649999999999998,
+          "max_rss_kib": 19384,
+          "output": ""
+        },
+        "validate": {
+          "status": 1,
+          "timed_out": false,
+          "wall_ns": 6812871,
+          "cpu_seconds": 0.003329,
+          "max_rss_kib": 19384,
+          "output": ""
+        }
+      },
+      "diagnostic": "word(0, 0) must return -1."
+    },
+    {
+      "witness": false,
+      "development": {
+        "build": {
+          "status": 0,
+          "timed_out": false,
+          "wall_ns": 18090671,
+          "cpu_seconds": 0.002232,
+          "max_rss_kib": 19384,
+          "output": ""
+        },
+        "validate": {
+          "status": 1,
+          "timed_out": false,
+          "wall_ns": 5630491,
+          "cpu_seconds": 0.0016909999999999998,
+          "max_rss_kib": 19420,
+          "output": ""
+        }
+      },
+      "diagnostic": "word(0, 0) must return -1."
+    }
+  ]
+}

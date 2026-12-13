@@ -1,0 +1,244 @@
+{
+  "explicit": {
+    "source": "fn field(word: u16) -> u8 = core::extract_bits(word, 12, 4) as u8;\n",
+    "ir": [
+      {
+        "op": "write_local",
+        "slot": 0,
+        "value": 0
+      },
+      {
+        "dest": 1,
+        "op": "read_local",
+        "slot": 0
+      },
+      {
+        "bits": 12,
+        "dest": 2,
+        "op": "constant",
+        "ty": "usize"
+      },
+      {
+        "dest": 3,
+        "left": 1,
+        "op": "checked_binary",
+        "operator": "shr",
+        "right": 2,
+        "span": {
+          "end": 32,
+          "start": 28
+        }
+      },
+      {
+        "bits": 15,
+        "dest": 4,
+        "op": "constant",
+        "ty": "u16"
+      },
+      {
+        "dest": 5,
+        "left": 3,
+        "op": "binary",
+        "operator": "bit_and",
+        "right": 4
+      },
+      {
+        "bits": 255,
+        "dest": 6,
+        "op": "constant",
+        "ty": "u16"
+      },
+      {
+        "dest": 7,
+        "left": 5,
+        "op": "binary",
+        "operator": "le",
+        "right": 6
+      },
+      {
+        "condition": 7,
+        "kind": "conversion_out_of_range",
+        "op": "guard",
+        "span": {
+          "end": 62,
+          "start": 60
+        }
+      },
+      {
+        "dest": 8,
+        "input": 5,
+        "op": "convert",
+        "target": "u8"
+      }
+    ],
+    "optimized_ir": [
+      {
+        "op": "write_local",
+        "slot": 0,
+        "value": 0
+      },
+      {
+        "dest": 1,
+        "op": "read_local",
+        "slot": 0
+      },
+      {
+        "bits": 12,
+        "dest": 2,
+        "op": "constant",
+        "ty": "usize"
+      },
+      {
+        "dest": 3,
+        "left": 1,
+        "op": "checked_binary",
+        "operator": "shr",
+        "right": 2,
+        "span": {
+          "end": 32,
+          "start": 28
+        }
+      },
+      {
+        "bits": 15,
+        "dest": 4,
+        "op": "constant",
+        "ty": "u16"
+      },
+      {
+        "dest": 5,
+        "left": 3,
+        "op": "binary",
+        "operator": "bit_and",
+        "right": 4
+      },
+      {
+        "bits": 255,
+        "dest": 6,
+        "op": "constant",
+        "ty": "u16"
+      },
+      {
+        "dest": 7,
+        "left": 5,
+        "op": "binary",
+        "operator": "le",
+        "right": 6
+      },
+      {
+        "condition": 7,
+        "kind": "conversion_out_of_range",
+        "op": "guard",
+        "span": {
+          "end": 62,
+          "start": 60
+        }
+      },
+      {
+        "dest": 8,
+        "input": 5,
+        "op": "convert",
+        "target": "u8"
+      }
+    ]
+  },
+  "checked": {
+    "source": "fn field(word: u16) -> u8 = core::extract_bits(word, 12, 4);\n",
+    "ir": [
+      {
+        "op": "write_local",
+        "slot": 0,
+        "value": 0
+      },
+      {
+        "dest": 1,
+        "op": "read_local",
+        "slot": 0
+      },
+      {
+        "bits": 12,
+        "dest": 2,
+        "op": "constant",
+        "ty": "usize"
+      },
+      {
+        "dest": 3,
+        "left": 1,
+        "op": "checked_binary",
+        "operator": "shr",
+        "right": 2,
+        "span": {
+          "end": 32,
+          "start": 28
+        }
+      },
+      {
+        "bits": 15,
+        "dest": 4,
+        "op": "constant",
+        "ty": "u16"
+      },
+      {
+        "dest": 5,
+        "left": 3,
+        "op": "binary",
+        "operator": "bit_and",
+        "right": 4
+      },
+      {
+        "dest": 6,
+        "input": 5,
+        "op": "convert",
+        "target": "u8"
+      }
+    ],
+    "optimized_ir": [
+      {
+        "op": "write_local",
+        "slot": 0,
+        "value": 0
+      },
+      {
+        "dest": 1,
+        "op": "read_local",
+        "slot": 0
+      },
+      {
+        "bits": 12,
+        "dest": 2,
+        "op": "constant",
+        "ty": "usize"
+      },
+      {
+        "dest": 3,
+        "left": 1,
+        "op": "checked_binary",
+        "operator": "shr",
+        "right": 2,
+        "span": {
+          "end": 32,
+          "start": 28
+        }
+      },
+      {
+        "bits": 15,
+        "dest": 4,
+        "op": "constant",
+        "ty": "u16"
+      },
+      {
+        "dest": 5,
+        "left": 3,
+        "op": "binary",
+        "operator": "bit_and",
+        "right": 4
+      },
+      {
+        "dest": 6,
+        "input": 5,
+        "op": "convert",
+        "target": "u8"
+      }
+    ]
+  }
+}
