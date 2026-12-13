@@ -410,6 +410,38 @@ fn integer_type_errors_offer_only_lossless_casts() {
 }
 
 #[test]
+fn integer_comparisons_widen_only_into_an_operands_existing_range() {
+    let source = r#"
+        fn below(used: u32, limit: usize) -> bool = used < limit;
+        pub fn main() -> i32 {
+            assert(below(4294967295, 4294967296));
+            assert(-1i64 < 4294967295u32);
+            assert(1u8 == 1u32);
+            assert(255u8 > -1i16);
+            assert((100u8 + 1) < 999usize);
+            return 42;
+        }
+    "#;
+    assert_eq!(execute(source), Ok(Value::Int(Type::I32, 42)));
+    for source in [
+        "fn f(a: i32, b: u64) -> bool = a < b;",
+        "fn f(a: u32, b: i32) -> bool = a == b;",
+        "fn f(a: u64, b: usize) -> bool = a <= b;",
+    ] {
+        assert_eq!(check(source).err().unwrap().code, "S0102", "{source}");
+    }
+    let trap =
+        execute("pub fn main() -> i32 { if (255u8 + 1) < 999usize { return 0; } return 1; }");
+    assert!(matches!(
+        trap,
+        Err(Failure::Trap {
+            kind: Trap::ArithmeticOverflow,
+            ..
+        })
+    ));
+}
+
+#[test]
 fn wider_value_boundaries_preserve_integer_ranges_and_operator_width() {
     let source = "
         fn narrow() -> i16 = -42;

@@ -1,5 +1,14 @@
 # Segel implementation log
 
+## Lossless integer comparisons
+
+Integer comparisons can widen the narrower operand when its entire range
+fits the other operand's type. Both operands retain their original
+evaluation width and trap order. The [isolated nibble comparison replay](benchmarks/llm-devcost/results/typed-scratch-comparison-replay.json)
+now passes checking and native validation. The complete model responses
+remain failed trials. The [paired controls](benchmarks/application/comparison-headless.json)
+emitted byte-identical executables.
+
 ## UTF-8 prefix scanning
 
 `complete_prefix` validates a stream window and reports the consumed

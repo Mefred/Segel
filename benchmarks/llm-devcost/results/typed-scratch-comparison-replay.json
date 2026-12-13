@@ -1,0 +1,28 @@
+{
+  "source": "fn included(x: u32, i: usize, y: usize) -> bool {\n    let nibble = (x >> (4 * i)) & 0xF;\n    if nibble < y { return true; }\n    return false;\n}\n\npub fn main() -> i32 {\n    assert(included(0xF7, 0, 8));\n    assert(!included(0xF7, 1, 8));\n    assert(included(0xF7, 1, 16));\n    return 0;\n}\n",
+  "original": "qwen3b-typed-scratch-scaffold.json",
+  "method": "Isolate the unchanged nibble computation and comparison from both Segel scaffold responses. Supply explicit input types and three independent assertions. Full responses are not replayed.",
+  "results": [
+    {
+      "compiler_sha256": "bc029fe7c8a2fdb1b5a87dfc563fad07f23905b9aab512fe2d372a3fea38c7ee",
+      "check": {
+        "status": 1,
+        "stdout": "",
+        "stderr": "{\"diagnostic\":{\"code\":\"S0102\",\"message\":\"expected u32, found usize\",\"span\":{\"end\":106,\"start\":105}},\"file\":\"/tmp/segel-foundations-model-comparison.sg\"}\n"
+      }
+    },
+    {
+      "compiler_sha256": "0a2a35f72cb271c3b581e791d1f8bc2f5bac8bfab9418e7395e0820d37523b2f",
+      "check": {
+        "status": 0,
+        "stdout": "",
+        "stderr": ""
+      },
+      "build": {
+        "status": 0,
+        "stderr": ""
+      },
+      "validate_status": 0
+    }
+  ]
+}

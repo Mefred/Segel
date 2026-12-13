@@ -981,3 +981,11 @@ python3 benchmarks/llm-devcost/typed_scratch.py --segel target/release/segel \
 [Example results](results/qwen3b-typed-scratch-example.json) ·
 [Scaffold results](results/qwen3b-typed-scratch-scaffold.json) ·
 [Declaration replay](results/qwen3b-typed-scratch-scaffold-replay.json)
+
+A subsequent replay isolated the nibble computation and the comparison
+with a `usize` limit from the scaffold responses. The original compiler
+rejected the comparison. Checking and native validation passed after
+adding lossless comparison widening. The probe supplied the input types
+and extracted only those statements, so it establishes compatibility for
+that fragment. It leaves full-task completion and inference costs
+unmeasured. [Comparison replay](results/typed-scratch-comparison-replay.json)

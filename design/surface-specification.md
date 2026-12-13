@@ -200,5 +200,9 @@ return can accept an already-typed narrower integer if its entire range fits
 the destination. The operand runs once and the conversion preserves its
 numeric value. Signed values widen to signed types. Unsigned values can
 widen to a wider unsigned or signed type. Same-width conversions and
-narrowing use explicit casts. Operator operands and compound assignments
-retain the ordinary same-type rules.
+narrowing use explicit casts. Integer comparisons also accept different
+widths when one operand type contains the other operand's entire range.
+Each operand evaluates at its own width before the comparison widens its
+result. This preserves checked arithmetic and trap order inside the
+operands. Arithmetic operands and compound assignments retain their
+existing type rules.

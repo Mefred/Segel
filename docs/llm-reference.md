@@ -204,6 +204,9 @@ traps at the cast site.
 Typed local initializers, plain assignments, scalar arguments, and returns
 accept lossless widening, as in `let value: i32 = word;` for an `i16`
 word. Use explicit casts for narrowing or same-width changes.
+Comparisons can widen to the wider operand's type when the entire
+narrower range fits. For example, a `u32` offset can be compared directly
+with a `usize` length. Arithmetic inside either operand uses its own width.
 Bitwise operands can losslessly widen to the selected result type. An
 expected integer type also supplies the width of a left shift. For example,
 `let word: u16 = (high << 8) | low;` works with two `u8` inputs. A left

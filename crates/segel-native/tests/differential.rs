@@ -1666,6 +1666,26 @@ fn utf8_library_matches_rust_scalar_decoding_and_malformed_input() {
 }
 
 #[test]
+fn comparison_widening_preserves_checked_operand_arithmetic() {
+    compare(
+        r#"
+        fn less(offset: u32, count: usize) -> bool = offset < count;
+        pub fn main() -> i32 {
+            assert(less(4294967295, 4294967296));
+            assert(4294967295u32 > -1i64);
+            return 42;
+        }
+    "#,
+    );
+    compare(
+        r#"
+        fn less(offset: u8, count: usize) -> bool = (offset + 1) < count;
+        pub fn main() -> i32 { if less(255, 1000) { return 0; } return 1; }
+    "#,
+    );
+}
+
+#[test]
 fn byte_strings_lower_as_fixed_arrays_including_large_and_odd_sized_values() {
     for size in [0, 1, 7, 8, 15, 16, 31, 32, 33, 39, 64, 129, 4097] {
         let contents = (0..size)

@@ -2106,17 +2106,7 @@ impl<'f, 's> Body<'f, 's> {
             && let Some(target) = expected
             && lossless_widening(ty, target)
         {
-            return Ok((
-                Expr {
-                    span,
-                    kind: ExprKind::Cast {
-                        target,
-                        input: Box::new(value),
-                        mode: CastMode::Checked,
-                    },
-                },
-                target,
-            ));
+            return Ok((widen_integer(value, target), target));
         }
         self.expect_type(ty, expected, span)
             .map_err(|mut diagnostic| {
@@ -2466,11 +2456,28 @@ impl<'f, 's> Body<'f, 's> {
             };
             return Ok((result, Type::Bool));
         }
+        let comparison_types = comparison(op).then(|| (self.hint(left), self.hint(right)));
+        if let Some((Some(left_type), Some(right_type))) = comparison_types
+            && (lossless_widening(left_type, right_type)
+                || lossless_widening(right_type, left_type))
+        {
+            let (left, _) = self.expr(left, Some(left_type))?;
+            let (right, _) = self.expr(right, Some(right_type))?;
+            let (left, right) = if lossless_widening(left_type, right_type) {
+                (widen_integer(left, right_type), right)
+            } else {
+                (left, widen_integer(right, left_type))
+            };
+            self.expect_type(Type::Bool, expected, span)?;
+            return Ok((binary(op, left, right, span), Type::Bool));
+        }
         let bitwise = bitwise(op);
         let hint = if logical(op) {
             Some(Type::Bool)
+        } else if let Some((left, right)) = comparison_types {
+            left.or(right)
         } else {
-            expected.filter(|_| !comparison(op)).or_else(|| {
+            expected.or_else(|| {
                 let left_type = self.hint(left);
                 if bitwise {
                     bitwise_hint(left_type, self.hint(right))
@@ -2686,6 +2693,17 @@ fn lossless_widening(source: Type, target: Type) -> bool {
     match (source.width(), target.width()) {
         (Some(from), Some(to)) => from < to && (!source.signed() || target.signed()),
         _ => false,
+    }
+}
+
+fn widen_integer(input: Expr, target: Type) -> Expr {
+    Expr {
+        span: input.span,
+        kind: ExprKind::Cast {
+            target,
+            input: Box::new(input),
+            mode: CastMode::Checked,
+        },
     }
 }
 
