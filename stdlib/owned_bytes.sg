@@ -1,0 +1,24 @@
+// Ensure capacity for a used byte prefix. On failure, return the original owner.
+// Only the used prefix is preserved on growth. New capacity is zero-initialized.
+pub fn reserve(buffer: Box<[u8]>, used: usize, needed: usize)
+    -> Result<Box<[u8]>, Box<[u8]>> {
+    var capacity = 0usize;
+    with &buffer as bytes {
+        capacity = bytes.len;
+    }
+    assert(used <= capacity);
+    if needed <= capacity {
+        return .Ok(buffer);
+    }
+    with core::box<[u8]>(needed) as replacement {
+        with &buffer as source {
+            let destination = &mut replacement;
+            for i in 0usize..used {
+                destination[i] = source[i];
+            }
+        }
+        return .Ok(replacement);
+    } else {
+        return .Err(buffer);
+    }
+}

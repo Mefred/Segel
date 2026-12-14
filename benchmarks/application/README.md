@@ -23,6 +23,30 @@ python3 benchmarks/application/measure_owned_buffer.py target/release/segel
 The separate [paired headless controls](box-slice-headless.json) produced
 byte-identical scalar and hosted stream executables.
 
+## Growable text application
+
+The [normalizer](../../stdlib/normalize-text.sgproject) reads up to 4 KiB,
+validates UTF-8, removes an initial BOM and adds a final newline when
+needed. Its buffer grows from 128 bytes to 4 KiB within a 6,160-byte heap
+budget. The verifier uses Python's strict decoder and checks partial
+transfers, invalid input, the capacity boundary, and allocation failure.
+Native cases run with a 512 KiB stack limit.
+
+| Profile | Median cold build | Median process and input processing | Executable |
+| --- | ---: | ---: | ---: |
+| Shared Cranelift | 19.82 ms | 176.94 µs | 17,776 B |
+| LLVM | 81.31 ms | 191.47 µs | 13,480 B |
+| LLVM for `owned_bytes::reserve` | 43.18 ms | 172.56 µs | 17,856 B |
+
+Thirty randomized trials ran one 4 KiB document per process. The timer
+includes process startup, input, output and wait. The
+[raw samples](normalize-text-cost.json) record the compiler and executable
+hashes, fixture and timing order.
+
+```sh
+python3 stdlib/examples/verify_normalize_text.py target/release/segel --llvm
+```
+
 ## Headless cost
 
 Two release compilers built the same freestanding programs. The baseline

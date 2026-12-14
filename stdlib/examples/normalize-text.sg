@@ -1,0 +1,77 @@
+use owned_bytes::reserve;
+use stream::read_up_to;
+use stream::write_all;
+use text::replace;
+use utf8::complete_prefix;
+
+const CHUNK: usize = 128;
+const LIMIT: usize = 4096;
+const WRITE_CHUNK: usize = 256;
+
+fn normalize(bytes: &mut [u8], used: usize, output: &mut host::Writer)
+    -> i32 effects(io) {
+    var end = used;
+    if used >= 3 && bytes[0] == 0xef && bytes[1] == 0xbb && bytes[2] == 0xbf {
+        match replace(bytes, used, 0, 3, b"") {
+            .Ok(length) => { end = length; }
+            .Err(_) => { return 1; }
+        }
+    } else {
+        match complete_prefix(&bytes[..used]) {
+            .Ok(prefix) => { if prefix.byte_len != used { return 1; } }
+            .Err(_) => { return 1; }
+        }
+    }
+    var sent = 0usize;
+    while sent < end {
+        let stop = if end - sent > WRITE_CHUNK { sent + WRITE_CHUNK } else { end };
+        match write_all(output, &bytes[sent..stop]) {
+            .Ok(_) => { sent = stop; }
+            .Err(_) => { return 3; }
+        }
+    }
+    if end > 0 && bytes[end - 1] != 10 {
+        match write_all(output, b"\n") {
+            .Ok(_) => {}
+            .Err(_) => { return 3; }
+        }
+    }
+    return 0;
+}
+
+pub fn main(input: &mut host::Reader, output: &mut host::Writer) -> i32 effects(io) {
+    var chunk: [u8; CHUNK] = [0; CHUNK];
+    with core::box<[u8]>(CHUNK) as buffer {
+        var used = 0usize;
+        var capacity = CHUNK;
+        loop {
+            var count = 0usize;
+            match read_up_to(input, &mut chunk) {
+                .Ok(n) => { count = n; }
+                .Err(_) => { return 3; }
+            }
+            if count == 0 { break; }
+            if count > LIMIT - used { return 2; }
+            let needed = used + count;
+            if needed > capacity {
+                let grown = reserve(buffer, used, capacity * 2);
+                match grown {
+                    .Ok(replacement) => { buffer = replacement; }
+                    .Err(_) => { return 4; }
+                }
+                capacity *= 2;
+            }
+            with &mut buffer as bytes {
+                for i in 0usize..count {
+                    bytes[used + i] = chunk[i];
+                }
+            }
+            used = needed;
+        }
+        with &mut buffer as bytes {
+            return normalize(bytes, used, output);
+        }
+    } else {
+        return 4;
+    }
+}

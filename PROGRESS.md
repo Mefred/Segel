@@ -1,5 +1,19 @@
 # Segel implementation log
 
+## Growable owned text workload
+
+The [UTF-8 normalizer](stdlib/normalize-text.sgproject) reads a bounded
+document from stdin. It grows its owned byte buffer, validates and edits
+UTF-8, and writes the result through bounded windows. The source library
+reserve helper copies the used prefix and returns the old allocation on
+failure. A new match-arm binding now starts initialized on each loop
+iteration, including when the previous iteration moved its payload.
+
+The [independent oracle](stdlib/examples/verify_normalize_text.py) passed
+13 reference cases, 26 cases per IR mode, and 15 cases per native route.
+The [application measurements](benchmarks/application/README.md#growable-text-application)
+record cold build, startup-inclusive execution and executable sizes.
+
 ## Owning enum payloads
 
 Inline enum variants can carry a direct box payload. `Option`, `Result`,

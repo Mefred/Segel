@@ -3164,9 +3164,19 @@ fn owning_enum_payloads_move_and_drop_through_matches_and_propagation() {
                 match packet { _ => {} }
             }
         }
+        fn length(buffer: Box<[u8]>) -> usize {
+            with &buffer as bytes { return bytes.len; }
+        }
         pub fn main() -> i32 {
             ignored();
             explicit();
+            for i in 0usize..3 {
+                let measured = match optional(i) {
+                    .Some(buffer) => length(buffer),
+                    .None => 100,
+                };
+                assert(measured == i);
+            }
             match forward_error() {
                 .Ok(_) => { assert(false); }
                 .Err(owner) => { with &owner as bytes { assert(bytes[1] == 17); } }

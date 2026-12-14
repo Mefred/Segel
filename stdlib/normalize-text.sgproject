@@ -1,0 +1,13 @@
+{
+  "format": 1,
+  "root": "app",
+  "streams": ["stdin", "stdout"],
+  "heap_budget": 6160,
+  "modules": [
+    {"name": "app", "path": "examples/normalize-text.sg"},
+    {"name": "owned_bytes", "path": "owned_bytes.sg"},
+    {"name": "stream", "path": "stream.sg"},
+    {"name": "text", "path": "text.sg"},
+    {"name": "utf8", "path": "utf8.sg"}
+  ]
+}

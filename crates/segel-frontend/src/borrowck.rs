@@ -173,7 +173,11 @@ fn statement(item: &Stmt, state: State, affine: &[bool]) -> Result<Flow> {
             loans.expression(input)?;
             let mut flow = Flow::default();
             for arm in arms {
-                flow.merge(sequence(&arm.body, loans.state.clone(), affine)?);
+                let mut state = loans.state.clone();
+                if let Some(slot) = arm.bind {
+                    state.moved.remove(&slot);
+                }
+                flow.merge(sequence(&arm.body, state, affine)?);
             }
             return Ok(flow);
         }
@@ -423,7 +427,7 @@ impl<'a> Loans<'a> {
             }
             ExprKind::Match { input, arms, .. } => {
                 self.expression(input)?;
-                self.expression_arms(arms.iter().map(|arm| &arm.body))?;
+                self.expression_arms(arms.iter().map(|arm| (arm.bind, &arm.body)))?;
             }
             ExprKind::If {
                 condition,
@@ -432,7 +436,7 @@ impl<'a> Loans<'a> {
                 ..
             } => {
                 self.expression(condition)?;
-                self.expression_arms([then_value.as_ref(), else_value.as_ref()])?;
+                self.expression_arms([(None, then_value.as_ref()), (None, else_value.as_ref())])?;
             }
             ExprKind::Variant { payload, .. } => {
                 if let Some(payload) = payload {
@@ -454,11 +458,14 @@ impl<'a> Loans<'a> {
 
     fn expression_arms<'expr>(
         &mut self,
-        arms: impl IntoIterator<Item = &'expr Expr>,
+        arms: impl IntoIterator<Item = (Option<usize>, &'expr Expr)>,
     ) -> Result<()> {
         let original = self.clone();
-        for arm in arms {
+        for (binding, arm) in arms {
             let mut lane = original.clone();
+            if let Some(slot) = binding {
+                lane.state.moved.remove(&slot);
+            }
             lane.expression(arm)?;
             self.state.moved.extend(lane.state.moved);
             for (active, used) in self.streams.iter_mut().zip(lane.streams) {
