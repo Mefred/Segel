@@ -79,9 +79,9 @@ matching on a contextually constructed `Result`.
 - **Values and control flow.** Fixed-width integers, checked arithmetic and
   casts, explicit wrapping and bit conversions, local type inference, range and
   slice iteration, typed module constants, and expression-bodied functions.
-- **Data and memory.** Fixed arrays, shared and exclusive slices, nested structs,
-  non-copyable values, checked ranged reborrows, scoped disjoint views, and
-  owned byte buffers with automatic cleanup.
+- **Data and memory.** Fixed arrays, lexical shared and exclusive slice
+  bindings, nested structs and enums, non-copyable values, scoped disjoint
+  views, and typed heap buffers with automatic scope cleanup and project budgets.
 - **Errors and effects.** Nominal enums, `Option`, `Result`, `?` propagation,
   scalar preconditions and postconditions, and manifest-granted stdin and stdout
   through typed capabilities.

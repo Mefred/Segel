@@ -1,5 +1,14 @@
 # Segel implementation log
 
+## Named lexical slice bindings
+
+`let window = &data[start..]` and `let window = &mut data[start..]` bind a
+slice until the enclosing block exits. They elaborate to the same checked
+scopes as `with`. Tests cover bounds, parent permissions, nested loans,
+escape rejection, and mutation through the original storage. The
+[paired headless controls](benchmarks/application/named-slice-headless.json)
+emitted byte-identical executables.
+
 ## Length calls and tail-position scopes
 
 Arrays and slices accept `.len()` as another spelling of `.len`. A final

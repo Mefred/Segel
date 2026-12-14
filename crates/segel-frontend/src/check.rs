@@ -912,10 +912,38 @@ impl<'f, 's> Body<'f, 's> {
     fn statements(&mut self, syntax: &[parse::Stmt<'s>]) -> Result<(Vec<Stmt>, bool)> {
         let mut body = Vec::new();
         let mut falls_through = true;
+        let loan_start = self.scope_loans.len();
+        let mut slice_bindings = Vec::new();
         for statement in syntax {
             let span = statement.span;
             use parse::StmtKind as Source;
             let kind = match &statement.kind {
+                Source::Let {
+                    name,
+                    mutable,
+                    ty,
+                    value,
+                } if matches!(value.kind, parse::ExprKind::Borrow { .. }) => {
+                    if *mutable {
+                        return Err(error(
+                            "S0111",
+                            span,
+                            "bind a slice with `let`; use `&mut` for exclusive access",
+                        ));
+                    }
+                    if self.scope_loans.len() >= 128 {
+                        return Err(error(
+                            "S0003",
+                            span,
+                            "slice binding nesting exceeds 128 levels",
+                        ));
+                    }
+                    let (parent, view_type) = self.scoped_borrow(value, *ty)?;
+                    let view = self.bind(name, LocalType::View(view_type), false, span)?;
+                    self.scope_loans.push((parent.base, view_type.mutable));
+                    slice_bindings.push((std::mem::take(&mut body), parent, view, span));
+                    continue;
+                }
                 Source::Let {
                     name,
                     mutable,
@@ -1038,17 +1066,10 @@ impl<'f, 's> Body<'f, 's> {
                     continue;
                 }
                 Source::BorrowScope { parent, view, body } => {
-                    let parse::ExprKind::Borrow { name, mutable, .. } = parent.kind else {
-                        unreachable!("scoped borrow syntax requires a borrow");
-                    };
-                    let ty = ViewType {
-                        element: self.array(name, parent.span)?.element,
-                        mutable,
-                    };
-                    let parent = self.borrow_argument(parent, ty)?;
+                    let (parent, ty) = self.scoped_borrow(parent, None)?;
                     self.scopes.push(HashMap::new());
                     let view = self.bind(view.0, LocalType::View(ty), false, view.1)?;
-                    self.scope_loans.push((parent.base, mutable));
+                    self.scope_loans.push((parent.base, ty.mutable));
                     let lowered = self.statements(body);
                     self.scope_loans.pop();
                     self.scopes.pop();
@@ -1378,6 +1399,18 @@ impl<'f, 's> Body<'f, 's> {
             };
             body.push(stmt(kind, span));
         }
+        self.scope_loans.truncate(loan_start);
+        for (mut prefix, parent, view, span) in slice_bindings.into_iter().rev() {
+            prefix.push(stmt(
+                StmtKind::BorrowScope {
+                    parent: Box::new(parent),
+                    view,
+                    body,
+                },
+                span,
+            ));
+            body = prefix;
+        }
         Ok((body, falls_through))
     }
 
@@ -1390,6 +1423,13 @@ impl<'f, 's> Body<'f, 's> {
         span: Span,
     ) -> Result<StmtKind> {
         use parse::ExprKind as Ast;
+        if matches!(annotation, Some(LocalType::View(_))) {
+            return Err(error(
+                "S0111",
+                span,
+                "initialize a slice binding with a borrow",
+            ));
+        }
         let (length, inferred) = match &value.kind {
             Ast::Array(elements) => (
                 elements.len() as u32,
@@ -1980,7 +2020,7 @@ impl<'f, 's> Body<'f, 's> {
                 return Err(error(
                     "S0111",
                     span,
-                    "loans in this profile are direct call arguments",
+                    "use a slice borrow in an argument, a `let` binding, or a `with` block",
                 ));
             }
             Ast::Call("len", true, args) => {
@@ -2470,6 +2510,31 @@ impl<'f, 's> Body<'f, 's> {
             span,
             range,
         })
+    }
+
+    fn scoped_borrow(
+        &mut self,
+        parent: &parse::Expr<'s>,
+        annotation: Option<LocalType>,
+    ) -> Result<(Borrow, ViewType)> {
+        let parse::ExprKind::Borrow { name, mutable, .. } = parent.kind else {
+            unreachable!("scoped borrow syntax requires a borrow");
+        };
+        let view = match annotation {
+            Some(LocalType::View(view)) => view,
+            Some(_) => {
+                return Err(error(
+                    "S0102",
+                    parent.span,
+                    "a slice binding needs a slice type",
+                ));
+            }
+            None => ViewType {
+                element: self.array(name, parent.span)?.element,
+                mutable,
+            },
+        };
+        Ok((self.borrow_argument(parent, view)?, view))
     }
 
     fn split_parent(&mut self, parent: &parse::Expr<'s>) -> Result<(Borrow, ViewType)> {

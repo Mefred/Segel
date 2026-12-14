@@ -1018,7 +1018,7 @@ initial adoption and did not isolate the cost of working inside a view.
 [Runner](scoped_slices.py) · [Raw results](results/qwen3b-scoped-slices-source.json)
 
 The follow-up supplied the bounds guard and scoped view to both languages.
-The model generated only the implementation at a marked insertion point.
+The prompt asked for only statements at a marked insertion point.
 Rust validated one tail update. All four Segel responses repeated the full
 function, which the statements-only harness rejected. Rust also repeated
 the declaration on both suffix-sum trials.
@@ -1055,3 +1055,18 @@ The flexible screen used `e57d745` and measured two tasks with repeated
 seeds. Both the compiler and the accepted response formats changed since
 the strict scaffold screen, so the comparison does not isolate their effects.
 [Flexible results](results/qwen3b-scoped-slices-flexible.json)
+
+After adding lexical `let` slice bindings, the previously rejected Segel
+suffix sum passed unchanged. The same four submitted Segel declarations
+then validated in 3/4 cases. The other Segel rejection still referenced an
+undefined `window`. The Rust replay stayed at 2/4. This measures
+compatibility with already generated code.
+[Named-slice replay](results/qwen3b-scoped-slices-named-replay.json)
+
+```sh
+python3 benchmarks/llm-devcost/scoped_slices.py --scaffold-or-declaration \
+  --segel /path/to/segel --out /tmp/scoped-slices.json
+python3 benchmarks/llm-devcost/scoped_slices.py --replay-declarations \
+  benchmarks/llm-devcost/results/qwen3b-scoped-slices-flexible.json \
+  --segel /path/to/segel --out /tmp/scoped-slice-replay.json
+```

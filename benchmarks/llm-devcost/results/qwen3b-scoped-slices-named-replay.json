@@ -1,0 +1,266 @@
+{
+  "compiler_sha256": "e873964c7f13b69beb4f73af7dca3c2097aa73b795324c403fe75c822a937335",
+  "original_compiler_sha256": "56c53a8bce2d07570da1cd0fcc35ab7fa4ac9c6cdb749d8bb3ad75fc13907d2c",
+  "trace_sha256": "e20e38e2405ecdfc1f60be7b6e8a7cff0e0268b2ef27d9c65fa4c2ec9046218f",
+  "results": [
+    {
+      "lane": "rust",
+      "task": "even_suffix_sum",
+      "seed": 247501,
+      "native": {
+        "command": [
+          "/toolchain/rust/bin/rustc",
+          "--edition=2024",
+          "-O",
+          "-C",
+          "overflow-checks=yes",
+          "candidate.rs",
+          "-o",
+          "program"
+        ],
+        "build": {
+          "status": 0,
+          "timed_out": false,
+          "wall_ns": 69713481,
+          "cpu_seconds": 0.002348,
+          "max_rss_kib": 16624,
+          "output": ""
+        },
+        "executable_bytes": 4484952,
+        "validate": {
+          "status": 0,
+          "timed_out": false,
+          "wall_ns": 5745800,
+          "cpu_seconds": 0.002342,
+          "max_rss_kib": 16624,
+          "output": ""
+        }
+      },
+      "passed": true
+    },
+    {
+      "lane": "segel",
+      "task": "even_suffix_sum",
+      "seed": 247501,
+      "native": {
+        "command": [
+          "/toolchain/segel",
+          "build",
+          "candidate.sg",
+          "-o",
+          "program"
+        ],
+        "build": {
+          "status": 0,
+          "timed_out": false,
+          "wall_ns": 19820371,
+          "cpu_seconds": 0.0016929999999999998,
+          "max_rss_kib": 16628,
+          "output": ""
+        },
+        "executable_bytes": 7768,
+        "validate": {
+          "status": 0,
+          "timed_out": false,
+          "wall_ns": 5680106,
+          "cpu_seconds": 0.001763,
+          "max_rss_kib": 16628,
+          "output": ""
+        }
+      },
+      "passed": true
+    },
+    {
+      "lane": "segel",
+      "task": "cap_tail",
+      "seed": 247501,
+      "native": {
+        "command": [
+          "/toolchain/segel",
+          "build",
+          "candidate.sg",
+          "-o",
+          "program"
+        ],
+        "build": {
+          "status": 1,
+          "timed_out": false,
+          "wall_ns": 5541711,
+          "cpu_seconds": 0.0020889999999999997,
+          "max_rss_kib": 16628,
+          "output": "candidate.sg:7:17: [S0100] unknown local `window`\n"
+        }
+      },
+      "passed": false
+    },
+    {
+      "lane": "rust",
+      "task": "cap_tail",
+      "seed": 247501,
+      "native": {
+        "command": [
+          "/toolchain/rust/bin/rustc",
+          "--edition=2024",
+          "-O",
+          "-C",
+          "overflow-checks=yes",
+          "candidate.rs",
+          "-o",
+          "program"
+        ],
+        "build": {
+          "status": 0,
+          "timed_out": false,
+          "wall_ns": 73364152,
+          "cpu_seconds": 0.0014739999999999998,
+          "max_rss_kib": 16440,
+          "output": "warning: unreachable expression\n  --> candidate.rs:12:5\n   |\n10 |         return sum;\n   |         ---------- any code following this expression is unreachable\n11 |     }\n12 |     data.iter().sum()\n   |     ^^^^^^^^^^^^^^^^^ unreachable expression\n   |\n   = note: `#[warn(unreachable_code)]` (part of `#[warn(unused)]`) on by default\n\nwarning: unused variable: `x`\n --> candidate.rs:1:10\n  |\n1 | fn solve(x: i32, y: i32) -> i32 {\n  |          ^ help: if this is intentional, prefix it with an underscore: `_x`\n  |\n  = note: `#[warn(unused_variables)]` (part of `#[warn(unused)]`) on by default\n\nwarning: 2 warnings emitted\n\n"
+        },
+        "executable_bytes": 4496208,
+        "validate": {
+          "status": 2,
+          "timed_out": false,
+          "wall_ns": 5753186,
+          "cpu_seconds": 0.0023669999999999997,
+          "max_rss_kib": 16632,
+          "output": "Sum of window: 0\n"
+        }
+      },
+      "passed": false
+    },
+    {
+      "lane": "segel",
+      "task": "even_suffix_sum",
+      "seed": 247502,
+      "native": {
+        "command": [
+          "/toolchain/segel",
+          "build",
+          "candidate.sg",
+          "-o",
+          "program"
+        ],
+        "build": {
+          "status": 0,
+          "timed_out": false,
+          "wall_ns": 20009845,
+          "cpu_seconds": 0.002247,
+          "max_rss_kib": 16632,
+          "output": ""
+        },
+        "executable_bytes": 7768,
+        "validate": {
+          "status": 0,
+          "timed_out": false,
+          "wall_ns": 5695208,
+          "cpu_seconds": 0.002092,
+          "max_rss_kib": 16632,
+          "output": ""
+        }
+      },
+      "passed": true
+    },
+    {
+      "lane": "rust",
+      "task": "even_suffix_sum",
+      "seed": 247502,
+      "native": {
+        "command": [
+          "/toolchain/rust/bin/rustc",
+          "--edition=2024",
+          "-O",
+          "-C",
+          "overflow-checks=yes",
+          "candidate.rs",
+          "-o",
+          "program"
+        ],
+        "build": {
+          "status": 0,
+          "timed_out": false,
+          "wall_ns": 61074199,
+          "cpu_seconds": 0.002165,
+          "max_rss_kib": 16632,
+          "output": ""
+        },
+        "executable_bytes": 4484952,
+        "validate": {
+          "status": 0,
+          "timed_out": false,
+          "wall_ns": 5407717,
+          "cpu_seconds": 0.001526,
+          "max_rss_kib": 16600,
+          "output": ""
+        }
+      },
+      "passed": true
+    },
+    {
+      "lane": "rust",
+      "task": "cap_tail",
+      "seed": 247502,
+      "native": {
+        "command": [
+          "/toolchain/rust/bin/rustc",
+          "--edition=2024",
+          "-O",
+          "-C",
+          "overflow-checks=yes",
+          "candidate.rs",
+          "-o",
+          "program"
+        ],
+        "build": {
+          "status": 0,
+          "timed_out": false,
+          "wall_ns": 54948788,
+          "cpu_seconds": 0.0019649999999999997,
+          "max_rss_kib": 16632,
+          "output": ""
+        },
+        "executable_bytes": 4485728,
+        "validate": {
+          "status": 25,
+          "timed_out": false,
+          "wall_ns": 5693580,
+          "cpu_seconds": 0.002338,
+          "max_rss_kib": 16632,
+          "output": ""
+        }
+      },
+      "passed": false
+    },
+    {
+      "lane": "segel",
+      "task": "cap_tail",
+      "seed": 247502,
+      "native": {
+        "command": [
+          "/toolchain/segel",
+          "build",
+          "candidate.sg",
+          "-o",
+          "program"
+        ],
+        "build": {
+          "status": 0,
+          "timed_out": false,
+          "wall_ns": 17506621,
+          "cpu_seconds": 0.0013909999999999999,
+          "max_rss_kib": 16440,
+          "output": ""
+        },
+        "executable_bytes": 7936,
+        "validate": {
+          "status": 0,
+          "timed_out": false,
+          "wall_ns": 5372245,
+          "cpu_seconds": 0.001483,
+          "max_rss_kib": 16632,
+          "output": ""
+        }
+      },
+      "passed": true
+    }
+  ]
+}

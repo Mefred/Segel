@@ -172,8 +172,13 @@ block. `with &mut bytes[start..end] as window { ... }` binds an exclusive
 view. The borrow checks its bounds once before entering the block. A shared
 view permits reads through the source and suspends writes. An exclusive
 view suspends direct access through the source. The original permissions
-resume on exit, including loop control and result propagation. Ordinary
-local declarations and function results cannot hold a borrowed slice.
+resume on exit, including loop control and result propagation.
+
+`let window = &bytes[start..end];` or `let window = &mut bytes[start..end];`
+binds a view for the remainder of the enclosing block. The binding is
+immutable and the borrow controls whether elements can be written. Optional
+`&[T]` and `&mut [T]` annotations must match the borrow. Use `with` to end a
+loan earlier. Function results cannot hold a borrowed slice.
 
 If a `with` statement is the final statement in a function or an enclosing
 tail-position `with`, its body may finish with an expression and omit the

@@ -1220,6 +1220,49 @@ fn byte_literal_slice_arguments_supply_the_exact_bytes() {
 }
 
 #[test]
+fn named_slice_bindings_use_checked_scopes_without_copying_storage() {
+    let source = r#"
+        fn get(data: &[u16]) -> u16 = data[0];
+        pub fn main() -> i32 {
+            var data = [5u16, 8, 9];
+            {
+                let prefix = &data[..1];
+                let all: &[u16] = &data;
+                assert(get(prefix) == 5 && all.len() == 3);
+            }
+            {
+                let tail: &mut [u16] = &mut data[1..];
+                {
+                    let first = &tail[..1];
+                    assert(get(first) == 8 && tail[0] == 8);
+                }
+                tail[1] = 37;
+            }
+            assert(data[1] == 8);
+            return (data[0] as i32) + (data[2] as i32);
+        }
+    "#;
+    let module = segel_frontend::check(source).unwrap();
+    let expected = evaluate(
+        module.program(),
+        module.entry().unwrap(),
+        &[],
+        Limits::default(),
+    );
+    assert_eq!(expected, Ok(Value::Int(segel_core::Type::I32, 42)));
+    let mut modes = shared_profiles();
+    modes.push(BuildOptions::default());
+    if cfg!(feature = "llvm") {
+        modes.push(BuildOptions {
+            function_backend: [("get".to_owned(), segel_native::Backend::Llvm)].into(),
+            use_ir_lowering: true,
+            ..BuildOptions::new(Optimization::Speed)
+        });
+    }
+    compare_lowered(source, &module, expected, modes);
+}
+
+#[test]
 fn scoped_tail_values_return_through_cleanup_on_both_allocation_edges() {
     let source = r#"
         fn one(count: usize) -> i32 {

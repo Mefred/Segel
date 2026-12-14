@@ -152,6 +152,8 @@ borrows check `start <= end <= length` and retain the source root's loan.
 Use `with &mut data[start..] as window { ... }` to check and name a view
 once for a block. Use `&` for a shared window. An exclusive window suspends
 access to `data`, and a shared window suspends writes to `data`.
+A `let window = &data[start..];` or `let window = &mut data[start..];`
+binding keeps the loan until the enclosing block ends.
 A final `with` block can return its last expression without a semicolon.
 Use `with core::split_at_mut(&mut data, at) as (left, right) { ... }` for
 simultaneous disjoint mutable views. Forward `left` and `right` by name.

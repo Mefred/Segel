@@ -712,7 +712,10 @@ impl<'s> Parser<'_, 's> {
     }
 
     fn local_type(&mut self) -> Result<LocalType> {
-        if self.take("[") {
+        if self.take("&") {
+            let mutable = self.take("mut");
+            self.slice_type(mutable).map(LocalType::View)
+        } else if self.take("[") {
             let element = self.ty()?;
             self.expect(";")?;
             let ty = if self.take("_") {
@@ -784,12 +787,16 @@ impl<'s> Parser<'_, 's> {
                 )),
             };
         }
+        self.slice_type(mutable).map(Parameter::View)
+    }
+
+    fn slice_type(&mut self, mutable: bool) -> Result<ViewType> {
         if !self.take("[") {
-            return Err(self.unsupported("reference parameters currently require a slice type"));
+            return Err(self.unsupported("expected a slice reference type"));
         }
         let element = self.ty()?;
         self.expect("]")?;
-        Ok(Parameter::View(ViewType { element, mutable }))
+        Ok(ViewType { element, mutable })
     }
 
     fn function(&mut self) -> Result<Function<'s>> {

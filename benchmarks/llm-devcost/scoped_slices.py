@@ -113,8 +113,8 @@ def cases(task, seed):
 def replay_declarations(args, trace, compiler_sha):
     data = trace.read_bytes()
     archived = json.loads(data)
-    if archived["presentation"] != "scaffold":
-        raise ValueError("select a scaffold run")
+    if archived["presentation"] not in ("scaffold", "scaffold-or-declaration"):
+        raise ValueError("select a scaffold or flexible submission run")
     rows = []
     for trial in archived["results"]:
         source = trial.get("fragment", "")

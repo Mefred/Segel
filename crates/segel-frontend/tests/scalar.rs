@@ -687,7 +687,10 @@ fn whole_view_loans_reject_overlaps_and_authority_escalation() {
         ("var a = [0]; a[0] = mutate(&mut a); return a[0];", "S0112"),
         ("let a = [0]; return mutate(&mut a);", "S0111"),
         ("var a = [0]; return mutate(a);", "S0111"),
-        ("var a = [0]; let illegal = &a; return 0;", "S0111"),
+        (
+            "var a = [0]; let view = &a; return mutate(&mut a);",
+            "S0111",
+        ),
         ("let a: [u8; 1] = [0]; return read(&a);", "S0102"),
     ];
     for (body, code) in cases {
@@ -1188,6 +1191,30 @@ fn scoped_tail_values_require_a_function_tail_and_length_calls_require_a_slice()
         let diagnostic = segel_frontend::check(source).err().unwrap();
         assert_eq!(diagnostic.code, code, "{source}: {diagnostic:?}");
     }
+}
+
+#[test]
+fn named_slice_loans_last_to_the_end_of_their_lexical_block() {
+    for (body, code) in [
+        ("let part = &a[..]; a[0] = 1;", "S0104"),
+        ("let part = &mut a[..]; sink(&a);", "S0112"),
+        ("let part = &a[..]; let next = &mut a[..];", "S0111"),
+        ("let part: &[u16] = &a[..];", "S0102"),
+        ("let part: &mut [u8] = &a[..];", "S0111"),
+        ("var part = &mut a[..];", "S0111"),
+        ("{ let part = &a[..]; } sink(part);", "S0100"),
+    ] {
+        let source = format!(
+            "fn sink(data: &[u8]) -> () {{}} fn check() -> () {{ var a = b\"AB\"; {body} }}"
+        );
+        let diagnostic = segel_frontend::check(&source).err().unwrap();
+        assert_eq!(diagnostic.code, code, "{body}: {diagnostic:?}");
+    }
+    let bindings: String = (0..129)
+        .map(|index| format!("let slice{index} = &a;\n"))
+        .collect();
+    let source = format!("fn check() -> () {{ let a = b\"A\"; {bindings} }}");
+    assert_eq!(segel_frontend::check(&source).err().unwrap().code, "S0003");
 }
 
 #[test]
