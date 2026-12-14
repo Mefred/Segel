@@ -1,4 +1,7 @@
-use segel_core::{Program, Span, Trap, Type, Value};
+use segel_core::{
+    Expr, ExprKind, Function, Program, Span, Stmt, StmtKind, StructField, StructType, Trap, Type,
+    Value,
+};
 use segel_model::{Failure, Limits, evaluate};
 
 fn run(json: &str, limits: Limits) -> Result<Value, Failure> {
@@ -70,5 +73,80 @@ fn rejects_incompatible_model_version() {
             Limits::default()
         ),
         Err(Failure::UnsupportedVersion(next_version))
+    );
+}
+
+#[test]
+fn affine_local_moves_consume_the_slot_without_consuming_field_projections() {
+    let span = Span { start: 0, end: 1 };
+    let expr = |kind| Expr { span, kind };
+    let stmt = |kind| Stmt { span, kind };
+    let local = |slot| expr(ExprKind::Local { slot });
+    let field = |slot| {
+        expr(ExprKind::Field {
+            base: Box::new(local(slot)),
+            field: 0,
+        })
+    };
+    let mut program = Program {
+        version: segel_core::FORMAT_VERSION,
+        enums: Vec::new(),
+        structs: vec![StructType {
+            name: "Ticket".into(),
+            fields: vec![StructField {
+                name: "id".into(),
+                ty: Type::I32,
+                offset: 0,
+            }],
+            size: 4,
+            align: 4,
+            copyable: false,
+        }],
+        wide_enums: Default::default(),
+        heap_limit: None,
+        heap_budget: None,
+        functions: vec![Function {
+            name: "main".into(),
+            span_offset: None,
+            parameters: Vec::new(),
+            result: Type::I32,
+            io: false,
+            locals: vec![Type::Struct(0); 2],
+            arrays: Vec::new(),
+            postcondition: None,
+            body: vec![
+                stmt(StmtKind::Set {
+                    slot: 0,
+                    value: expr(ExprKind::Struct {
+                        ty: 0,
+                        fields: vec![(
+                            0,
+                            expr(ExprKind::Const {
+                                value: Value::Int(Type::I32, 42),
+                            }),
+                        )],
+                    }),
+                }),
+                stmt(StmtKind::Set {
+                    slot: 1,
+                    value: local(0),
+                }),
+                stmt(StmtKind::Evaluate { value: field(1) }),
+                stmt(StmtKind::Return { value: field(1) }),
+            ],
+        }],
+    };
+    assert_eq!(
+        evaluate(&program, 0, &[], Limits::default()),
+        Ok(Value::Int(Type::I32, 42))
+    );
+    program.functions[0]
+        .body
+        .insert(2, stmt(StmtKind::Evaluate { value: local(0) }));
+    assert_eq!(
+        evaluate(&program, 0, &[], Limits::default()),
+        Err(Failure::InvalidCore(
+            "read of an uninitialized or moved local"
+        )),
     );
 }

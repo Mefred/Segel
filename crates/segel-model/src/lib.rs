@@ -209,6 +209,22 @@ fn zero_value(program: &Program, ty: Type) -> Value {
 }
 
 impl Evaluator<'_, '_> {
+    fn is_affine(&self, ty: Type) -> bool {
+        match ty {
+            Type::Struct(id) => self
+                .program
+                .structs
+                .get(id as usize)
+                .is_some_and(|ty| !ty.copyable),
+            Type::Enum(id) => self
+                .program
+                .enums
+                .get(id as usize)
+                .is_some_and(|ty| !ty.copyable),
+            _ => false,
+        }
+    }
+
     fn tick(&mut self) -> Result<(), Failure> {
         self.fuel = self.fuel.checked_sub(1).ok_or(Failure::FuelExhausted)?;
         Ok(())
@@ -967,7 +983,9 @@ impl Evaluator<'_, '_> {
                 let old = update.map(|_| field.clone());
                 let value = self.update_field(frame, value, update.zip(old), ty, span)?;
                 *field_mut(
-                    frame.locals[*slot].as_mut().expect("validated local"),
+                    frame.locals[*slot]
+                        .as_mut()
+                        .ok_or(Failure::InvalidCore("field update uses a moved local"))?,
                     fields,
                 )? = value;
             }
@@ -1012,10 +1030,24 @@ impl Evaluator<'_, '_> {
     }
 
     fn expr(&mut self, expr: &Expr, frame: &mut Frame<'_>) -> Evaluation<Value> {
-        self.nested(|this| this.expr_inner(expr, frame))
+        self.expr_with_projection(expr, frame, false)
     }
 
-    fn expr_inner(&mut self, expr: &Expr, frame: &mut Frame<'_>) -> Evaluation<Value> {
+    fn expr_with_projection(
+        &mut self,
+        expr: &Expr,
+        frame: &mut Frame<'_>,
+        projecting: bool,
+    ) -> Evaluation<Value> {
+        self.nested(|this| this.expr_inner(expr, frame, projecting))
+    }
+
+    fn expr_inner(
+        &mut self,
+        expr: &Expr,
+        frame: &mut Frame<'_>,
+        projecting: bool,
+    ) -> Evaluation<Value> {
         self.tick()?;
         let span = frame.location(expr.span);
         match &expr.kind {
@@ -1024,14 +1056,18 @@ impl Evaluator<'_, '_> {
                 Ok(value.clone())
             }
             ExprKind::Local { slot } => {
-                Ok(frame
+                let local = frame
                     .locals
-                    .get(*slot)
-                    .cloned()
-                    .flatten()
-                    .ok_or(Failure::InvalidCore(
-                        "read of unknown or uninitialized local",
-                    ))?)
+                    .get_mut(*slot)
+                    .ok_or(Failure::InvalidCore("read of an unknown local"))?;
+                let value = if !projecting && self.is_affine(frame.types[*slot]) {
+                    local.take()
+                } else {
+                    local.clone()
+                };
+                Ok(value.ok_or(Failure::InvalidCore(
+                    "read of an uninitialized or moved local",
+                ))?)
             }
             ExprKind::Element { array, index } => {
                 let index = index_value(self.expr(index, frame)?)?;
@@ -1054,13 +1090,19 @@ impl Evaluator<'_, '_> {
             .into()),
             ExprKind::Struct { ty, fields } => self.make_struct(*ty, fields, frame),
             ExprKind::Field { base, field } => {
-                let Value::Struct { mut fields, .. } = self.expr(base, frame)? else {
+                let Value::Struct { mut fields, .. } =
+                    self.expr_with_projection(base, frame, true)?
+                else {
                     return Err(Failure::InvalidCore("field base is not a struct").into());
                 };
                 if *field >= fields.len() {
                     return Err(Failure::InvalidCore("unknown struct field").into());
                 }
-                Ok(fields.swap_remove(*field))
+                let field = fields.swap_remove(*field);
+                if !projecting && self.is_affine(field.ty()) {
+                    return Err(Failure::InvalidCore("partial move of an affine field").into());
+                }
+                Ok(field)
             }
             ExprKind::Match {
                 input,

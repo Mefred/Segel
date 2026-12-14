@@ -1,5 +1,12 @@
 # Segel implementation log
 
+## Affine moves in the reference evaluator
+
+The evaluator consumes a moved affine local and rejects subsequent reads
+until the slot is initialized again. Copyable field projections preserve
+the enclosing local. A hand-built core fixture tests both paths independently
+of frontend and IR move checking.
+
 ## Lexically scoped slice views
 
 `with &mut buffer[start..] as window` checks and binds a view once for
