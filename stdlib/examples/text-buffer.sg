@@ -2,14 +2,10 @@ use text::EditError;
 use text::replace;
 
 fn edit(buffer: &mut [u8]) -> Result<usize, EditError> {
-    let initial = b"welcome, cafe!\n";
-    let accent = b"\xc3\xa9";
-    let empty = b"";
-    let closing = b".\n";
-    let loaded = replace(buffer, 0, 0, 0, &initial)?;
-    let corrected = replace(buffer, loaded, 12, 13, &accent)?;
-    let trimmed = replace(buffer, corrected, 0, 9, &empty)?;
-    return replace(buffer, trimmed, 5, trimmed, &closing);
+    let loaded = replace(buffer, 0, 0, 0, b"welcome, cafe!\n")?;
+    let corrected = replace(buffer, loaded, 12, 13, b"\xc3\xa9")?;
+    let trimmed = replace(buffer, corrected, 0, 9, b"")?;
+    return replace(buffer, trimmed, 5, trimmed, b".\n");
 }
 
 pub fn main(output: &mut host::Writer) -> i32 effects(io) {

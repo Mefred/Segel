@@ -204,6 +204,12 @@ allocations. Omit the property to use the per-buffer limit alone.
 
 A declaration such as `var header = b"SG\0\x01";` initializes a local fixed array of four `u8` elements. Byte strings accept printable ASCII, with the escapes `\0`, `\n`, `\r`, `\t`, `\\`, `\"`, and `\xHH`. The hex escape consumes exactly two digits, and every escape emits one byte. There is no implicit terminator. A byte string supplies its element type even when empty. An explicit array annotation must use `u8` and agree with the decoded length if it specifies one. The declaration's `let` or `var` selects mutability. Ordinary fixed storage and borrowing rules apply.
 
+A byte string can directly supply a shared `&[u8]` argument, as in
+`parse(b"SG\0\x01")`. Each literal site has read-only fixed storage for the
+duration of the containing call frame. It is initialized once on function
+entry after any entry contract and counts against the frame's fixed-storage
+limit. The borrow ends with the argument's usual extent.
+
 A single-byte literal such as `b'A'` has type `u8`. It uses the printable ASCII and byte escapes of fixed byte strings, with single quotes as delimiters and `\'` for a literal apostrophe. The contents must decode to exactly one byte.
 
 ### Explicit integer conversions

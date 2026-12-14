@@ -137,6 +137,7 @@ data[0]                     // checked indexing
 data.len                    // static length
 &data                       // explicit borrow of named local array
 &mut data
+consume(b"SG\0\x01");      // byte literal passed to a shared &[u8] argument
 consume(&data[0..2]);       // checked half-open range at a slice argument
 consume(&view[..used]);     // reborrow the prefix of a slice parameter
 consume(&view[used..]);     // reborrow the suffix up to view.len

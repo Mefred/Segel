@@ -1294,6 +1294,24 @@ fn byte_strings_reject_invalid_bytes_escapes_types_and_lengths() {
 }
 
 #[test]
+fn byte_literal_slice_arguments_require_shared_bytes_within_frame_limits() {
+    for (parameter, code) in [("&mut [u8]", "S0111"), ("&[u16]", "S0102")] {
+        let source =
+            format!(r#"fn take(data: {parameter}) -> () {{}} fn f() -> () {{ take(b"a"); }}"#);
+        let diagnostic = segel_frontend::check(&source).err().unwrap();
+        assert_eq!(diagnostic.code, code);
+    }
+    let large = "a".repeat(65_536);
+    let source = format!(
+        r#"
+        fn take(data: &[u8]) -> () {{}}
+        fn f() -> () {{ take(b"{large}"); take(b""); }}
+    "#
+    );
+    assert_eq!(segel_frontend::check(&source).err().unwrap().code, "S0003");
+}
+
+#[test]
 fn a_byte_literal_produces_exactly_one_u8() {
     for literal in [r"b''", r"b'aa'", r"b'\x1'", r"b'\q'", "b'é'", "b'\\"] {
         let diagnostic = segel_frontend::check(&format!("fn f() -> u8 = {literal};"))

@@ -1194,6 +1194,32 @@ fn omitted_slice_endpoints_use_the_parent_window() {
 }
 
 #[test]
+fn byte_literal_slice_arguments_supply_the_exact_bytes() {
+    let source = r#"
+        fn score(bytes: &[u8], empty: &[u8]) -> i32 {
+            assert(bytes.len == 3 && empty.len == 0);
+            assert(bytes[0] == 41 && bytes[1] == 0 && bytes[2] == 255);
+            return bytes[0] as i32;
+        }
+        pub fn main() -> i32 {
+            assert(score(b")\0\xff", b"") == 41);
+            return score(b")\0\xff", b"") + 1;
+        }
+    "#;
+    compare(source);
+    if cfg!(feature = "llvm") {
+        compare_shared(
+            source,
+            vec![BuildOptions {
+                function_backend: [("score".to_owned(), segel_native::Backend::Llvm)].into(),
+                use_ir_lowering: true,
+                ..BuildOptions::new(Optimization::Speed)
+            }],
+        );
+    }
+}
+
+#[test]
 fn scoped_splits_check_before_exposing_disjoint_views() {
     compare(include_str!("../../../examples/split-buffer.sg"));
     for source in [

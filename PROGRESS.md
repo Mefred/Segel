@@ -1,5 +1,15 @@
 # Segel implementation log
 
+## Byte literals as shared slice arguments
+
+A byte string can directly supply a shared `&[u8]` argument. The frontend
+uses read-only fixed storage initialized on function entry, charged against
+the same limit as named arrays. The [text buffer example](stdlib/examples/text-buffer.sg)
+now uses 106 fewer source bytes. Its executable size stayed the same on
+all four tested native profiles, and each printed the same UTF-8 output
+under a 512 KiB stack limit. The [paired headless controls](benchmarks/application/byte-literal-headless.json)
+emitted byte-identical executables.
+
 ## Open-ended slice borrows
 
 Slice borrows may omit either bound. The frontend supplies zero and the

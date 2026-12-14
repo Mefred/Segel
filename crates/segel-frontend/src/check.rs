@@ -407,6 +407,7 @@ struct Body<'f, 's> {
     scopes: Vec<HashMap<&'s str, Binding>>,
     locals: Vec<Type>,
     arrays: Vec<ArrayType>,
+    literal_initializers: Vec<Stmt>,
     view_count: usize,
     scope_loans: Vec<(ArrayBase, bool)>,
     owned_views: Vec<usize>,
@@ -439,6 +440,7 @@ impl<'f, 's> Body<'f, 's> {
             scopes: vec![HashMap::new()],
             locals: Vec::new(),
             arrays: Vec::new(),
+            literal_initializers: Vec::new(),
             view_count: 0,
             scope_loans: Vec::new(),
             owned_views: Vec::new(),
@@ -517,6 +519,7 @@ impl<'f, 's> Body<'f, 's> {
             None
         };
         let (statements, falls_through) = this.statements(&function.body)?;
+        body.append(&mut this.literal_initializers);
         body.extend(statements);
         if falls_through && function.result != Type::Unit {
             return Err(error(
@@ -799,29 +802,31 @@ impl<'f, 's> Body<'f, 's> {
                 slot
             }
             LocalType::InferredArray(_) => unreachable!("array length resolved before binding"),
-            LocalType::Array(ty) => {
-                let layout = if let Type::Enum(id) = ty.element {
-                    self.wide_enums
-                        .and_then(|layouts| layouts.get(&id))
-                        .copied()
-                        .unwrap_or(segel_core::Layout::INLINE_ENUM_STORAGE)
-                } else {
-                    structs::layout(self.structs, ty.element)
-                };
-                let bytes = ty
-                    .length
-                    .checked_mul(layout.size)
-                    .ok_or_else(|| error("S0003", span, "array exceeds 64 KiB per function"))?;
-                self.reserve(bytes.max(1), span)?;
-                let slot = self.arrays.len();
-                self.arrays.push(ty);
-                slot
-            }
+            LocalType::Array(ty) => self.frame_array(ty, span)?,
         };
         self.scopes
             .last_mut()
             .unwrap()
             .insert(name, Binding { slot, ty, mutable });
+        Ok(slot)
+    }
+
+    fn frame_array(&mut self, ty: ArrayType, span: Span) -> Result<usize> {
+        let layout = if let Type::Enum(id) = ty.element {
+            self.wide_enums
+                .and_then(|layouts| layouts.get(&id))
+                .copied()
+                .unwrap_or(segel_core::Layout::INLINE_ENUM_STORAGE)
+        } else {
+            structs::layout(self.structs, ty.element)
+        };
+        let bytes = ty
+            .length
+            .checked_mul(layout.size)
+            .ok_or_else(|| error("S0003", span, "array exceeds 64 KiB per function"))?;
+        self.reserve(bytes.max(1), span)?;
+        let slot = self.arrays.len();
+        self.arrays.push(ty);
         Ok(slot)
     }
 
@@ -2364,6 +2369,36 @@ impl<'f, 's> Body<'f, 's> {
 
     fn borrow_argument(&mut self, arg: &parse::Expr<'s>, view: ViewType) -> Result<Borrow> {
         let span = arg.span;
+        if let parse::ExprKind::ByteString(bytes) = &arg.kind {
+            if view.mutable {
+                return Err(error(
+                    "S0111",
+                    span,
+                    "a byte literal grants only shared access",
+                ));
+            }
+            self.expect_type(Type::U8, Some(view.element), span)?;
+            let array = self.frame_array(
+                ArrayType {
+                    element: Type::U8,
+                    length: bytes.len().try_into().expect("bounded source length"),
+                },
+                span,
+            )?;
+            self.literal_initializers.push(stmt(
+                StmtKind::InitBytes {
+                    array,
+                    bytes: bytes.clone(),
+                },
+                span,
+            ));
+            return Ok(Borrow {
+                base: ArrayBase::Local(array),
+                mutable: false,
+                span,
+                range: None,
+            });
+        }
         let (name, mutable, reborrow, range) = match &arg.kind {
             parse::ExprKind::Borrow {
                 name,
