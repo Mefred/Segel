@@ -1,0 +1,541 @@
+{
+  "model": {
+    "name": "qwen2.5-coder:3b",
+    "model": "qwen2.5-coder:3b",
+    "modified_at": "2026-12-08T22:34:27.132798305-08:00",
+    "size": 1929912626,
+    "digest": "f72c60cabf6237b07f6e632b2c48d533cef25eda2efbd34bed21c5e9c01e6225",
+    "details": {
+      "parent_model": "",
+      "format": "gguf",
+      "family": "qwen2",
+      "families": [
+        "qwen2"
+      ],
+      "parameter_size": "3.1B",
+      "quantization_level": "Q4_K_M"
+    }
+  },
+  "ollama": {
+    "version": "0.24.0"
+  },
+  "host": "Linux-7.2.11-arch1-1-x86_64-with-glibc2.44",
+  "options": {
+    "temperature": 0.15,
+    "num_predict": 320,
+    "num_thread": 8,
+    "num_gpu": 0
+  },
+  "timeout": 60,
+  "seeds": [
+    247501,
+    247502
+  ],
+  "script_sha256": "3482eb3234c5c5af9303cd9271e451139d8534353f68517216818aca631ea21e",
+  "compiler_sha256": "4a177e01fade19651b1ca7231750c5ae5d642772ae379db1cf32b968dd7f8439",
+  "rustc": "rustc 1.100.1 (20ddd0171 2026-11-25)",
+  "controls": {
+    "even_suffix_sum/rust": {
+      "command": [
+        "/toolchain/rust/bin/rustc",
+        "--edition=2024",
+        "-O",
+        "-C",
+        "overflow-checks=yes",
+        "candidate.rs",
+        "-o",
+        "program"
+      ],
+      "build": {
+        "status": 0,
+        "timed_out": false,
+        "wall_ns": 78526586,
+        "cpu_seconds": 0.002543,
+        "max_rss_kib": 18100,
+        "output": ""
+      },
+      "executable_bytes": 4487328,
+      "validate": {
+        "status": 0,
+        "timed_out": false,
+        "wall_ns": 6386029,
+        "cpu_seconds": 0.002617,
+        "max_rss_kib": 18104,
+        "output": ""
+      }
+    },
+    "cap_tail/rust": {
+      "command": [
+        "/toolchain/rust/bin/rustc",
+        "--edition=2024",
+        "-O",
+        "-C",
+        "overflow-checks=yes",
+        "candidate.rs",
+        "-o",
+        "program"
+      ],
+      "build": {
+        "status": 0,
+        "timed_out": false,
+        "wall_ns": 68144294,
+        "cpu_seconds": 0.002015,
+        "max_rss_kib": 18112,
+        "output": ""
+      },
+      "executable_bytes": 4484952,
+      "validate": {
+        "status": 0,
+        "timed_out": false,
+        "wall_ns": 5757197,
+        "cpu_seconds": 0.002346,
+        "max_rss_kib": 18116,
+        "output": ""
+      }
+    },
+    "even_suffix_sum/segel": {
+      "command": [
+        "/toolchain/segel",
+        "build",
+        "candidate.sg",
+        "-o",
+        "program"
+      ],
+      "build": {
+        "status": 0,
+        "timed_out": false,
+        "wall_ns": 17906928,
+        "cpu_seconds": 0.002339,
+        "max_rss_kib": 18124,
+        "output": ""
+      },
+      "executable_bytes": 7768,
+      "validate": {
+        "status": 0,
+        "timed_out": false,
+        "wall_ns": 5894159,
+        "cpu_seconds": 0.002178,
+        "max_rss_kib": 18124,
+        "output": ""
+      }
+    },
+    "cap_tail/segel": {
+      "command": [
+        "/toolchain/segel",
+        "build",
+        "candidate.sg",
+        "-o",
+        "program"
+      ],
+      "build": {
+        "status": 0,
+        "timed_out": false,
+        "wall_ns": 21950640,
+        "cpu_seconds": 0.002155,
+        "max_rss_kib": 18124,
+        "output": ""
+      },
+      "executable_bytes": 7944,
+      "validate": {
+        "status": 0,
+        "timed_out": false,
+        "wall_ns": 6118436,
+        "cpu_seconds": 0.0024619999999999998,
+        "max_rss_kib": 18128,
+        "output": ""
+      }
+    }
+  },
+  "results": [
+    {
+      "task": "even_suffix_sum",
+      "seed": 247501,
+      "lane": "rust",
+      "prompt": "Write only fn solve(x: i32, y: i32) -> i32. No main or comments.\nReturn -1 if y is outside 0..=6. Valid inputs for x are -100 through 100.\nStart with the fixed array [x, 3, 5, 7, 11, 13]. Use the suffix beginning at index y. Return the sum of elements at even offsets within that suffix, starting at offset zero. An empty suffix sums to zero.\nBorrow the suffix with let window = &data[start..]; and use window.len().\nConvert an in-range index with y as usize. Use let mut for mutable bindings.",
+      "generation": {
+        "ok": true,
+        "wall_ms": 13655.971807,
+        "error": null,
+        "observed": {
+          "model": "qwen2.5-coder:3b",
+          "created_at": "2026-12-14T03:37:33.604522293Z",
+          "done": true,
+          "done_reason": "stop",
+          "total_duration": 13647731126,
+          "load_duration": 3416429949,
+          "prompt_eval_count": 175,
+          "prompt_eval_duration": 3312594923,
+          "eval_count": 126,
+          "eval_duration": 6791280789
+        },
+        "text": "```rust\nfn solve(x: i32, y: i32) -> i32 {\n    if !(0..=6).contains(&y) {\n        return -1;\n    }\n\n    let data = [x, 3, 5, 7, 11, 13];\n    let start = y as usize;\n\n    let mut sum = 0;\n    for (i, &value) in data.iter().enumerate() {\n        if i % 2 == 0 && i >= start {\n            sum += value;\n        }\n    }\n\n    sum\n}\n```",
+        "thinking_chars": 0
+      },
+      "source": "fn solve(x: i32, y: i32) -> i32 {\n    if !(0..=6).contains(&y) {\n        return -1;\n    }\n\n    let data = [x, 3, 5, 7, 11, 13];\n    let start = y as usize;\n\n    let mut sum = 0;\n    for (i, &value) in data.iter().enumerate() {\n        if i % 2 == 0 && i >= start {\n            sum += value;\n        }\n    }\n\n    sum\n}\n",
+      "used_scoped_slice": false,
+      "native": {
+        "command": [
+          "/toolchain/rust/bin/rustc",
+          "--edition=2024",
+          "-O",
+          "-C",
+          "overflow-checks=yes",
+          "candidate.rs",
+          "-o",
+          "program"
+        ],
+        "build": {
+          "status": 0,
+          "timed_out": false,
+          "wall_ns": 53514709,
+          "cpu_seconds": 0.002717,
+          "max_rss_kib": 18800,
+          "output": ""
+        },
+        "executable_bytes": 4485728,
+        "validate": {
+          "status": 3,
+          "timed_out": false,
+          "wall_ns": 5864934,
+          "cpu_seconds": 0.002513,
+          "max_rss_kib": 18804,
+          "output": ""
+        }
+      },
+      "passed": false
+    },
+    {
+      "task": "even_suffix_sum",
+      "seed": 247501,
+      "lane": "segel",
+      "prompt": "Write only fn solve(x: i32, y: i32) -> i32. No main or comments.\nReturn -1 if y is outside 0..=6. Valid inputs for x are -100 through 100.\nStart with the fixed array [x, 3, 5, 7, 11, 13]. Use the suffix beginning at index y. Return the sum of elements at even offsets within that suffix, starting at offset zero. An empty suffix sums to zero.\nBorrow the suffix with with &data[start..] as window { ... } and use window.len.\nConvert an in-range index with y as usize. Use var for mutable bindings and let for immutable ones. Write index loops as for i in 0usize..window.len { ... }. Use semicolons after assignments and returns.",
+      "generation": {
+        "ok": true,
+        "wall_ms": 8726.536673,
+        "error": null,
+        "observed": {
+          "model": "qwen2.5-coder:3b",
+          "created_at": "2026-12-14T03:37:42.391267125Z",
+          "done": true,
+          "done_reason": "stop",
+          "total_duration": 8720474434,
+          "load_duration": 100401370,
+          "prompt_eval_count": 207,
+          "prompt_eval_duration": 1506763540,
+          "eval_count": 124,
+          "eval_duration": 6970256273
+        },
+        "text": "```rust\nfn solve(x: i32, y: i32) -> i32 {\n    if !(0..=6).contains(&y) {\n        return -1;\n    }\n\n    let data = [x, 3, 5, 7, 11, 13];\n    let start = y as usize;\n\n    let mut sum = 0;\n    for i in 0usize..data.len() {\n        if i % 2 == 0 && i >= start {\n            sum += data[i];\n        }\n    }\n\n    sum\n}\n```",
+        "thinking_chars": 0
+      },
+      "source": "fn solve(x: i32, y: i32) -> i32 {\n    if !(0..=6).contains(&y) {\n        return -1;\n    }\n\n    let data = [x, 3, 5, 7, 11, 13];\n    let start = y as usize;\n\n    let mut sum = 0;\n    for i in 0usize..data.len() {\n        if i % 2 == 0 && i >= start {\n            sum += data[i];\n        }\n    }\n\n    sum\n}\n",
+      "used_scoped_slice": false,
+      "native": {
+        "command": [
+          "/toolchain/segel",
+          "build",
+          "candidate.sg",
+          "-o",
+          "program"
+        ],
+        "build": {
+          "status": 1,
+          "timed_out": false,
+          "wall_ns": 6134722,
+          "cpu_seconds": 0.00251,
+          "max_rss_kib": 19508,
+          "output": "candidate.sg:2:11: [S0002] expected `)`\n"
+        }
+      },
+      "passed": false
+    },
+    {
+      "task": "cap_tail",
+      "seed": 247501,
+      "lane": "segel",
+      "prompt": "Write only fn solve(x: i32, y: i32) -> i32. No main or comments.\nReturn -1 if y is outside 0..=6. Valid inputs for x are -100 through 100.\nStart with the fixed array [31, -4, 23, 9, 16, 0]. For each of the last y entries that exceeds x, replace it with x. Return the sum of the entire array after the changes.\nBorrow the suffix with with &mut data[start..] as window { ... } and use window.len.\nConvert an in-range index with y as usize. Use var for mutable bindings and let for immutable ones. Write index loops as for i in 0usize..window.len { ... }. Use semicolons after assignments and returns.",
+      "generation": {
+        "ok": true,
+        "wall_ms": 9603.215115,
+        "error": null,
+        "observed": {
+          "model": "qwen2.5-coder:3b",
+          "created_at": "2026-12-14T03:37:52.001167009Z",
+          "done": true,
+          "done_reason": "stop",
+          "total_duration": 9596317932,
+          "load_duration": 103145367,
+          "prompt_eval_count": 204,
+          "prompt_eval_duration": 2863765474,
+          "eval_count": 118,
+          "eval_duration": 6486454564
+        },
+        "text": "```rust\nfn solve(x: i32, y: i32) -> i32 {\n    if !(0..=6).contains(&y) {\n        return -1;\n    }\n\n    let mut data = [31, -4, 23, 9, 16, 0];\n    let start = data.len() - y;\n\n    for i in 0usize..window.len() {\n        if window[i] > x {\n            window[i] = x;\n        }\n    }\n\n    data.iter().sum()\n}\n```",
+        "thinking_chars": 0
+      },
+      "source": "fn solve(x: i32, y: i32) -> i32 {\n    if !(0..=6).contains(&y) {\n        return -1;\n    }\n\n    let mut data = [31, -4, 23, 9, 16, 0];\n    let start = data.len() - y;\n\n    for i in 0usize..window.len() {\n        if window[i] > x {\n            window[i] = x;\n        }\n    }\n\n    data.iter().sum()\n}\n",
+      "used_scoped_slice": false,
+      "native": {
+        "command": [
+          "/toolchain/segel",
+          "build",
+          "candidate.sg",
+          "-o",
+          "program"
+        ],
+        "build": {
+          "status": 1,
+          "timed_out": false,
+          "wall_ns": 6434579,
+          "cpu_seconds": 0.0028799999999999997,
+          "max_rss_kib": 20168,
+          "output": "candidate.sg:2:11: [S0002] expected `)`\n"
+        }
+      },
+      "passed": false
+    },
+    {
+      "task": "cap_tail",
+      "seed": 247501,
+      "lane": "rust",
+      "prompt": "Write only fn solve(x: i32, y: i32) -> i32. No main or comments.\nReturn -1 if y is outside 0..=6. Valid inputs for x are -100 through 100.\nStart with the fixed array [31, -4, 23, 9, 16, 0]. For each of the last y entries that exceeds x, replace it with x. Return the sum of the entire array after the changes.\nBorrow the suffix with let window = &mut data[start..]; and use window.len().\nConvert an in-range index with y as usize. Use let mut for mutable bindings.",
+      "generation": {
+        "ok": true,
+        "wall_ms": 7945.654286,
+        "error": null,
+        "observed": {
+          "model": "qwen2.5-coder:3b",
+          "created_at": "2026-12-14T03:37:59.952547573Z",
+          "done": true,
+          "done_reason": "stop",
+          "total_duration": 7936322209,
+          "load_duration": 108612210,
+          "prompt_eval_count": 172,
+          "prompt_eval_duration": 864480503,
+          "eval_count": 125,
+          "eval_duration": 6804962308
+        },
+        "text": "```rust\nfn solve(x: i32, y: i32) -> i32 {\n    if !(0..=6).contains(&y) {\n        return -1;\n    }\n\n    let data = [31, -4, 23, 9, 16, 0];\n    let start = data.len() - y as usize;\n\n    for (i, &value) in data.iter().enumerate().skip(start) {\n        if value > x {\n            data[i + start] = x;\n        }\n    }\n\n    data.iter().sum()\n}\n```",
+        "thinking_chars": 0
+      },
+      "source": "fn solve(x: i32, y: i32) -> i32 {\n    if !(0..=6).contains(&y) {\n        return -1;\n    }\n\n    let data = [31, -4, 23, 9, 16, 0];\n    let start = data.len() - y as usize;\n\n    for (i, &value) in data.iter().enumerate().skip(start) {\n        if value > x {\n            data[i + start] = x;\n        }\n    }\n\n    data.iter().sum()\n}\n",
+      "used_scoped_slice": false,
+      "native": {
+        "command": [
+          "/toolchain/rust/bin/rustc",
+          "--edition=2024",
+          "-O",
+          "-C",
+          "overflow-checks=yes",
+          "candidate.rs",
+          "-o",
+          "program"
+        ],
+        "build": {
+          "status": 1,
+          "timed_out": false,
+          "wall_ns": 22960602,
+          "cpu_seconds": 0.002832,
+          "max_rss_kib": 20904,
+          "output": "error[E0594]: cannot assign to `data[_]`, as `data` is not declared as mutable\n  --> candidate.rs:11:13\n   |\n11 |             data[i + start] = x;\n   |             ^^^^^^^^^^^^^^^^^^^ cannot assign\n   |\nhelp: consider changing this to be mutable\n   |\n 6 |     let mut data = [31, -4, 23, 9, 16, 0];\n   |         +++\n\nerror[E0506]: cannot assign to `data[_]` because it is borrowed\n  --> candidate.rs:11:13\n   |\n 9 |     for (i, &value) in data.iter().enumerate().skip(start) {\n   |                        -----------------------------------\n   |                        |\n   |                        `data[_]` is borrowed here\n   |                        borrow later used here\n10 |         if value > x {\n11 |             data[i + start] = x;\n   |             ^^^^^^^^^^^^^^^^^^^ `data[_]` is assigned to here but it was already borrowed\n\nerror: aborting due to 2 previous errors\n\nSome errors have detailed explanations: E0506, E0594.\nFor more information about an error, try `rustc --explain E0506`.\n"
+        }
+      },
+      "passed": false
+    },
+    {
+      "task": "even_suffix_sum",
+      "seed": 247502,
+      "lane": "segel",
+      "prompt": "Write only fn solve(x: i32, y: i32) -> i32. No main or comments.\nReturn -1 if y is outside 0..=6. Valid inputs for x are -100 through 100.\nStart with the fixed array [x, 3, 5, 7, 11, 13]. Use the suffix beginning at index y. Return the sum of elements at even offsets within that suffix, starting at offset zero. An empty suffix sums to zero.\nBorrow the suffix with with &data[start..] as window { ... } and use window.len.\nConvert an in-range index with y as usize. Use var for mutable bindings and let for immutable ones. Write index loops as for i in 0usize..window.len { ... }. Use semicolons after assignments and returns.",
+      "generation": {
+        "ok": true,
+        "wall_ms": 9919.292553,
+        "error": null,
+        "observed": {
+          "model": "qwen2.5-coder:3b",
+          "created_at": "2026-12-14T03:38:09.89752616Z",
+          "done": true,
+          "done_reason": "stop",
+          "total_duration": 9910621324,
+          "load_duration": 108455640,
+          "prompt_eval_count": 207,
+          "prompt_eval_duration": 2861366527,
+          "eval_count": 124,
+          "eval_duration": 6782742606
+        },
+        "text": "```rust\nfn solve(x: i32, y: i32) -> i32 {\n    if !(0..=6).contains(&y) {\n        return -1;\n    }\n\n    let data = [x, 3, 5, 7, 11, 13];\n    let start = y as usize;\n\n    let mut sum = 0;\n    for i in 0usize..data.len() {\n        if i % 2 == 0 && i >= start {\n            sum += data[i];\n        }\n    }\n\n    sum\n}\n```",
+        "thinking_chars": 0
+      },
+      "source": "fn solve(x: i32, y: i32) -> i32 {\n    if !(0..=6).contains(&y) {\n        return -1;\n    }\n\n    let data = [x, 3, 5, 7, 11, 13];\n    let start = y as usize;\n\n    let mut sum = 0;\n    for i in 0usize..data.len() {\n        if i % 2 == 0 && i >= start {\n            sum += data[i];\n        }\n    }\n\n    sum\n}\n",
+      "used_scoped_slice": false,
+      "native": {
+        "command": [
+          "/toolchain/segel",
+          "build",
+          "candidate.sg",
+          "-o",
+          "program"
+        ],
+        "build": {
+          "status": 1,
+          "timed_out": false,
+          "wall_ns": 8483383,
+          "cpu_seconds": 0.002833,
+          "max_rss_kib": 21600,
+          "output": "candidate.sg:2:11: [S0002] expected `)`\n"
+        }
+      },
+      "passed": false
+    },
+    {
+      "task": "even_suffix_sum",
+      "seed": 247502,
+      "lane": "rust",
+      "prompt": "Write only fn solve(x: i32, y: i32) -> i32. No main or comments.\nReturn -1 if y is outside 0..=6. Valid inputs for x are -100 through 100.\nStart with the fixed array [x, 3, 5, 7, 11, 13]. Use the suffix beginning at index y. Return the sum of elements at even offsets within that suffix, starting at offset zero. An empty suffix sums to zero.\nBorrow the suffix with let window = &data[start..]; and use window.len().\nConvert an in-range index with y as usize. Use let mut for mutable bindings.",
+      "generation": {
+        "ok": true,
+        "wall_ms": 8082.081035,
+        "error": null,
+        "observed": {
+          "model": "qwen2.5-coder:3b",
+          "created_at": "2026-12-14T03:38:17.989598785Z",
+          "done": true,
+          "done_reason": "stop",
+          "total_duration": 8074935997,
+          "load_duration": 105165453,
+          "prompt_eval_count": 175,
+          "prompt_eval_duration": 830579484,
+          "eval_count": 126,
+          "eval_duration": 6978201001
+        },
+        "text": "```rust\nfn solve(x: i32, y: i32) -> i32 {\n    if !(0..=6).contains(&y) {\n        return -1;\n    }\n\n    let data = [x, 3, 5, 7, 11, 13];\n    let start = y as usize;\n\n    let mut sum = 0;\n    for (i, &value) in data.iter().enumerate() {\n        if i % 2 == 0 && i >= start {\n            sum += value;\n        }\n    }\n\n    sum\n}\n```",
+        "thinking_chars": 0
+      },
+      "source": "fn solve(x: i32, y: i32) -> i32 {\n    if !(0..=6).contains(&y) {\n        return -1;\n    }\n\n    let data = [x, 3, 5, 7, 11, 13];\n    let start = y as usize;\n\n    let mut sum = 0;\n    for (i, &value) in data.iter().enumerate() {\n        if i % 2 == 0 && i >= start {\n            sum += value;\n        }\n    }\n\n    sum\n}\n",
+      "used_scoped_slice": false,
+      "native": {
+        "command": [
+          "/toolchain/rust/bin/rustc",
+          "--edition=2024",
+          "-O",
+          "-C",
+          "overflow-checks=yes",
+          "candidate.rs",
+          "-o",
+          "program"
+        ],
+        "build": {
+          "status": 0,
+          "timed_out": false,
+          "wall_ns": 62432179,
+          "cpu_seconds": 0.0028859999999999997,
+          "max_rss_kib": 22300,
+          "output": ""
+        },
+        "executable_bytes": 4485728,
+        "validate": {
+          "status": 3,
+          "timed_out": false,
+          "wall_ns": 6140854,
+          "cpu_seconds": 0.002647,
+          "max_rss_kib": 22304,
+          "output": ""
+        }
+      },
+      "passed": false
+    },
+    {
+      "task": "cap_tail",
+      "seed": 247502,
+      "lane": "rust",
+      "prompt": "Write only fn solve(x: i32, y: i32) -> i32. No main or comments.\nReturn -1 if y is outside 0..=6. Valid inputs for x are -100 through 100.\nStart with the fixed array [31, -4, 23, 9, 16, 0]. For each of the last y entries that exceeds x, replace it with x. Return the sum of the entire array after the changes.\nBorrow the suffix with let window = &mut data[start..]; and use window.len().\nConvert an in-range index with y as usize. Use let mut for mutable bindings.",
+      "generation": {
+        "ok": true,
+        "wall_ms": 9098.766305,
+        "error": null,
+        "observed": {
+          "model": "qwen2.5-coder:3b",
+          "created_at": "2026-12-14T03:38:27.158028038Z",
+          "done": true,
+          "done_reason": "stop",
+          "total_duration": 9090445935,
+          "load_duration": 101630637,
+          "prompt_eval_count": 172,
+          "prompt_eval_duration": 2038896189,
+          "eval_count": 125,
+          "eval_duration": 6784344778
+        },
+        "text": "```rust\nfn solve(x: i32, y: i32) -> i32 {\n    if !(0..=6).contains(&y) {\n        return -1;\n    }\n\n    let data = [31, -4, 23, 9, 16, 0];\n    let start = data.len() - y as usize;\n\n    for (i, &value) in data.iter().enumerate().skip(start) {\n        if value > x {\n            data[i + start] = x;\n        }\n    }\n\n    data.iter().sum()\n}\n```",
+        "thinking_chars": 0
+      },
+      "source": "fn solve(x: i32, y: i32) -> i32 {\n    if !(0..=6).contains(&y) {\n        return -1;\n    }\n\n    let data = [31, -4, 23, 9, 16, 0];\n    let start = data.len() - y as usize;\n\n    for (i, &value) in data.iter().enumerate().skip(start) {\n        if value > x {\n            data[i + start] = x;\n        }\n    }\n\n    data.iter().sum()\n}\n",
+      "used_scoped_slice": false,
+      "native": {
+        "command": [
+          "/toolchain/rust/bin/rustc",
+          "--edition=2024",
+          "-O",
+          "-C",
+          "overflow-checks=yes",
+          "candidate.rs",
+          "-o",
+          "program"
+        ],
+        "build": {
+          "status": 1,
+          "timed_out": false,
+          "wall_ns": 25015993,
+          "cpu_seconds": 0.003084,
+          "max_rss_kib": 23004,
+          "output": "error[E0594]: cannot assign to `data[_]`, as `data` is not declared as mutable\n  --> candidate.rs:11:13\n   |\n11 |             data[i + start] = x;\n   |             ^^^^^^^^^^^^^^^^^^^ cannot assign\n   |\nhelp: consider changing this to be mutable\n   |\n 6 |     let mut data = [31, -4, 23, 9, 16, 0];\n   |         +++\n\nerror[E0506]: cannot assign to `data[_]` because it is borrowed\n  --> candidate.rs:11:13\n   |\n 9 |     for (i, &value) in data.iter().enumerate().skip(start) {\n   |                        -----------------------------------\n   |                        |\n   |                        `data[_]` is borrowed here\n   |                        borrow later used here\n10 |         if value > x {\n11 |             data[i + start] = x;\n   |             ^^^^^^^^^^^^^^^^^^^ `data[_]` is assigned to here but it was already borrowed\n\nerror: aborting due to 2 previous errors\n\nSome errors have detailed explanations: E0506, E0594.\nFor more information about an error, try `rustc --explain E0506`.\n"
+        }
+      },
+      "passed": false
+    },
+    {
+      "task": "cap_tail",
+      "seed": 247502,
+      "lane": "segel",
+      "prompt": "Write only fn solve(x: i32, y: i32) -> i32. No main or comments.\nReturn -1 if y is outside 0..=6. Valid inputs for x are -100 through 100.\nStart with the fixed array [31, -4, 23, 9, 16, 0]. For each of the last y entries that exceeds x, replace it with x. Return the sum of the entire array after the changes.\nBorrow the suffix with with &mut data[start..] as window { ... } and use window.len.\nConvert an in-range index with y as usize. Use var for mutable bindings and let for immutable ones. Write index loops as for i in 0usize..window.len { ... }. Use semicolons after assignments and returns.",
+      "generation": {
+        "ok": true,
+        "wall_ms": 8415.856988,
+        "error": null,
+        "observed": {
+          "model": "qwen2.5-coder:3b",
+          "created_at": "2026-12-14T03:38:35.600406637Z",
+          "done": true,
+          "done_reason": "stop",
+          "total_duration": 8407621810,
+          "load_duration": 105910513,
+          "prompt_eval_count": 204,
+          "prompt_eval_duration": 1591052925,
+          "eval_count": 120,
+          "eval_duration": 6556454050
+        },
+        "text": "```rust\nfn solve(x: i32, y: i32) -> i32 {\n    if !(0..=6).contains(&y) {\n        return -1;\n    }\n\n    let mut data = [31, -4, 23, 9, 16, 0];\n    let start = data.len() - y as usize;\n\n    for i in 0usize..window.len() {\n        if window[i] > x {\n            window[i] = x;\n        }\n    }\n\n    data.iter().sum()\n}\n```",
+        "thinking_chars": 0
+      },
+      "source": "fn solve(x: i32, y: i32) -> i32 {\n    if !(0..=6).contains(&y) {\n        return -1;\n    }\n\n    let mut data = [31, -4, 23, 9, 16, 0];\n    let start = data.len() - y as usize;\n\n    for i in 0usize..window.len() {\n        if window[i] > x {\n            window[i] = x;\n        }\n    }\n\n    data.iter().sum()\n}\n",
+      "used_scoped_slice": false,
+      "native": {
+        "command": [
+          "/toolchain/segel",
+          "build",
+          "candidate.sg",
+          "-o",
+          "program"
+        ],
+        "build": {
+          "status": 1,
+          "timed_out": false,
+          "wall_ns": 6151451,
+          "cpu_seconds": 0.0022849999999999997,
+          "max_rss_kib": 23512,
+          "output": "candidate.sg:2:11: [S0002] expected `)`\n"
+        }
+      },
+      "passed": false
+    }
+  ]
+}
