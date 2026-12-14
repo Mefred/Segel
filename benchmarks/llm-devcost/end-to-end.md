@@ -1038,3 +1038,20 @@ The two tail updates still failed on additional syntax or an undefined
 `window`. Replay measures compiler compatibility with fixed outputs.
 [Before replay](results/qwen3b-scoped-slices-declarations-before.json) ·
 [After replay](results/qwen3b-scoped-slices-declarations-after.json)
+
+The next fresh block let both lanes submit a full declaration or a statement
+fragment. All eight responses submitted declarations and reached the
+320-token output limit. Rust passed both suffix sums. Segel passed one suffix
+sum and one tail update. One Segel rejection used a `let` slice binding,
+and the other referenced an undefined `window`. Both Rust tail updates
+compiled and failed the independent oracle.
+
+| Flexible lane | Validated | Reported input tokens | Output tokens | Request elapsed |
+| --- | ---: | ---: | ---: | ---: |
+| Rust | 2/4 | 682 | 1,280 | 84.67 s |
+| Segel | 2/4 | 856 | 1,280 | 89.78 s |
+
+The flexible screen used `e57d745` and measured two tasks with repeated
+seeds. Both the compiler and the accepted response formats changed since
+the strict scaffold screen, so the comparison does not isolate their effects.
+[Flexible results](results/qwen3b-scoped-slices-flexible.json)
