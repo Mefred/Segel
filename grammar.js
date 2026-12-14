@@ -136,6 +136,7 @@ module.exports = grammar({
     type: $ => choice(
       $.primitive_type,
       $.generic_type,
+      $.box_type,
       $.named_type,
       $.array_type,
       $.unit_type,
@@ -160,6 +161,9 @@ module.exports = grammar({
     ),
 
     named_type: $ => $.type_path,
+
+    box_type: $ => seq('Box', '<', field('element', choice($.type, $.boxed_slice_element)), '>'),
+    boxed_slice_element: $ => seq('[', field('element', $.type), ']'),
 
     array_type: $ => seq(
       '[',
@@ -255,7 +259,7 @@ module.exports = grammar({
 
     box_scope: $ => seq(
       'with', 'core', '::', 'box',
-      '<', field('element', $.type), '>',
+      '<', field('element', choice($.type, $.boxed_slice_element)), '>',
       '(', field('initializer', $.expression), ')',
       'as', field('owner', $.identifier), field('body', $.function_block),
       optional(seq('else', field('on_failure', $.function_block))),
