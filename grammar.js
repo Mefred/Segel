@@ -458,7 +458,8 @@ module.exports = grammar({
       optional('mut'),
       optional('*'),
       field('name', $.identifier),
-      optional(seq('[', field('start', $.expression), '..', field('end', $.expression), ']')),
+      optional(seq('[', optional(field('start', $.expression)), '..',
+        optional(field('end', $.expression)), ']')),
     )),
 
     deref_expression: $ => prec(12, seq(
