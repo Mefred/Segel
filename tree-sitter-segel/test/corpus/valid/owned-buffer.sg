@@ -1,8 +1,13 @@
 struct noncopy Item { value: u32 }
 
+fn length(bytes: &[u8]) -> usize = bytes.len;
+
 fn main() -> i32 {
     with core::alloc(8) as bytes {
         bytes[0] = 1;
+        assert(length(&bytes[..2]) == 2);
+        assert(length(&bytes[2..]) == 6);
+        assert(length(&bytes[..]) == 8);
         free(bytes);
     }
     with core::alloc<Option<u32>>(4, .None) as entries {

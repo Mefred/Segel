@@ -1139,8 +1139,11 @@ fn ranged_borrows_check_bounds_types_permissions_and_root_loans() {
     for (body, code) in [
         ("len(&a[false..1])", "S0102"),
         ("len(&a[0..1i32])", "S0102"),
+        ("len(&a[false..])", "S0102"),
+        ("len(&a[..1i32])", "S0102"),
         ("len_mut(&a[0..1])", "S0111"),
         ("two(&mut a[0..1], &a[1..2])", "S0112"),
+        ("two(&mut a[..1], &a[1..])", "S0112"),
         ("two(&mut a[0..1], &a[0..touch(&mut a)])", "S0112"),
     ] {
         let source =

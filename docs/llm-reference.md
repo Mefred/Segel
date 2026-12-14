@@ -138,7 +138,8 @@ data.len                    // static length
 &data                       // explicit borrow of named local array
 &mut data
 consume(&data[0..2]);       // checked half-open range at a slice argument
-consume(&view[0..used]);     // reborrow a slice parameter within these bounds
+consume(&view[..used]);     // reborrow the prefix of a slice parameter
+consume(&view[used..]);     // reborrow the suffix up to view.len
 counts[sample] += 1;        // compound element assignment
 counts == expected          // structural equality (same shape, scalars)
 ```

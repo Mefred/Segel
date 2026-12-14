@@ -1216,9 +1216,19 @@ impl<'s> Parser<'_, 's> {
             let reborrow = self.take("*");
             let (name, _) = self.ident()?;
             let range = if self.take("[") {
-                let start = self.expr(0)?;
+                let start = if self.at("..") {
+                    Expr::new(self.current().span, ExprKind::Int(0, Some(Type::Usize)))?
+                } else {
+                    self.expr(0)?
+                };
                 self.expect("..")?;
-                let end = self.expr(0)?;
+                let end = if self.at("]") {
+                    let span = self.current().span;
+                    let base = Expr::new(span, ExprKind::Name(name))?;
+                    Expr::new(span, ExprKind::Field(Box::new(base), "len"))?
+                } else {
+                    self.expr(0)?
+                };
                 self.expect("]")?;
                 Some(Box::new((start, end)))
             } else {

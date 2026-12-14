@@ -1150,6 +1150,8 @@ fn ranged_borrows_preserve_window_boundaries_and_check_order() {
     );
     for body in [
         "read(&bytes[2..1], 1 / 0)",
+        "read(&bytes[4..], 1 / 0)",
+        "read(&bytes[..4], 1 / 0)",
         "read(&bytes[0..18446744073709551615], 1 / 0)",
         "read(&bytes[1..2], 0)",
         "read(&bytes[2..2], 0)",
@@ -1163,6 +1165,32 @@ fn ranged_borrows_preserve_window_boundaries_and_check_order() {
         "#
         ));
     }
+}
+
+#[test]
+fn omitted_slice_endpoints_use_the_parent_window() {
+    compare(
+        r#"
+        fn mark(ticks: &mut [u8]) -> usize { ticks[0] += 1; return 1; }
+        fn fill(view: &mut [u8]) -> () {
+            assert(view.len == 2);
+            view[1] = 42;
+        }
+        fn length(view: &[u8]) -> usize = view.len;
+        fn apply(view: &mut [u8]) -> () {
+            var ticks = [0u8];
+            fill(&mut view[mark(&mut ticks)..]);
+            assert(ticks[0] == 1 && length(&view[3..]) == 0);
+        }
+        pub fn main() -> i32 {
+            var bytes = [0u8; 4];
+            apply(&mut bytes[..3]);
+            assert(length(&bytes[..]) == 4 && length(&bytes[..0]) == 0);
+            assert(bytes[0] == 0 && bytes[1] == 0 && bytes[3] == 0);
+            return bytes[2] as i32;
+        }
+        "#,
+    );
 }
 
 #[test]

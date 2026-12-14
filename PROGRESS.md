@@ -1,5 +1,12 @@
 # Segel implementation log
 
+## Open-ended slice borrows
+
+Slice borrows may omit either bound. The frontend supplies zero and the
+length of the named array or view. Existing checked borrows preserve
+evaluation order, trap attribution, and loan rules. Two [archived edits](benchmarks/llm-devcost/results/project-open-slice-replay.json)
+now reach type checking and still fail on signed indices.
+
 ## Reachable native functions
 
 Shared builds emit functions reachable from the entry through verified

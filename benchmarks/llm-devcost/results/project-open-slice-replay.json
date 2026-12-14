@@ -1,0 +1,58 @@
+{
+  "results": [
+    {
+      "edit": 1,
+      "reference": {
+        "build": {
+          "status": 1,
+          "timed_out": false,
+          "wall_ns": 10237701,
+          "cpu_seconds": 0.004332,
+          "max_rss_kib": 21052,
+          "output": "/work/root.sg:24:52: [S0002] expected a scalar expression\n"
+        },
+        "root_bytes": 1434
+      },
+      "candidate": {
+        "build": {
+          "status": 1,
+          "timed_out": false,
+          "wall_ns": 11617618,
+          "cpu_seconds": 0.004654999999999999,
+          "max_rss_kib": 21052,
+          "output": "/work/root.sg:24:43: [S0102] expected usize, found i32\n"
+        },
+        "root_bytes": 1434
+      }
+    },
+    {
+      "edit": 2,
+      "reference": {
+        "build": {
+          "status": 1,
+          "timed_out": false,
+          "wall_ns": 11129601,
+          "cpu_seconds": 0.003515,
+          "max_rss_kib": 21052,
+          "output": "/work/root.sg:32:50: [S0002] expected a scalar expression\n"
+        },
+        "root_bytes": 2206
+      },
+      "candidate": {
+        "build": {
+          "status": 1,
+          "timed_out": false,
+          "wall_ns": 8472031,
+          "cpu_seconds": 0.002185,
+          "max_rss_kib": 21052,
+          "output": "/work/root.sg:43:30: [S0102] expected usize, found i32\n"
+        },
+        "root_bytes": 2206
+      }
+    }
+  ],
+  "reference_compiler_sha256": "f40a7a4c304c4fb2067aa37691d3ddf5da6843edb4fbe6b07a9c46af76fef0b9",
+  "trace": "glm-53-flash-application-tagged-followup-repeat.json",
+  "trace_sha256": "ada50e3fe5f00cf47e3ff482df3e05e71852889632c2d5b66121bc93b5e45715",
+  "compiler_sha256": "1d38e55fe6f8871d5fe67bc03f64d23dc1c644e77f693f56975b3ad7e4af71d5"
+}

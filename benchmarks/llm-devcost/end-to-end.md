@@ -341,6 +341,12 @@ follow-up and no complete reasoning counts.
 The retry timed out in both lanes as well.
 [Tagged-counter retry](results/glm-53-flash-application-tagged-followup-repeat.json)
 
+Both submitted Segel edits used an omitted slice end. Replaying those
+unchanged edits after adding open-ended slice syntax moved both failures
+from parsing to type checking. Both still use an `i32` where a slice
+operation requires `usize`. Neither produced an executable.
+[Open-ended slice replay](results/project-open-slice-replay.json)
+
 ### Hosted record-library comparison
 
 The low-effort seven-bit application offered both languages equivalent

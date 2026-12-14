@@ -159,6 +159,10 @@ Evaluate the offset once. Validate the entire word range before accessing any by
 
 At a direct slice argument, `&bytes[start..end]` and `&mut bytes[start..end]` borrow a half-open range from a fixed array or reborrow it from an existing slice. Endpoints are relative to the named storage or view. The explicit spellings `&*view[start..end]` and `&mut *view[start..end]` also reborrow a slice. The bounds are `usize` expressions evaluated once, from left to right. Before the next argument evaluate the check `start <= end && end <= length`. A failing check traps with `IndexOutOfBounds` at the borrow. An empty range at any valid boundary is allowed. The callee sees a zero-based view of length `end - start` and the call uses the existing pointer and length representation.
 
+An omitted start means zero. An omitted end means the length of the named
+array or view. `&bytes[..end]`, `&bytes[start..]`, and `&bytes[..]` use
+the same rules and checks as the corresponding explicit bounds.
+
 The loan covers the entire source root for the ordinary direct argument extent. Two ranges of the same root may coexist when both loans are shared. Range comparisons grant no additional alias permissions, including for visibly disjoint or empty ranges. Slice locals and returned slices remain outside the implemented profile. [Bounded borrows decision](decisions/002-ownership-and-storage.md#checked-ranged-arguments).
 
 ### Scoped disjoint views
