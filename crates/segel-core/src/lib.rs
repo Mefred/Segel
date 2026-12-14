@@ -13,7 +13,7 @@ pub use application::{
     Timing, Window, physical_key,
 };
 
-pub const FORMAT_VERSION: u32 = 23;
+pub const FORMAT_VERSION: u32 = 24;
 
 fn byte_element() -> Type {
     Type::U8
@@ -95,15 +95,24 @@ macro_rules! box_elements {
     ($($element:ident),+) => {
         #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
         #[serde(rename_all = "snake_case")]
-        pub enum BoxElement { $($element),+ }
+        pub enum BoxElement { $($element),+, Struct(u32), Enum(u32) }
 
         impl BoxElement {
             pub const fn ty(self) -> Type {
-                match self { $(Self::$element => Type::$element),+ }
+                match self {
+                    $(Self::$element => Type::$element,)+
+                    Self::Struct(id) => Type::Struct(id),
+                    Self::Enum(id) => Type::Enum(id),
+                }
             }
 
             pub const fn from_type(ty: Type) -> Option<Self> {
-                match ty { $(Type::$element => Some(Self::$element),)+ _ => None }
+                match ty {
+                    $(Type::$element => Some(Self::$element),)+
+                    Type::Struct(id) => Some(Self::Struct(id)),
+                    Type::Enum(id) => Some(Self::Enum(id)),
+                    _ => None,
+                }
             }
         }
     };

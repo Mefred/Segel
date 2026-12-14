@@ -227,7 +227,8 @@ allocations. Omit the property to use the per-buffer limit alone.
 
 `with core::box<T>(initial) as owner { ... } else { ... }` evaluates
 `initial` once as `T`, then tries to allocate one initialized element.
-`T` is an integer or `bool`. The successful block binds a mutable
+`T` is an integer, `bool`, or a copyable struct or enum that can be stored
+in a typed buffer. The successful block binds a mutable
 `Box<T>` owner. The optional failure block handles heap-budget exhaustion
 and allocator failure. Without it, failure traps at the allocation site.
 Move the whole owner by binding it, assigning it, returning it, or

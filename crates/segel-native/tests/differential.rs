@@ -2958,6 +2958,67 @@ fn box_loans_restore_ownership_on_fallthrough_loop_control_and_return() {
 }
 
 #[test]
+fn boxes_hold_nested_structs_and_wide_enums_with_layout_sized_charges() {
+    let source = r#"
+        struct Pair { tag: u8, count: u64 }
+        struct Record { data: Pair, status: Option<u64> }
+        enum Entry { Missing, Ready(Record) }
+        fn make(data: Record) -> Box<Entry> {
+            with core::box<Entry>(.Ready(data)) as item { return item; }
+        }
+        fn tally(data: &[Entry]) -> i32 {
+            return match data[0] {
+                .Missing => 0,
+                .Ready(record) => (record.data.tag as i32) + (record.data.count as i32),
+            };
+        }
+        fn attempt() -> i32 {
+            var data = Record { data: Pair { tag: 1, count: 41 }, status: .Some(5) };
+            var item = make(data);
+            data.data.count = 0;
+            with &item as cell { assert(tally(cell) == 42); }
+            with core::box<u8>(1) as extra {
+                core::drop_box(extra);
+                return -1;
+            } else {
+                assert(true);
+            }
+            with &mut item as cell { cell[0] = .Missing; }
+            with &item as cell { assert(tally(cell) == 0); }
+            core::drop_box(item);
+            with core::box<Record>(data) as record {
+                with core::open_box(record) as cell {
+                    assert(cell[0].status == .Some(5));
+                    cell[0].data.count = 40;
+                    return (cell[0].data.tag as i32) + (cell[0].data.count as i32);
+                }
+            }
+        }
+        pub fn main() -> i32 = attempt() + 1;
+    "#;
+    // The wide enum occupies a tag word plus the 32-byte Record.
+    let module = segel_frontend::check(source)
+        .unwrap()
+        .with_heap_budget(Some(40));
+    let expected = evaluate(
+        module.program(),
+        module.entry().unwrap(),
+        &[],
+        Limits::default(),
+    );
+    assert_eq!(expected, Ok(Value::Int(segel_core::Type::I32, 42)));
+    let mut modes = shared_profiles();
+    if cfg!(feature = "llvm") {
+        modes.push(BuildOptions {
+            function_backend: [("make".to_owned(), segel_native::Backend::Llvm)].into(),
+            use_ir_lowering: true,
+            ..BuildOptions::default()
+        });
+    }
+    compare_lowered(source, &module, expected, modes);
+}
+
+#[test]
 fn scoped_enum_storage_uses_the_first_variant_and_preserves_snapshots() {
     let source = r#"
         struct Pair { marker: u8, count: u64 }

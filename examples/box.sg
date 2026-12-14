@@ -1,5 +1,7 @@
-fn counter(initial: u64) -> Box<u64> {
-    with core::box<u64>(initial) as owner {
+struct Counter { total: u64, previous: u64 }
+
+fn counter(initial: u64) -> Box<Counter> {
+    with core::box<Counter>(Counter { total: initial, previous: 0 }) as owner {
         return owner;
     }
 }
@@ -7,9 +9,13 @@ fn counter(initial: u64) -> Box<u64> {
 pub fn main() -> i32 {
     var owner = counter(41);
     with &mut owner as cell {
-        cell[0] += 1;
+        cell[0].previous = cell[0].total;
+        cell[0].total += 1;
     }
-    with &owner as cell { assert(cell[0] == 42); }
+    with &owner as cell {
+        assert(cell[0].previous == 41);
+        assert(cell[0].total == 42);
+    }
     core::drop_box(owner);
     return 0;
 }

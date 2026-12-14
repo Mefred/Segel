@@ -173,6 +173,16 @@ returns end the loan before dropping any owner whose scope is exited.
 The view and its derived addresses cease to be usable when the loan ends.
 Lending and ending a loan do not change the heap charge.
 
+Core format 24 admits copyable structs and enums as box contents,
+including nested aggregates and wide `Option` and `Result` values.
+The initializer produces a complete value before the allocation,
+and the box takes an independent stored copy. The original value
+and subsequent mutations of the box are independent. The budget charges
+the verified storage layout, including padding and the enum tag, and
+reclaims that exact charge on destruction. The owner ABI is still one
+word. Affine pointees and aggregate fields that contain owners require
+additional destruction rules.
+
 Core format 12 adds a `copyable` flag to `StructType`. A `noncopy` struct
 local is consumed when used by value. Reading a copyable field leaves the
 local available. Whole-local assignment can reinitialize a moved local.

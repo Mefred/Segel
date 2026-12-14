@@ -20,8 +20,9 @@ Binary operations and the caller-buffer VM cover checked dispatch and typed fail
 
 Local projects build multi-module native applications and support revision-checked source editing, persistent interpreter validation, and selective LLVM islands. The SDL3 application profile supports framebuffer presentation, input actions, timing, and PCM with deterministic simulation. The [CHIP-8 example](../examples/chip8/README.md) runs in both profiles. Hosted stdin and stdout use manifest grants, checked effects, and a scripted provider. Wide enum payloads use the verified shared IR layout and internal ABI. Nested `Result` and `Option` transfer affine payloads through matches and propagation.
 
-Transferable typed ownership starts with `Box<T>` for one initialized
-integer or boolean. Boxes move through locals, arguments, and returns.
+Transferable typed ownership supports `Box<T>` for one initialized
+copyable value, including nested structs and enums. Boxes move through
+locals, arguments, and returns.
 The shared IR verifies transfer and destruction on normal exits.
 Shared and exclusive lexical loans expose the box as a length-one slice
 and suspend ownership changes until the loan ends.

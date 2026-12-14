@@ -469,9 +469,20 @@ impl<'a> Verifier<'a> {
 
     fn is_register(&self, ty: Type) -> bool {
         is_scalar(ty)
-            || matches!(ty, Type::Boxed(_))
+            || matches!(ty, Type::Boxed(element) if self.zeroed_layout(element.ty()).is_some())
             || self.module.struct_type(ty).is_some()
             || self.module.enum_type(ty).is_some()
+    }
+
+    fn zeroed_layout(&self, ty: Type) -> Option<segel_core::Layout> {
+        segel_core::zeroed_storage_layout(
+            ty,
+            |id| self.module.struct_type(Type::Struct(id)),
+            |id| {
+                let ty = Type::Enum(id);
+                Some((self.module.enum_type(ty)?, self.module.storage_layout(ty)))
+            },
+        )
     }
 
     fn is_element(&self, ty: Type) -> bool {
@@ -960,15 +971,7 @@ impl<'a> Verifier<'a> {
                 };
                 self.require(view.mutable, "allocation requires a mutable view")?;
                 self.require(
-                    segel_core::zeroed_storage_layout(
-                        view.element,
-                        |id| self.module.struct_type(Type::Struct(id)),
-                        |id| {
-                            let ty = Type::Enum(id);
-                            Some((self.module.enum_type(ty)?, self.module.storage_layout(ty)))
-                        },
-                    )
-                    .is_some(),
+                    self.zeroed_layout(view.element).is_some(),
                     "allocation requires a zero-initializable copyable element",
                 )
             }

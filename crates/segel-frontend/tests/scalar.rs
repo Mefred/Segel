@@ -1583,6 +1583,18 @@ fn box_loans_reject_escape_and_conflicting_access() {
 }
 
 #[test]
+fn boxes_reject_noncopyable_pointees_in_signatures_and_allocations() {
+    for source in [
+        "struct noncopy Cell { tag: u8 } fn f(cell: Box<Cell>) -> () {}",
+        "struct noncopy Cell { tag: u8 } fn f() -> Box<Cell> { loop {} }",
+        "struct noncopy Cell { tag: u8 } fn f() -> () { with core::box<Option<Cell>>(.None) as item {} }",
+    ] {
+        let failure = check(source).err().unwrap();
+        assert_eq!(failure.code, "S0114", "{source}: {failure:?}");
+    }
+}
+
+#[test]
 fn typed_allocations_follow_scoped_ownership_and_require_zeroable_elements() {
     for (source, code) in [
         (

@@ -1,5 +1,19 @@
 # Segel implementation log
 
+## Boxed aggregate storage
+
+`Box<T>` can own an initialized copyable struct or enum, including wide
+variants and nested records. The allocation uses the same checked layout
+as scoped typed storage, and ownership transfer keeps the one-word ABI.
+Differential tests verify that mutating the original value cannot change
+the stored copy, that loans can replace the active variant, and that a
+40-byte wide variant charges and releases exactly 40 bytes.
+
+The [30 paired headless controls](benchmarks/application/box-aggregate-headless.json)
+produced byte-identical scalar and hosted stream executables. Median cold
+builds were 16.05 to 15.76 ms and 15.43 to 15.20 ms, respectively. These
+controls do not exercise aggregate allocation.
+
 ## Lexical loans from boxes
 
 Shared and exclusive lexical loans expose a live box as a length-one

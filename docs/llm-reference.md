@@ -383,8 +383,9 @@ allocation bytes across calls. Scope exits and `free` return bytes to
 the budget.
 [Typed scratch example](../examples/typed-scratch.sg).
 
-Use `with core::box<u64>(initial) as owner { ... }` for one initialized
-integer or boolean whose ownership can move out of the block. The
+Use `with core::box<T>(initial) as owner { ... }` for one initialized
+copyable value whose ownership can move out of the block. Integers,
+booleans, and copyable structs and enums are supported. The
 initializer runs before allocation. Add `else { ... }` to handle failure.
 Move a `Box<T>` into a local, return it, or pass it by name to an owning
 parameter. Unmoved owners are released on normal exits. Use

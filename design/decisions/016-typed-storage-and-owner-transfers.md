@@ -1,7 +1,7 @@
 # ADR 016 · Typed storage and owner transfers
 
 **Implemented** — Recoverable scoped typed storage, wide enum values, and
-whole-value affine transfers, including initialized scalar boxes.
+whole-value affine transfers, including boxes with initialized copyable contents.
 
 Reuse the checked slice layout for an allocation of integers, booleans, or
 zero-initializable copyable structs and enums. Its stride includes padding. The
@@ -22,8 +22,8 @@ heap allocation for value construction. Giving each variant a heap-allocated
 payload would make copying, allocation failure, and resource accounting
 observable on operations that currently produce plain values.
 
-Use one pointer for `Box<T>` and resolve its release size from the scalar
-type. A variable-length owner would need at least a length or capacity as
+Use one pointer for `Box<T>` and resolve its release size from the
+verified pointee layout. A variable-length owner would need a length or capacity as
 well as an address. The verifier tracks live allocations, owned SSA
 temporaries, and definite initialization of owner slots through control
 flow. Each normal exit transfers or destroys each live owner exactly once.
@@ -38,8 +38,9 @@ or address retains its checked origin. Ownership changes require the
 absence of any live loan at the operation, including at branch merges.
 
 Segel uses the familiar single-value box and reverse lexical cleanup
-conventions. It starts with scalar contents to keep destruction and the
-one-word ABI verifiable. [Rust Box](https://doc.rust-lang.org/std/boxed/struct.Box.html)
+conventions. Moving the owner across a call passes its pointer. Aggregate
+contents use the same copy, alignment, and tag rules as scoped typed storage.
+[Rust Box](https://doc.rust-lang.org/std/boxed/struct.Box.html)
 · [Rust destructor scopes](https://doc.rust-lang.org/reference/destructors.html#drop-scopes).
 
 When owners enter structs and enums, destruction

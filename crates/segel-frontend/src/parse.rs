@@ -630,9 +630,8 @@ impl<'s> Parser<'_, 's> {
         let span = self.current().span;
         let ty = self.nested(Self::ty)?;
         self.close_type_arguments()?;
-        segel_core::BoxElement::from_type(ty).ok_or_else(|| {
-            Diagnostic::new("S0114", span, "Box requires an integer or bool element")
-        })
+        segel_core::BoxElement::from_type(ty)
+            .ok_or_else(|| Diagnostic::new("S0114", span, "Box needs a copyable storage type"))
     }
 
     fn close_type_arguments(&mut self) -> Result<()> {

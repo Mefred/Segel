@@ -498,6 +498,7 @@ impl<'f, 's> Body<'f, 's> {
             partial,
             function.io,
         );
+        this.check_box_element(function.result, function.span)?;
         for &(name, span, ty) in &function.parameters {
             let binding = match ty {
                 Parameter::Scalar(ty) => LocalType::Scalar(ty),
@@ -820,6 +821,7 @@ impl<'f, 's> Body<'f, 's> {
     ) -> Result<usize> {
         let slot = match ty {
             LocalType::Scalar(ty) => {
+                self.check_box_element(ty, span)?;
                 self.reserve_struct(ty, span)?;
                 self.slot(ty)
             }
@@ -838,6 +840,31 @@ impl<'f, 's> Body<'f, 's> {
             .unwrap()
             .insert(name, Binding { slot, ty, mutable });
         Ok(slot)
+    }
+
+    fn zeroed_layout(&self, ty: Type) -> Option<segel_core::Layout> {
+        segel_core::zeroed_storage_layout(
+            ty,
+            |id| self.structs.get(id as usize),
+            |id| {
+                let layout = self.wide_enums.and_then(|layouts| layouts.get(&id));
+                Some((
+                    self.enums.get(id as usize)?,
+                    layout
+                        .copied()
+                        .unwrap_or(segel_core::Layout::INLINE_ENUM_STORAGE),
+                ))
+            },
+        )
+    }
+
+    fn check_box_element(&self, ty: Type, span: Span) -> Result<()> {
+        if let Type::Boxed(element) = ty
+            && self.zeroed_layout(element.ty()).is_none()
+        {
+            return Err(error("S0114", span, "Box needs a copyable storage type"));
+        }
+        Ok(())
     }
 
     fn frame_array(&mut self, ty: ArrayType, span: Span) -> Result<usize> {
@@ -1231,21 +1258,7 @@ impl<'f, 's> Body<'f, 's> {
                     on_failure,
                 } => {
                     let (size, _) = self.expr(size, Some(Type::Usize))?;
-                    if segel_core::zeroed_storage_layout(
-                        *element,
-                        |id| self.structs.get(id as usize),
-                        |id| {
-                            let layout = self.wide_enums.and_then(|layouts| layouts.get(&id));
-                            Some((
-                                self.enums.get(id as usize)?,
-                                layout
-                                    .copied()
-                                    .unwrap_or(segel_core::Layout::INLINE_ENUM_STORAGE),
-                            ))
-                        },
-                    )
-                    .is_none()
-                    {
+                    if self.zeroed_layout(*element).is_none() {
                         return Err(error(
                             "S0114",
                             span,
