@@ -656,10 +656,12 @@ fn manifest_heap_budget_is_shared_by_ir_tests_and_native_builds() {
         })
     };
     for request in [
+        json!({"protocol":1,"version":1,"op":"find"}),
         test(1, 9),
         json!({"protocol":1,"version":1,"op":"replace_body","function":"app::main",
                "form":"statements","body":"with core::alloc<u64>(1) as words { return words[0] as i32; } else { return 10; }"}),
         test(2, 10),
+        json!({"protocol":1,"version":2,"op":"context","names":["app::main"],"bodies":false}),
     ] {
         writeln!(input, "{request}").unwrap();
     }
@@ -671,9 +673,12 @@ fn manifest_heap_budget_is_shared_by_ir_tests_and_native_builds() {
         .lines()
         .map(|line| serde_json::from_str(line).unwrap())
         .collect();
-    assert_eq!(replies[0]["cases"][0]["matched"], true, "{replies:?}");
-    assert_eq!(replies[1]["rechecked_functions"], 1, "{replies:?}");
-    assert_eq!(replies[2]["cases"][0]["matched"], true, "{replies:?}");
+    let budget = json!({"live_byte_limit":0,"allocation_byte_limit":1048576});
+    assert_eq!(replies[0]["heap"], budget, "{replies:?}");
+    assert_eq!(replies[1]["cases"][0]["matched"], true, "{replies:?}");
+    assert_eq!(replies[2]["rechecked_functions"], 1, "{replies:?}");
+    assert_eq!(replies[3]["cases"][0]["matched"], true, "{replies:?}");
+    assert_eq!(replies[4]["heap"], budget, "{replies:?}");
 
     let executable = directory.path().join("check-quota");
     let build = Command::new(env!("CARGO_BIN_EXE_segel"))

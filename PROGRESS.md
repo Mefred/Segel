@@ -1,5 +1,11 @@
 # Segel implementation log
 
+## Heap limits in semantic context
+
+Project discovery and focused signature queries return the configured
+live heap budget and per-allocation byte limit. The same checked revision
+supplies those limits to validation and native linking.
+
 ## UTF-8 scalar encoding and backward cursors
 
 The UTF-8 module can encode a scalar into caller storage and decode the

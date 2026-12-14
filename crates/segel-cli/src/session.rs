@@ -19,7 +19,7 @@ const PROTOCOL: u32 = 1;
 pub(crate) const MAX_REQUEST_BYTES: usize = 8 * MAX_SOURCE_BYTES;
 const MAX_EDITS: usize = 256;
 
-fn application_context(module: &Module, mut context: Value) -> Value {
+fn project_context(module: &Module, mut context: Value) -> Value {
     use segel_core::ApplicationOp::*;
     let caps = module.capabilities();
     if !caps.is_empty() {
@@ -40,6 +40,13 @@ fn application_context(module: &Module, mut context: Value) -> Value {
         .collect();
         context["application"] =
             json!({"capabilities": caps, "operations": operations, "effect": "io"});
+    }
+    let program = module.program();
+    if let Some(budget) = program.heap_budget {
+        context["heap"] = json!({
+            "live_byte_limit": budget,
+            "allocation_byte_limit": program.heap_limit(),
+        });
     }
     context
 }
@@ -417,7 +424,7 @@ impl Session {
             .iter()
             .map(|&slot| &symbols[slot].name)
             .collect();
-        application_context(
+        project_context(
             module,
             json!({"protocol": PROTOCOL, "version": self.version, "status": "ok",
                "functions": names, "function_count": count}),
@@ -555,7 +562,7 @@ impl Session {
             }
             functions.push(function);
         }
-        let mut reply = application_context(
+        let mut reply = project_context(
             module,
             json!({"protocol": PROTOCOL, "version": self.version, "status": "ok", "functions": functions}),
         );

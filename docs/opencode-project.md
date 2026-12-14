@@ -76,6 +76,10 @@ budget before editing.
   signatures per function. Body edits update this information in the same revision.
   Application projects also report enabled grants and their checked host
   operation signatures during discovery or targeted context retrieval.
+  Projects with a manifest `heap_budget` report `heap.live_byte_limit`
+  and `heap.allocation_byte_limit` in both responses. These program limits
+  apply across native and interpreter runs. `suite_limits` describes the
+  interpreter budget for an individual validation invocation.
   Request a qualified constant such as `layout::FRAME_BYTES` in
   `names` to retrieve its checked value in `constants`.
 - `edit` takes that revision and a list of changes. Use
