@@ -1344,6 +1344,10 @@
       "required": true,
       "types": [
         {
+          "type": "slice_type",
+          "named": true
+        },
+        {
           "type": "type",
           "named": true
         }
@@ -1562,22 +1566,16 @@
             "named": true
           }
         ]
-      },
-      "element": {
-        "multiple": false,
-        "required": false,
-        "types": [
-          {
-            "type": "type",
-            "named": true
-          }
-        ]
       }
     },
     "children": {
       "multiple": false,
       "required": false,
       "types": [
+        {
+          "type": "slice_type",
+          "named": true
+        },
         {
           "type": "type",
           "named": true
@@ -1821,6 +1819,22 @@
         "types": [
           {
             "type": "identifier",
+            "named": true
+          }
+        ]
+      }
+    }
+  },
+  {
+    "type": "slice_type",
+    "named": true,
+    "fields": {
+      "element": {
+        "multiple": false,
+        "required": true,
+        "types": [
+          {
+            "type": "type",
             "named": true
           }
         ]

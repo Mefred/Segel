@@ -83,7 +83,7 @@ module.exports = grammar({
 
     parameter_type: $ => choice(
       $.type,
-      seq('&', optional('mut'), '[', field('element', $.type), ']'),
+      $.slice_type,
       seq('&', 'mut', field('capability', $.stream_type)),
     ),
 
@@ -171,7 +171,9 @@ module.exports = grammar({
 
     unit_type: _ => seq('(', ')'),
 
-    local_type: $ => $.type,
+    local_type: $ => choice($.type, $.slice_type),
+
+    slice_type: $ => seq('&', optional('mut'), '[', field('element', $.type), ']'),
 
     inferred_length: _ => '_',
 
