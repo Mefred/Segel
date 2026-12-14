@@ -398,6 +398,15 @@ last to the end of the enclosing block. Move, drop, or replace the owner
 after the loan ends.
 [Owner transfer example](../examples/box.sg).
 
+For a runtime-sized zeroed buffer, use
+`with core::box<[u8]>(count) as owner { ... } else { ... }`.
+Its type is `Box<[u8]>`. The view obtained from `&owner`, `&mut owner`,
+or `core::open_box(owner)` has `count` elements. Growth can allocate a
+larger owner, copy the old elements and return the replacement. On
+failure, return the original owner. Both allocations are charged while
+they overlap, plus eight bytes per owning slice.
+[Fallible reserve example](../examples/owned-buffer.sg).
+
 ## Shared IR testing
 
 In a persistent session, body edits reuse checked signatures and existing

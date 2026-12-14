@@ -26,6 +26,8 @@ locals, arguments, and returns.
 The shared IR verifies transfer and destruction on normal exits.
 Shared and exclusive lexical loans expose the box as a length-one slice
 and suspend ownership changes until the loan ends.
+Runtime-sized owning slices extend these rules to initialized heap buffers.
+They can grow fallibly through an explicit allocate, copy and move.
 The next storage gate adds verified destruction of owners stored in
 aggregate fields and active variant payloads. Scoped allocation supports integers,
 booleans, copyable structs, and copyable enums with an optional failure handler.

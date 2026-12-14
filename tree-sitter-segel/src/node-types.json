@@ -526,6 +526,10 @@
         "required": true,
         "types": [
           {
+            "type": "boxed_slice_element",
+            "named": true
+          },
+          {
             "type": "type",
             "named": true
           }
@@ -557,6 +561,42 @@
         "types": [
           {
             "type": "identifier",
+            "named": true
+          }
+        ]
+      }
+    }
+  },
+  {
+    "type": "box_type",
+    "named": true,
+    "fields": {
+      "element": {
+        "multiple": false,
+        "required": true,
+        "types": [
+          {
+            "type": "boxed_slice_element",
+            "named": true
+          },
+          {
+            "type": "type",
+            "named": true
+          }
+        ]
+      }
+    }
+  },
+  {
+    "type": "boxed_slice_element",
+    "named": true,
+    "fields": {
+      "element": {
+        "multiple": false,
+        "required": true,
+        "types": [
+          {
+            "type": "type",
             "named": true
           }
         ]
@@ -2175,6 +2215,10 @@
           "named": true
         },
         {
+          "type": "box_type",
+          "named": true
+        },
+        {
           "type": "generic_type",
           "named": true
         },
@@ -2515,6 +2559,10 @@
   },
   {
     "type": "?",
+    "named": false
+  },
+  {
+    "type": "Box",
     "named": false
   },
   {

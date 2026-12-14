@@ -628,9 +628,13 @@ impl<'s> Parser<'_, 's> {
     fn box_element(&mut self) -> Result<segel_core::BoxElement> {
         self.expect("<")?;
         let span = self.current().span;
+        let slice = self.take("[");
         let ty = self.nested(Self::ty)?;
+        if slice {
+            self.expect("]")?;
+        }
         self.close_type_arguments()?;
-        segel_core::BoxElement::from_type(ty)
+        segel_core::BoxElement::from_type(ty, slice)
             .ok_or_else(|| Diagnostic::new("S0114", span, "Box needs a copyable storage type"))
     }
 

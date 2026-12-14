@@ -231,6 +231,8 @@ pub enum Instruction {
         dest: Value,
         size: Value,
         span: Span,
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        box_slice: bool,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         success: Option<Value>,
     },

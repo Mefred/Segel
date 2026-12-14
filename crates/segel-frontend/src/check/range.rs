@@ -307,7 +307,12 @@ impl<'s> Constraints<'_, '_, 's> {
                     body,
                     on_failure,
                 } => {
-                    self.expression(initial, Some(element.ty()))?;
+                    let expected = if element.is_slice() {
+                        Type::Usize
+                    } else {
+                        element.ty()
+                    };
+                    self.expression(initial, Some(expected))?;
                     self.scoped(body, Some(owner.0))?;
                     if let Some(body) = on_failure {
                         self.scoped(body, None)?;

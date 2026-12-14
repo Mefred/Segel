@@ -1161,7 +1161,12 @@ impl<'f, 's> Body<'f, 's> {
                     body,
                     on_failure,
                 } => {
-                    let (initial, _) = self.value_at_boundary(initial, Some(element.ty()))?;
+                    let input_type = if element.is_slice() {
+                        Type::Usize
+                    } else {
+                        element.ty()
+                    };
+                    let (initial, _) = self.value_at_boundary(initial, Some(input_type))?;
                     self.scopes.push(HashMap::new());
                     let slot = self.bind(
                         owner.0,
@@ -1176,11 +1181,21 @@ impl<'f, 's> Body<'f, 's> {
                         .map(|body| self.scoped(body))
                         .transpose()?;
                     falls_through &= falls || on_failure.as_ref().is_some_and(|(_, falls)| *falls);
-                    StmtKind::BoxScope {
-                        slot,
-                        initial,
-                        body,
-                        on_failure: on_failure.map(|(body, _)| body),
+                    let on_failure = on_failure.map(|(body, _)| body);
+                    if element.is_slice() {
+                        StmtKind::BoxSliceScope {
+                            slot,
+                            count: initial,
+                            body,
+                            on_failure,
+                        }
+                    } else {
+                        StmtKind::BoxScope {
+                            slot,
+                            initial,
+                            body,
+                            on_failure,
+                        }
                     }
                 }
                 Source::OpenBox { owner, view, body } => {

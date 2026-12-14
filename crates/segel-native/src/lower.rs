@@ -331,6 +331,7 @@ impl<'a, 'm> Lower<'a, 'm> {
         for stmt in statements {
             match &stmt.kind {
                 StmtKind::BoxScope { .. }
+                | StmtKind::BoxSliceScope { .. }
                 | StmtKind::OwnerScope { .. }
                 | StmtKind::OpenBox { .. }
                 | StmtKind::BorrowBox { .. }

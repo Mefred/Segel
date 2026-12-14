@@ -23,15 +23,20 @@ payload would make copying, allocation failure, and resource accounting
 observable on operations that currently produce plain values.
 
 Use one pointer for `Box<T>` and resolve its release size from the
-verified pointee layout. A variable-length owner would need a length or capacity as
-well as an address. The verifier tracks live allocations, owned SSA
+verified pointee layout. A boxed slice keeps the one-word owner ABI by
+storing its length in an eight-byte allocation header. The prefix stays
+outside the checked slice, remains inaccessible to source, and is
+charged by both the allocation limit and the project budget. This
+avoids carrying a second word across all calls. Empty boxed slices
+still allocate the header. Ordinary scoped buffers and single-value
+boxes continue to use the payload directly. The verifier tracks live allocations, owned SSA
 temporaries, and definite initialization of owner slots through control
 flow. Each normal exit transfers or destroys each live owner exactly once.
 The initializer runs before allocation, which avoids exposing a partly
 initialized owner upon early exit. Existing allocator entry points also
 handle boxes. The native adapter adds no separate allocation service.
 
-A lexical box loan projects the same pointer and length-one slice
+A lexical box loan projects the same pointer and length slice
 representation already used by slice parameters. Its lifetime marker is
 checked by the verifier and emits no native release. Each derived view
 or address retains its checked origin. Ownership changes require the
@@ -48,7 +53,7 @@ must follow initialized fields and the active tag. Equality and implicit
 copies remain restricted to copyable values. Keep ownership and cleanup in
 shared IR, then use the same native ABI across backend partitions.
 
-Persistent borrow lifetimes, partially initialized allocation, resizing,
+Persistent borrow lifetimes, partially initialized allocation, in-place resizing,
 and user-defined destruction each introduce new obligations. Consider them
 separately after tests cover moves, branch joins, projection, allocation
 failure, propagation, and mixed-backend transfer. Compare reference and

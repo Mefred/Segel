@@ -269,9 +269,13 @@ impl Evaluator<'_, '_> {
     }
 
     fn drop_box(&mut self, value: Value) -> Result<(), Failure> {
-        let (element, _) = self.detach_box(value)?;
-        self.heap_used -= u64::from(self.program.layout(element.ty()).size);
+        let (element, memory) = self.detach_box(value)?;
+        self.heap_used -= self.box_bytes(element, memory.borrow().len());
         Ok(())
+    }
+
+    fn box_bytes(&self, element: segel_core::BoxElement, length: usize) -> u64 {
+        length as u64 * u64::from(self.program.layout(element.ty()).size) + element.header()
     }
 
     fn drop_box_slot(&mut self, frame: &mut Frame<'_>, slot: usize) -> Result<(), Failure> {
@@ -503,20 +507,33 @@ impl Evaluator<'_, '_> {
         let Some(Type::Boxed(element)) = frame.types.get(slot).copied() else {
             return Err(Failure::InvalidCore("Box declaration requires an owning slot").into());
         };
-        let initial = self.expr(initial, frame)?;
-        validate(self.program, &initial, element.ty(), 0)?;
-        let bytes = self.program.layout(element.ty()).size as usize;
+        let input = self.expr(initial, frame)?;
+        let count = if element.is_slice() {
+            index_value(input.clone())?
+        } else {
+            validate(self.program, &input, element.ty(), 0)?;
+            1
+        };
+        let stride = u64::from(self.program.layout(element.ty()).size);
+        let bytes = (count as u64)
+            .checked_mul(stride)
+            .and_then(|bytes| bytes.checked_add(element.header()));
         let mut storage = Vec::new();
-        if bytes <= self.program.heap_limit()
-            && bytes as u64 <= self.program.heap_budget.unwrap_or(u64::MAX) - self.heap_used
-            && storage.try_reserve_exact(1).is_ok()
+        if let Some(bytes) = bytes
+            && bytes <= self.program.heap_limit() as u64
+            && bytes <= self.program.heap_budget.unwrap_or(u64::MAX) - self.heap_used
+            && storage.try_reserve_exact(count).is_ok()
         {
             let id = self.next_box;
             self.next_box = id
                 .checked_add(1)
                 .ok_or(Failure::InvalidCore("Box identity exhausted"))?;
-            storage.push(initial);
-            self.heap_used += bytes as u64;
+            if element.is_slice() {
+                storage.resize(count, zero_value(self.program, element.ty()));
+            } else {
+                storage.push(input);
+            }
+            self.heap_used += bytes;
             self.boxes
                 .insert(id, (element, Rc::new(RefCell::new(storage))));
             self.drop_box_slot(frame, slot)?;
@@ -543,14 +560,15 @@ impl Evaluator<'_, '_> {
         }
         let value = self.expr(owner, frame)?;
         let (element, memory) = self.detach_box(value)?;
+        let length = memory.borrow().len();
         frame
             .allocated
-            .insert(view, u64::from(self.program.layout(element.ty()).size));
+            .insert(view, self.box_bytes(element, length));
         frame.split_views.insert(
             view,
             View {
                 memory,
-                range: 0..1,
+                range: 0..length,
                 ty: ViewType {
                     element: element.ty(),
                     mutable: true,
@@ -583,11 +601,12 @@ impl Evaluator<'_, '_> {
         if element != actual {
             return Err(Failure::InvalidCore("Box allocation has the wrong type").into());
         }
+        let length = memory.borrow().len();
         frame.split_views.insert(
             view,
             View {
                 memory: Rc::clone(memory),
-                range: 0..1,
+                range: 0..length,
                 ty: ViewType {
                     element: element.ty(),
                     mutable,
@@ -609,6 +628,12 @@ impl Evaluator<'_, '_> {
                 StmtKind::BoxScope {
                     slot,
                     initial,
+                    body,
+                    on_failure,
+                }
+                | StmtKind::BoxSliceScope {
+                    slot,
+                    count: initial,
                     body,
                     on_failure,
                 } => {

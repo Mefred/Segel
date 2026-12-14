@@ -19,6 +19,10 @@ impl Heap {
         address & HEAP_ADDRESS != 0
     }
 
+    pub fn base(address: u64) -> u64 {
+        address & !u64::from(u32::MAX)
+    }
+
     pub fn allocate(&mut self, size: usize) -> Result<Option<u64>, ExecResult> {
         if self.next >= (HEAP_ADDRESS >> 32) as u32 {
             return Err(ExecResult::MemoryLimitExceeded);

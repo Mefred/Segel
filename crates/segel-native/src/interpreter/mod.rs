@@ -882,6 +882,7 @@ impl Interpreter {
                             dest,
                             size,
                             span,
+                            box_slice,
                             success,
                         } => {
                             let count = frame.get(size);
@@ -889,29 +890,36 @@ impl Interpreter {
                                 unreachable!("verified allocation view");
                             };
                             let stride = u64::from(self.module.storage_size(view.element));
-                            let address = if count > self.module.heap_limit() / stride {
-                                Ok(None)
+                            let header = if box_slice {
+                                segel_core::BOX_SLICE_HEADER
                             } else {
-                                let bytes = count * stride;
-                                if !heap.fits_budget(bytes, self.module.heap_budget) {
-                                    Ok(None)
-                                } else if bytes > (limits.memory_bytes - used) as u64
-                                    || bytes > u64::from(u32::MAX)
-                                {
-                                    Err(ExecResult::MemoryLimitExceeded)
-                                } else if let Some(remaining) =
-                                    fuel.checked_sub(bytes.div_ceil(4096))
-                                {
-                                    fuel = remaining;
-                                    heap.allocate(bytes as usize).inspect(|address| {
-                                        if address.is_some() {
-                                            used += bytes as usize;
-                                        }
-                                    })
-                                } else {
-                                    Err(ExecResult::OutOfFuel)
-                                }
+                                0
                             };
+                            let payload_limit = self.module.heap_limit().checked_sub(header);
+                            let address =
+                                if payload_limit.is_none_or(|limit| count > limit / stride) {
+                                    Ok(None)
+                                } else {
+                                    let bytes = count * stride + header;
+                                    if !heap.fits_budget(bytes, self.module.heap_budget) {
+                                        Ok(None)
+                                    } else if bytes > (limits.memory_bytes - used) as u64
+                                        || bytes > u64::from(u32::MAX)
+                                    {
+                                        Err(ExecResult::MemoryLimitExceeded)
+                                    } else if let Some(remaining) =
+                                        fuel.checked_sub(bytes.div_ceil(4096))
+                                    {
+                                        fuel = remaining;
+                                        heap.allocate(bytes as usize).inspect(|address| {
+                                            if address.is_some() {
+                                                used += bytes as usize;
+                                            }
+                                        })
+                                    } else {
+                                        Err(ExecResult::OutOfFuel)
+                                    }
+                                };
                             address.and_then(|address| {
                                 if let Some(success) = success {
                                     frame.set(success, u64::from(address.is_some()));
@@ -921,13 +929,13 @@ impl Interpreter {
                                         span,
                                     });
                                 }
-                                frame.set(dest, address.unwrap_or(0));
+                                frame.set(dest, address.map_or(0, |base| base + header));
                                 frame.set_extra(dest, count);
                                 Ok(())
                             })
                         }
                         Instruction::Release { owner } => {
-                            used -= heap.release(frame.get(owner));
+                            used -= heap.release(Heap::base(frame.get(owner)));
                             Ok(())
                         }
                         Instruction::DropBox { value } => {
@@ -1117,17 +1125,29 @@ fn execute(
             return Ok(());
         }
         Instruction::AdoptBox { dest, allocation } => {
-            let pointer = frame.get(allocation);
+            let pointer = Heap::base(frame.get(allocation));
+            if matches!(ty(dest), Type::Boxed(element) if element.is_slice()) {
+                heap.region_bytes_mut(pointer, segel_core::BOX_SLICE_HEADER as usize)
+                    .copy_from_slice(&frame.extra(allocation).to_le_bytes());
+            }
             frame.set(allocation, 0);
             (dest, pointer)
         }
         Instruction::OpenBox { dest, owner } => {
-            frame.set_extra(dest, 1);
-            (dest, frame.get(owner))
+            let Type::Boxed(element) = ty(owner) else {
+                unreachable!("verified Box")
+            };
+            let (data, length) = box_view(heap, frame.get(owner), element);
+            frame.set_extra(dest, length);
+            (dest, data)
         }
         Instruction::BorrowBox { dest, slot, .. } => {
-            frame.set_extra(dest, 1);
-            (dest, frame.locals[slot])
+            let Type::Boxed(element) = code.locals[slot] else {
+                unreachable!("verified Box")
+            };
+            let (data, length) = box_view(heap, frame.locals[slot], element);
+            frame.set_extra(dest, length);
+            (dest, data)
         }
         Instruction::EndBoxBorrow { view } => {
             frame.set(view, 0);
@@ -1587,6 +1607,20 @@ fn execute(
     };
     frame.set(dest, result);
     Ok(())
+}
+
+fn box_view(heap: &mut Heap, base: u64, element: segel_core::BoxElement) -> (u64, u64) {
+    if element.is_slice() {
+        let header = element.header();
+        let length = u64::from_le_bytes(
+            heap.region_bytes_mut(base, header as usize)
+                .try_into()
+                .expect("verified Box slice header"),
+        );
+        (base + header, length)
+    } else {
+        (base, 1)
+    }
 }
 
 fn stream_transfer(

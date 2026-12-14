@@ -96,6 +96,12 @@ fn statement(item: &Stmt, state: State, affine: &[bool]) -> Result<Flow> {
             initial,
             body,
             on_failure,
+        }
+        | StmtKind::BoxSliceScope {
+            slot,
+            count: initial,
+            body,
+            on_failure,
         } => {
             loans.expression(initial)?;
             let mut success = loans.state.clone();

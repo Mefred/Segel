@@ -2888,8 +2888,22 @@ fn native_box_allocation_recovers_from_address_space_exhaustion() {
                 return 42;
             }
         }
+        fn fill_slice(depth: u32) -> i32 {
+            with core::box<[u64]>(16384) as items {
+                if depth == 128 { return 1; }
+                let outcome = fill_slice(depth + 1);
+                core::drop_box(items);
+                return outcome;
+            } else {
+                return 42;
+            }
+        }
         pub fn main() -> i32 {
             assert(fill(0) == 42);
+            assert(fill_slice(0) == 42);
+            with core::box<[u64]>(16384) as items {
+                with &items as view { assert(view.len == 16384); }
+            }
             with core::box<u64>(42) as item {
                 with core::open_box(item) as cell { return cell[0] as i32; }
             }
@@ -2901,7 +2915,11 @@ fn native_box_allocation_recovers_from_address_space_exhaustion() {
     let mut modes = shared_profiles();
     if cfg!(feature = "llvm") {
         modes.push(BuildOptions {
-            function_backend: [("fill".to_owned(), segel_native::Backend::Llvm)].into(),
+            function_backend: [
+                ("fill".to_owned(), segel_native::Backend::Llvm),
+                ("fill_slice".to_owned(), segel_native::Backend::Llvm),
+            ]
+            .into(),
             use_ir_lowering: true,
             ..BuildOptions::default()
         });
@@ -3016,6 +3034,75 @@ fn boxes_hold_nested_structs_and_wide_enums_with_layout_sized_charges() {
         });
     }
     compare_lowered(source, &module, expected, modes);
+}
+
+#[test]
+fn boxed_slices_move_grow_and_recover_without_losing_the_original() {
+    let source = r#"
+        fn empty() -> Box<[u16]> {
+            with core::box<[u16]>(0) as buffer { return buffer; }
+        }
+        fn grow(original: Box<[u16]>, n: usize) -> Box<[u16]> {
+            with core::box<[u16]>(n) as bigger {
+                with &original as from {
+                    let to = &mut bigger;
+                    for i in 0usize..from.len { to[i] = from[i]; }
+                }
+                return bigger;
+            } else {
+                return original;
+            }
+        }
+        pub fn main() -> i32 {
+            let small = empty();
+            var middle = grow(small, 2);
+            with &mut middle as cell {
+                assert(cell.len == 2);
+                assert(cell[1] == 0);
+                cell[1] = 42;
+            }
+            let large = grow(middle, 4);
+            let recovered = grow(large, 10);
+            let overflow = grow(recovered, 18446744073709551615);
+            with core::open_box(overflow) as cell {
+                assert(cell.len == 4);
+                assert(cell[0] == 0 && cell[2] == 0 && cell[3] == 0);
+                return cell[1] as i32;
+            }
+        }
+    "#;
+    // Two live boxes of lengths 2 and 4 occupy (8 + 4) + (8 + 8) bytes.
+    let module = segel_frontend::check(source)
+        .unwrap()
+        .with_heap_budget(Some(28));
+    let expected = evaluate(
+        module.program(),
+        module.entry().unwrap(),
+        &[],
+        Limits::default(),
+    );
+    assert_eq!(expected, Ok(Value::Int(segel_core::Type::I32, 42)));
+    let mut modes = shared_profiles();
+    if cfg!(feature = "llvm") {
+        modes.push(BuildOptions {
+            function_backend: [("grow".to_owned(), segel_native::Backend::Llvm)].into(),
+            use_ir_lowering: true,
+            ..BuildOptions::default()
+        });
+    }
+    compare_lowered(source, &module, expected, modes);
+}
+
+#[test]
+fn boxed_slice_cannot_index_into_its_header() {
+    compare_shared(
+        "pub fn main() -> i32 {
+            with core::box<[u8]>(0) as buffer {
+                with &buffer as bytes { return bytes[0] as i32; }
+            }
+        }",
+        shared_profiles(),
+    );
 }
 
 #[test]

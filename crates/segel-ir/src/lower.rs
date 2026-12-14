@@ -1001,6 +1001,56 @@ impl<'a> Lower<'a> {
         Ok(())
     }
 
+    fn owned_allocation(
+        &mut self,
+        slot: usize,
+        size: Value,
+        initial: Option<Value>,
+        body: &[Stmt],
+        on_failure: Option<&[Stmt]>,
+        span: Span,
+    ) -> Result<()> {
+        let ty = self.locals[slot];
+        let Type::Boxed(element) = ty else {
+            return Err(self.unsupported("boxed allocation needs an owning slot"));
+        };
+        let view = self.value(ValueType::View(ViewType {
+            element: element.ty(),
+            mutable: true,
+        }));
+        let success = on_failure.map(|_| self.scalar(Type::Bool));
+        self.emit(Inst::Allocate {
+            dest: view,
+            size,
+            span,
+            box_slice: element.is_slice(),
+            success,
+        });
+        let join = self.allocation_branch(success);
+        if let Some(initial) = initial {
+            let index = self.constant(Type::Usize, 0);
+            let address = self.address(MemoryBase::View(view), index, element.ty(), span);
+            self.emit(Inst::Store {
+                address,
+                value: initial,
+                order: ByteOrder::Little,
+            });
+        }
+        let owner = self.scalar(ty);
+        self.emit(Inst::AdoptBox {
+            dest: owner,
+            allocation: view,
+        });
+        self.emit(Inst::WriteLocal { slot, value: owner });
+        self.owners.push(Cleanup::Box(slot));
+        self.statements(body)?;
+        self.owners.pop();
+        if self.current.is_some() {
+            self.emit(Inst::DropBoxSlot { slot });
+        }
+        self.allocation_join(join, on_failure)
+    }
+
     fn statement(&mut self, stmt: &Stmt) -> Result<()> {
         let span = stmt.span;
         match &stmt.kind {
@@ -1024,41 +1074,23 @@ impl<'a> Lower<'a> {
             } => {
                 let initial = self.expr(initial)?;
                 let size = self.constant(Type::Usize, 1);
-                let index = self.constant(Type::Usize, 0);
-                let view = self.value(ValueType::View(ViewType {
-                    element: self.ty(initial),
-                    mutable: true,
-                }));
-                let success = on_failure.as_ref().map(|_| self.scalar(Type::Bool));
-                self.emit(Inst::Allocate {
-                    dest: view,
+                self.owned_allocation(
+                    *slot,
                     size,
+                    Some(initial),
+                    body,
+                    on_failure.as_deref(),
                     span,
-                    success,
-                });
-                let failure_and_join = self.allocation_branch(success);
-                let address = self.address(MemoryBase::View(view), index, self.ty(initial), span);
-                self.emit(Inst::Store {
-                    address,
-                    value: initial,
-                    order: ByteOrder::Little,
-                });
-                let owner = self.scalar(self.locals[*slot]);
-                self.emit(Inst::AdoptBox {
-                    dest: owner,
-                    allocation: view,
-                });
-                self.emit(Inst::WriteLocal {
-                    slot: *slot,
-                    value: owner,
-                });
-                self.owners.push(Cleanup::Box(*slot));
-                self.statements(body)?;
-                self.owners.pop();
-                if self.current.is_some() {
-                    self.emit(Inst::DropBoxSlot { slot: *slot });
-                }
-                self.allocation_join(failure_and_join, on_failure.as_deref())?;
+                )?;
+            }
+            StmtKind::BoxSliceScope {
+                slot,
+                count,
+                body,
+                on_failure,
+            } => {
+                let size = self.expr(count)?;
+                self.owned_allocation(*slot, size, None, body, on_failure.as_deref(), span)?;
             }
             StmtKind::OpenBox { owner, view, body } => {
                 let owner = self.expr(owner)?;
@@ -1323,6 +1355,7 @@ impl<'a> Lower<'a> {
                     dest: owner,
                     size,
                     span,
+                    box_slice: false,
                     success,
                 });
                 let failure_and_join = self.allocation_branch(success);

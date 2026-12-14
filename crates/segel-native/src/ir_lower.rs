@@ -572,18 +572,54 @@ impl Emitter<'_, '_> {
         }
     }
 
+    fn box_view(&mut self, pointer: Value, element: segel_core::BoxElement) -> (Value, Value) {
+        if element.is_slice() {
+            let length = self
+                .builder
+                .ins()
+                .load(types::I64, MemFlagsData::new(), pointer, 0);
+            let data = self
+                .builder
+                .ins()
+                .iadd_imm_u(pointer, element.header() as i64);
+            (data, length)
+        } else {
+            (pointer, self.builder.ins().iconst(types::I64, 1))
+        }
+    }
+
+    fn box_bytes(&mut self, length: Value, element: segel_core::BoxElement) -> Value {
+        let stride = i64::from(self.ir.storage_size(element.ty()));
+        let content = self.builder.ins().imul_imm_u(length, stride);
+        self.builder
+            .ins()
+            .iadd_imm_u(content, element.header() as i64)
+    }
+
     fn release_box(&mut self, pointer: Value, ty: Type) {
         let Type::Boxed(element) = ty else {
             unreachable!("verified Box")
         };
-        let bytes = self
-            .builder
-            .ins()
-            .iconst(types::I64, i64::from(self.ir.storage_size(element.ty())));
+        let done = if element.is_slice() {
+            let release = self.builder.create_block();
+            let done = self.builder.create_block();
+            let active = self.builder.ins().icmp_imm_u(IntCC::NotEqual, pointer, 0);
+            self.builder.ins().brif(active, release, &[], done, &[]);
+            self.builder.switch_to_block(release);
+            Some(done)
+        } else {
+            None
+        };
+        let (_, length) = self.box_view(pointer, element);
+        let bytes = self.box_bytes(length, element);
         let handle = self
             .module
             .declare_func_in_func(self.runtime.allocator[1], self.builder.func);
         self.builder.ins().call(handle, &[pointer, bytes]);
+        if let Some(done) = done {
+            self.builder.ins().jump(done, &[]);
+            self.builder.switch_to_block(done);
+        }
     }
 
     fn instruction(&mut self, inst: &Instruction) {
@@ -637,27 +673,40 @@ impl Emitter<'_, '_> {
             Instruction::AdoptBox { dest, allocation } => {
                 let (active, _) = self.owners[&allocation];
                 let pointer = self.builder.use_var(active);
+                if matches!(self.ty(dest), Type::Boxed(element) if element.is_slice()) {
+                    let length = self.lengths[allocation.0 as usize].expect("allocation length");
+                    self.builder
+                        .ins()
+                        .store(MemFlagsData::new(), length, pointer, 0);
+                }
                 let null = self.builder.ins().iconst(types::I64, 0);
                 self.builder.def_var(active, null);
                 (dest, pointer)
             }
             Instruction::OpenBox { dest, owner } => {
                 let pointer = self.get(owner);
-                let size = self.ir.storage_size(self.ty(dest));
-                let bytes = self.builder.ins().iconst(types::I64, i64::from(size));
-                let length = self.builder.ins().iconst(types::I64, 1);
+                let Type::Boxed(element) = self.ty(owner) else {
+                    unreachable!("verified Box")
+                };
+                let (data, length) = self.box_view(pointer, element);
+                let bytes = self.box_bytes(length, element);
                 let active = self.builder.declare_var(types::I64);
                 self.builder.def_var(active, pointer);
                 self.owners.insert(dest, (active, bytes));
                 self.lengths[dest.0 as usize] = Some(length);
-                (dest, pointer)
+                (dest, data)
             }
             Instruction::BorrowBox { dest, slot, .. } => {
                 let Local::Register(variable) = self.locals[slot] else {
                     unreachable!("verified Box slot")
                 };
-                self.lengths[dest.0 as usize] = Some(self.builder.ins().iconst(types::I64, 1));
-                (dest, self.builder.use_var(variable))
+                let Type::Boxed(element) = self.function.locals[slot] else {
+                    unreachable!("verified Box")
+                };
+                let pointer = self.builder.use_var(variable);
+                let (data, length) = self.box_view(pointer, element);
+                self.lengths[dest.0 as usize] = Some(length);
+                (dest, data)
             }
             Instruction::EndBoxBorrow { .. } => return,
             Instruction::Unary {
@@ -1088,15 +1137,25 @@ impl Emitter<'_, '_> {
                 dest,
                 size,
                 span,
+                box_slice,
                 success,
             } => {
                 let length = self.get(size);
                 let stride = u64::from(self.ir.storage_size(self.ty(dest)));
-                let within = self.builder.ins().icmp_imm_u(
-                    IntCC::UnsignedLessThanOrEqual,
-                    length,
-                    (self.ir.heap_limit() / stride) as i64,
-                );
+                let header = if box_slice {
+                    segel_core::BOX_SLICE_HEADER
+                } else {
+                    0
+                };
+                let within = if let Some(budget) = self.ir.heap_limit().checked_sub(header) {
+                    self.builder.ins().icmp_imm_u(
+                        IntCC::UnsignedLessThanOrEqual,
+                        length,
+                        (budget / stride) as i64,
+                    )
+                } else {
+                    self.builder.ins().iconst(types::I8, 0)
+                };
                 if success.is_none() {
                     self.guard(within, ALLOCATION_FAILURE, span);
                 }
@@ -1104,6 +1163,11 @@ impl Emitter<'_, '_> {
                     length
                 } else {
                     self.builder.ins().imul_imm_u(length, stride as i64)
+                };
+                let bytes = if box_slice {
+                    self.builder.ins().iadd_imm_u(bytes, header as i64)
+                } else {
+                    bytes
                 };
                 let handle = self
                     .module
@@ -1136,7 +1200,12 @@ impl Emitter<'_, '_> {
                 self.builder.def_var(active, pointer);
                 self.owners.insert(dest, (active, bytes));
                 self.lengths[dest.0 as usize] = Some(length);
-                (dest, pointer)
+                let data = if box_slice {
+                    self.builder.ins().iadd_imm_u(pointer, header as i64)
+                } else {
+                    pointer
+                };
+                (dest, data)
             }
             Instruction::Release { owner } => {
                 let (active, bytes) = self.owners[&owner];

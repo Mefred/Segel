@@ -258,6 +258,7 @@ fn generate(
             entry,
             intrinsics: &mut intrinsics,
             next_label: 0,
+            slice_owners: HashSet::new(),
         };
         emitter.body();
         out.push_str("}\n");
@@ -312,6 +313,7 @@ struct Emitter<'a> {
     entry: Option<usize>,
     intrinsics: &'a mut BTreeSet<String>,
     next_label: usize,
+    slice_owners: HashSet<u32>,
 }
 
 macro_rules! emit {
@@ -778,12 +780,62 @@ impl Emitter<'_> {
         self.intrinsics
             .insert("declare void @__segel_release(ptr, i64)".into());
         let label = self.fresh();
-        let bytes = self.ir.storage_size(element.ty());
         emit!(self, "  %boxptr{label} = inttoptr i64 {bits} to ptr");
+        let stride = self.ir.storage_size(element.ty());
+        if element.is_slice() {
+            emit!(
+                self,
+                "  %box_live{label} = icmp ne ptr %boxptr{label}, null"
+            );
+            emit!(
+                self,
+                "  br i1 %box_live{label}, label %drop_box{label}, label %dropped_box{label}"
+            );
+            emit!(self, "drop_box{label}:");
+            emit!(
+                self,
+                "  %box_len{label} = load i64, ptr %boxptr{label}, align 8"
+            );
+            let bytes = self.slice_size(label, &format!("%box_len{label}"), stride);
+            emit!(
+                self,
+                "  call void @__segel_release(ptr %boxptr{label}, i64 {bytes})"
+            );
+            emit!(self, "  br label %dropped_box{label}");
+            emit!(self, "dropped_box{label}:");
+            return;
+        }
         emit!(
             self,
-            "  call void @__segel_release(ptr %boxptr{label}, i64 {bytes})"
+            "  call void @__segel_release(ptr %boxptr{label}, i64 {stride})"
         );
+    }
+
+    fn slice_size(&mut self, label: usize, length: &str, stride: u32) -> String {
+        let header = segel_core::BOX_SLICE_HEADER;
+        emit!(self, "  %slice_content{label} = mul i64 {length}, {stride}");
+        emit!(
+            self,
+            "  %slice_bytes{label} = add i64 %slice_content{label}, {header}"
+        );
+        format!("%slice_bytes{label}")
+    }
+
+    fn box_view(&mut self, dest: u32, bits: &str, element: segel_core::BoxElement) -> String {
+        if element.is_slice() {
+            let header = element.header();
+            emit!(self, "  %base{dest} = inttoptr i64 {bits} to ptr");
+            emit!(self, "  %l{dest} = load i64, ptr %base{dest}, align 8");
+            emit!(
+                self,
+                "  %v{dest} = getelementptr i8, ptr %base{dest}, i64 {header}"
+            );
+            format!("%base{dest}")
+        } else {
+            emit!(self, "  %v{dest} = inttoptr i64 {bits} to ptr");
+            emit!(self, "  %l{dest} = add i64 1, 0");
+            format!("%v{dest}")
+        }
     }
 
     fn instruction(&mut self, instruction: &Inst) {
@@ -852,6 +904,12 @@ impl Emitter<'_> {
                     self,
                     "  %owned{dest} = load ptr, ptr %owner{allocation}, align 8"
                 );
+                if matches!(self.ty(Value(dest)), Type::Boxed(element) if element.is_slice()) {
+                    emit!(
+                        self,
+                        "  store i64 %l{allocation}, ptr %owned{dest}, align 8"
+                    );
+                }
                 emit!(self, "  %v{dest} = ptrtoint ptr %owned{dest} to i64");
                 emit!(self, "  store ptr null, ptr %owner{allocation}, align 8");
             }
@@ -859,12 +917,19 @@ impl Emitter<'_> {
                 dest: Value(dest),
                 owner: Value(owner),
             } => {
-                let bytes = self.ir.storage_size(self.ty(Value(dest)));
-                emit!(self, "  %v{dest} = inttoptr i64 %v{owner} to ptr");
-                emit!(self, "  store ptr %v{dest}, ptr %owner{dest}, align 8");
-                emit!(self, "  %l{dest} = add i64 1, 0");
-                if bytes != 1 {
+                let Type::Boxed(element) = self.ty(Value(owner)) else {
+                    unreachable!("verified Box")
+                };
+                let base = self.box_view(dest, &format!("%v{owner}"), element);
+                emit!(self, "  store ptr {base}, ptr %owner{dest}, align 8");
+                let stride = self.ir.storage_size(element.ty());
+                if element.is_slice() {
+                    let label = self.fresh();
+                    let bytes = self.slice_size(label, &format!("%l{dest}"), stride);
                     emit!(self, "  %bytes{dest} = add i64 {bytes}, 0");
+                    self.slice_owners.insert(dest);
+                } else if stride != 1 {
+                    emit!(self, "  %bytes{dest} = add i64 {stride}, 0");
                 }
             }
             Inst::BorrowBox {
@@ -873,8 +938,10 @@ impl Emitter<'_> {
                 ..
             } => {
                 emit!(self, "  %loan{dest} = load i64, ptr %local{slot}, align 8");
-                emit!(self, "  %v{dest} = inttoptr i64 %loan{dest} to ptr");
-                emit!(self, "  %l{dest} = add i64 1, 0");
+                let Type::Boxed(element) = self.function.locals[slot] else {
+                    unreachable!("verified Box")
+                };
+                self.box_view(dest, &format!("%loan{dest}"), element);
             }
             Inst::EndBoxBorrow { .. } => {}
             Inst::Unary {
@@ -1280,16 +1347,26 @@ impl Emitter<'_> {
                 dest: Value(dest),
                 size: Value(size),
                 span,
+                box_slice,
                 success,
             } => {
                 let stride = u64::from(self.ir.storage_size(self.ty(Value(dest))));
                 self.intrinsics
                     .insert("declare ptr @__segel_alloc(i64)".into());
-                emit!(
-                    self,
-                    "  %within{dest} = icmp ule i64 %v{size}, {}",
-                    self.ir.heap_limit() / stride
-                );
+                let header = if box_slice {
+                    segel_core::BOX_SLICE_HEADER
+                } else {
+                    0
+                };
+                if let Some(budget) = self.ir.heap_limit().checked_sub(header) {
+                    emit!(
+                        self,
+                        "  %within{dest} = icmp ule i64 %v{size}, {}",
+                        budget / stride
+                    );
+                } else {
+                    emit!(self, "  %within{dest} = or i1 false, false");
+                }
                 if success.is_none() {
                     self.guard(
                         &format!("%within{dest}"),
@@ -1297,11 +1374,22 @@ impl Emitter<'_> {
                         span,
                     );
                 }
-                let bytes = if stride == 1 {
+                let bytes = if box_slice {
+                    let label = self.fresh();
+                    let bytes = self.slice_size(label, &format!("%v{size}"), stride as u32);
+                    emit!(self, "  %bytes{dest} = add i64 {bytes}, 0");
+                    self.slice_owners.insert(dest);
+                    format!("%bytes{dest}")
+                } else if stride == 1 {
                     format!("%v{size}")
                 } else {
                     emit!(self, "  %bytes{dest} = mul i64 %v{size}, {stride}");
                     format!("%bytes{dest}")
+                };
+                let pointer = if box_slice {
+                    format!("%allocation{dest}")
+                } else {
+                    format!("%v{dest}")
                 };
                 if let Some(Value(success)) = success {
                     emit!(
@@ -1319,21 +1407,27 @@ impl Emitter<'_> {
                     emit!(self, "allocation_join{dest}:");
                     emit!(
                         self,
-                        "  %v{dest} = phi ptr [ %raw_alloc{dest}, %allocate{dest} ], [ null, %limit{dest} ]"
+                        "  {pointer} = phi ptr [ %raw_alloc{dest}, %allocate{dest} ], [ null, %limit{dest} ]"
                     );
-                    emit!(self, "  %allocated{dest} = icmp ne ptr %v{dest}, null");
+                    emit!(self, "  %allocated{dest} = icmp ne ptr {pointer}, null");
                     emit!(self, "  %v{success} = zext i1 %allocated{dest} to i8");
                 } else {
-                    emit!(self, "  %v{dest} = call ptr @__segel_alloc(i64 {bytes})");
-                    emit!(self, "  %allocated{dest} = icmp ne ptr %v{dest}, null");
+                    emit!(self, "  {pointer} = call ptr @__segel_alloc(i64 {bytes})");
+                    emit!(self, "  %allocated{dest} = icmp ne ptr {pointer}, null");
                     self.guard(
                         &format!("%allocated{dest}"),
                         segel_ir::ALLOCATION_FAILURE,
                         span,
                     );
                 }
-                emit!(self, "  store ptr %v{dest}, ptr %owner{dest}, align 8");
+                emit!(self, "  store ptr {pointer}, ptr %owner{dest}, align 8");
                 emit!(self, "  %l{dest} = add i64 %v{size}, 0");
+                if box_slice {
+                    emit!(
+                        self,
+                        "  %v{dest} = getelementptr i8, ptr {pointer}, i64 {header}"
+                    );
+                }
             }
             Inst::Release {
                 owner: Value(owner),
@@ -1345,7 +1439,9 @@ impl Emitter<'_> {
                     self,
                     "  %active{label} = load ptr, ptr %owner{owner}, align 8"
                 );
-                let bytes = if self.ir.storage_size(self.ty(Value(owner))) == 1 {
+                let bytes = if !self.slice_owners.contains(&owner)
+                    && self.ir.storage_size(self.ty(Value(owner))) == 1
+                {
                     format!("%l{owner}")
                 } else {
                     format!("%bytes{owner}")

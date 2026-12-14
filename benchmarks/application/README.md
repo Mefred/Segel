@@ -1,5 +1,28 @@
 # Application capability measurements
 
+## Transferable heap buffers
+
+Both lanes allocate 2,000 buffers of 128 `u32` elements, fill each buffer,
+and check the same checksum. One lane uses scoped allocation. The other
+uses `Box<[u32]>` and an exclusive loan. The seeded trial order and exact
+sources are in the [raw samples](owned-buffer-cost.json).
+
+| Backend | Build, scoped / owned | Runtime, scoped / owned | Bytes, scoped / owned |
+| --- | ---: | ---: | ---: |
+| Shared Cranelift | 10.29 / 10.41 ms | 3.96 / 3.86 ms | 5,696 / 5,728 |
+| LLVM | 46.43 / 48.48 ms | 6.40 / 6.39 ms | 9,144 / 9,144 |
+
+These are medians of 30 randomized pairs on one CPU. The workload
+measures allocation and lending. Growth adds the cost of a second live
+allocation and copying the existing contents.
+
+```sh
+python3 benchmarks/application/measure_owned_buffer.py target/release/segel
+```
+
+The separate [paired headless controls](box-slice-headless.json) produced
+byte-identical scalar and hosted stream executables.
+
 ## Headless cost
 
 Two release compilers built the same freestanding programs. The baseline

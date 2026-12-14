@@ -13,7 +13,7 @@ pub use application::{
     Timing, Window, physical_key,
 };
 
-pub const FORMAT_VERSION: u32 = 24;
+pub const FORMAT_VERSION: u32 = 25;
 
 fn byte_element() -> Type {
     Type::U8
@@ -95,9 +95,9 @@ macro_rules! box_elements {
     ($($element:ident),+) => {
         #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
         #[serde(rename_all = "snake_case")]
-        pub enum BoxElement { $($element),+, Struct(u32), Enum(u32) }
+        pub enum HeapElement { $($element),+, Struct(u32), Enum(u32) }
 
-        impl BoxElement {
+        impl HeapElement {
             pub const fn ty(self) -> Type {
                 match self {
                     $(Self::$element => Type::$element,)+
@@ -119,6 +119,40 @@ macro_rules! box_elements {
 }
 
 box_elements!(Bool, I8, I16, I32, I64, Isize, U8, U16, U32, U64, Usize);
+
+pub const BOX_SLICE_HEADER: u64 = 8;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(untagged)]
+pub enum BoxElement {
+    Single(HeapElement),
+    Slice { slice: HeapElement },
+}
+
+impl BoxElement {
+    pub fn from_type(ty: Type, slice: bool) -> Option<Self> {
+        let element = HeapElement::from_type(ty)?;
+        Some(if slice {
+            Self::Slice { slice: element }
+        } else {
+            Self::Single(element)
+        })
+    }
+
+    pub const fn ty(self) -> Type {
+        match self {
+            Self::Single(element) | Self::Slice { slice: element } => element.ty(),
+        }
+    }
+
+    pub const fn is_slice(self) -> bool {
+        matches!(self, Self::Slice { .. })
+    }
+
+    pub const fn header(self) -> u64 {
+        if self.is_slice() { BOX_SLICE_HEADER } else { 0 }
+    }
+}
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "kind", content = "value", rename_all = "snake_case")]
@@ -357,6 +391,12 @@ pub enum StmtKind {
     BoxScope {
         slot: usize,
         initial: Expr,
+        body: Vec<Stmt>,
+        on_failure: Option<Vec<Stmt>>,
+    },
+    BoxSliceScope {
+        slot: usize,
+        count: Expr,
         body: Vec<Stmt>,
         on_failure: Option<Vec<Stmt>>,
     },

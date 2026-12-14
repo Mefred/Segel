@@ -1,5 +1,19 @@
 # Segel implementation log
 
+## Transferable runtime-sized buffers
+
+`Box<[T]>` moves an initialized runtime-sized allocation between functions.
+Lexical shared and exclusive loans carry the actual length. The
+[reserve example](examples/owned-buffer.sg) grows a byte buffer with an
+allocate, copy and move and keeps the old owner on failure. The heap
+budget includes the eight-byte length header.
+
+The [paired ownership workload](benchmarks/application/README.md#transferable-heap-buffers)
+ran in 3.96 ms with scoped storage and 3.86 ms with owned storage on
+shared Cranelift. The LLVM medians were 6.40 and 6.39 ms. The suite
+also verifies recovery from real native allocation failure and
+heap-budget exhaustion.
+
 ## Boxed aggregate storage
 
 `Box<T>` can own an initialized copyable struct or enum, including wide

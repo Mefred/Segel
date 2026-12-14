@@ -1,0 +1,29 @@
+fn reserve(buffer: Box<[u8]>, needed: usize) -> Box<[u8]> {
+    var capacity = 0usize;
+    with &buffer as bytes {
+        capacity = bytes.len;
+    }
+    if needed <= capacity { return buffer; }
+    with core::box<[u8]>(needed) as replacement {
+        with &buffer as source {
+            let destination = &mut replacement;
+            for i in 0usize..source.len {
+                destination[i] = source[i];
+            }
+        }
+        return replacement;
+    } else {
+        return buffer;
+    }
+}
+
+pub fn main() -> i32 {
+    with core::box<[u8]>(4) as buffer {
+        with &mut buffer as bytes { bytes[0] = 42; }
+        let grown = reserve(buffer, 16);
+        let bytes = &grown;
+        assert(bytes.len == 16);
+        assert(bytes[0] == 42 && bytes[15] == 0);
+    }
+    return 0;
+}

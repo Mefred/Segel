@@ -594,23 +594,28 @@ impl<'a> Verifier<'a> {
             ),
             Inst::AdoptBox { dest, allocation } => {
                 let ValueType::View(view) = self.operand(allocation)? else {
-                    return Err(self.error("Box requires a scalar allocation"));
-                };
-                let Some(element) = segel_core::BoxElement::from_type(view.element) else {
-                    return Err(self.error("invalid Box element"));
+                    return Err(self.error("Box requires an allocation view"));
                 };
                 let Some(Definition::Instruction { block, index }) =
                     self.definitions[allocation.0 as usize]
                 else {
                     return Err(self.error("Box requires an original allocation"));
                 };
-                let Inst::Allocate { size, .. } = self.function.blocks[block].instructions[index]
+                let Inst::Allocate {
+                    size, box_slice, ..
+                } = self.function.blocks[block].instructions[index]
                 else {
                     return Err(self.error("Box requires an original allocation"));
                 };
-                self.require(matches!(self.definitions.get(size.0 as usize).copied().flatten(),
-                    Some(Definition::Instruction { block, index }) if matches!(self.function.blocks[block].instructions[index],
-                        Inst::Constant { ty: Type::Usize, bits: 1, .. })), "Box allocation must have one element")?;
+                let Some(element) = segel_core::BoxElement::from_type(view.element, box_slice)
+                else {
+                    return Err(self.error("invalid Box element"));
+                };
+                if !box_slice {
+                    self.require(matches!(self.definitions.get(size.0 as usize).copied().flatten(),
+                        Some(Definition::Instruction { block, index }) if matches!(self.function.blocks[block].instructions[index],
+                            Inst::Constant { ty: Type::Usize, bits: 1, .. })), "Box allocation must have one element")?;
+                }
                 self.expect_type(dest, Scalar(Type::Boxed(element)))
             }
             Inst::OpenBox { dest, owner } => {
@@ -1931,7 +1936,9 @@ mod tests {
     fn rejects_a_loan_from_a_box_slot_that_never_held_an_owner() {
         let mut module = lowered("pub fn main() -> i32 = 0;");
         let f = &mut module.functions[0];
-        f.locals.push(Type::Boxed(segel_core::BoxElement::U64));
+        f.locals.push(Type::Boxed(segel_core::BoxElement::Single(
+            segel_core::HeapElement::U64,
+        )));
         f.values.push(ValueType::View(ViewType {
             element: Type::U64,
             mutable: false,

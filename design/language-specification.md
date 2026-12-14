@@ -183,6 +183,25 @@ reclaims that exact charge on destruction. The owner ABI is still one
 word. Affine pointees and aggregate fields that contain owners require
 additional destruction rules.
 
+Core format 25 adds `Box<[T]>` for a runtime-sized, fully initialized
+slice of copyable elements. `box_slice_scope` evaluates its element count
+once, then attempts to allocate the complete storage. Elements have the
+same recursive initial values as scoped typed buffers. The budget and
+per-allocation limit include an eight-byte length header and the verified
+element stride times the count. In particular, an empty owning slice
+charges eight bytes. Allocation failure leaves preexisting owners valid.
+Moving, opening, and borrowing the slice use the same ownership
+and loan rules as a single-value box. A loan exposes the actual number
+of elements and gives access only to element storage. The header is
+inaccessible to safe code.
+
+The current representation has one exact length and no initialized-prefix
+state. Growth can be expressed as allocation of a larger slice followed by
+copying the old elements and moving the new owner. Until that succeeds, the
+old allocation stays owned and charged. The previous allocation is
+destroyed on the successful return path. An allocator failure may instead
+return the old owner.
+
 Core format 12 adds a `copyable` flag to `StructType`. A `noncopy` struct
 local is consumed when used by value. Reading a copyable field leaves the
 local available. Whole-local assignment can reinitialize a moved local.
