@@ -2,6 +2,12 @@ struct noncopy Item { value: u32 }
 
 fn length(bytes: &[u8]) -> usize = bytes.len;
 
+fn suffix_length(bytes: &[u8]) -> usize {
+    with &bytes[1..] as tail {
+        tail.len()
+    }
+}
+
 fn main() -> i32 {
     with core::alloc(8) as bytes {
         bytes[0] = 1;
