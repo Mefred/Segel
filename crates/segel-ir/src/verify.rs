@@ -247,7 +247,7 @@ impl<'a> Verifier<'a> {
             .locals
             .iter()
             .enumerate()
-            .filter_map(|(slot, ty)| matches!(ty, Type::Boxed(_)).then_some(slot));
+            .filter_map(|(slot, &ty)| self.module.needs_drop(ty).then_some(slot));
         self.require(box_slots.by_ref().enumerate().all(|(index, slot)| {
             matches!(function.blocks[0].instructions.get(index), Some(Inst::InitBoxSlot { slot: actual }) if *actual == slot)
         }), "Box slots must be cleared at function entry")?;
@@ -330,13 +330,10 @@ impl<'a> Verifier<'a> {
         if function
             .values
             .iter()
-            .any(|value| matches!(value, ValueType::Scalar(Type::Boxed(_))))
-            || function
-                .locals
-                .iter()
-                .any(|ty| matches!(ty, Type::Boxed(_)))
+            .any(|value| matches!(value, ValueType::Scalar(ty) if self.module.needs_drop(*ty)))
+            || function.locals.iter().any(|&ty| self.module.needs_drop(ty))
         {
-            crate::ownership::verify_boxes(function)?;
+            crate::ownership::verify_boxes(self.module, function)?;
         }
         self.verify_bounds()
     }
@@ -570,7 +567,7 @@ impl<'a> Verifier<'a> {
             Inst::WriteLocal { slot, value } => self.operand_type(value, self.local(slot)?),
             Inst::InitBoxSlot { slot } | Inst::DropBoxSlot { slot } => {
                 self.require(
-                    matches!(self.local(slot)?, Scalar(Type::Boxed(_))),
+                    matches!(self.local(slot)?, Scalar(ty) if self.module.needs_drop(ty)),
                     "expected a Box slot",
                 )?;
                 if matches!(instruction, Inst::InitBoxSlot { .. }) {
@@ -580,7 +577,7 @@ impl<'a> Verifier<'a> {
                                 == Some(
                                     self.function.locals[..slot]
                                         .iter()
-                                        .filter(|ty| matches!(ty, Type::Boxed(_)))
+                                        .filter(|&&ty| self.module.needs_drop(ty))
                                         .count(),
                                 ),
                         "Box slot initialization is only valid at entry",
@@ -589,7 +586,7 @@ impl<'a> Verifier<'a> {
                 Ok(())
             }
             Inst::DropBox { value } => self.require(
-                matches!(self.operand(value)?, Scalar(Type::Boxed(_))),
+                matches!(self.operand(value)?, Scalar(ty) if self.module.needs_drop(ty)),
                 "expected a Box",
             ),
             Inst::AdoptBox { dest, allocation } => {
@@ -852,14 +849,17 @@ impl<'a> Verifier<'a> {
                 tag,
                 move_site,
             } => {
-                let layout = self.enum_layout(self.operand(input)?)?;
+                let input = self.operand(input)?;
+                let layout = self.enum_layout(input)?;
                 let ty = layout
                     .variants
                     .get(tag as usize)
                     .and_then(|variant| variant.payload)
                     .ok_or_else(|| self.error("variant has no payload"))?;
                 self.require(
-                    move_site.is_some() == self.module.is_affine(ty),
+                    move_site.is_some()
+                        == (self.module.is_affine(ty)
+                            || matches!(input, Scalar(ty) if self.module.needs_drop(ty))),
                     "payload transfer must match its copyability",
                 )?;
                 self.expect_type(dest, Scalar(ty))
@@ -1958,6 +1958,20 @@ mod tests {
         assert_eq!(
             module.verify().unwrap_err().message,
             "Box loan requires an initialized owner"
+        );
+    }
+
+    #[test]
+    fn rejects_return_that_leaks_an_owning_enum() {
+        let mut module = lowered("fn consume(input: Option<Box<u64>>) -> () {}");
+        for block in &mut module.functions[0].blocks {
+            block
+                .instructions
+                .retain(|instruction| !matches!(instruction, Instruction::DropBoxSlot { .. }));
+        }
+        assert_eq!(
+            module.verify().unwrap_err().message,
+            "return leaves a live Box"
         );
     }
 }

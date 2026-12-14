@@ -107,10 +107,21 @@ where
         match ty {
             Type::Struct(id) => self.structure(id, depth),
             Type::Enum(id) => self.enumeration(id, depth),
-            Type::Boxed(_) => Err(AggregateLayoutError {
-                ty,
-                reason: "Box fields and payloads require aggregate destruction",
-            }),
+            Type::Boxed(element) => {
+                if !self.resolve(element.ty(), depth + 1)?.copyable {
+                    return Err(AggregateLayoutError {
+                        ty,
+                        reason: "a Box payload requires copyable contents",
+                    });
+                }
+                Ok(Shape {
+                    layout: Layout::scalar(ty),
+                    height: 0,
+                    direct: true,
+                    copyable: false,
+                    tag_only: false,
+                })
+            }
             _ => Ok(Shape {
                 layout: Layout::scalar(ty),
                 height: 0,
@@ -149,6 +160,12 @@ where
         for field in &definition.fields {
             if !names.insert(&field.name) {
                 return Err(error("duplicate struct field"));
+            }
+            if crate::needs_drop(field.ty, &self.enums) {
+                return Err(AggregateLayoutError {
+                    ty: field.ty,
+                    reason: "struct fields that own allocations require aggregate destruction",
+                });
             }
             let nested = self.resolve(field.ty, depth + 1)?;
             copyable &= nested.copyable;
@@ -215,6 +232,9 @@ where
             .iter()
             .filter_map(|variant| variant.payload)
         {
+            if matches!(ty, Type::Enum(_)) && crate::needs_drop(ty, &self.enums) {
+                return Err(error("a nested enum cannot yet own a Box"));
+            }
             let nested = self.resolve(ty, depth + 1)?;
             copyable &= nested.copyable;
             height = height.max(1 + nested.height);
@@ -225,6 +245,9 @@ where
             };
             tag_only = false;
             payload_size = payload_size.max(nested.layout.size);
+        }
+        if !direct && definition.box_payloads().next().is_some() {
+            return Err(error("a Box payload requires an inline enum layout"));
         }
         let layout = if direct {
             Layout::INLINE_ENUM_STORAGE

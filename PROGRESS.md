@@ -1,5 +1,18 @@
 # Segel implementation log
 
+## Owning enum payloads
+
+Inline enum variants can carry a direct box payload. `Option`, `Result`,
+matches and `?` transfer its ownership. Replacement, ignored variants
+and scope exit drop the active owner. The
+[fallible reserve example](examples/owned-buffer.sg) signals failure with
+`.Err(original)`, preserving the original buffer and contents.
+
+The workspace suite passed with 110 native differential tests. The
+[paired headless controls](benchmarks/application/owned-enum-headless.json)
+produced byte-identical executables. Median cold builds were 14.74 to
+14.70 ms for the scalar and 16.10 to 16.18 ms for the hosted stream.
+
 ## Transferable runtime-sized buffers
 
 `Box<[T]>` moves an initialized runtime-sized allocation between functions.

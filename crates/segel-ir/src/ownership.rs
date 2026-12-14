@@ -2,10 +2,8 @@
 
 use std::collections::{BTreeSet, VecDeque};
 
-use segel_core::Type;
-
 use crate::{
-    Instruction as Inst, IrFunction, MemoryBase, StructBase, Terminator, Value, ValueType,
+    Instruction as Inst, IrFunction, MemoryBase, Module, StructBase, Terminator, Value, ValueType,
     VerifyError,
 };
 
@@ -41,12 +39,12 @@ struct Boxes {
     loans: Live,
 }
 
-pub(crate) fn verify_boxes(function: &IrFunction) -> Result<(), VerifyError> {
-    let boxed_slot = |slot: usize| matches!(function.locals[slot], Type::Boxed(_));
+pub(crate) fn verify_boxes(module: &Module, function: &IrFunction) -> Result<(), VerifyError> {
+    let boxed_slot = |slot: usize| module.needs_drop(function.locals[slot]);
     let boxed_value = |value: Value| {
         matches!(
             function.values[value.0 as usize],
-            ValueType::Scalar(Type::Boxed(_))
+            ValueType::Scalar(ty) if module.needs_drop(ty)
         )
     };
     let mut loan_sources = vec![None; function.values.len()];
@@ -142,6 +140,20 @@ pub(crate) fn verify_boxes(function: &IrFunction) -> Result<(), VerifyError> {
                 }
                 Inst::DropBox { value } | Inst::OpenBox { owner: value, .. } => {
                     consume(&mut state, value)?
+                }
+                Inst::PackVariant {
+                    payload: Some(value),
+                    ..
+                }
+                | Inst::VariantPayload {
+                    input: value,
+                    move_site: Some(_),
+                    ..
+                } => consume(&mut state, value)?,
+                Inst::EnumTag { input, .. }
+                    if boxed_value(input) && !state.values.must.contains(&input.0) =>
+                {
+                    return Err(error(index, "enum tag read after ownership transfer"));
                 }
                 Inst::Call { ref arguments, .. } | Inst::CallInto { ref arguments, .. } => {
                     for &value in arguments {

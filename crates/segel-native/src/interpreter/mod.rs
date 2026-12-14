@@ -939,11 +939,35 @@ impl Interpreter {
                             Ok(())
                         }
                         Instruction::DropBox { value } => {
-                            used -= heap.release(frame.get(value));
+                            let ValueType::Scalar(ty) = code.values[value.0 as usize] else {
+                                unreachable!("verified owning value");
+                            };
+                            let tag = if self.module.is_inline_enum(ty) {
+                                frame.extra(value)
+                            } else {
+                                0
+                            };
+                            used -= heap.release(owner_address(
+                                &self.module,
+                                ty,
+                                frame.get(value),
+                                tag,
+                            ));
                             Ok(())
                         }
                         Instruction::DropBoxSlot { slot } => {
-                            used -= heap.release(std::mem::take(&mut frame.locals[slot]));
+                            let value = std::mem::take(&mut frame.locals[slot]);
+                            let tag = if self.module.is_inline_enum(code.locals[slot]) {
+                                std::mem::take(&mut frame.local_tags[slot])
+                            } else {
+                                0
+                            };
+                            used -= heap.release(owner_address(
+                                &self.module,
+                                code.locals[slot],
+                                value,
+                                tag,
+                            ));
                             Ok(())
                         }
                         _ => execute(
@@ -1056,7 +1080,7 @@ impl Interpreter {
                                 ),
                             };
                         }
-                        if matches!(code.result, Type::Boxed(_)) {
+                        if self.module.needs_drop(code.result) {
                             return ExecResult::InvalidInvocation(
                                 "a Box cannot leave the invocation".into(),
                             );
@@ -1100,8 +1124,11 @@ fn execute(
             } else if let Some(record) = module.indirect_layout(ty(dest)) {
                 bits = frame.snapshot(layout, dest, bits as usize, record.size as usize, memory);
             }
-            if matches!(ty(dest), Type::Boxed(_)) {
+            if matches!(inst, Instruction::MoveLocal { .. }) && module.needs_drop(ty(dest)) {
                 frame.locals[slot] = 0;
+                if module.is_inline_enum(ty(dest)) {
+                    frame.local_tags[slot] = 0;
+                }
             }
             (dest, bits)
         }
@@ -1122,6 +1149,9 @@ fn execute(
         }
         Instruction::InitBoxSlot { slot } => {
             frame.locals[slot] = 0;
+            if module.is_inline_enum(code.locals[slot]) {
+                frame.local_tags[slot] = 0;
+            }
             return Ok(());
         }
         Instruction::AdoptBox { dest, allocation } => {
@@ -1607,6 +1637,21 @@ fn execute(
     };
     frame.set(dest, result);
     Ok(())
+}
+
+fn owner_address(module: &Module, ty: Type, value: u64, tag: u64) -> u64 {
+    if let Some(definition) = module.enum_type(ty)
+        && !matches!(
+            definition
+                .variants
+                .get(tag as usize)
+                .and_then(|v| v.payload),
+            Some(Type::Boxed(_))
+        )
+    {
+        return 0;
+    }
+    value
 }
 
 fn box_view(heap: &mut Heap, base: u64, element: segel_core::BoxElement) -> (u64, u64) {

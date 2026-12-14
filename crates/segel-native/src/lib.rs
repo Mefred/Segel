@@ -186,11 +186,8 @@ fn build_objects(
     if !checked.capabilities().is_empty()
         || !checked.wide_enums().is_empty()
         || program.functions.iter().any(|function| {
-            matches!(function.result, Type::Boxed(_))
-                || function
-                    .locals
-                    .iter()
-                    .any(|ty| matches!(ty, Type::Boxed(_)))
+            program.needs_drop(function.result)
+                || function.locals.iter().any(|&ty| program.needs_drop(ty))
         })
         || (!program.enums.is_empty()
             && (program.structs.iter().any(|ty| {

@@ -133,8 +133,8 @@ impl<'a> Lower<'a> {
             return Err(lower.unsupported("unpacked aggregate arrays"));
         }
         lower.current = Some(lower.block());
-        for (slot, ty) in function.locals.iter().enumerate() {
-            if matches!(ty, Type::Boxed(_)) {
+        for (slot, &ty) in function.locals.iter().enumerate() {
+            if program.needs_drop(ty) {
                 lower.emit(Inst::InitBoxSlot { slot });
             }
         }
@@ -147,7 +147,7 @@ impl<'a> Lower<'a> {
                         slot: scalar_slot,
                         value,
                     });
-                    if matches!(ty, Type::Boxed(_)) {
+                    if program.needs_drop(ty) {
                         lower.owners.push(Cleanup::Box(scalar_slot));
                     }
                     scalar_slot += 1;
@@ -819,7 +819,7 @@ impl<'a> Lower<'a> {
                 Argument::Scalar(Expr {
                     kind: ExprKind::Local { slot },
                     ..
-                }) if matches!(self.locals[*slot], Type::Boxed(_)) => {
+                }) if self.program.needs_drop(self.locals[*slot]) => {
                     transfers.push((index, *slot));
                     Ok(None)
                 }
@@ -866,7 +866,8 @@ impl<'a> Lower<'a> {
             dest,
             input,
             tag,
-            move_site: self.is_affine(ty).then_some(span),
+            move_site: (self.is_affine(ty) || self.program.needs_drop(Type::Enum(id)))
+                .then_some(span),
         });
         dest
     }
@@ -908,11 +909,25 @@ impl<'a> Lower<'a> {
             } else {
                 None
             };
+            let owning_slot = arm
+                .bind
+                .filter(|&slot| self.program.needs_drop(self.locals[slot]));
             if let Some(slot) = arm.bind {
                 let value = self.variant_payload(input, arm.tag.expect("checked binder"), span);
                 self.emit(Inst::WriteLocal { slot, value });
+            } else if self.program.needs_drop(input_type) {
+                self.emit(Inst::DropBox { value: input });
+            }
+            if let Some(slot) = owning_slot {
+                self.owners.push(Cleanup::Box(slot));
             }
             lower(self, &arm.body)?;
+            if let Some(slot) = owning_slot {
+                self.owners.pop();
+                if self.current.is_some() {
+                    self.emit(Inst::DropBoxSlot { slot });
+                }
+            }
             if self.current.is_some() {
                 self.jump(join);
                 falls_through = true;
@@ -1179,7 +1194,7 @@ impl<'a> Lower<'a> {
                     });
                 } else {
                     let value = self.expr(value)?;
-                    if matches!(ty, Type::Boxed(_)) {
+                    if self.program.needs_drop(ty) {
                         self.emit(Inst::DropBoxSlot { slot: *slot });
                     }
                     self.emit(Inst::WriteLocal { slot: *slot, value });

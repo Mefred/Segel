@@ -1525,12 +1525,39 @@ fn boxes_reject_duplicate_transfers_and_unsupported_storage() {
         let failure = check(&source).err().unwrap();
         assert_eq!(failure.code, code, "{body}: {failure:?}");
     }
+    assert_eq!(
+        check("struct Value { payload: Box<u64> }")
+            .err()
+            .unwrap()
+            .code,
+        "S0115"
+    );
+}
+
+#[test]
+fn owning_enum_payloads_require_a_supported_layout_and_whole_value_moves() {
     for source in [
-        "struct Value { payload: Box<u64> }",
-        "enum Value { Owned(Box<u64>) }",
+        "enum Nested { Owner(Option<Box<u64>>) }",
+        "struct Wide { x: u64, y: u64 } enum Mixed { Owner(Box<u64>), Plain(Wide) }",
+        "struct Field { owner: Option<Box<u64>> }",
+        "struct noncopy Node { value: u64 } enum Owner { Boxed(Box<Node>) }",
+        "enum Recursive { Linked(Box<Recursive>), End }",
     ] {
-        assert_eq!(check(source).err().unwrap().code, "S0115", "{source}");
+        assert!(check(source).is_err(), "{source}");
     }
+    let source = r#"
+        fn f(input: Option<Box<u64>>) -> () {
+            match input {
+                .Some(_) => {},
+                .None => {},
+            }
+            match input {
+                .Some(_) => {},
+                .None => {},
+            }
+        }
+    "#;
+    assert_eq!(check(source).err().unwrap().code, "S0115");
 }
 
 #[test]

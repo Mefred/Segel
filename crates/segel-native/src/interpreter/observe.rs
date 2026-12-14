@@ -231,7 +231,7 @@ impl Observer {
                 .iter()
                 .enumerate()
                 .filter(|(slot, initialized)| {
-                    **initialized && !matches!(code.locals[*slot], Type::Boxed(_))
+                    **initialized && !module.needs_drop(code.locals[*slot])
                 })
                 .map(|(slot, _)| {
                     let ty = code.locals[slot];

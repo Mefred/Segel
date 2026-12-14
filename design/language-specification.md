@@ -161,9 +161,7 @@ therefore releases any still-owned arguments. `drop_box` consumes and releases
 an owner immediately. `open_box` consumes the owner and transfers its charge
 and storage to an exclusive length-one view. Its normal exit releases the
 storage under the scoped buffer rules. Box contents are initialized throughout.
-The current Box profile admits local bindings and function parameters and results.
-Stored owners in aggregates and Box result postconditions require further
-checked representations.
+The initial Box profile admits local bindings and function parameters and results.
 
 Core format 23 adds `borrow_box`, which binds a length-one view into a
 live box without transferring it. A slot may have multiple simultaneous
@@ -201,6 +199,19 @@ copying the old elements and moving the new owner. Until that succeeds, the
 old allocation stays owned and charged. The previous allocation is
 destroyed on the successful return path. An allocator failure may instead
 return the old owner.
+
+Core format 26 permits boxes as direct payloads of enums whose complete
+representation fits the inline tag and payload words. This includes
+`Option<Box<T>>` and `Result<Box<[T]>, E>` with an inline error payload.
+A value of an enum with a box in any variant is affine. Moving it transfers
+the active payload. Destruction releases only a box in the active variant.
+Matching can move the payload into an arm binding, or release it if the
+arm ignores it. The binding is subject to normal cleanup on all exits.
+`?` transfers the active payload through either outcome. This includes a
+box carried by the error variant. Reading a literal payload pattern on
+an owning enum and using an owning return value with a postcondition
+are outside this profile. Box payloads cannot themselves contain other
+owners. Struct fields and nested enums that own boxes remain future work.
 
 Core format 12 adds a `copyable` flag to `StructType`. A `noncopy` struct
 local is consumed when used by value. Reading a copyable field leaves the

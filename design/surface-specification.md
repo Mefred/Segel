@@ -255,6 +255,13 @@ the requested length. The
 [owned buffer example](../examples/owned-buffer.sg) grows a byte buffer
 and preserves the original allocation on failure.
 
+An inline enum can own a `Box<T>` or `Box<[T]>` directly. Construct it
+with `.Some(owner)`, `.Ok(owner)` or a named enum variant. Matching moves
+an active box into its arm binding or drops it if ignored. Propagating a
+`Result` that owns a box transfers whichever outcome is active. A reserve
+function can return `Result<Box<[u8]>, Box<[u8]>>`, with the replacement
+on success and the original on failure.
+
 ### Fixed byte strings
 
 A declaration such as `var header = b"SG\0\x01";` initializes a local fixed array of four `u8` elements. Byte strings accept printable ASCII, with the escapes `\0`, `\n`, `\r`, `\t`, `\\`, `\"`, and `\xHH`. The hex escape consumes exactly two digits, and every escape emits one byte. There is no implicit terminator. A byte string supplies its element type even when empty. An explicit array annotation must use `u8` and agree with the decoded length if it specifies one. The declaration's `let` or `var` selects mutability. Ordinary fixed storage and borrowing rules apply.

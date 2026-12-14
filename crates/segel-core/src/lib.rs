@@ -13,7 +13,7 @@ pub use application::{
     Timing, Window, physical_key,
 };
 
-pub const FORMAT_VERSION: u32 = 25;
+pub const FORMAT_VERSION: u32 = 26;
 
 fn byte_element() -> Type {
     Type::U8
@@ -659,6 +659,29 @@ pub struct EnumType {
     pub copyable: bool,
 }
 
+impl EnumType {
+    pub fn box_payloads(&self) -> impl Iterator<Item = (usize, BoxElement)> {
+        self.variants
+            .iter()
+            .enumerate()
+            .filter_map(|(tag, variant)| {
+                if let Some(Type::Boxed(element)) = variant.payload {
+                    Some((tag, element))
+                } else {
+                    None
+                }
+            })
+    }
+}
+
+pub fn needs_drop<'a>(ty: Type, enumeration: impl FnOnce(u32) -> Option<&'a EnumType>) -> bool {
+    match ty {
+        Type::Boxed(_) => true,
+        Type::Enum(id) => enumeration(id).is_some_and(|ty| ty.box_payloads().next().is_some()),
+        _ => false,
+    }
+}
+
 fn copyable_enum() -> bool {
     true
 }
@@ -818,6 +841,10 @@ pub struct Program {
 pub const DEFAULT_HEAP_LIMIT: u64 = 1 << 20;
 
 impl Program {
+    pub fn needs_drop(&self, ty: Type) -> bool {
+        needs_drop(ty, |id| self.enums.get(id as usize))
+    }
+
     pub fn layout(&self, ty: Type) -> Layout {
         match ty {
             Type::Struct(id) => {

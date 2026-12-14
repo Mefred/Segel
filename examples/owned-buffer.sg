@@ -1,9 +1,9 @@
-fn reserve(buffer: Box<[u8]>, needed: usize) -> Box<[u8]> {
+fn reserve(buffer: Box<[u8]>, needed: usize) -> Result<Box<[u8]>, Box<[u8]>> {
     var capacity = 0usize;
     with &buffer as bytes {
         capacity = bytes.len;
     }
-    if needed <= capacity { return buffer; }
+    if needed <= capacity { return .Ok(buffer); }
     with core::box<[u8]>(needed) as replacement {
         with &buffer as source {
             let destination = &mut replacement;
@@ -11,19 +11,27 @@ fn reserve(buffer: Box<[u8]>, needed: usize) -> Box<[u8]> {
                 destination[i] = source[i];
             }
         }
-        return replacement;
+        return .Ok(replacement);
     } else {
-        return buffer;
+        return .Err(buffer);
     }
 }
 
 pub fn main() -> i32 {
     with core::box<[u8]>(4) as buffer {
         with &mut buffer as bytes { bytes[0] = 42; }
-        let grown = reserve(buffer, 16);
-        let bytes = &grown;
-        assert(bytes.len == 16);
-        assert(bytes[0] == 42 && bytes[15] == 0);
+        match reserve(buffer, 16) {
+            .Ok(grown) => {
+                let bytes = &grown;
+                assert(bytes.len == 16);
+                assert(bytes[0] == 42 && bytes[15] == 0);
+            }
+            .Err(original) => {
+                let bytes = &original;
+                assert(bytes.len == 4 && bytes[0] == 42);
+                return 1;
+            }
+        }
     }
     return 0;
 }

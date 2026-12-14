@@ -48,10 +48,12 @@ contents use the same copy, alignment, and tag rules as scoped typed storage.
 [Rust Box](https://doc.rust-lang.org/std/boxed/struct.Box.html)
 · [Rust destructor scopes](https://doc.rust-lang.org/reference/destructors.html#drop-scopes).
 
-When owners enter structs and enums, destruction
-must follow initialized fields and the active tag. Equality and implicit
-copies remain restricted to copyable values. Keep ownership and cleanup in
-shared IR, then use the same native ABI across backend partitions.
+Inline enums can carry a box in either tag. Checking makes the enum
+affine, and shared IR explicitly consumes it on projection or emits
+a cleanup for an ignored arm. The adapters use the existing tag and
+one-word payload ABI. Destruction dispatches on the active tag. Struct
+destruction will also need to follow initialized fields in reverse order.
+Equality and implicit copies remain restricted to copyable values.
 
 Persistent borrow lifetimes, partially initialized allocation, in-place resizing,
 and user-defined destruction each introduce new obligations. Consider them

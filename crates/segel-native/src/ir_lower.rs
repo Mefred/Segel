@@ -622,6 +622,40 @@ impl Emitter<'_, '_> {
         }
     }
 
+    fn release_owned(&mut self, value: Value, ty: Type) {
+        if let Some(definition) = self.ir.enum_type(ty) {
+            let (payload, discriminant) = self.builder.ins().isplit(value);
+            let done = self.builder.create_block();
+            for (tag, element) in definition.box_payloads() {
+                let release = self.builder.create_block();
+                let next = self.builder.create_block();
+                let matches = self
+                    .builder
+                    .ins()
+                    .icmp_imm_u(IntCC::Equal, discriminant, tag as i64);
+                self.builder.ins().brif(matches, release, &[], next, &[]);
+                self.builder.switch_to_block(release);
+                self.release_box(payload, Type::Boxed(element));
+                self.builder.ins().jump(done, &[]);
+                self.builder.switch_to_block(next);
+            }
+            self.builder.ins().jump(done, &[]);
+            self.builder.switch_to_block(done);
+        } else {
+            self.release_box(value, ty);
+        }
+    }
+
+    fn clear_owner(&mut self, slot: Variable, ty: Type) {
+        let zero = self.builder.ins().iconst(types::I64, 0);
+        let empty = if self.ir.is_inline_enum(ty) {
+            self.builder.ins().iconcat(zero, zero)
+        } else {
+            zero
+        };
+        self.builder.def_var(slot, empty);
+    }
+
     fn instruction(&mut self, inst: &Instruction) {
         let (dest, result) = match *inst {
             Instruction::Constant { dest, ty, bits } => {
@@ -631,9 +665,10 @@ impl Emitter<'_, '_> {
                 let value = match self.locals[slot] {
                     Local::Register(variable) => {
                         let value = self.builder.use_var(variable);
-                        if matches!(self.ty(dest), Type::Boxed(_)) {
-                            let null = self.builder.ins().iconst(types::I64, 0);
-                            self.builder.def_var(variable, null);
+                        if matches!(inst, Instruction::MoveLocal { .. })
+                            && self.ir.needs_drop(self.ty(dest))
+                        {
+                            self.clear_owner(variable, self.ty(dest));
                         }
                         value
                     }
@@ -660,14 +695,13 @@ impl Emitter<'_, '_> {
                 };
                 if matches!(inst, Instruction::DropBoxSlot { .. }) {
                     let pointer = self.builder.use_var(variable);
-                    self.release_box(pointer, self.function.locals[slot]);
+                    self.release_owned(pointer, self.function.locals[slot]);
                 }
-                let null = self.builder.ins().iconst(types::I64, 0);
-                self.builder.def_var(variable, null);
+                self.clear_owner(variable, self.function.locals[slot]);
                 return;
             }
             Instruction::DropBox { value } => {
-                self.release_box(self.get(value), self.ty(value));
+                self.release_owned(self.get(value), self.ty(value));
                 return;
             }
             Instruction::AdoptBox { dest, allocation } => {

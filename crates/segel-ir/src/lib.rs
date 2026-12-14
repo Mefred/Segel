@@ -444,6 +444,10 @@ pub struct Module {
 }
 
 impl Module {
+    pub fn needs_drop(&self, ty: Type) -> bool {
+        segel_core::needs_drop(ty, |id| self.enum_type(Type::Enum(id)))
+    }
+
     pub fn heap_limit(&self) -> u64 {
         self.heap_limit.unwrap_or(DEFAULT_HEAP_LIMIT)
     }

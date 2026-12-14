@@ -407,6 +407,11 @@ failure, return the original owner. Both allocations are charged while
 they overlap, plus eight bytes per owning slice.
 [Fallible reserve example](../examples/owned-buffer.sg).
 
+Use `Option<Box<T>>` for optional ownership. Use `Result<Box<[u8]>, E>`
+for fallible creation and `Result<Box<[u8]>, Box<[u8]>>` when growth
+must return the original allocation on failure. Match to bind the active
+owner, or propagate using `?`. Ignoring an owning payload drops it.
+
 ## Shared IR testing
 
 In a persistent session, body edits reuse checked signatures and existing

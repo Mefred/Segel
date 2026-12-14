@@ -150,11 +150,13 @@ pub(crate) fn check(
     };
     let mut entry = None;
     for (id, function) in syntax.iter().enumerate() {
-        if matches!(function.result, Type::Boxed(_)) && function.post.is_some() {
+        if segel_core::needs_drop(function.result, |id| enums.get(id as usize))
+            && function.post.is_some()
+        {
             return Err(error(
                 "S0109",
                 function.span,
-                "a Box result cannot have a postcondition yet",
+                "an owning result cannot have a postcondition yet",
             ));
         }
         let mut capabilities = Vec::new();
@@ -628,6 +630,10 @@ impl<'f, 's> Body<'f, 's> {
         }
     }
 
+    fn needs_drop(&self, ty: Type) -> bool {
+        segel_core::needs_drop(ty, |id| self.enums.get(id as usize))
+    }
+
     fn reserve(&mut self, bytes: u32, span: Span) -> Result<()> {
         self.array_bytes = self
             .array_bytes
@@ -1017,7 +1023,7 @@ impl<'f, 's> Body<'f, 's> {
                 } => {
                     let initializer = self.declaration(name, *mutable, *ty, value, span)?;
                     if let StmtKind::Set { slot, .. } = initializer
-                        && matches!(self.locals[slot], Type::Boxed(_))
+                        && self.needs_drop(self.locals[slot])
                     {
                         if bindings.len() >= 128 {
                             return Err(error(
@@ -1104,9 +1110,20 @@ impl<'f, 's> Body<'f, 's> {
                 Source::Evaluate(expr) => {
                     if let parse::ExprKind::Call("drop_box", true, arguments) = &expr.kind {
                         let [value] = arguments.as_slice() else {
-                            return Err(error("S0105", expr.span, "drop_box expects one box"));
+                            return Err(error(
+                                "S0105",
+                                expr.span,
+                                "drop_box expects one owning value",
+                            ));
                         };
-                        let (value, _) = self.box_value(value)?;
+                        let (value, ty) = self.expr(value, None)?;
+                        if !self.needs_drop(ty) {
+                            return Err(error(
+                                "S0102",
+                                value.span,
+                                "expected a Box or an enum that owns a Box",
+                            ));
+                        }
                         body.push(stmt(StmtKind::DropBox { value }, span));
                         continue;
                     }
@@ -1145,7 +1162,7 @@ impl<'f, 's> Body<'f, 's> {
                         continue;
                     }
                     let (value, ty) = self.expr(expr, None)?;
-                    if matches!(ty, Type::Boxed(_)) {
+                    if self.needs_drop(ty) {
                         return Err(error(
                             "S0115",
                             span,
@@ -1891,11 +1908,11 @@ impl<'f, 's> Body<'f, 's> {
                     });
                 }
                 let result = context.expect("nonempty match");
-                if matches!(result, Type::Boxed(_)) {
+                if self.needs_drop(result) {
                     return Err(error(
                         "S0115",
                         span,
-                        "use a local assignment to join Box values",
+                        "use a local assignment to join owning values",
                     ));
                 }
                 (
@@ -2327,7 +2344,7 @@ impl<'f, 's> Body<'f, 's> {
                     .zip(&signature.parameters)
                     .map(|(arg, &ty)| match ty {
                         Parameter::Scalar(ty) => {
-                            if matches!(ty, Type::Boxed(_)) && !matches!(arg.kind, Ast::Name(_)) {
+                            if self.needs_drop(ty) && !matches!(arg.kind, Ast::Name(_)) {
                                 return Err(error(
                                     "S0115",
                                     arg.span,
@@ -2480,6 +2497,13 @@ impl<'f, 's> Body<'f, 's> {
                 ));
             }
             let literal = if let Some(source) = &pattern.literal {
+                if self.needs_drop(ty) {
+                    return Err(error(
+                        "S0122",
+                        source.span,
+                        "use a binding to test an owning enum payload",
+                    ));
+                }
                 let ty = variant.payload.expect("checked pattern has a payload");
                 let (bits, width) = pattern_literal(source, ty)?;
                 if !literals.insert((tag, bits)) {

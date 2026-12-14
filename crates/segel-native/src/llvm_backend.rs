@@ -838,6 +838,37 @@ impl Emitter<'_> {
         }
     }
 
+    fn release_owned(&mut self, bits: &str, ty: Type) {
+        if let Some(definition) = self.ir.enum_type(ty) {
+            let label = self.fresh();
+            emit!(self, "  %drop_payload{label} = trunc i128 {bits} to i64");
+            emit!(self, "  %drop_wide_tag{label} = lshr i128 {bits}, 64");
+            emit!(
+                self,
+                "  %drop_tag{label} = trunc i128 %drop_wide_tag{label} to i64"
+            );
+            emit!(
+                self,
+                "  switch i64 %drop_tag{label}, label %drop_done{label} ["
+            );
+            for (tag, _) in definition.box_payloads() {
+                emit!(self, "    i64 {tag}, label %drop_variant{label}_{tag}");
+            }
+            emit!(self, "  ]");
+            let payload = format!("%drop_payload{label}");
+            for (tag, element) in definition.box_payloads() {
+                emit!(self, "drop_variant{label}_{tag}:");
+                self.release_box(&payload, element);
+                emit!(self, "  br label %drop_done{label}");
+            }
+            emit!(self, "drop_done{label}:");
+        } else if let Type::Boxed(element) = ty {
+            self.release_box(bits, element);
+        } else {
+            unreachable!("verified owning value");
+        }
+    }
+
     fn instruction(&mut self, instruction: &Inst) {
         match *instruction {
             Inst::Constant {
@@ -862,8 +893,8 @@ impl Emitter<'_> {
                         "  %v{dest} = load {}, ptr %local{slot}",
                         llvm_type(ty)
                     );
-                    if matches!(ty, Type::Boxed(_)) {
-                        emit!(self, "  store i64 0, ptr %local{slot}");
+                    if matches!(instruction, Inst::MoveLocal { .. }) && self.ir.needs_drop(ty) {
+                        emit!(self, "  store {} 0, ptr %local{slot}", llvm_type(ty));
                     }
                 }
             }
@@ -880,21 +911,26 @@ impl Emitter<'_> {
                     );
                 }
             }
-            Inst::InitBoxSlot { slot } => emit!(self, "  store i64 0, ptr %local{slot}"),
+            Inst::InitBoxSlot { slot } => {
+                emit!(
+                    self,
+                    "  store {} 0, ptr %local{slot}",
+                    llvm_type(self.function.locals[slot])
+                );
+            }
             Inst::DropBoxSlot { slot } => {
-                let Type::Boxed(element) = self.function.locals[slot] else {
-                    unreachable!("verified Box slot")
-                };
+                let ty = self.function.locals[slot];
                 let label = self.fresh();
-                emit!(self, "  %boxbits{label} = load i64, ptr %local{slot}");
-                self.release_box(&format!("%boxbits{label}"), element);
-                emit!(self, "  store i64 0, ptr %local{slot}");
+                emit!(
+                    self,
+                    "  %boxbits{label} = load {}, ptr %local{slot}",
+                    llvm_type(ty)
+                );
+                self.release_owned(&format!("%boxbits{label}"), ty);
+                emit!(self, "  store {} 0, ptr %local{slot}", llvm_type(ty));
             }
             Inst::DropBox { value } => {
-                let Type::Boxed(element) = self.ty(value) else {
-                    unreachable!("verified Box")
-                };
-                self.release_box(&format!("%v{}", value.0), element);
+                self.release_owned(&format!("%v{}", value.0), self.ty(value));
             }
             Inst::AdoptBox {
                 dest: Value(dest),

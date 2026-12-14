@@ -3106,6 +3106,97 @@ fn boxed_slice_cannot_index_into_its_header() {
 }
 
 #[test]
+fn owning_enum_payloads_move_and_drop_through_matches_and_propagation() {
+    let source = r#"
+        enum Fault { Denied }
+        enum Payload { Numbers(Box<[u16]>), Scalar(Box<u64>), Empty }
+        fn optional(count: usize) -> Option<Box<[u8]>> {
+            with core::box<[u8]>(count) as buffer {
+                return .Some(buffer);
+            } else {
+                return .None;
+            }
+        }
+        fn fallible(count: usize) -> Result<Box<[u8]>, Fault> {
+            match optional(count) {
+                .Some(buffer) => { return .Ok(buffer); }
+                .None => { return .Err(.Denied); }
+            }
+        }
+        fn stop() -> Result<i32, Fault> = .Err(.Denied);
+        fn step(fail: bool) -> Result<i32, Fault> {
+            var replaced = optional(2);
+            replaced = .None;
+            let owner = fallible(2)?;
+            with &owner as bytes {
+                assert(bytes.len == 2);
+                if fail { return .Ok(stop()?); }
+            }
+            let pending = fallible(0);
+            match pending {
+                .Ok(_) => { assert(false); }
+                .Err(_) => { assert(true); }
+            }
+            return .Ok(42);
+        }
+        fn ignored() -> () {
+            match optional(2) { .Some(_) => {}, .None => { assert(false); } }
+            core::drop_box(optional(2));
+            let pending = optional(2);
+        }
+        fn rejected() -> Result<Box<[u8]>, Box<[u8]>> {
+            with core::box<[u8]>(2) as saved {
+                with &mut saved as bytes { bytes[1] = 17; }
+                return .Err(saved);
+            }
+        }
+        fn forward_error() -> Result<Box<[u8]>, Box<[u8]>> {
+            let owner = rejected()?;
+            return .Ok(owner);
+        }
+        fn explicit() -> () {
+            with core::box<u64>(3) as cell {
+                let packet: Payload = .Scalar(cell);
+                match packet { _ => {} }
+            }
+            with core::box<[u16]>(1) as words {
+                let packet: Payload = .Numbers(words);
+                match packet { _ => {} }
+            }
+        }
+        pub fn main() -> i32 {
+            ignored();
+            explicit();
+            match forward_error() {
+                .Ok(_) => { assert(false); }
+                .Err(owner) => { with &owner as bytes { assert(bytes[1] == 17); } }
+            }
+            assert(step(true) == .Err(.Denied));
+            return match step(false) { .Ok(v) => v, .Err(_) => 0 };
+        }
+    "#;
+    let module = segel_frontend::check(source)
+        .unwrap()
+        .with_heap_budget(Some(10));
+    let expected = evaluate(
+        module.program(),
+        module.entry().unwrap(),
+        &[],
+        Limits::default(),
+    );
+    assert_eq!(expected, Ok(Value::Int(segel_core::Type::I32, 42)));
+    let mut modes = shared_profiles();
+    if cfg!(feature = "llvm") {
+        modes.push(BuildOptions {
+            function_backend: [("optional".to_owned(), segel_native::Backend::Llvm)].into(),
+            use_ir_lowering: true,
+            ..BuildOptions::default()
+        });
+    }
+    compare_lowered(source, &module, expected, modes);
+}
+
+#[test]
 fn scoped_enum_storage_uses_the_first_variant_and_preserves_snapshots() {
     let source = r#"
         struct Pair { marker: u8, count: u64 }

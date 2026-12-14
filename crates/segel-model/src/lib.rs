@@ -56,10 +56,7 @@ pub fn evaluate(
     arguments: &[Value],
     limits: Limits,
 ) -> Result<Value, Failure> {
-    if arguments
-        .iter()
-        .any(|value| matches!(value, Value::Boxed(..)))
-    {
+    if arguments.iter().any(|value| program.needs_drop(value.ty())) {
         return Err(Failure::InvalidCore(
             "a Box cannot be supplied from outside an invocation",
         ));
@@ -117,7 +114,7 @@ fn evaluate_with(
         host,
     };
     let value = evaluator.call(entry, arguments)?;
-    if matches!(value, Value::Boxed(..)) {
+    if program.needs_drop(value.ty()) {
         return Err(Failure::InvalidCore("a Box cannot leave the invocation"));
     }
     Ok(value)
@@ -274,16 +271,59 @@ impl Evaluator<'_, '_> {
         Ok(())
     }
 
+    fn drop_owned(&mut self, value: Value) -> Result<(), Failure> {
+        match value {
+            Value::Enum { payload, .. } => {
+                if let Some(payload) = payload
+                    && matches!(*payload, Value::Boxed(..))
+                {
+                    self.drop_box(*payload)?;
+                }
+                Ok(())
+            }
+            value => self.drop_box(value),
+        }
+    }
+
     fn box_bytes(&self, element: segel_core::BoxElement, length: usize) -> u64 {
         length as u64 * u64::from(self.program.layout(element.ty()).size) + element.header()
     }
 
+    fn run_arm<T, R>(
+        &mut self,
+        value: Value,
+        arms: &[MatchArm<T>],
+        frame: &mut Frame<'_>,
+        run: impl FnOnce(&mut Self, &T, &mut Frame<'_>) -> Evaluation<R>,
+    ) -> Evaluation<R> {
+        let (arm, payload) = select_arm(self.program, value, arms)?;
+        if let Some(slot) = arm.bind {
+            let ty = *frame
+                .types
+                .get(slot)
+                .ok_or(Failure::InvalidCore("unknown match binding slot"))?;
+            validate_scalar(&payload, ty)?;
+            self.drop_box_slot(frame, slot)?;
+            frame.locals[slot] = Some(payload);
+        } else if self.program.needs_drop(payload.ty()) {
+            self.drop_owned(payload)?;
+        }
+        let flow = run(self, &arm.body, frame);
+        if let Some(slot) = arm.bind {
+            self.drop_box_slot(frame, slot)?;
+        }
+        flow
+    }
+
     fn drop_box_slot(&mut self, frame: &mut Frame<'_>, slot: usize) -> Result<(), Failure> {
         frame.check_box_loan(slot, true)?;
-        if matches!(frame.types.get(slot), Some(Type::Boxed(_)))
+        if frame
+            .types
+            .get(slot)
+            .is_some_and(|&ty| self.program.needs_drop(ty))
             && let Some(value) = frame.locals[slot].take()
         {
-            self.drop_box(value)?;
+            self.drop_owned(value)?;
         }
         Ok(())
     }
@@ -455,7 +495,7 @@ impl Evaluator<'_, '_> {
         };
         validate(self.program, &value, fun.result, 0)?;
         if let Some(post) = &fun.postcondition {
-            if matches!(value, Value::Boxed(..)) {
+            if self.program.needs_drop(value.ty()) {
                 return Err(Failure::InvalidCore("Box return contracts are unsupported"));
             }
             if frame.types.get(post.slot) != Some(&fun.result) {
@@ -673,7 +713,7 @@ impl Evaluator<'_, '_> {
                 }
                 StmtKind::DropBox { value } => {
                     let value = self.expr(value, frame)?;
-                    self.drop_box(value)?;
+                    self.drop_owned(value)?;
                 }
                 StmtKind::BorrowScope { parent, view, body } => {
                     let window = self.borrow_argument(parent, frame)?;
@@ -862,8 +902,9 @@ impl Evaluator<'_, '_> {
                 }
                 StmtKind::Match { input, arms } => {
                     let value = self.expr(input, frame)?;
-                    let body = select_arm(self.program, value, arms, frame)?;
-                    match self.block(body, frame)? {
+                    match self.run_arm(value, arms, frame, |this, body, frame| {
+                        this.block(body, frame)
+                    })? {
                         Flow::Next => {}
                         exit => return Ok(exit),
                     }
@@ -959,7 +1000,11 @@ impl Evaluator<'_, '_> {
                 Argument::Scalar(Expr {
                     kind: ExprKind::Local { slot },
                     ..
-                }) if matches!(frame.types.get(*slot), Some(Type::Boxed(_))) => {
+                }) if frame
+                    .types
+                    .get(*slot)
+                    .is_some_and(|&ty| self.program.needs_drop(ty)) =>
+                {
                     transfers.push((args.len(), arg));
                     RuntimeArg::Scalar(Value::Unit)
                 }
@@ -1388,7 +1433,7 @@ impl Evaluator<'_, '_> {
         let span = frame.location(expr.span);
         match &expr.kind {
             ExprKind::Const { value } => {
-                if matches!(value, Value::Boxed(..)) {
+                if self.program.needs_drop(value.ty()) {
                     return Err(Failure::InvalidCore("Box constants are invalid").into());
                 }
                 validate(self.program, value, value.ty(), 0)?;
@@ -1422,8 +1467,9 @@ impl Evaluator<'_, '_> {
                 result,
             } => {
                 let value = self.expr(input, frame)?;
-                let body = select_arm(self.program, value, arms, frame)?;
-                let value = self.expr(body, frame)?;
+                let value = self.run_arm(value, arms, frame, |this, body, frame| {
+                    this.expr(body, frame)
+                })?;
                 validate(self.program, &value, *result, 0)?;
                 Ok(value)
             }
@@ -1534,8 +1580,7 @@ fn select_arm<'a, T>(
     program: &Program,
     value: Value,
     arms: &'a [MatchArm<T>],
-    frame: &mut Frame<'_>,
-) -> Result<&'a T, Failure> {
+) -> Result<(&'a MatchArm<T>, Value), Failure> {
     let bits = match &value {
         Value::Bool(bit) => Some(u64::from(*bit)),
         Value::Int(_, bits) => Some(*bits),
@@ -1545,7 +1590,7 @@ fn select_arm<'a, T>(
         return arms
             .iter()
             .find(|arm| arm.literal.is_none_or(|literal| literal == bits))
-            .map(|arm| &arm.body)
+            .map(|arm| (arm, Value::Unit))
             .ok_or(Failure::InvalidCore("missing scalar match arm"));
     }
     let Value::Enum { ty, tag, payload } = value else {
@@ -1567,20 +1612,16 @@ fn select_arm<'a, T>(
                 })
         })
         .ok_or(Failure::InvalidCore("missing match arm"))?;
-    if let Some(slot) = arm.bind {
-        let ty = variant
-            .payload
-            .ok_or(Failure::InvalidCore("binding of a payloadless variant"))?;
-        if frame.types.get(slot) != Some(&ty) {
-            return Err(Failure::InvalidCore("match binding type mismatch"));
+    let payload_value = match (variant.payload, payload) {
+        (Some(ty), Some(inner)) => payload_value(ty, *inner)?,
+        (None, None) if arm.bind.is_none() => Value::Unit,
+        _ => {
+            return Err(Failure::InvalidCore(
+                "match payload does not match its variant",
+            ));
         }
-        let payload_value = match payload {
-            Some(inner) => payload_value(ty, *inner)?,
-            None => Value::Unit,
-        };
-        frame.locals[slot] = Some(payload_value);
-    }
-    Ok(&arm.body)
+    };
+    Ok((arm, payload_value))
 }
 
 fn payload_value(ty: Type, payload: Value) -> Result<Value, Failure> {
