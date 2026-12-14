@@ -87,6 +87,23 @@ pub enum Instruction {
         slot: usize,
         value: Value,
     },
+    InitBoxSlot {
+        slot: usize,
+    },
+    DropBoxSlot {
+        slot: usize,
+    },
+    DropBox {
+        value: Value,
+    },
+    AdoptBox {
+        dest: Value,
+        allocation: Value,
+    },
+    OpenBox {
+        dest: Value,
+        owner: Value,
+    },
     Unary {
         dest: Value,
         operator: Unary,
@@ -284,6 +301,8 @@ impl Instruction {
             Constant { dest, .. }
             | ReadLocal { dest, .. }
             | MoveLocal { dest, .. }
+            | AdoptBox { dest, .. }
+            | OpenBox { dest, .. }
             | Unary { dest, .. }
             | Binary { dest, .. }
             | CheckedBinary { dest, .. }
@@ -307,6 +326,9 @@ impl Instruction {
             | Load { dest, .. }
             | ArrayEqual { dest, .. } => Some(dest),
             WriteLocal { .. }
+            | InitBoxSlot { .. }
+            | DropBoxSlot { .. }
+            | DropBox { .. }
             | WriteField { .. }
             | CallInto { .. }
             | Release { .. }
@@ -429,6 +451,7 @@ impl Module {
 
     pub fn is_affine(&self, ty: Type) -> bool {
         match ty {
+            Type::Boxed(_) => true,
             Type::Struct(_) => self
                 .struct_type(ty)
                 .is_some_and(|structure| !structure.copyable),

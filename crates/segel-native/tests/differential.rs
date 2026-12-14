@@ -2811,6 +2811,118 @@ fn typed_scoped_storage_preserves_snapshots_and_checks_byte_limits() {
 }
 
 #[test]
+fn typed_boxes_transfer_across_calls_and_release_on_every_normal_exit() {
+    let source = r#"
+        enum Fault { Stop }
+        fn make(value: u64) -> Box<u64> {
+            with core::box<u64>(value) as item { return item; }
+        }
+        fn transfer(item: Box<u64>) -> Box<u64> = item;
+        fn read(item: Box<u64>, adjustment: u64) -> i32 {
+            with core::open_box(item) as cell {
+                cell[0] += adjustment;
+                return cell[0] as i32;
+            }
+        }
+        fn stop() -> Result<u64, Fault> = .Err(.Stop);
+        fn propagate() -> Result<i32, Fault> {
+            let pending = make(7);
+            return .Ok(read(pending, stop()?));
+        }
+        fn leave(early: bool) -> () {
+            let temporary = make(9);
+            if early { core::drop_box(temporary); return; }
+        }
+        pub fn main() -> i32 {
+            assert(propagate() == .Err(.Stop));
+            leave(true);
+            leave(false);
+            for i in 0usize..2 {
+                let scratch = make(9);
+                if i == 0 { continue; }
+                break;
+            }
+            var item = make(41);
+            item = transfer(item);
+            with core::box<u64>(17) as replacement {
+                item = replacement;
+                assert(false);
+            } else {
+                assert(true);
+            }
+            return read(item, 1);
+        }
+    "#;
+    let module = segel_frontend::check(source)
+        .unwrap()
+        .with_heap_budget(Some(8));
+    let expected = evaluate(
+        module.program(),
+        module.entry().unwrap(),
+        &[],
+        Limits::default(),
+    );
+    assert_eq!(expected, Ok(Value::Int(segel_core::Type::I32, 42)));
+    let mut modes = shared_profiles();
+    modes.push(BuildOptions::default());
+    if cfg!(feature = "llvm") {
+        modes.push(BuildOptions {
+            function_backend: [("transfer".to_owned(), segel_native::Backend::Llvm)].into(),
+            use_ir_lowering: true,
+            ..BuildOptions::new(Optimization::Speed)
+        });
+    }
+    compare_lowered(source, &module, expected, modes);
+}
+
+#[test]
+fn native_box_allocation_recovers_from_address_space_exhaustion() {
+    let source = r#"
+        fn fill(depth: u32) -> i32 {
+            with core::box<u64>(depth as u64) as item {
+                if depth == 8192 { return 1; }
+                let outcome = fill(depth + 1);
+                core::drop_box(item);
+                return outcome;
+            } else {
+                return 42;
+            }
+        }
+        pub fn main() -> i32 {
+            assert(fill(0) == 42);
+            with core::box<u64>(42) as item {
+                with core::open_box(item) as cell { return cell[0] as i32; }
+            }
+        }
+    "#;
+    let module = segel_frontend::check(source).unwrap();
+    let tmp = tempfile::tempdir().unwrap();
+    let executable = tmp.path().join("box-pressure");
+    let mut modes = shared_profiles();
+    if cfg!(feature = "llvm") {
+        modes.push(BuildOptions {
+            function_backend: [("fill".to_owned(), segel_native::Backend::Llvm)].into(),
+            use_ir_lowering: true,
+            ..BuildOptions::default()
+        });
+    }
+    for mode in modes {
+        executable_with_options(&module, mode.clone(), &executable).unwrap();
+        let output = Command::new("bash")
+            .args([
+                "-c",
+                "ulimit -v 6000 && ulimit -s 2048 && exec \"$1\"",
+                "pressure",
+            ])
+            .arg(&executable)
+            .output()
+            .unwrap();
+        assert_eq!(output.status.code(), Some(42), "{mode:?} {output:?}");
+        assert!(output.stderr.is_empty(), "{mode:?} {output:?}");
+    }
+}
+
+#[test]
 fn scoped_enum_storage_uses_the_first_variant_and_preserves_snapshots() {
     let source = r#"
         struct Pair { marker: u8, count: u64 }

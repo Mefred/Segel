@@ -223,6 +223,22 @@ A project can set `"heap_budget": 65536` in its `.sgproject` to cap total
 live allocation bytes across calls. A budget of zero permits zero-length
 allocations. Omit the property to use the per-buffer limit alone.
 
+### Transferable typed ownership
+
+`with core::box<T>(initial) as owner { ... } else { ... }` evaluates
+`initial` once as `T`, then tries to allocate one initialized element.
+`T` is an integer or `bool`. The successful block binds a mutable
+`Box<T>` owner. The optional failure block handles heap-budget exhaustion
+and allocator failure. Without it, failure traps at the allocation site.
+Move the whole owner by binding it, assigning it, returning it, or
+passing a named owner to a function. A bare value statement cannot discard
+an owner. Use `core::drop_box(owner);` to release it early.
+
+`with core::open_box(owner) as cell { ... }` consumes the owner and binds a
+mutable length-one slice. The slice supports ordinary lexical reborrows
+and releases the allocation when its scope ends. See the
+[working example](../examples/box.sg).
+
 ### Fixed byte strings
 
 A declaration such as `var header = b"SG\0\x01";` initializes a local fixed array of four `u8` elements. Byte strings accept printable ASCII, with the escapes `\0`, `\n`, `\r`, `\t`, `\\`, `\"`, and `\xHH`. The hex escape consumes exactly two digits, and every escape emits one byte. There is no implicit terminator. A byte string supplies its element type even when empty. An explicit array annotation must use `u8` and agree with the decoded length if it specifies one. The declaration's `let` or `var` selects mutability. Ordinary fixed storage and borrowing rules apply.

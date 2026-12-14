@@ -1,8 +1,7 @@
 # ADR 016 · Typed storage and owner transfers
 
 **Implemented** — Recoverable scoped typed storage, wide enum values, and
-whole-value affine transfers.
-Transferable owners remain a separate implementation gate.
+whole-value affine transfers, including initialized scalar boxes.
 
 Reuse the checked slice layout for an allocation of integers, booleans, or
 zero-initializable copyable structs and enums. Its stride includes padding. The
@@ -23,12 +22,21 @@ heap allocation for value construction. Giving each variant a heap-allocated
 payload would make copying, allocation failure, and resource accounting
 observable on operations that currently produce plain values.
 
-The next ownership increment should give an owning value a unique checked
-identity and keep borrowed views as scoped projections. Initially, restrict
-transfer to whole values with definite initialization at control-flow joins.
-Each normal exit must transfer or destroy each live owner exactly once.
-Treat allocation failure as an explicit outcome before introducing an
-owner into the live set. When owners enter structs and enums, destruction
+Use one pointer for `Box<T>` and resolve its release size from the scalar
+type. A variable-length owner would need at least a length or capacity as
+well as an address. The verifier tracks live allocations, owned SSA
+temporaries, and definite initialization of owner slots through control
+flow. Each normal exit transfers or destroys each live owner exactly once.
+The initializer runs before allocation, which avoids exposing a partly
+initialized owner upon early exit. Existing allocator entry points also
+handle boxes. The native adapter adds no separate allocation service.
+
+Segel uses the familiar single-value box and reverse lexical cleanup
+conventions. It starts with scalar contents to keep destruction and the
+one-word ABI verifiable. [Rust Box](https://doc.rust-lang.org/std/boxed/struct.Box.html)
+· [Rust destructor scopes](https://doc.rust-lang.org/reference/destructors.html#drop-scopes).
+
+When owners enter structs and enums, destruction
 must follow initialized fields and the active tag. Equality and implicit
 copies remain restricted to copyable values. Keep ownership and cleanup in
 shared IR, then use the same native ABI across backend partitions.

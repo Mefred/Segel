@@ -243,6 +243,14 @@ impl<'a> Verifier<'a> {
             self.define(value, Definition::Parameter)?;
         }
         let mut allocates = false;
+        let mut box_slots = function
+            .locals
+            .iter()
+            .enumerate()
+            .filter_map(|(slot, ty)| matches!(ty, Type::Boxed(_)).then_some(slot));
+        self.require(box_slots.by_ref().enumerate().all(|(index, slot)| {
+            matches!(function.blocks[0].instructions.get(index), Some(Inst::InitBoxSlot { slot: actual }) if *actual == slot)
+        }), "Box slots must be cleared at function entry")?;
         let has_wide_enums = !self.module.wide_enums.is_empty();
         let mut wide_bytes: u64 = if has_wide_enums {
             function
@@ -282,7 +290,7 @@ impl<'a> Verifier<'a> {
                         "recoverable allocation must branch immediately on success",
                     )?;
                 }
-                allocates |= matches!(instruction, Inst::Allocate { .. });
+                allocates |= matches!(instruction, Inst::Allocate { .. } | Inst::OpenBox { .. });
             }
         }
         self.block = None;
@@ -315,6 +323,13 @@ impl<'a> Verifier<'a> {
         self.verify_initialization()?;
         if allocates {
             crate::ownership::verify(function)?;
+        }
+        if function
+            .values
+            .iter()
+            .any(|value| matches!(value, ValueType::Scalar(Type::Boxed(_))))
+        {
+            crate::ownership::verify_boxes(function)?;
         }
         self.verify_bounds()
     }
@@ -447,6 +462,7 @@ impl<'a> Verifier<'a> {
 
     fn is_register(&self, ty: Type) -> bool {
         is_scalar(ty)
+            || matches!(ty, Type::Boxed(_))
             || self.module.struct_type(ty).is_some()
             || self.module.enum_type(ty).is_some()
     }
@@ -534,6 +550,63 @@ impl<'a> Verifier<'a> {
                 self.expect_type(dest, ty)
             }
             Inst::WriteLocal { slot, value } => self.operand_type(value, self.local(slot)?),
+            Inst::InitBoxSlot { slot } | Inst::DropBoxSlot { slot } => {
+                self.require(
+                    matches!(self.local(slot)?, Scalar(Type::Boxed(_))),
+                    "expected a Box slot",
+                )?;
+                if matches!(instruction, Inst::InitBoxSlot { .. }) {
+                    self.require(
+                        self.block == Some(0)
+                            && self.instruction
+                                == Some(
+                                    self.function.locals[..slot]
+                                        .iter()
+                                        .filter(|ty| matches!(ty, Type::Boxed(_)))
+                                        .count(),
+                                ),
+                        "Box slot initialization is only valid at entry",
+                    )?;
+                }
+                Ok(())
+            }
+            Inst::DropBox { value } => self.require(
+                matches!(self.operand(value)?, Scalar(Type::Boxed(_))),
+                "expected a Box",
+            ),
+            Inst::AdoptBox { dest, allocation } => {
+                let ValueType::View(view) = self.operand(allocation)? else {
+                    return Err(self.error("Box requires a scalar allocation"));
+                };
+                let Some(element) = segel_core::BoxElement::from_type(view.element) else {
+                    return Err(self.error("invalid Box element"));
+                };
+                let Some(Definition::Instruction { block, index }) =
+                    self.definitions[allocation.0 as usize]
+                else {
+                    return Err(self.error("Box requires an original allocation"));
+                };
+                let Inst::Allocate { size, .. } = self.function.blocks[block].instructions[index]
+                else {
+                    return Err(self.error("Box requires an original allocation"));
+                };
+                self.require(matches!(self.definitions.get(size.0 as usize).copied().flatten(),
+                    Some(Definition::Instruction { block, index }) if matches!(self.function.blocks[block].instructions[index],
+                        Inst::Constant { ty: Type::Usize, bits: 1, .. })), "Box allocation must have one element")?;
+                self.expect_type(dest, Scalar(Type::Boxed(element)))
+            }
+            Inst::OpenBox { dest, owner } => {
+                let Scalar(Type::Boxed(element)) = self.operand(owner)? else {
+                    return Err(self.error("expected a Box"));
+                };
+                self.expect_type(
+                    dest,
+                    ValueType::View(ViewType {
+                        element: element.ty(),
+                        mutable: true,
+                    }),
+                )
+            }
             Inst::Unary {
                 dest,
                 operator,
@@ -871,7 +944,7 @@ impl<'a> Verifier<'a> {
                     matches!(
                         self.definitions[owner.0 as usize],
                         Some(Definition::Instruction { block, index })
-                            if matches!(self.function.blocks[block].instructions[index], Inst::Allocate { .. })
+                            if matches!(self.function.blocks[block].instructions[index], Inst::Allocate { .. } | Inst::OpenBox { .. })
                     ),
                     "release requires the original allocation",
                 )
@@ -1721,6 +1794,44 @@ mod tests {
         assert_eq!(
             module.verify().unwrap_err().message,
             "store requires a checked address"
+        );
+    }
+
+    #[test]
+    fn rejects_box_leaks_and_adoption_of_multi_element_allocations() {
+        let mut module =
+            lowered("pub fn main() -> i32 { with core::box<u64>(42) as item { return 0; } }");
+        module.verify().unwrap();
+
+        let mut leaking = module.clone();
+        for block in &mut leaking.functions[0].blocks {
+            block
+                .instructions
+                .retain(|instruction| !matches!(instruction, Instruction::DropBoxSlot { .. }));
+        }
+        assert_eq!(
+            leaking.verify().unwrap_err().message,
+            "return leaves a live Box"
+        );
+
+        let instructions = module.functions[0]
+            .blocks
+            .iter_mut()
+            .flat_map(|block| &mut block.instructions);
+        for instruction in instructions {
+            if let Instruction::Constant {
+                ty: Type::Usize,
+                bits,
+                ..
+            } = instruction
+                && *bits == 1
+            {
+                *bits = 2;
+            }
+        }
+        assert_eq!(
+            module.verify().unwrap_err().message,
+            "Box allocation must have one element"
         );
     }
 }

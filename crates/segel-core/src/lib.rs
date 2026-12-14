@@ -13,7 +13,7 @@ pub use application::{
     Timing, Window, physical_key,
 };
 
-pub const FORMAT_VERSION: u32 = 21;
+pub const FORMAT_VERSION: u32 = 22;
 
 fn byte_element() -> Type {
     Type::U8
@@ -57,6 +57,7 @@ pub enum Type {
     U32,
     U64,
     Usize,
+    Boxed(BoxElement),
     Enum(u32),
     #[serde(alias = "record")]
     Struct(u32),
@@ -69,7 +70,7 @@ impl Type {
             Self::I16 | Self::U16 => Some(16),
             Self::I32 | Self::U32 => Some(32),
             Self::I64 | Self::Isize | Self::U64 | Self::Usize => Some(64),
-            Self::Unit | Self::Bool | Self::Enum(_) | Self::Struct(_) => None,
+            Self::Unit | Self::Bool | Self::Enum(_) | Self::Struct(_) | Self::Boxed(_) => None,
         }
     }
 
@@ -90,6 +91,26 @@ impl Type {
     }
 }
 
+macro_rules! box_elements {
+    ($($element:ident),+) => {
+        #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+        #[serde(rename_all = "snake_case")]
+        pub enum BoxElement { $($element),+ }
+
+        impl BoxElement {
+            pub const fn ty(self) -> Type {
+                match self { $(Self::$element => Type::$element),+ }
+            }
+
+            pub const fn from_type(ty: Type) -> Option<Self> {
+                match ty { $(Type::$element => Some(Self::$element),)+ _ => None }
+            }
+        }
+    };
+}
+
+box_elements!(Bool, I8, I16, I32, I64, Isize, U8, U16, U32, U64, Usize);
+
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "kind", content = "value", rename_all = "snake_case")]
 pub enum Value {
@@ -97,6 +118,7 @@ pub enum Value {
     Bool(bool),
     /// The type and integer bit pattern, with unused upper bits zero.
     Int(Type, u64),
+    Boxed(BoxElement, u64),
     Enum {
         ty: u32,
         tag: u32,
@@ -117,6 +139,7 @@ impl Value {
             Self::Unit => Type::Unit,
             Self::Bool(_) => Type::Bool,
             Self::Int(ty, _) => *ty,
+            Self::Boxed(element, _) => Type::Boxed(*element),
             Self::Enum { ty, .. } => Type::Enum(*ty),
             Self::Struct { ty, .. } => Type::Struct(*ty),
         }
@@ -322,6 +345,24 @@ pub struct Stmt {
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(tag = "op", rename_all = "snake_case")]
 pub enum StmtKind {
+    BoxScope {
+        slot: usize,
+        initial: Expr,
+        body: Vec<Stmt>,
+        on_failure: Option<Vec<Stmt>>,
+    },
+    OwnerScope {
+        slot: usize,
+        body: Vec<Stmt>,
+    },
+    OpenBox {
+        owner: Expr,
+        view: usize,
+        body: Vec<Stmt>,
+    },
+    DropBox {
+        value: Expr,
+    },
     BorrowScope {
         parent: Box<Borrow>,
         view: usize,
@@ -660,7 +701,7 @@ pub fn zeroed_storage_layout<'a>(
                 }
                 Some(layout)
             }
-            Type::Struct(_) | Type::Enum(_) => None,
+            Type::Struct(_) | Type::Enum(_) | Type::Boxed(_) => None,
             _ => Some(Layout::scalar(ty)),
         }
     }
@@ -692,7 +733,9 @@ impl Layout {
     }
 
     pub fn scalar(ty: Type) -> Self {
-        let size = if matches!(ty, Type::Enum(_)) {
+        let size = if matches!(ty, Type::Boxed(_)) {
+            8
+        } else if matches!(ty, Type::Enum(_)) {
             16
         } else {
             ty.width().unwrap_or(8) / 8

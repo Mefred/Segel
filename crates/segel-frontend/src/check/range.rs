@@ -300,6 +300,23 @@ impl<'s> Constraints<'_, '_, 's> {
                     }
                 }
                 StmtKind::Scope(body) => self.scoped(body, None)?,
+                StmtKind::BoxScope {
+                    element,
+                    initial,
+                    owner,
+                    body,
+                    on_failure,
+                } => {
+                    self.expression(initial, Some(element.ty()))?;
+                    self.scoped(body, Some(owner.0))?;
+                    if let Some(body) = on_failure {
+                        self.scoped(body, None)?;
+                    }
+                }
+                StmtKind::OpenBox { owner, view, body } => {
+                    self.expression(owner, None)?;
+                    self.scoped(body, Some(view.0))?;
+                }
                 StmtKind::BorrowScope { parent, view, body } => {
                     self.expression(parent, None)?;
                     self.scoped(body, Some(view.0))?;

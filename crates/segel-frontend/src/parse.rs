@@ -143,6 +143,18 @@ pub(crate) struct Stmt<'s> {
 
 #[derive(Debug)]
 pub(crate) enum StmtKind<'s> {
+    BoxScope {
+        element: segel_core::BoxElement,
+        initial: Expr<'s>,
+        owner: (&'s str, Span),
+        body: Vec<Stmt<'s>>,
+        on_failure: Option<Vec<Stmt<'s>>>,
+    },
+    OpenBox {
+        owner: Expr<'s>,
+        view: (&'s str, Span),
+        body: Vec<Stmt<'s>>,
+    },
     Let {
         name: &'s str,
         mutable: bool,
@@ -202,8 +214,13 @@ impl StmtKind<'_> {
             |body: &[Stmt<'_>]| body.last().is_some_and(|stmt| stmt.kind.has_tail());
         match self {
             Self::Tail(_) => true,
-            Self::BorrowScope { body, .. } | Self::SplitView { body, .. } => block_has_tail(body),
+            Self::BorrowScope { body, .. }
+            | Self::SplitView { body, .. }
+            | Self::OpenBox { body, .. } => block_has_tail(body),
             Self::Alloc {
+                body, on_failure, ..
+            }
+            | Self::BoxScope {
                 body, on_failure, ..
             } => block_has_tail(body) || on_failure.as_deref().is_some_and(block_has_tail),
             _ => false,
@@ -291,7 +308,7 @@ pub(crate) fn parse<'s>(tokens: &[Token<'s>]) -> Result<File<'s>> {
                     _ => None,
                 });
                 if let Some(name) = name {
-                    if matches!(name, "Option" | "Result") {
+                    if matches!(name, "Option" | "Result" | "Box") {
                         return Err(Diagnostic::new(
                             "S0101",
                             tokens[name_idx].span,
@@ -582,6 +599,9 @@ impl<'s> Parser<'_, 's> {
             self.expect("IoError")?;
             return self.host_error(span).map(Type::Enum);
         }
+        if name == "Box" {
+            return self.box_element().map(Type::Boxed);
+        }
         if let Some(ty) = self.types.get(name) {
             return Ok(ty);
         }
@@ -603,6 +623,16 @@ impl<'s> Parser<'_, 's> {
             span,
             format!("unknown type `{name}`"),
         ))
+    }
+
+    fn box_element(&mut self) -> Result<segel_core::BoxElement> {
+        self.expect("<")?;
+        let span = self.current().span;
+        let ty = self.nested(Self::ty)?;
+        self.close_type_arguments()?;
+        segel_core::BoxElement::from_type(ty).ok_or_else(|| {
+            Diagnostic::new("S0114", span, "Box requires an integer or bool element")
+        })
     }
 
     fn close_type_arguments(&mut self) -> Result<()> {
@@ -1093,7 +1123,36 @@ impl<'s> Parser<'_, 's> {
         } else if self.take("with") {
             self.expect("core")?;
             self.expect("::")?;
-            if self.take("split_at_mut") {
+            if self.take("box") {
+                let element = self.box_element()?;
+                self.expect("(")?;
+                let initial = self.expr(0)?;
+                self.expect(")")?;
+                self.expect("as")?;
+                let owner = self.ident()?;
+                let body = self.body_block(return_tail)?;
+                let on_failure = self
+                    .take("else")
+                    .then(|| self.body_block(return_tail))
+                    .transpose()?;
+                StmtKind::BoxScope {
+                    element,
+                    initial,
+                    owner,
+                    body,
+                    on_failure,
+                }
+            } else if self.take("open_box") {
+                self.expect("(")?;
+                let owner = self.expr(0)?;
+                self.expect(")")?;
+                self.expect("as")?;
+                StmtKind::OpenBox {
+                    owner,
+                    view: self.ident()?,
+                    body: self.body_block(return_tail)?,
+                }
+            } else if self.take("split_at_mut") {
                 self.expect("(")?;
                 let parent = self.expr(0)?;
                 self.expect(",")?;
@@ -1140,7 +1199,7 @@ impl<'s> Parser<'_, 's> {
                     on_failure,
                 }
             } else {
-                return Err(self.error("expected split_at_mut or alloc"));
+                return Err(self.error("expected alloc, box, open_box, or split_at_mut"));
             }
         } else if self.take("free") {
             let target = self.expr(0)?;

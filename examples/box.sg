@@ -1,0 +1,14 @@
+fn counter(initial: u64) -> Box<u64> {
+    with core::box<u64>(initial) as owner {
+        return owner;
+    }
+}
+
+pub fn main() -> i32 {
+    let owner = counter(41);
+    with core::open_box(owner) as cell {
+        cell[0] += 1;
+        assert(cell[0] == 42);
+    }
+    return 0;
+}

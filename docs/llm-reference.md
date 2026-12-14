@@ -383,6 +383,15 @@ allocation bytes across calls. Scope exits and `free` return bytes to
 the budget.
 [Typed scratch example](../examples/typed-scratch.sg).
 
+Use `with core::box<u64>(initial) as owner { ... }` for one initialized
+integer or boolean whose ownership can move out of the block. The
+initializer runs before allocation. Add `else { ... }` to handle failure.
+Move a `Box<T>` into a local, return it, or pass it by name to an owning
+parameter. Unmoved owners are released on normal exits. Use
+`core::drop_box(owner);` for early release.
+`with core::open_box(owner) as cell { ... }` consumes the owner and exposes
+its contents through a mutable length-one slice.
+[Owner transfer example](../examples/box.sg).
 
 ## Shared IR testing
 

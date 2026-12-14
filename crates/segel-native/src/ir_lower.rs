@@ -572,6 +572,20 @@ impl Emitter<'_, '_> {
         }
     }
 
+    fn release_box(&mut self, pointer: Value, ty: Type) {
+        let Type::Boxed(element) = ty else {
+            unreachable!("verified Box")
+        };
+        let bytes = self
+            .builder
+            .ins()
+            .iconst(types::I64, i64::from(self.ir.storage_size(element.ty())));
+        let handle = self
+            .module
+            .declare_func_in_func(self.runtime.allocator[1], self.builder.func);
+        self.builder.ins().call(handle, &[pointer, bytes]);
+    }
+
     fn instruction(&mut self, inst: &Instruction) {
         let (dest, result) = match *inst {
             Instruction::Constant { dest, ty, bits } => {
@@ -579,7 +593,14 @@ impl Emitter<'_, '_> {
             }
             Instruction::ReadLocal { dest, slot } | Instruction::MoveLocal { dest, slot } => {
                 let value = match self.locals[slot] {
-                    Local::Register(variable) => self.builder.use_var(variable),
+                    Local::Register(variable) => {
+                        let value = self.builder.use_var(variable);
+                        if matches!(self.ty(dest), Type::Boxed(_)) {
+                            let null = self.builder.ins().iconst(types::I64, 0);
+                            self.builder.def_var(variable, null);
+                        }
+                        value
+                    }
                     Local::Memory(slot) => {
                         let source = self.builder.ins().stack_addr(types::I64, slot, 0);
                         self.snapshot(self.ty(dest), source)
@@ -596,6 +617,40 @@ impl Emitter<'_, '_> {
                     }
                 }
                 return;
+            }
+            Instruction::InitBoxSlot { slot } | Instruction::DropBoxSlot { slot } => {
+                let Local::Register(variable) = self.locals[slot] else {
+                    unreachable!("verified Box slot")
+                };
+                if matches!(inst, Instruction::DropBoxSlot { .. }) {
+                    let pointer = self.builder.use_var(variable);
+                    self.release_box(pointer, self.function.locals[slot]);
+                }
+                let null = self.builder.ins().iconst(types::I64, 0);
+                self.builder.def_var(variable, null);
+                return;
+            }
+            Instruction::DropBox { value } => {
+                self.release_box(self.get(value), self.ty(value));
+                return;
+            }
+            Instruction::AdoptBox { dest, allocation } => {
+                let (active, _) = self.owners[&allocation];
+                let pointer = self.builder.use_var(active);
+                let null = self.builder.ins().iconst(types::I64, 0);
+                self.builder.def_var(active, null);
+                (dest, pointer)
+            }
+            Instruction::OpenBox { dest, owner } => {
+                let pointer = self.get(owner);
+                let size = self.ir.storage_size(self.ty(dest));
+                let bytes = self.builder.ins().iconst(types::I64, i64::from(size));
+                let length = self.builder.ins().iconst(types::I64, 1);
+                let active = self.builder.declare_var(types::I64);
+                self.builder.def_var(active, pointer);
+                self.owners.insert(dest, (active, bytes));
+                self.lengths[dest.0 as usize] = Some(length);
+                (dest, pointer)
             }
             Instruction::Unary {
                 dest,

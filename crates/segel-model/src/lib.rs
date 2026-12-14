@@ -56,6 +56,14 @@ pub fn evaluate(
     arguments: &[Value],
     limits: Limits,
 ) -> Result<Value, Failure> {
+    if arguments
+        .iter()
+        .any(|value| matches!(value, Value::Boxed(..)))
+    {
+        return Err(Failure::InvalidCore(
+            "a Box cannot be supplied from outside an invocation",
+        ));
+    }
     let arguments: Vec<_> = arguments.iter().cloned().map(RuntimeArg::Scalar).collect();
     evaluate_with(program, entry, &arguments, limits, None)
 }
@@ -104,9 +112,15 @@ fn evaluate_with(
         depth: limits.call_depth.min(128),
         nesting: 0,
         heap_used: 0,
+        boxes: HashMap::new(),
+        next_box: 1,
         host,
     };
-    evaluator.call(entry, arguments)
+    let value = evaluator.call(entry, arguments)?;
+    if matches!(value, Value::Boxed(..)) {
+        return Err(Failure::InvalidCore("a Box cannot leave the invocation"));
+    }
+    Ok(value)
 }
 
 struct Evaluator<'p, 'h> {
@@ -116,6 +130,8 @@ struct Evaluator<'p, 'h> {
     depth: u32,
     nesting: u16,
     heap_used: u64,
+    boxes: HashMap<u64, (segel_core::BoxElement, Memory)>,
+    next_box: u64,
 }
 
 enum Flow {
@@ -211,6 +227,7 @@ fn zero_value(program: &Program, ty: Type) -> Value {
 impl Evaluator<'_, '_> {
     fn is_affine(&self, ty: Type) -> bool {
         match ty {
+            Type::Boxed(_) => true,
             Type::Struct(id) => self
                 .program
                 .structs
@@ -223,6 +240,35 @@ impl Evaluator<'_, '_> {
                 .is_some_and(|ty| !ty.copyable),
             _ => false,
         }
+    }
+
+    fn detach_box(&mut self, value: Value) -> Result<(segel_core::BoxElement, Memory), Failure> {
+        let Value::Boxed(element, id) = value else {
+            return Err(Failure::InvalidCore("expected an owning Box"));
+        };
+        if !self
+            .boxes
+            .get(&id)
+            .is_some_and(|(actual, _)| *actual == element)
+        {
+            return Err(Failure::InvalidCore("Box has no live allocation"));
+        }
+        Ok(self.boxes.remove(&id).expect("checked live allocation"))
+    }
+
+    fn drop_box(&mut self, value: Value) -> Result<(), Failure> {
+        let (element, _) = self.detach_box(value)?;
+        self.heap_used -= u64::from(self.program.layout(element.ty()).size);
+        Ok(())
+    }
+
+    fn drop_box_slot(&mut self, frame: &mut Frame<'_>, slot: usize) -> Result<(), Failure> {
+        if matches!(frame.types.get(slot), Some(Type::Boxed(_)))
+            && let Some(value) = frame.locals[slot].take()
+        {
+            self.drop_box(value)?;
+        }
+        Ok(())
     }
 
     fn tick(&mut self) -> Result<(), Failure> {
@@ -359,6 +405,11 @@ impl Evaluator<'_, '_> {
             .ok_or(Failure::CallDepthExceeded)?;
         let result = self.block(&fun.body, &mut frame);
         let result = self.finish_call(fun, result, &mut frame);
+        if !self.boxes.is_empty() {
+            for slot in (0..frame.locals.len()).rev() {
+                self.drop_box_slot(&mut frame, slot)?;
+            }
+        }
         // Legacy unscoped allocations end with their function frame.
         self.heap_used -= frame.allocated.values().sum::<u64>();
         self.depth += 1;
@@ -386,6 +437,9 @@ impl Evaluator<'_, '_> {
         };
         validate(self.program, &value, fun.result, 0)?;
         if let Some(post) = &fun.postcondition {
+            if matches!(value, Value::Boxed(..)) {
+                return Err(Failure::InvalidCore("Box return contracts are unsupported"));
+            }
             if frame.types.get(post.slot) != Some(&fun.result) {
                 return Err(Failure::InvalidCore(
                     "postcondition result slot type mismatch",
@@ -428,6 +482,91 @@ impl Evaluator<'_, '_> {
             self.tick()?;
             let span = frame.location(stmt.span);
             match &stmt.kind {
+                StmtKind::BoxScope {
+                    slot,
+                    initial,
+                    body,
+                    on_failure,
+                } => {
+                    let Some(Type::Boxed(element)) = frame.types.get(*slot).copied() else {
+                        return Err(Failure::InvalidCore(
+                            "Box declaration requires an owning slot",
+                        )
+                        .into());
+                    };
+                    let initial = self.expr(initial, frame)?;
+                    validate(self.program, &initial, element.ty(), 0)?;
+                    let bytes = self.program.layout(element.ty()).size as usize;
+                    let mut storage = Vec::new();
+                    let flow = if bytes <= self.program.heap_limit()
+                        && bytes as u64
+                            <= self.program.heap_budget.unwrap_or(u64::MAX) - self.heap_used
+                        && storage.try_reserve_exact(1).is_ok()
+                    {
+                        let id = self.next_box;
+                        self.next_box = id
+                            .checked_add(1)
+                            .ok_or(Failure::InvalidCore("Box identity exhausted"))?;
+                        storage.push(initial);
+                        self.heap_used += bytes as u64;
+                        self.boxes
+                            .insert(id, (element, Rc::new(RefCell::new(storage))));
+                        self.drop_box_slot(frame, *slot)?;
+                        frame.locals[*slot] = Some(Value::Boxed(element, id));
+                        let flow = self.block(body, frame);
+                        self.drop_box_slot(frame, *slot)?;
+                        flow
+                    } else if let Some(body) = on_failure {
+                        self.block(body, frame)
+                    } else {
+                        Err(alloc_failed(span).into())
+                    };
+                    match flow? {
+                        Flow::Next => {}
+                        exit => return Ok(exit),
+                    }
+                }
+                StmtKind::OwnerScope { slot, body } => {
+                    let flow = self.block(body, frame);
+                    self.drop_box_slot(frame, *slot)?;
+                    match flow? {
+                        Flow::Next => {}
+                        exit => return Ok(exit),
+                    }
+                }
+                StmtKind::OpenBox { owner, view, body } => {
+                    if frame.views.get(*view).is_some() || frame.split_views.contains_key(view) {
+                        return Err(
+                            Failure::InvalidCore("opened Box reuses a live view slot").into()
+                        );
+                    }
+                    let value = self.expr(owner, frame)?;
+                    let (element, memory) = self.detach_box(value)?;
+                    frame
+                        .allocated
+                        .insert(*view, u64::from(self.program.layout(element.ty()).size));
+                    frame.split_views.insert(
+                        *view,
+                        View {
+                            memory,
+                            range: 0..1,
+                            ty: ViewType {
+                                element: element.ty(),
+                                mutable: true,
+                            },
+                        },
+                    );
+                    let flow = self.block(body, frame);
+                    self.release_allocation(frame, *view);
+                    match flow? {
+                        Flow::Next => {}
+                        exit => return Ok(exit),
+                    }
+                }
+                StmtKind::DropBox { value } => {
+                    let value = self.expr(value, frame)?;
+                    self.drop_box(value)?;
+                }
                 StmtKind::BorrowScope { parent, view, body } => {
                     let window = self.borrow_argument(parent, frame)?;
                     if frame.views.get(*view).is_some() || frame.split_views.contains_key(view) {
@@ -491,6 +630,7 @@ impl Evaluator<'_, '_> {
                         .ok_or(Failure::InvalidCore("unknown local index"))?;
                     let value = self.expr(value, frame)?;
                     validate(self.program, &value, ty, 0)?;
+                    self.drop_box_slot(frame, *slot)?;
                     frame.locals[*slot] = Some(value);
                 }
                 StmtKind::InitArray { array, elements } => {
@@ -705,8 +845,16 @@ impl Evaluator<'_, '_> {
         arguments: &[Argument],
     ) -> Evaluation<Value> {
         let mut args = Vec::with_capacity(arguments.len());
+        let mut transfers = Vec::new();
         for arg in arguments {
             let value = match arg {
+                Argument::Scalar(Expr {
+                    kind: ExprKind::Local { slot },
+                    ..
+                }) if matches!(frame.types.get(*slot), Some(Type::Boxed(_))) => {
+                    transfers.push((args.len(), arg));
+                    RuntimeArg::Scalar(Value::Unit)
+                }
                 Argument::Scalar(value) => RuntimeArg::Scalar(self.expr(value, frame)?),
                 Argument::Borrow { borrow } => {
                     RuntimeArg::View(self.borrow_argument(borrow, frame)?)
@@ -719,6 +867,12 @@ impl Evaluator<'_, '_> {
                 }
             };
             args.push(value);
+        }
+        for (index, argument) in transfers {
+            let Argument::Scalar(value) = argument else {
+                unreachable!()
+            };
+            args[index] = RuntimeArg::Scalar(self.expr(value, frame)?);
         }
         Ok(self.call(function, &args)?)
     }
@@ -1052,6 +1206,9 @@ impl Evaluator<'_, '_> {
         let span = frame.location(expr.span);
         match &expr.kind {
             ExprKind::Const { value } => {
+                if matches!(value, Value::Boxed(..)) {
+                    return Err(Failure::InvalidCore("Box constants are invalid").into());
+                }
                 validate(self.program, value, value.ty(), 0)?;
                 Ok(value.clone())
             }

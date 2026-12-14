@@ -230,7 +230,9 @@ impl Observer {
             let locals = initialized
                 .iter()
                 .enumerate()
-                .filter(|(_, initialized)| **initialized)
+                .filter(|(slot, initialized)| {
+                    **initialized && !matches!(code.locals[*slot], Type::Boxed(_))
+                })
                 .map(|(slot, _)| {
                     let ty = code.locals[slot];
                     let bits = frame.locals[slot];

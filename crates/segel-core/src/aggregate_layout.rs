@@ -107,6 +107,10 @@ where
         match ty {
             Type::Struct(id) => self.structure(id, depth),
             Type::Enum(id) => self.enumeration(id, depth),
+            Type::Boxed(_) => Err(AggregateLayoutError {
+                ty,
+                reason: "Box fields and payloads require aggregate destruction",
+            }),
             _ => Ok(Shape {
                 layout: Layout::scalar(ty),
                 height: 0,

@@ -330,6 +330,12 @@ impl<'a, 'm> Lower<'a, 'm> {
     fn statements(&mut self, statements: &[Stmt]) -> bool {
         for stmt in statements {
             match &stmt.kind {
+                StmtKind::BoxScope { .. }
+                | StmtKind::OwnerScope { .. }
+                | StmtKind::OpenBox { .. }
+                | StmtKind::DropBox { .. } => {
+                    unreachable!("Box operations require shared IR");
+                }
                 StmtKind::BorrowScope { parent, view, body } => {
                     let parent = self.borrow_address(parent);
                     self.views.resize(self.views.len().max(*view + 1), None);
@@ -796,7 +802,9 @@ impl<'a, 'm> Lower<'a, 'm> {
                     Value::Unit => 0,
                     Value::Bool(x) => i64::from(*x),
                     Value::Int(_, x) => *x as i64,
-                    Value::Enum { .. } | Value::Struct { .. } => unreachable!("checked constant"),
+                    Value::Enum { .. } | Value::Struct { .. } | Value::Boxed(..) => {
+                        unreachable!("checked constant")
+                    }
                 };
                 (self.ir.ins().iconst(ir_type(value.ty()), bits), value.ty())
             }
@@ -1757,7 +1765,7 @@ pub(crate) fn ir_type(ty: Type) -> ir::Type {
     if matches!(ty, Type::Enum(_)) {
         return types::I128;
     }
-    if matches!(ty, Type::Struct(_)) {
+    if matches!(ty, Type::Struct(_) | Type::Boxed(_)) {
         return types::I64;
     }
     match ty.width().unwrap_or(8) {

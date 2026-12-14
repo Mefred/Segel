@@ -198,6 +198,11 @@ fn write_function(out: &mut String, ir: &IrModule, index: usize, function: &IrFu
                 Inst::ReadLocal { slot, .. } => writeln!(out, "read l{slot}"),
                 Inst::MoveLocal { slot, .. } => writeln!(out, "move l{slot}"),
                 Inst::WriteLocal { slot, value } => writeln!(out, "write l{slot}, %{}", value.0),
+                Inst::InitBoxSlot { slot } => writeln!(out, "init_box_slot l{slot}"),
+                Inst::DropBoxSlot { slot } => writeln!(out, "drop_box_slot l{slot}"),
+                Inst::DropBox { value } => writeln!(out, "drop_box %{}", value.0),
+                Inst::AdoptBox { allocation, .. } => writeln!(out, "adopt_box %{}", allocation.0),
+                Inst::OpenBox { owner, .. } => writeln!(out, "open_box %{}", owner.0),
                 Inst::Unary {
                     operator, input, ..
                 } => writeln!(out, "{operator:?} %{}", input.0),

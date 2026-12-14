@@ -1,5 +1,24 @@
 # Segel implementation log
 
+## Transferable typed heap ownership
+
+`Box<T>` owns one initialized integer or boolean. It can move across
+blocks and calls, return by value, replace another owner, or be destroyed
+early. Ordinary exits release unmoved owners and restore the project heap
+budget. Opening a box consumes it and transfers its storage into a
+lexical mutable slice. Workspace tests verify both optimized and
+unoptimized shared IR, independent reference execution, Cranelift, LLVM,
+and mixed calls. A native test also forces allocator failure under a
+Linux address-space limit, then verifies that allocation succeeds again
+after unwinding the live owners through ordinary returns.
+
+The [30 paired headless controls](benchmarks/application/box-headless.json)
+produced byte-identical scalar and hosted stream executables compared
+with `5a85703`. Median cold build time was 9.63 to 9.58 ms for the
+scalar and 13.40 to 13.58 ms for the stream fixture. Startup medians
+were 169 to 171 µs and 176 to 177 µs, respectively. These are controls
+for programs without boxes.
+
 ## Named lexical slice bindings
 
 `let window = &data[start..]` and `let window = &mut data[start..]` bind a

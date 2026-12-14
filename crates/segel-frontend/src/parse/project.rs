@@ -184,7 +184,9 @@ fn discover<'s>(tokens: &[Token<'s>], ids: &mut TypeIds) -> Result<Header<'s>> {
             }
             Kind::Word(word @ ("enum" | "struct")) if depth == 0 => {
                 if let Kind::Word(name) = next.kind {
-                    if matches!(name, "Option" | "Result") || header.types.contains_key(name) {
+                    if matches!(name, "Option" | "Result" | "Box")
+                        || header.types.contains_key(name)
+                    {
                         return Err(Diagnostic::new(
                             "S0101",
                             next.span,

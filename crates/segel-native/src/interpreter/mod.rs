@@ -100,7 +100,9 @@ impl RuntimeValue {
             Type::U32 => Self::U32(bits as u32),
             Type::U64 => Self::U64(bits),
             Type::Usize => Self::Usize(bits),
-            Type::Enum(_) | Type::Struct(_) => unreachable!("verified scalar type"),
+            Type::Enum(_) | Type::Struct(_) | Type::Boxed(_) => {
+                unreachable!("verified scalar type")
+            }
         }
     }
 }
@@ -928,6 +930,14 @@ impl Interpreter {
                             used -= heap.release(frame.get(owner));
                             Ok(())
                         }
+                        Instruction::DropBox { value } => {
+                            used -= heap.release(frame.get(value));
+                            Ok(())
+                        }
+                        Instruction::DropBoxSlot { slot } => {
+                            used -= heap.release(std::mem::take(&mut frame.locals[slot]));
+                            Ok(())
+                        }
                         _ => execute(
                             inst,
                             frame,
@@ -953,7 +963,8 @@ impl Interpreter {
                     if OBSERVE {
                         match *inst {
                             Instruction::WriteLocal { slot, .. } => observer.write_local(slot),
-                            Instruction::MoveLocal { slot, .. } => observer.move_local(slot),
+                            Instruction::MoveLocal { slot, .. }
+                            | Instruction::DropBoxSlot { slot } => observer.move_local(slot),
                             _ => {}
                         }
                     }
@@ -1037,6 +1048,11 @@ impl Interpreter {
                                 ),
                             };
                         }
+                        if matches!(code.result, Type::Boxed(_)) {
+                            return ExecResult::InvalidInvocation(
+                                "a Box cannot leave the invocation".into(),
+                            );
+                        }
                         return ExecResult::Return(RuntimeValue::from_bits(code.result, result));
                     }
                 }
@@ -1076,6 +1092,9 @@ fn execute(
             } else if let Some(record) = module.indirect_layout(ty(dest)) {
                 bits = frame.snapshot(layout, dest, bits as usize, record.size as usize, memory);
             }
+            if matches!(ty(dest), Type::Boxed(_)) {
+                frame.locals[slot] = 0;
+            }
             (dest, bits)
         }
         Instruction::WriteLocal { slot, value } => {
@@ -1092,6 +1111,19 @@ fn execute(
                 }
             }
             return Ok(());
+        }
+        Instruction::InitBoxSlot { slot } => {
+            frame.locals[slot] = 0;
+            return Ok(());
+        }
+        Instruction::AdoptBox { dest, allocation } => {
+            let pointer = frame.get(allocation);
+            frame.set(allocation, 0);
+            (dest, pointer)
+        }
+        Instruction::OpenBox { dest, owner } => {
+            frame.set_extra(dest, 1);
+            (dest, frame.get(owner))
         }
         Instruction::Unary {
             dest,
@@ -1539,7 +1571,9 @@ fn execute(
         | Instruction::StreamIo { .. }
         | Instruction::Application { .. }
         | Instruction::Allocate { .. }
-        | Instruction::Release { .. } => {
+        | Instruction::Release { .. }
+        | Instruction::DropBox { .. }
+        | Instruction::DropBoxSlot { .. } => {
             unreachable!("handled by the execution loop")
         }
     };

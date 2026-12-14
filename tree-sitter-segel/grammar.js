@@ -202,6 +202,8 @@ module.exports = grammar({
       $.borrow_scope,
       $.split_view_statement,
       $.allocation_scope,
+      $.box_scope,
+      $.open_box_scope,
       $.free_statement,
       $.match_statement,
       $.return_statement,
@@ -249,6 +251,20 @@ module.exports = grammar({
       '(', field('size', $.expression), optional(seq(',', field('initializer', $.expression))), ')',
       'as', field('buffer', $.identifier), field('body', $.function_block),
       optional(seq('else', field('on_failure', $.function_block))),
+    ),
+
+    box_scope: $ => seq(
+      'with', 'core', '::', 'box',
+      '<', field('element', $.type), '>',
+      '(', field('initializer', $.expression), ')',
+      'as', field('owner', $.identifier), field('body', $.function_block),
+      optional(seq('else', field('on_failure', $.function_block))),
+    ),
+
+    open_box_scope: $ => seq(
+      'with', 'core', '::', 'open_box',
+      '(', field('owner', $.expression), ')',
+      'as', field('view', $.identifier), field('body', $.function_block),
     ),
 
     free_statement: $ => seq('free', field('buffer', $.expression), ';'),

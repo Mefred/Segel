@@ -20,9 +20,11 @@ Binary operations and the caller-buffer VM cover checked dispatch and typed fail
 
 Local projects build multi-module native applications and support revision-checked source editing, persistent interpreter validation, and selective LLVM islands. The SDL3 application profile supports framebuffer presentation, input actions, timing, and PCM with deterministic simulation. The [CHIP-8 example](../examples/chip8/README.md) runs in both profiles. Hosted stdin and stdout use manifest grants, checked effects, and a scripted provider. Wide enum payloads use the verified shared IR layout and internal ABI. Nested `Result` and `Option` transfer affine payloads through matches and propagation.
 
-The next general-purpose storage gate is transferable typed ownership. It
-requires explicit move and cleanup verification for returned values, aggregate
-fields, and active variant payloads. Scoped allocation supports integers,
+Transferable typed ownership starts with `Box<T>` for one initialized
+integer or boolean. Boxes move through locals, arguments, and returns.
+The shared IR verifies transfer and destruction on normal exits.
+The next storage gate adds non-consuming loans and verified destruction
+of owners stored in aggregate fields and active variant payloads. Scoped allocation supports integers,
 booleans, copyable structs, and copyable enums with an optional failure handler.
 Projects can cap total live heap bytes across calls using `heap_budget`.
 Shared and exclusive slice views can be renewed through nested lexical

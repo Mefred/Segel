@@ -1504,6 +1504,36 @@ fn hosted_streams_check_manifest_authority_effects_and_exclusive_loans() {
 }
 
 #[test]
+fn boxes_reject_duplicate_transfers_and_unsupported_storage() {
+    for (body, code) in [
+        (
+            "with core::box<u64>(0) as item { core::drop_box(item); core::drop_box(item); }",
+            "S0115",
+        ),
+        (
+            "with core::box<u64>(0) as item { with core::open_box(item) as cell {} core::drop_box(item); }",
+            "S0115",
+        ),
+        (
+            "with core::box<u64>(0) as item { let array = [item]; }",
+            "S0115",
+        ),
+        ("with core::box<bool>(true) as item { item; }", "S0115"),
+        ("with core::box<()>(()) as item {}", "S0114"),
+    ] {
+        let source = format!("fn f() -> () {{ {body} }}");
+        let failure = check(&source).err().unwrap();
+        assert_eq!(failure.code, code, "{body}: {failure:?}");
+    }
+    for source in [
+        "struct Value { payload: Box<u64> }",
+        "enum Value { Owned(Box<u64>) }",
+    ] {
+        assert_eq!(check(source).err().unwrap().code, "S0115", "{source}");
+    }
+}
+
+#[test]
 fn typed_allocations_follow_scoped_ownership_and_require_zeroable_elements() {
     for (source, code) in [
         (

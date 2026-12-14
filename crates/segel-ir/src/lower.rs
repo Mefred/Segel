@@ -69,12 +69,18 @@ struct PendingBlock {
     terminator: Option<Term>,
 }
 
+#[derive(Clone, Copy)]
+enum Cleanup {
+    Allocation(Value),
+    Box(usize),
+}
+
 struct Lower<'a> {
     program: &'a Program,
     function: &'a Function,
     locals: Vec<Type>,
     views: Vec<Option<Value>>,
-    owners: Vec<Value>,
+    owners: Vec<Cleanup>,
     streams: [Option<Value>; 2],
     values: Vec<ValueType>,
     blocks: Vec<PendingBlock>,
@@ -126,6 +132,11 @@ impl<'a> Lower<'a> {
             return Err(lower.unsupported("unpacked aggregate arrays"));
         }
         lower.current = Some(lower.block());
+        for (slot, ty) in function.locals.iter().enumerate() {
+            if matches!(ty, Type::Boxed(_)) {
+                lower.emit(Inst::InitBoxSlot { slot });
+            }
+        }
         let mut scalar_slot = 0;
         for &parameter in &function.parameters {
             match parameter {
@@ -135,6 +146,9 @@ impl<'a> Lower<'a> {
                         slot: scalar_slot,
                         value,
                     });
+                    if matches!(ty, Type::Boxed(_)) {
+                        lower.owners.push(Cleanup::Box(scalar_slot));
+                    }
                     scalar_slot += 1;
                 }
                 Parameter::View(ty) if lower.is_element(ty.element) => {
@@ -181,6 +195,7 @@ impl<'a> Lower<'a> {
 
     fn is_register(&self, ty: Type) -> bool {
         match ty {
+            Type::Boxed(_) => true,
             Type::Enum(_) | Type::Struct(_) => true,
             _ => is_scalar(ty),
         }
@@ -205,6 +220,7 @@ impl<'a> Lower<'a> {
 
     fn is_affine(&self, ty: Type) -> bool {
         match ty {
+            Type::Boxed(_) => true,
             Type::Enum(id) => !self.program.enums[id as usize].copyable,
             Type::Struct(id) => !self.program.structs[id as usize].copyable,
             _ => false,
@@ -285,10 +301,43 @@ impl<'a> Lower<'a> {
 
     fn release_since(&mut self, depth: usize) {
         for index in (depth..self.owners.len()).rev() {
-            self.emit(Inst::Release {
-                owner: self.owners[index],
+            self.emit(match self.owners[index] {
+                Cleanup::Allocation(owner) => Inst::Release { owner },
+                Cleanup::Box(slot) => Inst::DropBoxSlot { slot },
             });
         }
+    }
+
+    fn allocation_branch(&mut self, success: Option<Value>) -> Option<(Block, Block)> {
+        success.map(|condition| {
+            let yes = self.block();
+            let no = self.block();
+            let join = self.block();
+            self.end(Term::Branch { condition, yes, no });
+            self.current = Some(yes);
+            (no, join)
+        })
+    }
+
+    fn allocation_join(
+        &mut self,
+        blocks: Option<(Block, Block)>,
+        failure_body: Option<&[Stmt]>,
+    ) -> Result<()> {
+        if let Some((failure, join)) = blocks {
+            let success_falls = self.current.is_some();
+            if success_falls {
+                self.jump(join);
+            }
+            self.current = Some(failure);
+            self.statements(failure_body.expect("recoverable allocation"))?;
+            let failure_falls = self.current.is_some();
+            if failure_falls {
+                self.jump(join);
+            }
+            self.current = (success_falls || failure_falls).then_some(join);
+        }
+        Ok(())
     }
 
     fn guard(&mut self, condition: Value, kind: Trap, span: Span) {
@@ -556,6 +605,7 @@ impl<'a> Lower<'a> {
                 CoreValue::Unit => self.constant(Type::Unit, 0),
                 CoreValue::Bool(value) => self.constant(Type::Bool, u64::from(value)),
                 CoreValue::Int(ty, bits) => self.constant(ty, bits),
+                CoreValue::Boxed(..) => return Err(self.unsupported("Box constants")),
                 _ => return Err(self.unsupported("aggregate constants")),
             },
             ExprKind::Local { slot } => self.read_local(*slot),
@@ -759,16 +809,30 @@ impl<'a> Lower<'a> {
     }
 
     fn call_arguments(&mut self, arguments: &[Argument]) -> Result<Vec<Value>> {
-        arguments
+        let mut transfers = Vec::new();
+        let mut values = arguments
             .iter()
-            .map(|argument| match argument {
-                Argument::Scalar(expr) => self.expr(expr),
-                Argument::Borrow { borrow } => self.borrow(borrow),
-                Argument::Stream { stream } => {
-                    Ok(self.streams[*stream as usize].expect("checked stream capability"))
+            .enumerate()
+            .map(|(index, argument)| match argument {
+                Argument::Scalar(Expr {
+                    kind: ExprKind::Local { slot },
+                    ..
+                }) if matches!(self.locals[*slot], Type::Boxed(_)) => {
+                    transfers.push((index, *slot));
+                    Ok(None)
                 }
+                Argument::Scalar(expr) => self.expr(expr).map(Some),
+                Argument::Borrow { borrow } => self.borrow(borrow).map(Some),
+                Argument::Stream { stream } => Ok(self.streams[*stream as usize]),
             })
-            .collect()
+            .collect::<Result<Vec<_>>>()?;
+        for (index, slot) in transfers {
+            values[index] = Some(self.read_local(slot));
+        }
+        Ok(values
+            .into_iter()
+            .map(|value| value.expect("checked argument"))
+            .collect())
     }
 
     fn pack_variant(&mut self, ty: Type, tag: u32, payload: Option<Value>) -> Value {
@@ -938,6 +1002,85 @@ impl<'a> Lower<'a> {
     fn statement(&mut self, stmt: &Stmt) -> Result<()> {
         let span = stmt.span;
         match &stmt.kind {
+            StmtKind::DropBox { value } => {
+                let value = self.expr(value)?;
+                self.emit(Inst::DropBox { value });
+            }
+            StmtKind::OwnerScope { slot, body } => {
+                self.owners.push(Cleanup::Box(*slot));
+                self.statements(body)?;
+                self.owners.pop();
+                if self.current.is_some() {
+                    self.emit(Inst::DropBoxSlot { slot: *slot });
+                }
+            }
+            StmtKind::BoxScope {
+                slot,
+                initial,
+                body,
+                on_failure,
+            } => {
+                let initial = self.expr(initial)?;
+                let size = self.constant(Type::Usize, 1);
+                let index = self.constant(Type::Usize, 0);
+                let view = self.value(ValueType::View(ViewType {
+                    element: self.ty(initial),
+                    mutable: true,
+                }));
+                let success = on_failure.as_ref().map(|_| self.scalar(Type::Bool));
+                self.emit(Inst::Allocate {
+                    dest: view,
+                    size,
+                    span,
+                    success,
+                });
+                let failure_and_join = self.allocation_branch(success);
+                let address = self.address(MemoryBase::View(view), index, self.ty(initial), span);
+                self.emit(Inst::Store {
+                    address,
+                    value: initial,
+                    order: ByteOrder::Little,
+                });
+                let owner = self.scalar(self.locals[*slot]);
+                self.emit(Inst::AdoptBox {
+                    dest: owner,
+                    allocation: view,
+                });
+                self.emit(Inst::WriteLocal {
+                    slot: *slot,
+                    value: owner,
+                });
+                self.owners.push(Cleanup::Box(*slot));
+                self.statements(body)?;
+                self.owners.pop();
+                if self.current.is_some() {
+                    self.emit(Inst::DropBoxSlot { slot: *slot });
+                }
+                self.allocation_join(failure_and_join, on_failure.as_deref())?;
+            }
+            StmtKind::OpenBox { owner, view, body } => {
+                let owner = self.expr(owner)?;
+                let Type::Boxed(element) = self.ty(owner) else {
+                    return Err(self.unsupported("open_box without a Box"));
+                };
+                let window = self.value(ValueType::View(ViewType {
+                    element: element.ty(),
+                    mutable: true,
+                }));
+                self.emit(Inst::OpenBox {
+                    dest: window,
+                    owner,
+                });
+                self.views.resize(self.views.len().max(*view + 1), None);
+                self.views[*view] = Some(window);
+                self.owners.push(Cleanup::Allocation(window));
+                self.statements(body)?;
+                self.owners.pop();
+                self.views[*view] = None;
+                if self.current.is_some() {
+                    self.emit(Inst::Release { owner: window });
+                }
+            }
             StmtKind::Return { value } => {
                 let value = self.expr(value)?;
                 self.return_value(value);
@@ -974,6 +1117,9 @@ impl<'a> Lower<'a> {
                     });
                 } else {
                     let value = self.expr(value)?;
+                    if matches!(ty, Type::Boxed(_)) {
+                        self.emit(Inst::DropBoxSlot { slot: *slot });
+                    }
                     self.emit(Inst::WriteLocal { slot: *slot, value });
                 }
             }
@@ -1149,36 +1295,17 @@ impl<'a> Lower<'a> {
                     span,
                     success,
                 });
-                let failure_and_join = success.map(|condition| {
-                    let yes = self.block();
-                    let no = self.block();
-                    let join = self.block();
-                    self.end(Term::Branch { condition, yes, no });
-                    self.current = Some(yes);
-                    (no, join)
-                });
+                let failure_and_join = self.allocation_branch(success);
                 self.views.resize(self.views.len().max(*view + 1), None);
                 self.views[*view] = Some(owner);
-                self.owners.push(owner);
+                self.owners.push(Cleanup::Allocation(owner));
                 self.statements(body)?;
                 self.owners.pop();
                 self.views[*view] = None;
                 if self.current.is_some() {
                     self.emit(Inst::Release { owner });
                 }
-                if let Some((failure, join)) = failure_and_join {
-                    let success_falls = self.current.is_some();
-                    if success_falls {
-                        self.jump(join);
-                    }
-                    self.current = Some(failure);
-                    self.statements(on_failure.as_ref().unwrap())?;
-                    let failure_falls = self.current.is_some();
-                    if failure_falls {
-                        self.jump(join);
-                    }
-                    self.current = (success_falls || failure_falls).then_some(join);
-                }
+                self.allocation_join(failure_and_join, on_failure.as_deref())?;
             }
             StmtKind::Free { view } => {
                 let owner = self.views[*view].expect("checked owner");

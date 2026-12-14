@@ -635,7 +635,7 @@ impl Emitter<'_> {
                     .iter()
                     .flat_map(|block| &block.instructions)
                 {
-                    if let Inst::Allocate { dest, .. } = instruction {
+                    if let Inst::Allocate { dest, .. } | Inst::OpenBox { dest, .. } = instruction {
                         emit!(self, "  %owner{} = alloca ptr, align 8", dest.0);
                     }
                 }
@@ -774,6 +774,18 @@ impl Emitter<'_> {
         }
     }
 
+    fn release_box(&mut self, bits: &str, element: segel_core::BoxElement) {
+        self.intrinsics
+            .insert("declare void @__segel_release(ptr, i64)".into());
+        let label = self.fresh();
+        let bytes = self.ir.storage_size(element.ty());
+        emit!(self, "  %boxptr{label} = inttoptr i64 {bits} to ptr");
+        emit!(
+            self,
+            "  call void @__segel_release(ptr %boxptr{label}, i64 {bytes})"
+        );
+    }
+
     fn instruction(&mut self, instruction: &Inst) {
         match *instruction {
             Inst::Constant {
@@ -798,6 +810,9 @@ impl Emitter<'_> {
                         "  %v{dest} = load {}, ptr %local{slot}",
                         llvm_type(ty)
                     );
+                    if matches!(ty, Type::Boxed(_)) {
+                        emit!(self, "  store i64 0, ptr %local{slot}");
+                    }
                 }
             }
             Inst::WriteLocal { slot, value } => {
@@ -811,6 +826,45 @@ impl Emitter<'_> {
                         llvm_type(ty),
                         value.0
                     );
+                }
+            }
+            Inst::InitBoxSlot { slot } => emit!(self, "  store i64 0, ptr %local{slot}"),
+            Inst::DropBoxSlot { slot } => {
+                let Type::Boxed(element) = self.function.locals[slot] else {
+                    unreachable!("verified Box slot")
+                };
+                let label = self.fresh();
+                emit!(self, "  %boxbits{label} = load i64, ptr %local{slot}");
+                self.release_box(&format!("%boxbits{label}"), element);
+                emit!(self, "  store i64 0, ptr %local{slot}");
+            }
+            Inst::DropBox { value } => {
+                let Type::Boxed(element) = self.ty(value) else {
+                    unreachable!("verified Box")
+                };
+                self.release_box(&format!("%v{}", value.0), element);
+            }
+            Inst::AdoptBox {
+                dest: Value(dest),
+                allocation: Value(allocation),
+            } => {
+                emit!(
+                    self,
+                    "  %owned{dest} = load ptr, ptr %owner{allocation}, align 8"
+                );
+                emit!(self, "  %v{dest} = ptrtoint ptr %owned{dest} to i64");
+                emit!(self, "  store ptr null, ptr %owner{allocation}, align 8");
+            }
+            Inst::OpenBox {
+                dest: Value(dest),
+                owner: Value(owner),
+            } => {
+                let bytes = self.ir.storage_size(self.ty(Value(dest)));
+                emit!(self, "  %v{dest} = inttoptr i64 %v{owner} to ptr");
+                emit!(self, "  store ptr %v{dest}, ptr %owner{dest}, align 8");
+                emit!(self, "  %l{dest} = add i64 1, 0");
+                if bytes != 1 {
+                    emit!(self, "  %bytes{dest} = add i64 {bytes}, 0");
                 }
             }
             Inst::Unary {

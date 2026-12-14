@@ -108,7 +108,7 @@ fn valid(program: &Program, value: &Value, ty: Type) -> bool {
     value.ty() == ty
         && match value {
             Value::Int(_, bits) => ty.width().is_some_and(|w| w == 64 || *bits < (1_u64 << w)),
-            Value::Enum { .. } => false,
+            Value::Enum { .. } | Value::Boxed(..) => false,
             Value::Struct { ty, fields } => {
                 program.structs.get(*ty as usize).is_some_and(|structure| {
                     structure.fields.len() == fields.len()

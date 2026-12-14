@@ -89,6 +89,29 @@ fn statement(item: &Stmt, state: State, affine: &[bool]) -> Result<Flow> {
         StmtKind::Evaluate { value } | StmtKind::FillArray { value, .. } => {
             loans.expression(value)?;
         }
+        StmtKind::DropBox { value } => loans.expression(value)?,
+        StmtKind::OwnerScope { body, .. } => return sequence(body, loans.state, affine),
+        StmtKind::BoxScope {
+            slot,
+            initial,
+            body,
+            on_failure,
+        } => {
+            loans.expression(initial)?;
+            let mut success = loans.state.clone();
+            success.moved.remove(slot);
+            let mut flow = sequence(body, success, affine)?;
+            if let Some(failure) = on_failure {
+                flow.merge(sequence(failure, loans.state, affine)?);
+            }
+            return Ok(flow);
+        }
+        StmtKind::OpenBox { owner, view, body } => {
+            loans.expression(owner)?;
+            let mut flow = sequence(body, loans.state, affine)?;
+            flow.close_scope(*view);
+            return Ok(flow);
+        }
         StmtKind::Return { value } => {
             loans.expression(value)?;
             return Ok(Flow::default());

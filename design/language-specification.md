@@ -143,6 +143,28 @@ mappings. x86-64 Linux uses anonymous mappings and releases them at scope
 exit. The reference evaluator reads the legacy unscoped `alloc` node from
 core formats 11 and 12 for fixture compatibility.
 
+Core format 22 adds `Box<T>`, an affine owner of one initialized integer or
+boolean. `box_scope` evaluates its initializer once, then acquires storage
+and binds the owner on success. Failure enters the optional failure block
+without binding an owner or charging the heap budget. With no failure block
+it traps with `IoError::Other` at the allocation site. The charge is the
+size of `T` and follows the allocation across moves and calls. A box can
+outlive its allocation scope through an ordinary whole-value transfer.
+
+Normal scope exits release still-owned boxes in reverse declaration order,
+including parameters. Whole-local replacement evaluates its right-hand side
+before destroying the old value. An owning call argument is a named local.
+Arguments are evaluated left to right and ownership is reserved at the argument
+position. Actual transfer occurs when the call begins, after all arguments
+have evaluated successfully. A propagation exit during argument evaluation
+therefore releases any still-owned arguments. `drop_box` consumes and releases
+an owner immediately. `open_box` consumes the owner and transfers its charge
+and storage to an exclusive length-one view. Its normal exit releases the
+storage under the scoped buffer rules. Box contents are initialized throughout.
+The current Box profile admits local bindings and function parameters and results.
+Stored owners in aggregates, non-consuming Box loans, and Box result
+postconditions require further checked representations.
+
 Core format 12 adds a `copyable` flag to `StructType`. A `noncopy` struct
 local is consumed when used by value. Reading a copyable field leaves the
 local available. Whole-local assignment can reinitialize a moved local.

@@ -39,6 +39,7 @@ pub(crate) fn finish_layouts(
                 "enum",
                 enums.get(id as usize).map(|ty| ty.name.as_str()),
             ),
+            Type::Boxed(_) => ("S0115", "owning value", Some("Box")),
             _ => unreachable!("layout errors refer to aggregate declarations"),
         };
         let name = name.unwrap_or("<unknown>");

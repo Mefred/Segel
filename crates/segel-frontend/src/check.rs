@@ -150,6 +150,13 @@ pub(crate) fn check(
     };
     let mut entry = None;
     for (id, function) in syntax.iter().enumerate() {
+        if matches!(function.result, Type::Boxed(_)) && function.post.is_some() {
+            return Err(error(
+                "S0109",
+                function.span,
+                "a Box result cannot have a postcondition yet",
+            ));
+        }
         let mut capabilities = Vec::new();
         for &(_, span, parameter) in &function.parameters {
             if let Parameter::Stream(stream) = parameter {
@@ -592,6 +599,7 @@ impl<'f, 's> Body<'f, 's> {
 
     fn is_affine(&self, ty: Type) -> bool {
         match ty {
+            Type::Boxed(_) => true,
             Type::Enum(id) => !self.enums[id as usize].copyable,
             Type::Struct(id) => !self.structs[id as usize].copyable,
             _ => false,
@@ -910,10 +918,14 @@ impl<'f, 's> Body<'f, 's> {
     }
 
     fn statements(&mut self, syntax: &[parse::Stmt<'s>]) -> Result<(Vec<Stmt>, bool)> {
+        enum BindingScope {
+            Slice(Box<Borrow>, usize),
+            Box(usize),
+        }
         let mut body = Vec::new();
         let mut falls_through = true;
         let loan_start = self.scope_loans.len();
-        let mut slice_bindings = Vec::new();
+        let mut bindings = Vec::new();
         for statement in syntax {
             let span = statement.span;
             use parse::StmtKind as Source;
@@ -931,7 +943,7 @@ impl<'f, 's> Body<'f, 's> {
                             "bind a slice with `let`; use `&mut` for exclusive access",
                         ));
                     }
-                    if self.scope_loans.len() >= 128 {
+                    if loan_start + bindings.len() >= 128 {
                         return Err(error(
                             "S0003",
                             span,
@@ -941,7 +953,11 @@ impl<'f, 's> Body<'f, 's> {
                     let (parent, view_type) = self.scoped_borrow(value, *ty)?;
                     let view = self.bind(name, LocalType::View(view_type), false, span)?;
                     self.scope_loans.push((parent.base, view_type.mutable));
-                    slice_bindings.push((std::mem::take(&mut body), parent, view, span));
+                    bindings.push((
+                        std::mem::take(&mut body),
+                        BindingScope::Slice(Box::new(parent), view),
+                        span,
+                    ));
                     continue;
                 }
                 Source::Let {
@@ -949,7 +965,22 @@ impl<'f, 's> Body<'f, 's> {
                     mutable,
                     ty,
                     value,
-                } => self.declaration(name, *mutable, *ty, value, span)?,
+                } => {
+                    let initializer = self.declaration(name, *mutable, *ty, value, span)?;
+                    if let StmtKind::Set { slot, .. } = initializer
+                        && matches!(self.locals[slot], Type::Boxed(_))
+                    {
+                        if bindings.len() >= 128 {
+                            return Err(error(
+                                "S0003",
+                                span,
+                                "owning binding nesting exceeds 128 levels",
+                            ));
+                        }
+                        bindings.push((std::mem::take(&mut body), BindingScope::Box(slot), span));
+                    }
+                    initializer
+                }
                 Source::Assign { place, op, value } => match &place.kind {
                     parse::ExprKind::Name(name) => {
                         let binding = self.lookup(name, place.span)?;
@@ -1021,6 +1052,14 @@ impl<'f, 's> Body<'f, 's> {
                     StmtKind::Assert { condition }
                 }
                 Source::Evaluate(expr) => {
+                    if let parse::ExprKind::Call("drop_box", true, arguments) = &expr.kind {
+                        let [value] = arguments.as_slice() else {
+                            return Err(error("S0105", expr.span, "drop_box expects one box"));
+                        };
+                        let (value, _) = self.box_value(value)?;
+                        body.push(stmt(StmtKind::DropBox { value }, span));
+                        continue;
+                    }
                     if let parse::ExprKind::WordAccess {
                         array,
                         index,
@@ -1055,9 +1094,59 @@ impl<'f, 's> Body<'f, 's> {
                         ));
                         continue;
                     }
-                    StmtKind::Evaluate {
-                        value: self.expr(expr, None)?.0,
+                    let (value, ty) = self.expr(expr, None)?;
+                    if matches!(ty, Type::Boxed(_)) {
+                        return Err(error(
+                            "S0115",
+                            span,
+                            "bind the box or release it with core::drop_box",
+                        ));
                     }
+                    StmtKind::Evaluate { value }
+                }
+                Source::BoxScope {
+                    element,
+                    initial,
+                    owner,
+                    body,
+                    on_failure,
+                } => {
+                    let (initial, _) = self.value_at_boundary(initial, Some(element.ty()))?;
+                    self.scopes.push(HashMap::new());
+                    let slot = self.bind(
+                        owner.0,
+                        LocalType::Scalar(Type::Boxed(*element)),
+                        true,
+                        owner.1,
+                    )?;
+                    let (body, falls) = self.statements(body)?;
+                    self.scopes.pop();
+                    let on_failure = on_failure
+                        .as_ref()
+                        .map(|body| self.scoped(body))
+                        .transpose()?;
+                    falls_through &= falls || on_failure.as_ref().is_some_and(|(_, falls)| *falls);
+                    StmtKind::BoxScope {
+                        slot,
+                        initial,
+                        body,
+                        on_failure: on_failure.map(|(body, _)| body),
+                    }
+                }
+                Source::OpenBox { owner, view, body } => {
+                    let (owner, element) = self.box_value(owner)?;
+                    self.scopes.push(HashMap::new());
+                    let ty = ViewType {
+                        element: element.ty(),
+                        mutable: true,
+                    };
+                    let view = self.bind(view.0, LocalType::View(ty), true, view.1)?;
+                    self.owned_views.push(view);
+                    let (body, falls) = self.statements(body)?;
+                    self.owned_views.pop();
+                    self.scopes.pop();
+                    falls_through &= falls;
+                    StmtKind::OpenBox { owner, view, body }
                 }
                 Source::Scope(inner) => {
                     let (inner, falls) = self.scoped(inner)?;
@@ -1400,15 +1489,12 @@ impl<'f, 's> Body<'f, 's> {
             body.push(stmt(kind, span));
         }
         self.scope_loans.truncate(loan_start);
-        for (mut prefix, parent, view, span) in slice_bindings.into_iter().rev() {
-            prefix.push(stmt(
-                StmtKind::BorrowScope {
-                    parent: Box::new(parent),
-                    view,
-                    body,
-                },
-                span,
-            ));
+        for (mut prefix, binding, span) in bindings.into_iter().rev() {
+            let scope = match binding {
+                BindingScope::Slice(parent, view) => StmtKind::BorrowScope { parent, view, body },
+                BindingScope::Box(slot) => StmtKind::OwnerScope { slot, body },
+            };
+            prefix.push(stmt(scope, span));
             body = prefix;
         }
         Ok((body, falls_through))
@@ -1622,6 +1708,14 @@ impl<'f, 's> Body<'f, 's> {
         self.expression(source, expected, true, false)
     }
 
+    fn box_value(&mut self, source: &parse::Expr<'s>) -> Result<(Expr, segel_core::BoxElement)> {
+        let (value, ty) = self.expr(source, None)?;
+        match ty {
+            Type::Boxed(element) => Ok((value, element)),
+            _ => Err(error("S0102", source.span, "expected a Box value")),
+        }
+    }
+
     fn expression(
         &mut self,
         source: &parse::Expr<'s>,
@@ -1741,6 +1835,13 @@ impl<'f, 's> Body<'f, 's> {
                     });
                 }
                 let result = context.expect("nonempty match");
+                if matches!(result, Type::Boxed(_)) {
+                    return Err(error(
+                        "S0115",
+                        span,
+                        "use a local assignment to join Box values",
+                    ));
+                }
                 (
                     ExprKind::Match {
                         input: Box::new(input),
@@ -2170,6 +2271,13 @@ impl<'f, 's> Body<'f, 's> {
                     .zip(&signature.parameters)
                     .map(|(arg, &ty)| match ty {
                         Parameter::Scalar(ty) => {
+                            if matches!(ty, Type::Boxed(_)) && !matches!(arg.kind, Ast::Name(_)) {
+                                return Err(error(
+                                    "S0115",
+                                    arg.span,
+                                    "bind a Box to a local before passing ownership",
+                                ));
+                            }
                             let (expr, _) = self.value_at_boundary(arg, Some(ty))?;
                             Ok(Argument::Scalar(expr))
                         }
@@ -3061,6 +3169,7 @@ fn display(ty: Type) -> &'static str {
         Type::Usize => "usize",
         Type::Enum(_) => "enum",
         Type::Struct(_) => "struct",
+        Type::Boxed(_) => "Box",
     }
 }
 fn logical(op: Binary) -> bool {
