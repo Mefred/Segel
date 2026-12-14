@@ -5,6 +5,9 @@ fn length(bytes: &[u8]) -> usize = bytes.len;
 fn main() -> i32 {
     with core::alloc(8) as bytes {
         bytes[0] = 1;
+        with &mut bytes[1..] as tail {
+            tail[0] = 2;
+        }
         assert(length(&bytes[..2]) == 2);
         assert(length(&bytes[2..]) == 6);
         assert(length(&bytes[..]) == 8);

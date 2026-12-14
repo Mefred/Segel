@@ -1101,6 +1101,13 @@ impl<'a> Lower<'a> {
                     order: *order,
                 });
             }
+            StmtKind::BorrowScope { parent, view, body } => {
+                let parent = self.borrow(parent)?;
+                self.views.resize(self.views.len().max(*view + 1), None);
+                self.views[*view] = Some(parent);
+                self.statements(body)?;
+                self.views[*view] = None;
+            }
             StmtKind::SplitView {
                 parent,
                 at,

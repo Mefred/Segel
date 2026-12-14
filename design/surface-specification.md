@@ -163,7 +163,17 @@ An omitted start means zero. An omitted end means the length of the named
 array or view. `&bytes[..end]`, `&bytes[start..]`, and `&bytes[..]` use
 the same rules and checks as the corresponding explicit bounds.
 
-The loan covers the entire source root for the ordinary direct argument extent. Two ranges of the same root may coexist when both loans are shared. Range comparisons grant no additional alias permissions, including for visibly disjoint or empty ranges. Slice locals and returned slices remain outside the implemented profile. [Bounded borrows decision](decisions/002-ownership-and-storage.md#checked-ranged-arguments).
+The loan covers the entire source root for the ordinary direct argument extent. Two ranges of the same root may coexist when both loans are shared. Range comparisons grant no additional alias permissions, including for visibly disjoint or empty ranges. [Bounded borrows decision](decisions/002-ownership-and-storage.md#checked-ranged-arguments).
+
+### Scoped slice views
+
+`with &bytes[start..end] as window { ... }` binds a shared view for the
+block. `with &mut bytes[start..end] as window { ... }` binds an exclusive
+view. The borrow checks its bounds once before entering the block. A shared
+view permits reads through the source and suspends writes. An exclusive
+view suspends direct access through the source. The original permissions
+resume on exit, including loop control and result propagation. Ordinary
+local declarations and function results cannot hold a borrowed slice.
 
 ### Scoped disjoint views
 

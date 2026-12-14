@@ -25,6 +25,8 @@ requires explicit move and cleanup verification for returned values, aggregate
 fields, and active variant payloads. Scoped allocation supports integers,
 booleans, copyable structs, and copyable enums with an optional failure handler.
 Projects can cap total live heap bytes across calls using `heap_budget`.
+Shared and exclusive slice views can be renewed through nested lexical
+scopes. The checker restores the parent loan after the scope exits.
 General generics, growable collections, owned and borrowed UTF-8 text, and
 floating point follow as independently tested slices. Returned views require
 an explicit checked lifetime relationship to their source. The graphics engine

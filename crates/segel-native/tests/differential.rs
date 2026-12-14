@@ -1220,6 +1220,91 @@ fn byte_literal_slice_arguments_supply_the_exact_bytes() {
 }
 
 #[test]
+fn scoped_views_preserve_parent_windows_across_normal_exits() {
+    let source = r#"
+        enum Fault { Stop }
+        fn stop() -> Result<(), Fault> = .Err(.Stop);
+        fn inspect(part: &[u16]) -> u16 = part[0];
+        fn propagate(storage: &mut [u16]) -> Result<(), Fault> {
+            with &mut storage[2..] as tail {
+                tail[0] = 7;
+                stop()?;
+            }
+            return .Ok(());
+        }
+        pub fn main() -> i32 {
+            with core::alloc<u16>(3, 12) as storage {
+                with &mut storage[1..] as tail {
+                    with &tail[..1] as first {
+                        assert(inspect(first) == 12 && tail[0] == 12);
+                    }
+                    tail[0] += 18;
+                    assert(tail.len == 2);
+                }
+                assert(storage[0] == 12 && storage[1] == 30);
+                for i in 0usize..2 {
+                    with &mut storage[i..] as part {
+                        if i == 0 { continue; }
+                        assert(part[0] == 30);
+                        break;
+                    }
+                }
+                assert(propagate(storage) == .Err(.Stop));
+                assert(storage[2] == 7);
+                let result = storage[0] as i32 + storage[1] as i32;
+                free(storage);
+                return result;
+            }
+        }
+    "#;
+    let checked = segel_frontend::check(source).unwrap();
+    let expected = evaluate(
+        checked.program(),
+        checked.entry().unwrap(),
+        &[],
+        Limits::default(),
+    );
+    assert_eq!(expected, Ok(Value::Int(segel_core::Type::I32, 42)));
+    let mut modes = shared_profiles();
+    modes.extend([
+        BuildOptions::new(Optimization::None),
+        BuildOptions::new(Optimization::Speed),
+    ]);
+    if cfg!(feature = "llvm") {
+        modes.push(BuildOptions {
+            function_backend: [("propagate".to_owned(), segel_native::Backend::Llvm)].into(),
+            use_ir_lowering: true,
+            ..BuildOptions::new(Optimization::Speed)
+        });
+    }
+    compare_lowered(source, &checked, expected, modes);
+    let trap = r#"
+        pub fn main() -> i32 {
+            let bytes = b"ab";
+            with &bytes[3..] as part { return 1 / 0; }
+        }
+    "#;
+    let checked = segel_frontend::check(trap).unwrap();
+    let start = trap.find('&').unwrap() as u32;
+    assert_eq!(
+        evaluate(
+            checked.program(),
+            checked.entry().unwrap(),
+            &[],
+            Limits::default()
+        ),
+        Err(Failure::Trap {
+            kind: segel_core::Trap::IndexOutOfBounds,
+            span: segel_core::Span {
+                start,
+                end: start + 1
+            }
+        }),
+    );
+    compare(trap);
+}
+
+#[test]
 fn scoped_splits_check_before_exposing_disjoint_views() {
     compare(include_str!("../../../examples/split-buffer.sg"));
     for source in [

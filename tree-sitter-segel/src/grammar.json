@@ -1011,6 +1011,10 @@
         },
         {
           "type": "SYMBOL",
+          "name": "borrow_scope"
+        },
+        {
+          "type": "SYMBOL",
           "name": "split_view_statement"
         },
         {
@@ -1207,6 +1211,43 @@
         {
           "type": "STRING",
           "value": ")"
+        }
+      ]
+    },
+    "borrow_scope": {
+      "type": "SEQ",
+      "members": [
+        {
+          "type": "STRING",
+          "value": "with"
+        },
+        {
+          "type": "FIELD",
+          "name": "parent",
+          "content": {
+            "type": "SYMBOL",
+            "name": "borrow_expression"
+          }
+        },
+        {
+          "type": "STRING",
+          "value": "as"
+        },
+        {
+          "type": "FIELD",
+          "name": "view",
+          "content": {
+            "type": "SYMBOL",
+            "name": "identifier"
+          }
+        },
+        {
+          "type": "FIELD",
+          "name": "body",
+          "content": {
+            "type": "SYMBOL",
+            "name": "block"
+          }
         }
       ]
     },

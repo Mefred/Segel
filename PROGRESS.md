@@ -1,5 +1,15 @@
 # Segel implementation log
 
+## Lexically scoped slice views
+
+`with &mut buffer[start..] as window` checks and binds a view once for
+the block. A shared borrow can use the same syntax with `&`. The checker
+enforces the parent loan, and the model releases the view on all block exits.
+Tests cover nested loans, forbidden aliasing and escape, loop exits, result
+propagation, and trap precedence on native and interpreter routes.
+The [paired headless controls](benchmarks/application/scoped-slice-headless.json)
+emitted byte-identical executables.
+
 ## Heap limits in semantic context
 
 Project discovery and focused signature queries return the configured

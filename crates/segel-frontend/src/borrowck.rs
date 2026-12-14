@@ -154,6 +154,10 @@ fn statement(item: &Stmt, state: State, affine: &[bool]) -> Result<Flow> {
             loans.expression(at)?;
             return sequence(body, loans.state, affine);
         }
+        StmtKind::BorrowScope { parent, body, .. } => {
+            loans.borrow(parent)?;
+            return sequence(body, loans.state, affine);
+        }
         StmtKind::AllocScope {
             size,
             view,

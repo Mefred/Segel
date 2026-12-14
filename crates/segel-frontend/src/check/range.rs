@@ -300,6 +300,10 @@ impl<'s> Constraints<'_, '_, 's> {
                     }
                 }
                 StmtKind::Scope(body) => self.scoped(body, None)?,
+                StmtKind::BorrowScope { parent, view, body } => {
+                    self.expression(parent, None)?;
+                    self.scoped(body, Some(view.0))?;
+                }
                 StmtKind::SplitView {
                     parent,
                     at,

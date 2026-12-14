@@ -13,7 +13,7 @@ pub use application::{
     Timing, Window, physical_key,
 };
 
-pub const FORMAT_VERSION: u32 = 20;
+pub const FORMAT_VERSION: u32 = 21;
 
 fn byte_element() -> Type {
     Type::U8
@@ -322,6 +322,11 @@ pub struct Stmt {
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(tag = "op", rename_all = "snake_case")]
 pub enum StmtKind {
+    BorrowScope {
+        parent: Box<Borrow>,
+        view: usize,
+        body: Vec<Stmt>,
+    },
     SplitView {
         parent: Box<Borrow>,
         at: Expr,

@@ -129,6 +129,11 @@ charged bytes. Zero-length allocations consume no budget. The budget
 counts logical storage bytes, including element padding. OS page rounding
 and interpreter validation ceilings are separate.
 
+Core format 21 adds `borrow_scope`. It evaluates one borrow before the
+body and binds that window as a fresh view. The loan ends on every exit
+from the block. It uses the same half-open bounds check and pointer and
+length representation as a direct ranged argument, with no buffer copy.
+
 `free(buffer)` releases the original buffer early. The checker rejects a
 release through a borrowed view and any access or release on a path where
 the buffer may already have been released. Normal completion, return,

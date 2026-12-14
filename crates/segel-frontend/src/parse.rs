@@ -169,6 +169,11 @@ pub(crate) enum StmtKind<'s> {
     },
     Match(Expr<'s>, Vec<(Pattern<'s>, Vec<Stmt<'s>>)>),
     Scope(Vec<Stmt<'s>>),
+    BorrowScope {
+        parent: Expr<'s>,
+        view: (&'s str, Span),
+        body: Vec<Stmt<'s>>,
+    },
     SplitView {
         parent: Expr<'s>,
         at: Expr<'s>,
@@ -1051,6 +1056,20 @@ impl<'s> Parser<'_, 's> {
                     Expr::new(start, ExprKind::Match(Box::new(scrutinee), arms))?,
                     return_tail,
                 )?,
+            }
+        } else if self.at("with")
+            && self
+                .tokens
+                .get(self.cursor + 1)
+                .is_some_and(|token| token.kind == Kind::Symbol("&"))
+        {
+            self.cursor += 1;
+            let parent = self.unary()?;
+            self.expect("as")?;
+            StmtKind::BorrowScope {
+                parent,
+                view: self.ident()?,
+                body: self.block()?,
             }
         } else if self.take("with") {
             self.expect("core")?;

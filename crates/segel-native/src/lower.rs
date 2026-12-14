@@ -330,6 +330,18 @@ impl<'a, 'm> Lower<'a, 'm> {
     fn statements(&mut self, statements: &[Stmt]) -> bool {
         for stmt in statements {
             match &stmt.kind {
+                StmtKind::BorrowScope { parent, view, body } => {
+                    let parent = self.borrow_address(parent);
+                    self.views.resize(self.views.len().max(*view + 1), None);
+                    self.views[*view] = Some(parent);
+                    self.index_bound = None;
+                    let falls = self.statements(body);
+                    self.views[*view] = None;
+                    self.index_bound = None;
+                    if !falls {
+                        return false;
+                    }
+                }
                 StmtKind::SplitView {
                     parent,
                     at,

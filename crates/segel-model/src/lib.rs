@@ -412,6 +412,19 @@ impl Evaluator<'_, '_> {
             self.tick()?;
             let span = frame.location(stmt.span);
             match &stmt.kind {
+                StmtKind::BorrowScope { parent, view, body } => {
+                    let window = self.borrow_argument(parent, frame)?;
+                    if frame.views.get(*view).is_some() || frame.split_views.contains_key(view) {
+                        return Err(Failure::InvalidCore("borrow reuses a live view slot").into());
+                    }
+                    frame.split_views.insert(*view, window);
+                    let flow = self.block(body, frame);
+                    frame.split_views.remove(view);
+                    match flow? {
+                        Flow::Next => {}
+                        exit => return Ok(exit),
+                    }
+                }
                 StmtKind::SplitView {
                     parent,
                     at,

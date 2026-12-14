@@ -1037,6 +1037,29 @@ impl<'f, 's> Body<'f, 's> {
                     falls_through &= falls;
                     continue;
                 }
+                Source::BorrowScope { parent, view, body } => {
+                    let parse::ExprKind::Borrow { name, mutable, .. } = parent.kind else {
+                        unreachable!("scoped borrow syntax requires a borrow");
+                    };
+                    let ty = ViewType {
+                        element: self.array(name, parent.span)?.element,
+                        mutable,
+                    };
+                    let parent = self.borrow_argument(parent, ty)?;
+                    self.scopes.push(HashMap::new());
+                    let view = self.bind(view.0, LocalType::View(ty), false, view.1)?;
+                    self.scope_loans.push((parent.base, mutable));
+                    let lowered = self.statements(body);
+                    self.scope_loans.pop();
+                    self.scopes.pop();
+                    let (body, falls) = lowered?;
+                    falls_through &= falls;
+                    StmtKind::BorrowScope {
+                        parent: Box::new(parent),
+                        view,
+                        body,
+                    }
+                }
                 Source::SplitView {
                     parent,
                     at,

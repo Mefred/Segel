@@ -1166,6 +1166,27 @@ fn ranged_borrows_check_bounds_types_permissions_and_root_loans() {
 }
 
 #[test]
+fn scoped_borrows_suspend_the_parent_and_cannot_escape() {
+    for (body, code) in [
+        ("with &mut a[..] as part { a[0] = 1; }", "S0112"),
+        ("with &a[..] as part { a[0] = 1; }", "S0104"),
+        ("with &a[..] as part {} sink(part);", "S0100"),
+        (
+            "with &a[..] as part { with &mut part[..] as nested {} }",
+            "S0111",
+        ),
+        ("with &mut a[..] as part { free(a); }", "S0112"),
+        ("with &mut a[..] as part { free(part); }", "S0114"),
+    ] {
+        let source = format!(
+            "fn sink(data: &[u8]) -> () {{}} fn check() -> () {{ with core::alloc(2) as a {{ {body} }} }}"
+        );
+        let diagnostic = segel_frontend::check(&source).err().unwrap();
+        assert_eq!(diagnostic.code, code, "{body}: {diagnostic:?}");
+    }
+}
+
+#[test]
 fn split_views_cannot_escape_or_access_the_suspended_parent() {
     for (setup, split, body, after, code) in [
         (
