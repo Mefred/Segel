@@ -41,18 +41,22 @@ REFERENCE = {
     "segel": "Convert an in-range index with y as usize. Use var for mutable bindings and let for immutable ones. "
              "Write index loops as for i in 0usize..window.len { ... }. Use semicolons after assignments and returns.",
 }
-CONTROLS = {
+MARKER = "/* IMPLEMENTATION */"
+SCAFFOLDS = {
     ("rust", "even_suffix_sum"): """fn solve(x: i32, y: i32) -> i32 {
         if y < 0 || y > 6 { return -1; }
         let data = [x, 3, 5, 7, 11, 13];
         let window = &data[y as usize..];
-        window.iter().step_by(2).sum()
+        /* IMPLEMENTATION */
     }""",
     ("rust", "cap_tail"): """fn solve(x: i32, y: i32) -> i32 {
         if y < 0 || y > 6 { return -1; }
         let mut data = [31, -4, 23, 9, 16, 0];
         let start = data.len() - y as usize;
-        for value in &mut data[start..] { *value = (*value).min(x); }
+        {
+            let window = &mut data[start..];
+            /* IMPLEMENTATION */
+        }
         data.iter().sum()
     }""",
     ("segel", "even_suffix_sum"): """fn solve(x: i32, y: i32) -> i32 {
@@ -60,9 +64,7 @@ CONTROLS = {
         let data = [x, 3, 5, 7, 11, 13];
         let start = y as usize;
         with &data[start..] as window {
-            var total = 0;
-            for i in 0usize..window.len { if i % 2 == 0 { total += window[i]; } }
-            return total;
+            /* IMPLEMENTATION */
         }
     }""",
     ("segel", "cap_tail"): """fn solve(x: i32, y: i32) -> i32 {
@@ -70,12 +72,25 @@ CONTROLS = {
         var data = [31, -4, 23, 9, 16, 0];
         let start = data.len - (y as usize);
         with &mut data[start..] as window {
-            for i in 0usize..window.len { if window[i] > x { window[i] = x; } }
+            /* IMPLEMENTATION */
         }
         var total = 0;
         for i in 0usize..data.len { total += data[i]; }
         return total;
     }""",
+}
+CONTROL_FRAGMENTS = {
+    ("rust", "even_suffix_sum"): "return window.iter().step_by(2).sum();",
+    ("rust", "cap_tail"): "for value in window { *value = (*value).min(x); }",
+    ("segel", "even_suffix_sum"): """var total = 0;
+        for i in 0usize..window.len { if i % 2 == 0 { total += window[i]; } }
+        return total;""",
+    ("segel", "cap_tail"): "for i in 0usize..window.len { if window[i] > x { window[i] = x; } }",
+}
+FRAGMENT_TASKS = {
+    "even_suffix_sum": "Return the sum of elements at even offsets in window, starting at offset zero. "
+                       "An empty window sums to zero.",
+    "cap_tail": "In window, replace every value above x with x. Let the surrounding function sum the array.",
 }
 
 
@@ -98,6 +113,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--segel", required=True, type=lambda path: Path(path).resolve(strict=True))
     parser.add_argument("--out", required=True, type=Path)
+    parser.add_argument("--scaffold", action="store_true", help="supply the guard and named view in both lanes")
     args = parser.parse_args()
     if args.out.exists():
         parser.error("choose a new output path")
@@ -111,9 +127,11 @@ def main():
         "seeds": list(SEEDS), "script_sha256": hashlib.sha256(Path(__file__).read_bytes()).hexdigest(),
         "compiler_sha256": hashlib.sha256(args.segel.read_bytes()).hexdigest(),
         "rustc": subprocess.check_output([rustc, "--version"], text=True).strip(),
+        "presentation": "scaffold" if args.scaffold else "source",
         "controls": {}, "results": [],
     }
-    for (lane, task), source in CONTROLS.items():
+    for (lane, task), scaffold in SCAFFOLDS.items():
+        source = scaffold.replace(MARKER, CONTROL_FRAGMENTS[lane, task])
         validation = pilot.build_and_test(args, lane, scalar_driver(lane, source, cases(task, SEEDS[0])))
         if not pilot.passed(validation):
             raise RuntimeError((lane, task, validation))
@@ -122,14 +140,23 @@ def main():
         for task_index, (task, specification) in enumerate(TASKS.items()):
             lanes = ("segel", "rust") if (block + task_index) % 2 else ("rust", "segel")
             for lane in lanes:
-                prompt = f"{HEADER}{DOMAIN}{specification}\n{CONTEXT[lane, task == 'cap_tail']}\n{REFERENCE[lane]}"
+                scaffold = SCAFFOLDS[lane, task]
+                if args.scaffold:
+                    prompt = ("Replace IMPLEMENTATION with statements only. Do not repeat the surrounding function.\n"
+                              f"{FRAGMENT_TASKS[task]}\n{REFERENCE[lane]}\n\n{scaffold}")
+                else:
+                    prompt = f"{HEADER}{DOMAIN}{specification}\n{CONTEXT[lane, task == 'cap_tail']}\n{REFERENCE[lane]}"
                 generated = ollama_generate(ENDPOINT, MODEL, prompt, {**OPTIONS, "seed": seed}, TIMEOUT)
                 row = {"task": task, "seed": seed, "lane": lane, "prompt": prompt, "generation": generated}
                 if generated["ok"]:
                     source = extract_code(generated["text"])
+                    if args.scaffold:
+                        row["fragment"] = source
+                        source = scaffold.replace(MARKER, source, 1)
+                    else:
+                        pattern = r"\bwith\s+&" if lane == "segel" else r"&\s*(?:mut\s+)?\w+\["
+                        row["used_scoped_slice"] = bool(re.search(pattern, source))
                     row["source"] = source
-                    pattern = r"\bwith\s+&" if lane == "segel" else r"&\s*(?:mut\s+)?\w+\["
-                    row["used_scoped_slice"] = bool(re.search(pattern, source))
                     row["native"] = pilot.build_and_test(args, lane, scalar_driver(lane, source, cases(task, seed)))
                     row["passed"] = pilot.passed(row["native"])
                 report["results"].append(row)

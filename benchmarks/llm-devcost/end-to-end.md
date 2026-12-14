@@ -347,27 +347,6 @@ from parsing to type checking. Both still use an `i32` where a slice
 operation requires `usize`. Neither produced an executable.
 [Open-ended slice replay](results/project-open-slice-replay.json)
 
-### Local scoped slice screen
-
-Qwen2.5-Coder 3B received two fixed-buffer tasks with matching Rust and
-Segel slice guidance, over two seeds and one request per trial. Both trusted
-controls passed 69 independent test cases per task. Neither language
-validated any of its four model responses. Both languages ignored the
-suggested named window in every response. All four Segel responses used
-Rust's `(0..=6).contains(&y)` guard and failed parsing. Rust compiled both
-suffix sums, but they counted parity in the original array. Its tail updates
-failed because they wrote through an immutable array binding.
-
-| Lane | Validated | Reported input tokens | Output tokens | Request elapsed |
-| --- | ---: | ---: | ---: | ---: |
-| Rust | 0/4 | 694 | 502 | 38.78 s |
-| Segel | 0/4 | 822 | 486 | 36.66 s |
-
-The first Rust request included a 3.42-second model load. These totals
-describe attempted tasks with no validated result. The screen measured
-initial adoption and did not isolate the cost of working inside a view.
-[Runner](scoped_slices.py) · [Raw results](results/qwen3b-scoped-slices-source.json)
-
 ### Hosted record-library comparison
 
 The low-effort seven-bit application offered both languages equivalent
@@ -1016,3 +995,37 @@ adding lossless comparison widening. The probe supplied the input types
 and extracted only those statements, so it establishes compatibility for
 that fragment. It leaves full-task completion and inference costs
 unmeasured. [Comparison replay](results/typed-scratch-comparison-replay.json)
+
+## Scoped slice authoring screen
+
+Qwen2.5-Coder 3B received two fixed-buffer tasks with matching Rust and
+Segel slice guidance, over two seeds and one request per trial. Both trusted
+controls passed 69 independent test cases per task. Neither language
+validated any of its four model responses. Both languages ignored the
+suggested named window in every response. All four Segel responses used
+Rust's `(0..=6).contains(&y)` guard and failed parsing. Rust compiled both
+suffix sums, but they counted parity in the original array. Its tail updates
+failed because they wrote through an immutable array binding.
+
+| Lane | Validated | Reported input tokens | Output tokens | Request elapsed |
+| --- | ---: | ---: | ---: | ---: |
+| Rust | 0/4 | 694 | 502 | 38.78 s |
+| Segel | 0/4 | 822 | 486 | 36.66 s |
+
+The first Rust request included a 3.42-second model load. These totals
+describe attempted tasks with no validated result. The screen measured
+initial adoption and did not isolate the cost of working inside a view.
+[Runner](scoped_slices.py) · [Raw results](results/qwen3b-scoped-slices-source.json)
+
+The follow-up supplied the bounds guard and scoped view to both languages.
+The model generated only the implementation at a marked insertion point.
+Rust validated one tail update. All four Segel responses repeated the full
+function, which the statements-only harness rejected. Rust also repeated
+the declaration on both suffix-sum trials.
+
+| Scaffold lane | Validated | Reported input tokens | Output tokens | Request elapsed |
+| --- | ---: | ---: | ---: | ---: |
+| Rust | 1/4 | 682 | 328 | 29.28 s |
+| Segel | 0/4 | 856 | 498 | 44.85 s |
+
+[Scaffold results](results/qwen3b-scoped-slices-scaffold.json)
