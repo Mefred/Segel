@@ -1,5 +1,14 @@
 # Segel implementation log
 
+## UTF-8 scalar encoding and backward cursors
+
+The UTF-8 module can encode a scalar into caller storage and decode the
+scalar ending at a byte offset. The cursor inspects up to four bytes,
+and a failed encoding leaves the buffer unchanged. Differential tests
+compare the emitted bytes with Rust's `char::encode_utf8`. The standalone
+stream validator emitted byte-identical executables on all four tested
+native profiles and passed its sustained and malformed-input controls.
+
 ## Byte literals as shared slice arguments
 
 A byte string can directly supply a shared `&[u8]` argument. The frontend

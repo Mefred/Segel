@@ -2694,6 +2694,81 @@ fn scoped_enum_storage_uses_the_first_variant_and_preserves_snapshots() {
 }
 
 #[test]
+fn utf8_scalar_encoding_and_backward_cursor_match_rust() {
+    let mut source = include_str!("../../../stdlib/utf8.sg").to_owned();
+    source.push_str(
+        r#"
+        fn verify(value: u32, expected: &[u8]) -> () {
+            var bytes = [b'!'; 6];
+            let end = expected.len + 1;
+            assert(encode(&mut bytes, 1, value) == .Ok(end));
+            for i in 0usize..expected.len { assert(bytes[i + 1] == expected[i]); }
+            assert(bytes[0] == b'!' && bytes[end] == b'!');
+            assert(previous(&bytes, end) == .Ok(Previous { value: value, start: 1 }));
+            assert(previous(&bytes, 1) == .Ok(Previous { value: 33, start: 0 }));
+            if expected.len > 1 { assert(previous(&bytes, end - 1) == .Err(.Incomplete)); }
+        }
+        pub fn main() -> i32 {
+        "#,
+    );
+    let boundary_cases = [
+        0, 0x7f, 0x80, 0x7ff, 0x800, 0xd7ff, 0xe000, 0xffff, 0x10000, 0x10ffff,
+    ];
+    for value in boundary_cases
+        .into_iter()
+        .chain((0..=0x10ffff).step_by(8191))
+    {
+        if let Some(scalar) = char::from_u32(value) {
+            write!(source, "verify({value}, b\"").unwrap();
+            for byte in scalar.encode_utf8(&mut [0; 4]).as_bytes() {
+                write!(source, "\\x{byte:02x}").unwrap();
+            }
+            writeln!(source, "\");").unwrap();
+        }
+    }
+    source.push_str(
+        r#"
+        var bytes = [b'!'; 4];
+        assert(encode(&mut bytes, 1, 0x1f514) == .Err(.Capacity));
+        assert(encode(&mut bytes, 0, 0xd800) == .Err(.InvalidScalar));
+        assert(encode(&mut bytes, 0, 0xdfff) == .Err(.InvalidScalar));
+        assert(encode(&mut bytes, 0, 0x110000) == .Err(.InvalidScalar));
+        assert(encode(&mut bytes, 5, 0) == .Err(.OffsetOutOfRange));
+        let unchanged = [b'!'; 4];
+        assert(bytes == unchanged);
+        assert(previous(b"", 0) == .Err(.End));
+        assert(previous(b"A", 2) == .Err(.OffsetOutOfRange));
+        assert(previous(b"\x80", 1) == .Err(.Invalid));
+        assert(previous(b"A\x80", 2) == .Err(.Invalid));
+        assert(previous(b"\xf0\x80\x80\x80\x80", 5) == .Err(.Invalid));
+        assert(previous(b"\xe2\x82", 2) == .Err(.Incomplete));
+        return 42;
+        }
+        "#,
+    );
+    let module = segel_frontend::check(&source).unwrap();
+    let expected = evaluate(
+        module.program(),
+        module.entry().unwrap(),
+        &[],
+        Limits {
+            fuel: 2_000_000,
+            ..Limits::default()
+        },
+    );
+    assert_eq!(expected, Ok(Value::Int(segel_core::Type::I32, 42)));
+    let mut modes = shared_profiles();
+    if cfg!(feature = "llvm") {
+        modes.push(BuildOptions {
+            function_backend: [("encode".to_owned(), segel_native::Backend::Llvm)].into(),
+            use_ir_lowering: true,
+            ..BuildOptions::new(Optimization::Speed)
+        });
+    }
+    compare_lowered(&source, &module, expected, modes);
+}
+
+#[test]
 fn utf8_buffer_edits_match_rust_and_reject_invalid_edits_without_writing() {
     use segel_frontend::{ProjectSource, check_project};
 

@@ -262,6 +262,12 @@ the input and use fixed-size local storage. Their error variants distinguish an 
 an out-of-range offset, invalid UTF-8, and an incomplete final sequence.
 [UTF-8 module](../stdlib/utf8.sg) · [RFC 3629 byte grammar](https://www.rfc-editor.org/rfc/rfc3629.html#section-4)
 
+`previous(bytes, end)` decodes the scalar ending at byte offset `end`
+and returns its numeric value and start offset. It inspects up to four
+bytes before `end`. `encode(buffer, offset, value)` writes one Unicode
+scalar into a caller buffer and returns the next byte offset. It checks
+the offset, scalar value, and capacity before writing.
+
 `complete_prefix(bytes)` returns `byte_len` and `scalars` for the
 validated prefix. An incomplete final scalar remains in the unconsumed
 suffix. Malformed sequences return `.Err(.Invalid)`.
