@@ -403,6 +403,25 @@ enum Loop {
     For { slot: usize, ty: Type, span: Span },
 }
 
+enum ScopedBorrow {
+    Slice(Box<Borrow>),
+    Owned { slot: usize, mutable: bool },
+}
+
+impl ScopedBorrow {
+    fn scope(self, view: usize, body: Vec<Stmt>) -> StmtKind {
+        match self {
+            Self::Slice(parent) => StmtKind::BorrowScope { parent, view, body },
+            Self::Owned { slot, mutable } => StmtKind::BorrowBox {
+                slot,
+                view,
+                mutable,
+                body,
+            },
+        }
+    }
+}
+
 struct Body<'f, 's> {
     signature: &'f SignatureLookup<'f>,
     enums: &'f [EnumType],
@@ -417,6 +436,7 @@ struct Body<'f, 's> {
     literal_initializers: Vec<Stmt>,
     view_count: usize,
     scope_loans: Vec<(ArrayBase, bool)>,
+    box_loans: Vec<(usize, bool)>,
     owned_views: Vec<usize>,
     array_bytes: u32,
     loop_kind: Option<Loop>,
@@ -450,6 +470,7 @@ impl<'f, 's> Body<'f, 's> {
             literal_initializers: Vec::new(),
             view_count: 0,
             scope_loans: Vec::new(),
+            box_loans: Vec::new(),
             owned_views: Vec::new(),
             array_bytes: 0,
             loop_kind: None,
@@ -919,12 +940,13 @@ impl<'f, 's> Body<'f, 's> {
 
     fn statements(&mut self, syntax: &[parse::Stmt<'s>]) -> Result<(Vec<Stmt>, bool)> {
         enum BindingScope {
-            Slice(Box<Borrow>, usize),
+            View(ScopedBorrow, usize),
             Box(usize),
         }
         let mut body = Vec::new();
         let mut falls_through = true;
         let loan_start = self.scope_loans.len();
+        let box_loan_start = self.box_loans.len();
         let mut bindings = Vec::new();
         for statement in syntax {
             let span = statement.span;
@@ -952,10 +974,10 @@ impl<'f, 's> Body<'f, 's> {
                     }
                     let (parent, view_type) = self.scoped_borrow(value, *ty)?;
                     let view = self.bind(name, LocalType::View(view_type), false, span)?;
-                    self.scope_loans.push((parent.base, view_type.mutable));
+                    self.start_scoped_loan(&parent, view_type);
                     bindings.push((
                         std::mem::take(&mut body),
-                        BindingScope::Slice(Box::new(parent), view),
+                        BindingScope::View(parent, view),
                         span,
                     ));
                     continue;
@@ -984,6 +1006,7 @@ impl<'f, 's> Body<'f, 's> {
                 Source::Assign { place, op, value } => match &place.kind {
                     parse::ExprKind::Name(name) => {
                         let binding = self.lookup(name, place.span)?;
+                        self.check_box_access(binding, true, place.span)?;
                         writable(binding, name, place.span)?;
                         let LocalType::Scalar(ty) = binding.ty else {
                             return Err(error(
@@ -1158,17 +1181,20 @@ impl<'f, 's> Body<'f, 's> {
                     let (parent, ty) = self.scoped_borrow(parent, None)?;
                     self.scopes.push(HashMap::new());
                     let view = self.bind(view.0, LocalType::View(ty), false, view.1)?;
-                    self.scope_loans.push((parent.base, ty.mutable));
+                    self.start_scoped_loan(&parent, ty);
                     let lowered = self.statements(body);
-                    self.scope_loans.pop();
+                    match parent {
+                        ScopedBorrow::Slice(_) => {
+                            self.scope_loans.pop();
+                        }
+                        ScopedBorrow::Owned { .. } => {
+                            self.box_loans.pop();
+                        }
+                    }
                     self.scopes.pop();
                     let (body, falls) = lowered?;
                     falls_through &= falls;
-                    StmtKind::BorrowScope {
-                        parent: Box::new(parent),
-                        view,
-                        body,
-                    }
+                    parent.scope(view, body)
                 }
                 Source::SplitView {
                     parent,
@@ -1489,9 +1515,10 @@ impl<'f, 's> Body<'f, 's> {
             body.push(stmt(kind, span));
         }
         self.scope_loans.truncate(loan_start);
+        self.box_loans.truncate(box_loan_start);
         for (mut prefix, binding, span) in bindings.into_iter().rev() {
             let scope = match binding {
-                BindingScope::Slice(parent, view) => StmtKind::BorrowScope { parent, view, body },
+                BindingScope::View(parent, view) => parent.scope(view, body),
                 BindingScope::Box(slot) => StmtKind::OwnerScope { slot, body },
             };
             prefix.push(stmt(scope, span));
@@ -1778,6 +1805,7 @@ impl<'f, 's> Body<'f, 's> {
             }
             Ast::Name(name) => {
                 if let Some(binding) = self.local_binding(name) {
+                    self.check_box_access(binding, true, span)?;
                     let LocalType::Scalar(ty) = binding.ty else {
                         return Err(error(
                             "S0004",
@@ -2624,10 +2652,45 @@ impl<'f, 's> Body<'f, 's> {
         &mut self,
         parent: &parse::Expr<'s>,
         annotation: Option<LocalType>,
-    ) -> Result<(Borrow, ViewType)> {
-        let parse::ExprKind::Borrow { name, mutable, .. } = parent.kind else {
+    ) -> Result<(ScopedBorrow, ViewType)> {
+        let parse::ExprKind::Borrow {
+            name,
+            mutable,
+            ref range,
+            reborrow,
+        } = parent.kind
+        else {
             unreachable!("scoped borrow syntax requires a borrow");
         };
+        if let Some(binding) = self.local_binding(name)
+            && let LocalType::Scalar(Type::Boxed(element)) = binding.ty
+        {
+            self.check_box_access(binding, mutable, parent.span)?;
+            let view = ViewType {
+                element: element.ty(),
+                mutable,
+            };
+            if reborrow
+                || range.is_some()
+                || annotation.is_some_and(|ty| !matches!(ty, LocalType::View(ty) if ty == view))
+            {
+                return Err(error(
+                    "S0111",
+                    parent.span,
+                    "borrow the whole Box as a matching slice",
+                ));
+            }
+            if mutable {
+                writable(binding, name, parent.span)?;
+            }
+            return Ok((
+                ScopedBorrow::Owned {
+                    slot: binding.slot,
+                    mutable,
+                },
+                view,
+            ));
+        }
         let view = match annotation {
             Some(LocalType::View(view)) => view,
             Some(_) => {
@@ -2642,7 +2705,33 @@ impl<'f, 's> Body<'f, 's> {
                 mutable,
             },
         };
-        Ok((self.borrow_argument(parent, view)?, view))
+        Ok((
+            ScopedBorrow::Slice(Box::new(self.borrow_argument(parent, view)?)),
+            view,
+        ))
+    }
+
+    fn start_scoped_loan(&mut self, parent: &ScopedBorrow, view: ViewType) {
+        match parent {
+            ScopedBorrow::Slice(parent) => self.scope_loans.push((parent.base, view.mutable)),
+            ScopedBorrow::Owned { slot, mutable } => self.box_loans.push((*slot, *mutable)),
+        }
+    }
+
+    fn check_box_access(&self, binding: Binding, exclusive: bool, span: Span) -> Result<()> {
+        if matches!(binding.ty, LocalType::Scalar(Type::Boxed(_)))
+            && self
+                .box_loans
+                .iter()
+                .any(|&(slot, mutable)| slot == binding.slot && (exclusive || mutable))
+        {
+            return Err(error(
+                "S0112",
+                span,
+                "access conflicts with an active Box loan",
+            ));
+        }
+        Ok(())
     }
 
     fn split_parent(&mut self, parent: &parse::Expr<'s>) -> Result<(Borrow, ViewType)> {

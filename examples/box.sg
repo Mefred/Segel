@@ -5,10 +5,11 @@ fn counter(initial: u64) -> Box<u64> {
 }
 
 pub fn main() -> i32 {
-    let owner = counter(41);
-    with core::open_box(owner) as cell {
+    var owner = counter(41);
+    with &mut owner as cell {
         cell[0] += 1;
-        assert(cell[0] == 42);
     }
+    with &owner as cell { assert(cell[0] == 42); }
+    core::drop_box(owner);
     return 0;
 }

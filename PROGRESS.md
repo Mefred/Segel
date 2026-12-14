@@ -1,5 +1,19 @@
 # Segel implementation log
 
+## Lexical loans from boxes
+
+Shared and exclusive lexical loans expose a live box as a length-one
+slice. Owners can move again when the loan ends. The shared verifier
+tracks derived addresses and rejects stale access, conflicting loans,
+and destruction while a loan is live. The project session test verifies
+rollback of a conflicting edit, refresh of a valid body, and a native
+build from the accepted revision.
+
+The [30 paired headless controls](benchmarks/application/box-loans-headless.json)
+produced byte-identical executables. Median cold builds were 8.81 ms
+for both scalar lanes and 13.00 to 12.91 ms for hosted streams. CHIP-8
+and UTF-8 passed their reference, interpreter and native controls.
+
 ## Transferable typed heap ownership
 
 `Box<T>` owns one initialized integer or boolean. It can move across

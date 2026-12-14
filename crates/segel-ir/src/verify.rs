@@ -290,7 +290,10 @@ impl<'a> Verifier<'a> {
                         "recoverable allocation must branch immediately on success",
                     )?;
                 }
-                allocates |= matches!(instruction, Inst::Allocate { .. } | Inst::OpenBox { .. });
+                allocates |= matches!(
+                    instruction,
+                    Inst::Allocate { .. } | Inst::OpenBox { .. } | Inst::BorrowBox { .. }
+                );
             }
         }
         self.block = None;
@@ -328,6 +331,10 @@ impl<'a> Verifier<'a> {
             .values
             .iter()
             .any(|value| matches!(value, ValueType::Scalar(Type::Boxed(_))))
+            || function
+                .locals
+                .iter()
+                .any(|ty| matches!(ty, Type::Boxed(_)))
         {
             crate::ownership::verify_boxes(function)?;
         }
@@ -605,6 +612,33 @@ impl<'a> Verifier<'a> {
                         element: element.ty(),
                         mutable: true,
                     }),
+                )
+            }
+            Inst::BorrowBox {
+                dest,
+                slot,
+                mutable,
+            } => {
+                let Some(Type::Boxed(element)) = self.function.locals.get(slot) else {
+                    return Err(self.error("loan requires a Box local"));
+                };
+                self.expect_type(
+                    dest,
+                    ValueType::View(ViewType {
+                        element: element.ty(),
+                        mutable,
+                    }),
+                )
+            }
+            Inst::EndBoxBorrow { view } => {
+                self.operand(view)?;
+                self.require(
+                    matches!(
+                        self.definitions[view.0 as usize],
+                        Some(Definition::Instruction { block, index })
+                            if matches!(self.function.blocks[block].instructions[index], Inst::BorrowBox { .. })
+                    ),
+                    "end of Box loan requires its original view",
                 )
             }
             Inst::Unary {
@@ -1832,6 +1866,88 @@ mod tests {
         assert_eq!(
             module.verify().unwrap_err().message,
             "Box allocation must have one element"
+        );
+    }
+
+    #[test]
+    fn rejects_stale_box_views_and_ending_owner_before_the_loan() {
+        let mut module = lowered(
+            "pub fn main() -> i32 {
+                with core::box<i32>(42) as item {
+                    with &item as cell { return cell[0]; }
+                }
+            }",
+        );
+        module.verify().unwrap();
+        let cleanup_block = module.functions[0]
+            .blocks
+            .iter()
+            .position(|block| {
+                block
+                    .instructions
+                    .iter()
+                    .any(|i| matches!(i, Instruction::EndBoxBorrow { .. }))
+            })
+            .unwrap();
+        let mut early_drop = module.clone();
+        let instructions = &mut early_drop.functions[0].blocks[cleanup_block].instructions;
+        let end = instructions
+            .iter()
+            .position(|i| matches!(i, Instruction::EndBoxBorrow { .. }))
+            .unwrap();
+        let drop = instructions
+            .iter()
+            .position(|i| matches!(i, Instruction::DropBoxSlot { .. }))
+            .unwrap();
+        instructions.swap(end, drop);
+        assert_eq!(
+            early_drop.verify().unwrap_err().message,
+            "cannot drop a Box with a live loan"
+        );
+
+        let body = &mut module.functions[0].blocks[cleanup_block];
+        let load = body
+            .instructions
+            .iter()
+            .position(|instruction| matches!(instruction, Instruction::Load { .. }))
+            .unwrap();
+        let end = body
+            .instructions
+            .iter()
+            .position(|instruction| matches!(instruction, Instruction::EndBoxBorrow { .. }))
+            .unwrap();
+        let end = body.instructions.remove(end);
+        body.instructions.insert(load, end);
+        assert_eq!(
+            module.verify().unwrap_err().message,
+            "allocation is not live on every incoming path"
+        );
+    }
+
+    #[test]
+    fn rejects_a_loan_from_a_box_slot_that_never_held_an_owner() {
+        let mut module = lowered("pub fn main() -> i32 = 0;");
+        let f = &mut module.functions[0];
+        f.locals.push(Type::Boxed(segel_core::BoxElement::U64));
+        f.values.push(ValueType::View(ViewType {
+            element: Type::U64,
+            mutable: false,
+        }));
+        f.blocks[0].instructions.splice(
+            ..0,
+            [
+                Instruction::InitBoxSlot { slot: 0 },
+                Instruction::BorrowBox {
+                    dest: Value(1),
+                    slot: 0,
+                    mutable: false,
+                },
+                Instruction::EndBoxBorrow { view: Value(1) },
+            ],
+        );
+        assert_eq!(
+            module.verify().unwrap_err().message,
+            "Box loan requires an initialized owner"
         );
     }
 }

@@ -867,6 +867,16 @@ impl Emitter<'_> {
                     emit!(self, "  %bytes{dest} = add i64 {bytes}, 0");
                 }
             }
+            Inst::BorrowBox {
+                dest: Value(dest),
+                slot,
+                ..
+            } => {
+                emit!(self, "  %loan{dest} = load i64, ptr %local{slot}, align 8");
+                emit!(self, "  %v{dest} = inttoptr i64 %loan{dest} to ptr");
+                emit!(self, "  %l{dest} = add i64 1, 0");
+            }
+            Inst::EndBoxBorrow { .. } => {}
             Inst::Unary {
                 dest: Value(dest),
                 operator,

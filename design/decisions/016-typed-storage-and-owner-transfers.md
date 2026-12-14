@@ -31,6 +31,12 @@ The initializer runs before allocation, which avoids exposing a partly
 initialized owner upon early exit. Existing allocator entry points also
 handle boxes. The native adapter adds no separate allocation service.
 
+A lexical box loan projects the same pointer and length-one slice
+representation already used by slice parameters. Its lifetime marker is
+checked by the verifier and emits no native release. Each derived view
+or address retains its checked origin. Ownership changes require the
+absence of any live loan at the operation, including at branch merges.
+
 Segel uses the familiar single-value box and reverse lexical cleanup
 conventions. It starts with scalar contents to keep destruction and the
 one-word ABI verifiable. [Rust Box](https://doc.rust-lang.org/std/boxed/struct.Box.html)

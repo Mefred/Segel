@@ -174,6 +174,7 @@ struct Frame<'p> {
     arrays: Vec<Option<Memory>>,
     views: Vec<View>,
     split_views: HashMap<usize, View>,
+    box_loans: Vec<(usize, bool)>,
     allocated: HashMap<usize, u64>,
     array_types: &'p [ArrayType],
     streams: [bool; 2],
@@ -182,6 +183,17 @@ struct Frame<'p> {
 }
 
 impl Frame<'_> {
+    fn check_box_loan(&self, slot: usize, exclusive: bool) -> Result<(), Failure> {
+        if self
+            .box_loans
+            .iter()
+            .any(|&(owner, mutable)| owner == slot && (exclusive || mutable))
+        {
+            return Err(Failure::InvalidCore("conflicting Box access"));
+        }
+        Ok(())
+    }
+
     fn location(&self, span: Span) -> Span {
         span.shifted(self.span_offset)
     }
@@ -263,6 +275,7 @@ impl Evaluator<'_, '_> {
     }
 
     fn drop_box_slot(&mut self, frame: &mut Frame<'_>, slot: usize) -> Result<(), Failure> {
+        frame.check_box_loan(slot, true)?;
         if matches!(frame.types.get(slot), Some(Type::Boxed(_)))
             && let Some(value) = frame.locals[slot].take()
         {
@@ -352,6 +365,7 @@ impl Evaluator<'_, '_> {
             array_types: &fun.arrays,
             views: Vec::new(),
             split_views: HashMap::new(),
+            box_loans: Vec::new(),
             allocated: HashMap::new(),
             streams: [false; 2],
             io: fun.io,
@@ -477,6 +491,116 @@ impl Evaluator<'_, '_> {
         self.nested(|this| this.block_inner(block, frame))
     }
 
+    fn box_scope(
+        &mut self,
+        frame: &mut Frame<'_>,
+        slot: usize,
+        initial: &Expr,
+        body: &[Stmt],
+        on_failure: Option<&[Stmt]>,
+        span: Span,
+    ) -> Evaluation<Flow> {
+        let Some(Type::Boxed(element)) = frame.types.get(slot).copied() else {
+            return Err(Failure::InvalidCore("Box declaration requires an owning slot").into());
+        };
+        let initial = self.expr(initial, frame)?;
+        validate(self.program, &initial, element.ty(), 0)?;
+        let bytes = self.program.layout(element.ty()).size as usize;
+        let mut storage = Vec::new();
+        if bytes <= self.program.heap_limit()
+            && bytes as u64 <= self.program.heap_budget.unwrap_or(u64::MAX) - self.heap_used
+            && storage.try_reserve_exact(1).is_ok()
+        {
+            let id = self.next_box;
+            self.next_box = id
+                .checked_add(1)
+                .ok_or(Failure::InvalidCore("Box identity exhausted"))?;
+            storage.push(initial);
+            self.heap_used += bytes as u64;
+            self.boxes
+                .insert(id, (element, Rc::new(RefCell::new(storage))));
+            self.drop_box_slot(frame, slot)?;
+            frame.locals[slot] = Some(Value::Boxed(element, id));
+            let flow = self.block(body, frame);
+            self.drop_box_slot(frame, slot)?;
+            flow
+        } else if let Some(body) = on_failure {
+            self.block(body, frame)
+        } else {
+            Err(alloc_failed(span).into())
+        }
+    }
+
+    fn open_box(
+        &mut self,
+        frame: &mut Frame<'_>,
+        owner: &Expr,
+        view: usize,
+        body: &[Stmt],
+    ) -> Evaluation<Flow> {
+        if frame.views.get(view).is_some() || frame.split_views.contains_key(&view) {
+            return Err(Failure::InvalidCore("opened Box reuses a live view slot").into());
+        }
+        let value = self.expr(owner, frame)?;
+        let (element, memory) = self.detach_box(value)?;
+        frame
+            .allocated
+            .insert(view, u64::from(self.program.layout(element.ty()).size));
+        frame.split_views.insert(
+            view,
+            View {
+                memory,
+                range: 0..1,
+                ty: ViewType {
+                    element: element.ty(),
+                    mutable: true,
+                },
+            },
+        );
+        let flow = self.block(body, frame);
+        self.release_allocation(frame, view);
+        flow
+    }
+
+    fn borrow_box(
+        &mut self,
+        frame: &mut Frame<'_>,
+        slot: usize,
+        view: usize,
+        mutable: bool,
+        body: &[Stmt],
+    ) -> Evaluation<Flow> {
+        frame.check_box_loan(slot, mutable)?;
+        if frame.views.get(view).is_some() || frame.split_views.contains_key(&view) {
+            return Err(Failure::InvalidCore("Box loan reuses a live view slot").into());
+        }
+        let Some(Some(Value::Boxed(element, id))) = frame.locals.get(slot) else {
+            return Err(Failure::InvalidCore("Box loan needs an initialized owner").into());
+        };
+        let Some((actual, memory)) = self.boxes.get(id) else {
+            return Err(Failure::InvalidCore("Box has no live allocation").into());
+        };
+        if element != actual {
+            return Err(Failure::InvalidCore("Box allocation has the wrong type").into());
+        }
+        frame.split_views.insert(
+            view,
+            View {
+                memory: Rc::clone(memory),
+                range: 0..1,
+                ty: ViewType {
+                    element: element.ty(),
+                    mutable,
+                },
+            },
+        );
+        frame.box_loans.push((slot, mutable));
+        let flow = self.block(body, frame);
+        frame.box_loans.pop();
+        frame.split_views.remove(&view);
+        flow
+    }
+
     fn block_inner(&mut self, block: &[Stmt], frame: &mut Frame<'_>) -> Evaluation<Flow> {
         for stmt in block {
             self.tick()?;
@@ -488,39 +612,8 @@ impl Evaluator<'_, '_> {
                     body,
                     on_failure,
                 } => {
-                    let Some(Type::Boxed(element)) = frame.types.get(*slot).copied() else {
-                        return Err(Failure::InvalidCore(
-                            "Box declaration requires an owning slot",
-                        )
-                        .into());
-                    };
-                    let initial = self.expr(initial, frame)?;
-                    validate(self.program, &initial, element.ty(), 0)?;
-                    let bytes = self.program.layout(element.ty()).size as usize;
-                    let mut storage = Vec::new();
-                    let flow = if bytes <= self.program.heap_limit()
-                        && bytes as u64
-                            <= self.program.heap_budget.unwrap_or(u64::MAX) - self.heap_used
-                        && storage.try_reserve_exact(1).is_ok()
-                    {
-                        let id = self.next_box;
-                        self.next_box = id
-                            .checked_add(1)
-                            .ok_or(Failure::InvalidCore("Box identity exhausted"))?;
-                        storage.push(initial);
-                        self.heap_used += bytes as u64;
-                        self.boxes
-                            .insert(id, (element, Rc::new(RefCell::new(storage))));
-                        self.drop_box_slot(frame, *slot)?;
-                        frame.locals[*slot] = Some(Value::Boxed(element, id));
-                        let flow = self.block(body, frame);
-                        self.drop_box_slot(frame, *slot)?;
-                        flow
-                    } else if let Some(body) = on_failure {
-                        self.block(body, frame)
-                    } else {
-                        Err(alloc_failed(span).into())
-                    };
+                    let flow =
+                        self.box_scope(frame, *slot, initial, body, on_failure.as_deref(), span);
                     match flow? {
                         Flow::Next => {}
                         exit => return Ok(exit),
@@ -535,29 +628,19 @@ impl Evaluator<'_, '_> {
                     }
                 }
                 StmtKind::OpenBox { owner, view, body } => {
-                    if frame.views.get(*view).is_some() || frame.split_views.contains_key(view) {
-                        return Err(
-                            Failure::InvalidCore("opened Box reuses a live view slot").into()
-                        );
+                    let flow = self.open_box(frame, owner, *view, body);
+                    match flow? {
+                        Flow::Next => {}
+                        exit => return Ok(exit),
                     }
-                    let value = self.expr(owner, frame)?;
-                    let (element, memory) = self.detach_box(value)?;
-                    frame
-                        .allocated
-                        .insert(*view, u64::from(self.program.layout(element.ty()).size));
-                    frame.split_views.insert(
-                        *view,
-                        View {
-                            memory,
-                            range: 0..1,
-                            ty: ViewType {
-                                element: element.ty(),
-                                mutable: true,
-                            },
-                        },
-                    );
-                    let flow = self.block(body, frame);
-                    self.release_allocation(frame, *view);
+                }
+                StmtKind::BorrowBox {
+                    slot,
+                    view,
+                    mutable,
+                    body,
+                } => {
+                    let flow = self.borrow_box(frame, *slot, *view, *mutable, body);
                     match flow? {
                         Flow::Next => {}
                         exit => return Ok(exit),
@@ -1196,6 +1279,80 @@ impl Evaluator<'_, '_> {
         self.nested(|this| this.expr_inner(expr, frame, projecting))
     }
 
+    fn local_value(
+        &self,
+        frame: &mut Frame<'_>,
+        slot: usize,
+        projecting: bool,
+    ) -> Evaluation<Value> {
+        frame.check_box_loan(slot, true)?;
+        let local = frame
+            .locals
+            .get_mut(slot)
+            .ok_or(Failure::InvalidCore("read of an unknown local"))?;
+        let value = if !projecting && self.is_affine(frame.types[slot]) {
+            local.take()
+        } else {
+            local.clone()
+        };
+        Ok(value.ok_or(Failure::InvalidCore(
+            "read of an uninitialized or moved local",
+        ))?)
+    }
+
+    fn variant_value(
+        &mut self,
+        frame: &mut Frame<'_>,
+        ty: u32,
+        tag: u32,
+        payload: Option<&Expr>,
+    ) -> Evaluation<Value> {
+        let variant = self
+            .program
+            .enums
+            .get(ty as usize)
+            .and_then(|definition| definition.variants.get(tag as usize))
+            .ok_or(Failure::InvalidCore("unknown enum variant"))?;
+        let payload_value = match (variant.payload, payload) {
+            (Some(expected), Some(input)) => {
+                let value = self.expr(input, frame)?;
+                validate(self.program, &value, expected, 0)?;
+                Some(Box::new(value))
+            }
+            (None, None) => None,
+            _ => {
+                return Err(
+                    Failure::InvalidCore("enum payload does not match its definition").into(),
+                );
+            }
+        };
+        Ok(Value::Enum {
+            ty,
+            tag,
+            payload: payload_value,
+        })
+    }
+
+    fn field_value(
+        &mut self,
+        frame: &mut Frame<'_>,
+        base: &Expr,
+        field: usize,
+        projecting: bool,
+    ) -> Evaluation<Value> {
+        let Value::Struct { mut fields, .. } = self.expr_with_projection(base, frame, true)? else {
+            return Err(Failure::InvalidCore("field base is not a struct").into());
+        };
+        if field >= fields.len() {
+            return Err(Failure::InvalidCore("unknown struct field").into());
+        }
+        let field = fields.swap_remove(field);
+        if !projecting && self.is_affine(field.ty()) {
+            return Err(Failure::InvalidCore("partial move of an affine field").into());
+        }
+        Ok(field)
+    }
+
     fn expr_inner(
         &mut self,
         expr: &Expr,
@@ -1212,20 +1369,7 @@ impl Evaluator<'_, '_> {
                 validate(self.program, value, value.ty(), 0)?;
                 Ok(value.clone())
             }
-            ExprKind::Local { slot } => {
-                let local = frame
-                    .locals
-                    .get_mut(*slot)
-                    .ok_or(Failure::InvalidCore("read of an unknown local"))?;
-                let value = if !projecting && self.is_affine(frame.types[*slot]) {
-                    local.take()
-                } else {
-                    local.clone()
-                };
-                Ok(value.ok_or(Failure::InvalidCore(
-                    "read of an uninitialized or moved local",
-                ))?)
-            }
+            ExprKind::Local { slot } => self.local_value(frame, *slot, projecting),
             ExprKind::Element { array, index } => {
                 let index = index_value(self.expr(index, frame)?)?;
                 Ok(get_element(frame, *array, index, span)?)
@@ -1246,21 +1390,7 @@ impl Evaluator<'_, '_> {
             )
             .into()),
             ExprKind::Struct { ty, fields } => self.make_struct(*ty, fields, frame),
-            ExprKind::Field { base, field } => {
-                let Value::Struct { mut fields, .. } =
-                    self.expr_with_projection(base, frame, true)?
-                else {
-                    return Err(Failure::InvalidCore("field base is not a struct").into());
-                };
-                if *field >= fields.len() {
-                    return Err(Failure::InvalidCore("unknown struct field").into());
-                }
-                let field = fields.swap_remove(*field);
-                if !projecting && self.is_affine(field.ty()) {
-                    return Err(Failure::InvalidCore("partial move of an affine field").into());
-                }
-                Ok(field)
-            }
+            ExprKind::Field { base, field } => self.field_value(frame, base, *field, projecting),
             ExprKind::Match {
                 input,
                 arms,
@@ -1308,31 +1438,7 @@ impl Evaluator<'_, '_> {
                 _ => Err(Failure::InvalidCore("propagation expects a Result value").into()),
             },
             ExprKind::Variant { ty, tag, payload } => {
-                let variant = self
-                    .program
-                    .enums
-                    .get(*ty as usize)
-                    .and_then(|definition| definition.variants.get(*tag as usize))
-                    .ok_or(Failure::InvalidCore("unknown enum variant"))?;
-                let payload_value = match (variant.payload, payload) {
-                    (Some(expected), Some(input)) => {
-                        let value = self.expr(input, frame)?;
-                        validate(self.program, &value, expected, 0)?;
-                        Some(Box::new(value))
-                    }
-                    (None, None) => None,
-                    _ => {
-                        return Err(Failure::InvalidCore(
-                            "enum payload does not match its definition",
-                        )
-                        .into());
-                    }
-                };
-                Ok(Value::Enum {
-                    ty: *ty,
-                    tag: *tag,
-                    payload: payload_value,
-                })
+                self.variant_value(frame, *ty, *tag, payload.as_deref())
             }
             ExprKind::ArrayEqual { left, right } => self.array_equal(frame, *left, *right),
             ExprKind::ViewLength { view } => {

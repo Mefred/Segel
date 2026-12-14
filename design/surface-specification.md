@@ -236,7 +236,15 @@ an owner. Use `core::drop_box(owner);` to release it early.
 
 `with core::open_box(owner) as cell { ... }` consumes the owner and binds a
 mutable length-one slice. The slice supports ordinary lexical reborrows
-and releases the allocation when its scope ends. See the
+and releases the allocation when its scope ends.
+
+`with &owner as cell { ... }` borrows shared access to the same
+length-one slice. Use `with &mut owner as cell { ... }` for exclusive
+access through a mutable owner binding. The `let cell = &owner;` and
+`let cell = &mut owner;` forms keep the loan until the enclosing block
+ends. A loan prevents moving, dropping, or replacing the owner. The view
+supports ordinary slice operations and reborrows, and cannot be freed or
+returned. See the
 [working example](../examples/box.sg).
 
 ### Fixed byte strings

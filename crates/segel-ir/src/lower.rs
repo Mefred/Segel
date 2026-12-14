@@ -73,6 +73,7 @@ struct PendingBlock {
 enum Cleanup {
     Allocation(Value),
     Box(usize),
+    BoxLoan(Value),
 }
 
 struct Lower<'a> {
@@ -304,6 +305,7 @@ impl<'a> Lower<'a> {
             self.emit(match self.owners[index] {
                 Cleanup::Allocation(owner) => Inst::Release { owner },
                 Cleanup::Box(slot) => Inst::DropBoxSlot { slot },
+                Cleanup::BoxLoan(view) => Inst::EndBoxBorrow { view },
             });
         }
     }
@@ -1079,6 +1081,34 @@ impl<'a> Lower<'a> {
                 self.views[*view] = None;
                 if self.current.is_some() {
                     self.emit(Inst::Release { owner: window });
+                }
+            }
+            StmtKind::BorrowBox {
+                slot,
+                view,
+                mutable,
+                body,
+            } => {
+                let Type::Boxed(element) = self.locals[*slot] else {
+                    return Err(self.unsupported("Box loan needs an owned local"));
+                };
+                let window = self.value(ValueType::View(ViewType {
+                    element: element.ty(),
+                    mutable: *mutable,
+                }));
+                self.emit(Inst::BorrowBox {
+                    dest: window,
+                    slot: *slot,
+                    mutable: *mutable,
+                });
+                self.views.resize(self.views.len().max(*view + 1), None);
+                self.views[*view] = Some(window);
+                self.owners.push(Cleanup::BoxLoan(window));
+                self.statements(body)?;
+                self.owners.pop();
+                self.views[*view] = None;
+                if self.current.is_some() {
+                    self.emit(Inst::EndBoxBorrow { view: window });
                 }
             }
             StmtKind::Return { value } => {

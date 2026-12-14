@@ -1534,6 +1534,55 @@ fn boxes_reject_duplicate_transfers_and_unsupported_storage() {
 }
 
 #[test]
+fn box_loans_reject_escape_and_conflicting_access() {
+    for (source, code) in [
+        (
+            "fn f(input: Box<u64>) -> () { var item = input; with &mut item as cell { core::drop_box(item); } }",
+            "S0112",
+        ),
+        (
+            "fn f(item: Box<u64>) -> Box<u64> { let cell = &item; return item; }",
+            "S0112",
+        ),
+        (
+            "fn f(input: Box<u64>, other: Box<u64>) -> () { var item = input; let cell = &item; item = other; }",
+            "S0112",
+        ),
+        (
+            "fn f(input: Box<u64>) -> () { var item = input; let cell = &item; let writer = &mut item; }",
+            "S0112",
+        ),
+        (
+            "fn f(input: Box<u64>) -> () { var item = input; let cell = &mut item; let reader = &item; }",
+            "S0112",
+        ),
+        (
+            "fn f(item: Box<u64>) -> () { let cell = &mut item; }",
+            "S0104",
+        ),
+        (
+            "fn f(item: Box<u64>) -> () { let cell = &item; cell[0] = 7; }",
+            "S0104",
+        ),
+        (
+            "fn f(item: Box<u64>) -> () { let cell = &item; free(cell); }",
+            "S0114",
+        ),
+        (
+            "fn f(item: Box<u64>) -> u64 { core::drop_box(item); let cell = &item; return cell[0]; }",
+            "S0115",
+        ),
+        (
+            "fn f(item: Box<u64>) -> u64 { with &item as cell {} return cell[0]; }",
+            "S0100",
+        ),
+    ] {
+        let failure = check(source).err().unwrap();
+        assert_eq!(failure.code, code, "{source}: {failure:?}");
+    }
+}
+
+#[test]
 fn typed_allocations_follow_scoped_ownership_and_require_zeroable_elements() {
     for (source, code) in [
         (

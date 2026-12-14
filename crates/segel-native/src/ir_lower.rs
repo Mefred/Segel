@@ -652,6 +652,14 @@ impl Emitter<'_, '_> {
                 self.lengths[dest.0 as usize] = Some(length);
                 (dest, pointer)
             }
+            Instruction::BorrowBox { dest, slot, .. } => {
+                let Local::Register(variable) = self.locals[slot] else {
+                    unreachable!("verified Box slot")
+                };
+                self.lengths[dest.0 as usize] = Some(self.builder.ins().iconst(types::I64, 1));
+                (dest, self.builder.use_var(variable))
+            }
+            Instruction::EndBoxBorrow { .. } => return,
             Instruction::Unary {
                 dest,
                 operator,

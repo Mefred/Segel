@@ -104,6 +104,14 @@ pub enum Instruction {
         dest: Value,
         owner: Value,
     },
+    BorrowBox {
+        dest: Value,
+        slot: usize,
+        mutable: bool,
+    },
+    EndBoxBorrow {
+        view: Value,
+    },
     Unary {
         dest: Value,
         operator: Unary,
@@ -303,6 +311,7 @@ impl Instruction {
             | MoveLocal { dest, .. }
             | AdoptBox { dest, .. }
             | OpenBox { dest, .. }
+            | BorrowBox { dest, .. }
             | Unary { dest, .. }
             | Binary { dest, .. }
             | CheckedBinary { dest, .. }
@@ -329,6 +338,7 @@ impl Instruction {
             | InitBoxSlot { .. }
             | DropBoxSlot { .. }
             | DropBox { .. }
+            | EndBoxBorrow { .. }
             | WriteField { .. }
             | CallInto { .. }
             | Release { .. }

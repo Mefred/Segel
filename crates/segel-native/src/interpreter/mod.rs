@@ -1125,6 +1125,14 @@ fn execute(
             frame.set_extra(dest, 1);
             (dest, frame.get(owner))
         }
+        Instruction::BorrowBox { dest, slot, .. } => {
+            frame.set_extra(dest, 1);
+            (dest, frame.locals[slot])
+        }
+        Instruction::EndBoxBorrow { view } => {
+            frame.set(view, 0);
+            return Ok(());
+        }
         Instruction::Unary {
             dest,
             operator,

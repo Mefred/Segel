@@ -23,8 +23,10 @@ Local projects build multi-module native applications and support revision-check
 Transferable typed ownership starts with `Box<T>` for one initialized
 integer or boolean. Boxes move through locals, arguments, and returns.
 The shared IR verifies transfer and destruction on normal exits.
-The next storage gate adds non-consuming loans and verified destruction
-of owners stored in aggregate fields and active variant payloads. Scoped allocation supports integers,
+Shared and exclusive lexical loans expose the box as a length-one slice
+and suspend ownership changes until the loan ends.
+The next storage gate adds verified destruction of owners stored in
+aggregate fields and active variant payloads. Scoped allocation supports integers,
 booleans, copyable structs, and copyable enums with an optional failure handler.
 Projects can cap total live heap bytes across calls using `heap_budget`.
 Shared and exclusive slice views can be renewed through nested lexical

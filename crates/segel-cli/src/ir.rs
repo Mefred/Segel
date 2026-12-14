@@ -203,6 +203,11 @@ fn write_function(out: &mut String, ir: &IrModule, index: usize, function: &IrFu
                 Inst::DropBox { value } => writeln!(out, "drop_box %{}", value.0),
                 Inst::AdoptBox { allocation, .. } => writeln!(out, "adopt_box %{}", allocation.0),
                 Inst::OpenBox { owner, .. } => writeln!(out, "open_box %{}", owner.0),
+                Inst::BorrowBox { slot, mutable, .. } => {
+                    let mode = if mutable { "exclusive" } else { "shared" };
+                    writeln!(out, "borrow_box {mode} l{slot}")
+                }
+                Inst::EndBoxBorrow { view } => writeln!(out, "end_box_borrow %{}", view.0),
                 Inst::Unary {
                     operator, input, ..
                 } => writeln!(out, "{operator:?} %{}", input.0),

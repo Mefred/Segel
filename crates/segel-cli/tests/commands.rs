@@ -72,6 +72,88 @@ fn session_caches_checks_and_commits_only_checked_edits() {
 }
 
 #[test]
+fn project_session_keeps_box_loans_revision_checked() {
+    use serde_json::{Value, json};
+    use std::{fs, io::Write, process::Stdio};
+
+    let directory = tempfile::tempdir().unwrap();
+    let manifest = directory.path().join("project.sgproject");
+    let executable = directory.path().join("app");
+    fs::write(
+        &manifest,
+        r#"{"format":1,"root":"app","heap_budget":8,"modules":[{"name":"app","path":"app.sg"},{"name":"storage","path":"storage.sg"}]}"#,
+    )
+    .unwrap();
+    fs::write(
+        directory.path().join("storage.sg"),
+        "pub fn make() -> Box<i64> { with core::box<i64>(40) as item { return item; } }",
+    )
+    .unwrap();
+    fs::write(
+        directory.path().join("app.sg"),
+        "use storage::make; pub fn main() -> i32 { with core::open_box(make()) as cell { return cell[0] as i32; } }",
+    )
+    .unwrap();
+    let test = |version, value| {
+        json!({
+            "protocol":1,"version":version,"op":"test_ir","optimized":true,
+            "function":"app::main","cases":[{"expect":{"status":"return","value":{"type":"i32","value":value}}}]
+        })
+    };
+    let replace = |version, body| {
+        json!({
+            "protocol":1,"version":version,"op":"replace_body","function":"app::main",
+            "form":"statements","body":body
+        })
+    };
+    let mut child = Command::new(env!("CARGO_BIN_EXE_segel"))
+        .arg("session")
+        .arg(&manifest)
+        .arg("--native-output")
+        .arg(&executable)
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .spawn()
+        .unwrap();
+    let mut input = child.stdin.take().unwrap();
+    for request in [
+        test(1, 40),
+        replace(
+            1,
+            "var item = make(); with &mut item as cell { cell[0] += 2; } let read = &item; return read[0] as i32;",
+        ),
+        test(2, 42),
+        replace(
+            2,
+            "let item = make(); let read = &item; core::drop_box(item); return read[0] as i32;",
+        ),
+        test(2, 42),
+        json!({"protocol":1,"version":2,"op":"build_native"}),
+    ] {
+        writeln!(input, "{request}").unwrap();
+    }
+    drop(input);
+    let output = child.wait_with_output().unwrap();
+    assert!(output.status.success(), "{output:?}");
+    let replies: Vec<Value> = std::str::from_utf8(&output.stdout)
+        .unwrap()
+        .lines()
+        .map(|line| serde_json::from_str(line).unwrap())
+        .collect();
+    for index in [0, 2, 4] {
+        assert_eq!(replies[index]["passed"], true, "{replies:?}");
+    }
+    assert_eq!(replies[1]["rechecked_functions"], 1, "{replies:?}");
+    assert_eq!(replies[3]["candidate_diagnostic"]["code"], "S0112");
+    assert_eq!(replies[3]["version"], 2);
+    assert_eq!(
+        Command::new(executable).status().unwrap().code(),
+        Some(42),
+        "{replies:?}"
+    );
+}
+
+#[test]
 fn named_body_replacement_keeps_declaration_boundaries_and_refreshes_ir() {
     use serde_json::{Value, json};
     use std::{io::Write, process::Stdio};

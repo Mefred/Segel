@@ -38,6 +38,7 @@ impl Live {
 struct Boxes {
     slots: Live,
     values: Live,
+    loans: Live,
 }
 
 pub(crate) fn verify_boxes(function: &IrFunction) -> Result<(), VerifyError> {
@@ -48,6 +49,17 @@ pub(crate) fn verify_boxes(function: &IrFunction) -> Result<(), VerifyError> {
             ValueType::Scalar(Type::Boxed(_))
         )
     };
+    let mut loan_sources = vec![None; function.values.len()];
+    for instruction in function.blocks.iter().flat_map(|block| &block.instructions) {
+        if let Inst::BorrowBox {
+            dest,
+            slot,
+            mutable,
+        } = *instruction
+        {
+            loan_sources[dest.0 as usize] = Some((slot, mutable));
+        }
+    }
     let mut entry = Boxes::default();
     for index in 0..function.parameters.len() as u32 {
         if boxed_value(Value(index)) {
@@ -69,6 +81,12 @@ pub(crate) fn verify_boxes(function: &IrFunction) -> Result<(), VerifyError> {
             message: message.into(),
         };
         for (index, inst) in body.instructions.iter().enumerate() {
+            let conflicts = |slot, exclusive| {
+                state.loans.may.iter().any(|&view| {
+                    loan_sources[view as usize]
+                        .is_some_and(|(source, mutable)| source == slot && (exclusive || mutable))
+                })
+            };
             let consume = |state: &mut Boxes, value: Value| {
                 if boxed_value(value) && !state.values.retire(value.0) {
                     return Err(error(
@@ -80,6 +98,9 @@ pub(crate) fn verify_boxes(function: &IrFunction) -> Result<(), VerifyError> {
             };
             match *inst {
                 Inst::MoveLocal { slot, .. } if boxed_slot(slot) => {
+                    if conflicts(slot, true) {
+                        return Err(error(index, "cannot move a Box with a live loan"));
+                    }
                     if !state.slots.retire(slot as u32) {
                         return Err(error(
                             index,
@@ -94,7 +115,30 @@ pub(crate) fn verify_boxes(function: &IrFunction) -> Result<(), VerifyError> {
                     }
                 }
                 Inst::DropBoxSlot { slot } => {
+                    if conflicts(slot, true) {
+                        return Err(error(index, "cannot drop a Box with a live loan"));
+                    }
                     state.slots.retire(slot as u32);
+                }
+                Inst::BorrowBox {
+                    dest,
+                    slot,
+                    mutable,
+                } => {
+                    if !state.slots.must.contains(&(slot as u32)) {
+                        return Err(error(index, "Box loan requires an initialized owner"));
+                    }
+                    if conflicts(slot, mutable) || !state.loans.make_live(dest.0) {
+                        return Err(error(index, "conflicting Box loans"));
+                    }
+                }
+                Inst::EndBoxBorrow { view } => {
+                    if !state.loans.retire(view.0) {
+                        return Err(error(
+                            index,
+                            "Box loan is not active on every incoming path",
+                        ));
+                    }
                 }
                 Inst::DropBox { value } | Inst::OpenBox { owner: value, .. } => {
                     consume(&mut state, value)?
@@ -118,14 +162,21 @@ pub(crate) fn verify_boxes(function: &IrFunction) -> Result<(), VerifyError> {
             if boxed_value(value) && !state.values.retire(value.0) {
                 return Err(error(at, "return without ownership of the Box result"));
             }
-            if !state.slots.may.is_empty() || !state.values.may.is_empty() {
+            if !state.slots.may.is_empty()
+                || !state.values.may.is_empty()
+                || !state.loans.may.is_empty()
+            {
                 return Err(error(at, "return leaves a live Box"));
             }
         }
         for successor in body.terminator.successors() {
             let successor = successor.0 as usize;
             let changed = match &mut entries[successor] {
-                Some(entry) => entry.slots.merge(&state.slots) | entry.values.merge(&state.values),
+                Some(entry) => {
+                    entry.slots.merge(&state.slots)
+                        | entry.values.merge(&state.values)
+                        | entry.loans.merge(&state.loans)
+                }
                 slot @ None => {
                     *slot = Some(state.clone());
                     true
@@ -146,9 +197,9 @@ pub(crate) fn verify(function: &IrFunction) -> Result<(), VerifyError> {
     for body in &function.blocks {
         for inst in &body.instructions {
             match *inst {
-                Inst::Allocate { dest, .. } | Inst::OpenBox { dest, .. } => {
-                    origins[dest.0 as usize] = Some(dest.0)
-                }
+                Inst::Allocate { dest, .. }
+                | Inst::OpenBox { dest, .. }
+                | Inst::BorrowBox { dest, .. } => origins[dest.0 as usize] = Some(dest.0),
                 Inst::Address {
                     dest,
                     base: MemoryBase::View(view),
@@ -191,13 +242,15 @@ pub(crate) fn verify(function: &IrFunction) -> Result<(), VerifyError> {
                 }
             };
             match *inst {
-                Inst::Allocate { dest, .. } | Inst::OpenBox { dest, .. } => {
+                Inst::Allocate { dest, .. }
+                | Inst::OpenBox { dest, .. }
+                | Inst::BorrowBox { dest, .. } => {
                     if !live.may.insert(dest.0) {
                         return Err(error(index, "reallocation with a live owner"));
                     }
                     live.must.insert(dest.0);
                 }
-                Inst::Release { owner } => {
+                Inst::Release { owner } | Inst::EndBoxBorrow { view: owner } => {
                     live.may.remove(&owner.0);
                     live.must.remove(&owner.0);
                 }

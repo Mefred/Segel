@@ -391,6 +391,10 @@ parameter. Unmoved owners are released on normal exits. Use
 `core::drop_box(owner);` for early release.
 `with core::open_box(owner) as cell { ... }` consumes the owner and exposes
 its contents through a mutable length-one slice.
+`with &owner as cell { ... }` lends shared access. Use `&mut owner`
+with a mutable owner binding for exclusive access. Named `let` loans
+last to the end of the enclosing block. Move, drop, or replace the owner
+after the loan ends.
 [Owner transfer example](../examples/box.sg).
 
 ## Shared IR testing

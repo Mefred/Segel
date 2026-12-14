@@ -162,8 +162,16 @@ an owner immediately. `open_box` consumes the owner and transfers its charge
 and storage to an exclusive length-one view. Its normal exit releases the
 storage under the scoped buffer rules. Box contents are initialized throughout.
 The current Box profile admits local bindings and function parameters and results.
-Stored owners in aggregates, non-consuming Box loans, and Box result
-postconditions require further checked representations.
+Stored owners in aggregates and Box result postconditions require further
+checked representations.
+
+Core format 23 adds `borrow_box`, which binds a length-one view into a
+live box without transferring it. A slot may have multiple simultaneous
+shared loans or one exclusive loan. Any active loan prevents a move,
+release, or replacement of the owning slot. Loops, propagation and
+returns end the loan before dropping any owner whose scope is exited.
+The view and its derived addresses cease to be usable when the loan ends.
+Lending and ending a loan do not change the heap charge.
 
 Core format 12 adds a `copyable` flag to `StructType`. A `noncopy` struct
 local is consumed when used by value. Reading a copyable field leaves the

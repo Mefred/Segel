@@ -112,6 +112,10 @@ fn statement(item: &Stmt, state: State, affine: &[bool]) -> Result<Flow> {
             flow.close_scope(*view);
             return Ok(flow);
         }
+        StmtKind::BorrowBox { slot, body, .. } => {
+            loans.local(*slot, item.span, false)?;
+            return sequence(body, loans.state, affine);
+        }
         StmtKind::Return { value } => {
             loans.expression(value)?;
             return Ok(Flow::default());

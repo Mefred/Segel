@@ -333,6 +333,7 @@ impl<'a, 'm> Lower<'a, 'm> {
                 StmtKind::BoxScope { .. }
                 | StmtKind::OwnerScope { .. }
                 | StmtKind::OpenBox { .. }
+                | StmtKind::BorrowBox { .. }
                 | StmtKind::DropBox { .. } => {
                     unreachable!("Box operations require shared IR");
                 }

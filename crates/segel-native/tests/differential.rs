@@ -2923,6 +2923,41 @@ fn native_box_allocation_recovers_from_address_space_exhaustion() {
 }
 
 #[test]
+fn box_loans_restore_ownership_on_fallthrough_loop_control_and_return() {
+    let source = r#"
+        fn add(cell: &mut [u64], n: u64) -> () { cell[0] += n; }
+        fn read(item: Box<u64>) -> u64 {
+            with &item as cell {
+                let second: &[u64] = &item;
+                assert(cell[0] == second[0]);
+                return second[0];
+            }
+        }
+        pub fn main() -> i32 {
+            with core::box<u64>(39) as item {
+                for i in 0usize..3 {
+                    let cell = &mut item;
+                    add(cell, 1);
+                    if i < 2 { continue; }
+                    break;
+                }
+                with &item as cell { assert(cell[0] == 42); }
+                return read(item) as i32;
+            }
+        }
+    "#;
+    let mut modes = shared_profiles();
+    if cfg!(feature = "llvm") {
+        modes.push(BuildOptions {
+            function_backend: [("add".to_owned(), segel_native::Backend::Llvm)].into(),
+            use_ir_lowering: true,
+            ..BuildOptions::default()
+        });
+    }
+    compare_shared(source, modes);
+}
+
+#[test]
 fn scoped_enum_storage_uses_the_first_variant_and_preserves_snapshots() {
     let source = r#"
         struct Pair { marker: u8, count: u64 }

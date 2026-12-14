@@ -13,7 +13,7 @@ pub use application::{
     Timing, Window, physical_key,
 };
 
-pub const FORMAT_VERSION: u32 = 22;
+pub const FORMAT_VERSION: u32 = 23;
 
 fn byte_element() -> Type {
     Type::U8
@@ -358,6 +358,12 @@ pub enum StmtKind {
     OpenBox {
         owner: Expr,
         view: usize,
+        body: Vec<Stmt>,
+    },
+    BorrowBox {
+        slot: usize,
+        view: usize,
+        mutable: bool,
         body: Vec<Stmt>,
     },
     DropBox {
