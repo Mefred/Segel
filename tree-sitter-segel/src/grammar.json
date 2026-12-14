@@ -1246,7 +1246,7 @@
           "name": "body",
           "content": {
             "type": "SYMBOL",
-            "name": "block"
+            "name": "function_block"
           }
         }
       ]
@@ -1335,7 +1335,7 @@
           "name": "body",
           "content": {
             "type": "SYMBOL",
-            "name": "block"
+            "name": "function_block"
           }
         }
       ]
@@ -1446,7 +1446,7 @@
           "name": "body",
           "content": {
             "type": "SYMBOL",
-            "name": "block"
+            "name": "function_block"
           }
         },
         {
@@ -1464,7 +1464,7 @@
                   "name": "on_failure",
                   "content": {
                     "type": "SYMBOL",
-                    "name": "block"
+                    "name": "function_block"
                   }
                 }
               ]
@@ -2297,6 +2297,10 @@
         },
         {
           "type": "SYMBOL",
+          "name": "length_expression"
+        },
+        {
+          "type": "SYMBOL",
           "name": "try_expression"
         },
         {
@@ -2949,9 +2953,51 @@
         ]
       }
     },
+    "length_expression": {
+      "type": "PREC_LEFT",
+      "value": 13,
+      "content": {
+        "type": "SEQ",
+        "members": [
+          {
+            "type": "FIELD",
+            "name": "value",
+            "content": {
+              "type": "SYMBOL",
+              "name": "expression"
+            }
+          },
+          {
+            "type": "STRING",
+            "value": "."
+          },
+          {
+            "type": "STRING",
+            "value": "len"
+          },
+          {
+            "type": "STRING",
+            "value": "("
+          },
+          {
+            "type": "STRING",
+            "value": ")"
+          }
+        ]
+      }
+    },
     "field_name": {
-      "type": "PATTERN",
-      "value": "[A-Za-z_][A-Za-z_0-9]*"
+      "type": "CHOICE",
+      "members": [
+        {
+          "type": "STRING",
+          "value": "len"
+        },
+        {
+          "type": "PATTERN",
+          "value": "[A-Za-z_][A-Za-z_0-9]*"
+        }
+      ]
     },
     "try_expression": {
       "type": "PREC_LEFT",

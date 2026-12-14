@@ -148,9 +148,11 @@ counts == expected          // structural equality (same shape, scalars)
 Fixed local arrays live on the stack, with a 64 KiB limit per function. Slice
 parameters borrow named local arrays explicitly at the call site. Ranged
 borrows check `start <= end <= length` and retain the source root's loan.
+`data.len()` is also accepted for a named array or slice.
 Use `with &mut data[start..] as window { ... }` to check and name a view
 once for a block. Use `&` for a shared window. An exclusive window suspends
 access to `data`, and a shared window suspends writes to `data`.
+A final `with` block can return its last expression without a semicolon.
 Use `with core::split_at_mut(&mut data, at) as (left, right) { ... }` for
 simultaneous disjoint mutable views. Forward `left` and `right` by name.
 [Disjoint views example](../examples/split-buffer.sg)

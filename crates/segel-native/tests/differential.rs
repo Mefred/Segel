@@ -1220,6 +1220,43 @@ fn byte_literal_slice_arguments_supply_the_exact_bytes() {
 }
 
 #[test]
+fn scoped_tail_values_return_through_cleanup_on_both_allocation_edges() {
+    let source = r#"
+        fn one(count: usize) -> i32 {
+            with core::alloc<u8>(count) as storage {
+                with &mut storage[1..] as rest {
+                    rest[0] = 1;
+                    rest[0] as i32
+                }
+            } else {
+                2
+            }
+        }
+        pub fn main() -> i32 {
+            assert(one(2) == 1 && one(1048577) == 2);
+            var data = [10u8, 20, 30];
+            with core::split_at_mut(&mut data[..], 1) as (left, right) {
+                assert(left.len() == 1);
+                with &right[..] as window {
+                    (left[0] as i32) + (right[0] as i32) + (window.len() as i32) + 10
+                }
+            }
+        }
+    "#;
+    let module = segel_frontend::check(source).unwrap();
+    let expected = evaluate(
+        module.program(),
+        module.entry().unwrap(),
+        &[],
+        Limits::default(),
+    );
+    assert_eq!(expected, Ok(Value::Int(segel_core::Type::I32, 42)));
+    let mut modes = shared_profiles();
+    modes.push(BuildOptions::default());
+    compare_lowered(source, &module, expected, modes);
+}
+
+#[test]
 fn scoped_views_preserve_parent_windows_across_normal_exits() {
     let source = r#"
         enum Fault { Stop }

@@ -1,5 +1,15 @@
 # Segel implementation log
 
+## Length calls and tail-position scopes
+
+Arrays and slices accept `.len()` as another spelling of `.len`. A final
+`with` can return a value through its shared, exclusive, split, allocation,
+or allocation-failure body. The existing lowering still performs scope
+cleanup. Both unchanged Segel suffix-sum declarations validated after these
+changes in the [local replay](benchmarks/llm-devcost/end-to-end.md#scoped-slice-authoring-screen).
+The [paired headless controls](benchmarks/application/slice-learnability-headless.json)
+emitted byte-identical executables.
+
 ## Affine moves in the reference evaluator
 
 The evaluator consumes a moved affine local and rejects subsequent reads

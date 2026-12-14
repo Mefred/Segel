@@ -2,6 +2,7 @@
 
 import argparse
 import hashlib
+import json
 from pathlib import Path
 import platform
 import random
@@ -109,25 +110,54 @@ def cases(task, seed):
     return [(x, y, expected(x, y)) for x, y in pairs]
 
 
+def replay_declarations(args, trace, compiler_sha):
+    data = trace.read_bytes()
+    archived = json.loads(data)
+    if archived["presentation"] != "scaffold":
+        raise ValueError("select a scaffold run")
+    rows = []
+    for trial in archived["results"]:
+        source = trial.get("fragment", "")
+        if not re.match(r"\s*fn\s+solve\s*\(", source):
+            continue
+        lane, task, seed = trial["lane"], trial["task"], trial["seed"]
+        validation = pilot.build_and_test(args, lane, scalar_driver(lane, source, cases(task, seed)))
+        rows.append({"lane": lane, "task": task, "seed": seed, "native": validation,
+                     "passed": pilot.passed(validation)})
+    save_report(args.out, {"compiler_sha256": compiler_sha,
+                           "original_compiler_sha256": archived["compiler_sha256"],
+                           "trace_sha256": hashlib.sha256(data).hexdigest(), "results": rows})
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--segel", required=True, type=lambda path: Path(path).resolve(strict=True))
     parser.add_argument("--out", required=True, type=Path)
-    parser.add_argument("--scaffold", action="store_true", help="supply the guard and named view in both lanes")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--scaffold", action="store_true", help="supply the guard and named view in both lanes")
+    mode.add_argument("--scaffold-or-declaration", action="store_true",
+                      help="supply the same scaffold and accept either statements or a complete declaration")
+    mode.add_argument("--replay-declarations", type=Path, help="validate unchanged declarations from a scaffold run")
     args = parser.parse_args()
     if args.out.exists():
         parser.error("choose a new output path")
     rustc = Path(subprocess.check_output(["rustup", "which", "rustc"], text=True).strip())
     args.rust, args.goose, args.zig = rustc.parent.parent, None, None
+    compiler_sha = hashlib.sha256(args.segel.read_bytes()).hexdigest()
+    if args.replay_declarations:
+        replay_declarations(args, args.replay_declarations, compiler_sha)
+        return
     tags = pilot.api(ENDPOINT, "/api/tags")["models"]
+    scaffolded = args.scaffold or args.scaffold_or_declaration
     report = {
         "model": next(item for item in tags if item["name"] == MODEL),
         "ollama": pilot.api(ENDPOINT, "/api/version"),
         "host": platform.platform(), "options": OPTIONS, "timeout": TIMEOUT,
         "seeds": list(SEEDS), "script_sha256": hashlib.sha256(Path(__file__).read_bytes()).hexdigest(),
-        "compiler_sha256": hashlib.sha256(args.segel.read_bytes()).hexdigest(),
+        "compiler_sha256": compiler_sha,
         "rustc": subprocess.check_output([rustc, "--version"], text=True).strip(),
-        "presentation": "scaffold" if args.scaffold else "source",
+        "presentation": "scaffold-or-declaration" if args.scaffold_or_declaration else
+                        "scaffold" if args.scaffold else "source",
         "controls": {}, "results": [],
     }
     for (lane, task), scaffold in SCAFFOLDS.items():
@@ -141,18 +171,23 @@ def main():
             lanes = ("segel", "rust") if (block + task_index) % 2 else ("rust", "segel")
             for lane in lanes:
                 scaffold = SCAFFOLDS[lane, task]
-                if args.scaffold:
-                    prompt = ("Replace IMPLEMENTATION with statements only. Do not repeat the surrounding function.\n"
-                              f"{FRAGMENT_TASKS[task]}\n{REFERENCE[lane]}\n\n{scaffold}")
+                if scaffolded:
+                    delivery = ("Return statements for IMPLEMENTATION or the complete solve function using this scaffold."
+                                if args.scaffold_or_declaration else
+                                "Replace IMPLEMENTATION with statements only. Do not repeat the surrounding function.")
+                    prompt = f"{delivery}\n{FRAGMENT_TASKS[task]}\n{REFERENCE[lane]}\n\n{scaffold}"
                 else:
                     prompt = f"{HEADER}{DOMAIN}{specification}\n{CONTEXT[lane, task == 'cap_tail']}\n{REFERENCE[lane]}"
                 generated = ollama_generate(ENDPOINT, MODEL, prompt, {**OPTIONS, "seed": seed}, TIMEOUT)
                 row = {"task": task, "seed": seed, "lane": lane, "prompt": prompt, "generation": generated}
                 if generated["ok"]:
                     source = extract_code(generated["text"])
-                    if args.scaffold:
+                    if scaffolded:
                         row["fragment"] = source
-                        source = scaffold.replace(MARKER, source, 1)
+                        declaration = args.scaffold_or_declaration and re.match(r"\s*fn\s+solve\s*\(", source)
+                        if not declaration:
+                            source = scaffold.replace(MARKER, source, 1)
+                        row["delivery"] = "declaration" if declaration else "statements"
                     else:
                         pattern = r"\bwith\s+&" if lane == "segel" else r"&\s*(?:mut\s+)?\w+\["
                         row["used_scoped_slice"] = bool(re.search(pattern, source))

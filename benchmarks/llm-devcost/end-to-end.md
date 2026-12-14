@@ -1029,3 +1029,12 @@ the declaration on both suffix-sum trials.
 | Segel | 0/4 | 856 | 498 | 44.85 s |
 
 [Scaffold results](results/qwen3b-scoped-slices-scaffold.json)
+
+On replay as full declarations, both Rust suffix sums validated unchanged.
+The original Segel compiler rejected all four declarations at `.len()`.
+After adding that length spelling and final expressions in tail-position
+`with` blocks, both Segel suffix sums passed the same independent checks.
+The two tail updates still failed on additional syntax or an undefined
+`window`. Replay measures compiler compatibility with fixed outputs.
+[Before replay](results/qwen3b-scoped-slices-declarations-before.json) ·
+[After replay](results/qwen3b-scoped-slices-declarations-after.json)

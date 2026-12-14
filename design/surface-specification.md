@@ -175,6 +175,14 @@ view suspends direct access through the source. The original permissions
 resume on exit, including loop control and result propagation. Ordinary
 local declarations and function results cannot hold a borrowed slice.
 
+If a `with` statement is the final statement in a function or an enclosing
+tail-position `with`, its body may finish with an expression and omit the
+semicolon. The expression supplies the function result and normal scope
+exit applies. An allocation's `else` block follows the same rule.
+
+Named arrays and views accept both `.len` and `.len()` for length. The
+canonical `.len` form and the call form elaborate to the same operation.
+
 ### Scoped disjoint views
 
 `with core::split_at_mut(&mut buffer, at) as (left, right) { ... }` borrows a mutable array or slice and binds two exclusive views inside the block. Pass an existing exclusive view by name, or borrow a ranged window directly. Evaluate the parent borrow first, then evaluate the `usize` split point once. A split point greater than the parent length traps before the block. On success `left` covers `0..at` and `right` covers `at..length`. Either range can be empty.

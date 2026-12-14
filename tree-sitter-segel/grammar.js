@@ -231,22 +231,22 @@ module.exports = grammar({
 
     borrow_scope: $ => seq(
       'with', field('parent', $.borrow_expression),
-      'as', field('view', $.identifier), field('body', $.block),
+      'as', field('view', $.identifier), field('body', $.function_block),
     ),
 
     split_view_statement: $ => seq(
       'with', 'core', '::', 'split_at_mut', '(',
       field('parent', $.expression), ',', field('at', $.expression), ')',
       'as', '(', field('left', $.identifier), ',', field('right', $.identifier), ')',
-      field('body', $.block),
+      field('body', $.function_block),
     ),
 
     allocation_scope: $ => seq(
       'with', 'core', '::', 'alloc',
       optional(seq('<', field('element', $.type), '>')),
       '(', field('size', $.expression), optional(seq(',', field('initializer', $.expression))), ')',
-      'as', field('buffer', $.identifier), field('body', $.block),
-      optional(seq('else', field('on_failure', $.block))),
+      'as', field('buffer', $.identifier), field('body', $.function_block),
+      optional(seq('else', field('on_failure', $.function_block))),
     ),
 
     free_statement: $ => seq('free', field('buffer', $.expression), ';'),
@@ -391,6 +391,7 @@ module.exports = grammar({
       $.deref_expression,
       $.index_expression,
       $.field_expression,
+      $.length_expression,
       $.try_expression,
       $.primary_expression,
     ),
@@ -486,7 +487,9 @@ module.exports = grammar({
       field('field', $.field_name),
     )),
 
-    field_name: _ => /[A-Za-z_][A-Za-z_0-9]*/,
+    length_expression: $ => prec.left(13, seq(field('value', $.expression), '.', 'len', '(', ')')),
+
+    field_name: _ => choice('len', /[A-Za-z_][A-Za-z_0-9]*/),
 
     try_expression: $ => prec.left(13, seq(
       field('value', $.expression),

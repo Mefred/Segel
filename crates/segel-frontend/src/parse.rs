@@ -196,6 +196,21 @@ pub(crate) enum StmtKind<'s> {
     Continue,
 }
 
+impl StmtKind<'_> {
+    fn has_tail(&self) -> bool {
+        let block_has_tail =
+            |body: &[Stmt<'_>]| body.last().is_some_and(|stmt| stmt.kind.has_tail());
+        match self {
+            Self::Tail(_) => true,
+            Self::BorrowScope { body, .. } | Self::SplitView { body, .. } => block_has_tail(body),
+            Self::Alloc {
+                body, on_failure, ..
+            } => block_has_tail(body) || on_failure.as_deref().is_some_and(block_has_tail),
+            _ => false,
+        }
+    }
+}
+
 #[derive(Debug)]
 pub(crate) struct Pattern<'s> {
     pub span: Span,
@@ -939,10 +954,7 @@ impl<'s> Parser<'_, 's> {
             } else {
                 Vec::new()
             };
-            let has_tail = |body: &[Stmt<'s>]| {
-                body.last()
-                    .is_some_and(|stmt| matches!(stmt.kind, StmtKind::Tail(_)))
-            };
+            let has_tail = |body: &[Stmt<'s>]| body.last().is_some_and(|stmt| stmt.kind.has_tail());
             if has_tail(&yes) || has_tail(&no) {
                 let error = || {
                     self.error("a final `if` value requires a single expression in each arm and a final `else`")
@@ -1069,7 +1081,7 @@ impl<'s> Parser<'_, 's> {
             StmtKind::BorrowScope {
                 parent,
                 view: self.ident()?,
-                body: self.block()?,
+                body: self.body_block(return_tail)?,
             }
         } else if self.take("with") {
             self.expect("core")?;
@@ -1091,7 +1103,7 @@ impl<'s> Parser<'_, 's> {
                     at,
                     left,
                     right,
-                    body: self.block()?,
+                    body: self.body_block(return_tail)?,
                 }
             } else if self.take("alloc") {
                 let element = if self.take("<") {
@@ -1107,8 +1119,11 @@ impl<'s> Parser<'_, 's> {
                 self.expect(")")?;
                 self.expect("as")?;
                 let view = self.ident()?;
-                let body = self.block()?;
-                let on_failure = self.take("else").then(|| self.block()).transpose()?;
+                let body = self.body_block(return_tail)?;
+                let on_failure = self
+                    .take("else")
+                    .then(|| self.body_block(return_tail))
+                    .transpose()?;
                 StmtKind::Alloc {
                     size,
                     initializer,
@@ -1196,6 +1211,9 @@ impl<'s> Parser<'_, 's> {
             }
             self.finish_expression(expr, return_tail)?
         };
+        if kind.has_tail() && !self.at("}") {
+            return Err(self.error("a scope with a final value must be in tail position"));
+        }
         block.push(Stmt { span: start, kind });
         Ok(())
     }
@@ -1636,7 +1654,13 @@ impl<'s> Parser<'_, 's> {
                 atom = Expr::new(span, ExprKind::Index(name, Box::new(index)))?;
             } else if self.take(".") {
                 let (name, span) = self.ident()?;
-                atom = Expr::new(span, ExprKind::Field(Box::new(atom), name))?;
+                let kind = if name == "len" && self.take("(") {
+                    self.expect(")")?;
+                    ExprKind::Call("len", true, vec![atom])
+                } else {
+                    ExprKind::Field(Box::new(atom), name)
+                };
+                atom = Expr::new(span, kind)?;
             } else if self.take("?") {
                 atom = Expr::new(span, ExprKind::Try(Box::new(atom)))?;
             } else {

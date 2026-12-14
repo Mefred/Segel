@@ -1166,6 +1166,31 @@ fn ranged_borrows_check_bounds_types_permissions_and_root_loans() {
 }
 
 #[test]
+fn scoped_tail_values_require_a_function_tail_and_length_calls_require_a_slice() {
+    for (source, code) in [
+        (
+            "fn f() -> i32 { let a = b\"A\"; with &a as part { part.len() as i32 } return 0; }",
+            "S0002",
+        ),
+        (
+            "fn f() -> i32 { let a = b\"A\"; if true { with &a as part { part.len() as i32 } } return 0; }",
+            "S0002",
+        ),
+        (
+            "fn f() -> usize { let a = b\"A\"; return a.len(0); }",
+            "S0002",
+        ),
+        (
+            "struct Count { len: usize } fn f(value: Count) -> usize = value.len();",
+            "S0102",
+        ),
+    ] {
+        let diagnostic = segel_frontend::check(source).err().unwrap();
+        assert_eq!(diagnostic.code, code, "{source}: {diagnostic:?}");
+    }
+}
+
+#[test]
 fn scoped_borrows_suspend_the_parent_and_cannot_escape() {
     for (body, code) in [
         ("with &mut a[..] as part { a[0] = 1; }", "S0112"),

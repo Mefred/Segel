@@ -1,0 +1,169 @@
+{
+  "compiler_sha256": "4a177e01fade19651b1ca7231750c5ae5d642772ae379db1cf32b968dd7f8439",
+  "original_compiler_sha256": "4a177e01fade19651b1ca7231750c5ae5d642772ae379db1cf32b968dd7f8439",
+  "trace_sha256": "f4225380422c1fdde8e862ebab16c011e25fcc7e33a7613fe809db3f11b616e2",
+  "results": [
+    {
+      "lane": "rust",
+      "task": "even_suffix_sum",
+      "seed": 247501,
+      "native": {
+        "command": [
+          "/toolchain/rust/bin/rustc",
+          "--edition=2024",
+          "-O",
+          "-C",
+          "overflow-checks=yes",
+          "candidate.rs",
+          "-o",
+          "program"
+        ],
+        "build": {
+          "status": 0,
+          "timed_out": false,
+          "wall_ns": 70290368,
+          "cpu_seconds": 0.002887,
+          "max_rss_kib": 16608,
+          "output": ""
+        },
+        "executable_bytes": 4484952,
+        "validate": {
+          "status": 0,
+          "timed_out": false,
+          "wall_ns": 5737086,
+          "cpu_seconds": 0.00216,
+          "max_rss_kib": 16608,
+          "output": ""
+        }
+      },
+      "passed": true
+    },
+    {
+      "lane": "segel",
+      "task": "even_suffix_sum",
+      "seed": 247501,
+      "native": {
+        "command": [
+          "/toolchain/segel",
+          "build",
+          "candidate.sg",
+          "-o",
+          "program"
+        ],
+        "build": {
+          "status": 1,
+          "timed_out": false,
+          "wall_ns": 5211445,
+          "cpu_seconds": 0.001341,
+          "max_rss_kib": 16580,
+          "output": "candidate.sg:7:36: [S0002] expected `{`\n"
+        }
+      },
+      "passed": false
+    },
+    {
+      "lane": "segel",
+      "task": "cap_tail",
+      "seed": 247501,
+      "native": {
+        "command": [
+          "/toolchain/segel",
+          "build",
+          "candidate.sg",
+          "-o",
+          "program"
+        ],
+        "build": {
+          "status": 1,
+          "timed_out": false,
+          "wall_ns": 5531382,
+          "cpu_seconds": 0.0021089999999999998,
+          "max_rss_kib": 16612,
+          "output": "candidate.sg:5:27: [S0002] expected `{`\n"
+        }
+      },
+      "passed": false
+    },
+    {
+      "lane": "segel",
+      "task": "even_suffix_sum",
+      "seed": 247502,
+      "native": {
+        "command": [
+          "/toolchain/segel",
+          "build",
+          "candidate.sg",
+          "-o",
+          "program"
+        ],
+        "build": {
+          "status": 1,
+          "timed_out": false,
+          "wall_ns": 5580783,
+          "cpu_seconds": 0.001586,
+          "max_rss_kib": 16612,
+          "output": "candidate.sg:7:36: [S0002] expected `{`\n"
+        }
+      },
+      "passed": false
+    },
+    {
+      "lane": "rust",
+      "task": "even_suffix_sum",
+      "seed": 247502,
+      "native": {
+        "command": [
+          "/toolchain/rust/bin/rustc",
+          "--edition=2024",
+          "-O",
+          "-C",
+          "overflow-checks=yes",
+          "candidate.rs",
+          "-o",
+          "program"
+        ],
+        "build": {
+          "status": 0,
+          "timed_out": false,
+          "wall_ns": 65487693,
+          "cpu_seconds": 0.002052,
+          "max_rss_kib": 16612,
+          "output": ""
+        },
+        "executable_bytes": 4484952,
+        "validate": {
+          "status": 0,
+          "timed_out": false,
+          "wall_ns": 5791291,
+          "cpu_seconds": 0.002336,
+          "max_rss_kib": 16528,
+          "output": ""
+        }
+      },
+      "passed": true
+    },
+    {
+      "lane": "segel",
+      "task": "cap_tail",
+      "seed": 247502,
+      "native": {
+        "command": [
+          "/toolchain/segel",
+          "build",
+          "candidate.sg",
+          "-o",
+          "program"
+        ],
+        "build": {
+          "status": 1,
+          "timed_out": false,
+          "wall_ns": 5456704,
+          "cpu_seconds": 0.002165,
+          "max_rss_kib": 16612,
+          "output": "candidate.sg:5:27: [S0002] expected `{`\n"
+        }
+      },
+      "passed": false
+    }
+  ]
+}
