@@ -197,6 +197,7 @@ module.exports = grammar({
       $.while_statement,
       $.loop_statement,
       $.for_statement,
+      $.borrow_scope,
       $.split_view_statement,
       $.allocation_scope,
       $.free_statement,
@@ -227,6 +228,11 @@ module.exports = grammar({
     assert_statement: $ => seq('assert', $.condition, ';'),
 
     condition: $ => seq('(', field('value', $.expression), ')'),
+
+    borrow_scope: $ => seq(
+      'with', field('parent', $.borrow_expression),
+      'as', field('view', $.identifier), field('body', $.block),
+    ),
 
     split_view_statement: $ => seq(
       'with', 'core', '::', 'split_at_mut', '(',
