@@ -48,6 +48,7 @@ struct Emitter<'a, 'm> {
     blocks: Vec<Block>,
     values: Vec<Option<Value>>,
     lengths: Vec<Option<Value>>,
+    observed_bits: Vec<bool>,
     owners: HashMap<Register, (Variable, Value)>,
     locals: Vec<Local>,
     arrays: Vec<StackSlot>,
@@ -155,6 +156,7 @@ pub(crate) fn lower(
         blocks,
         values,
         lengths,
+        observed_bits: crate::float::observed_bits(function),
         owners: HashMap::new(),
         locals,
         arrays,
@@ -873,7 +875,7 @@ impl Emitter<'_, '_> {
                 let a = self.get(left);
                 let b = self.get(right);
                 if self.ty(left).is_float() {
-                    (dest, self.float_binary(operator, self.ty(left), a, b))
+                    (dest, self.float_binary(dest, operator, self.ty(left), a, b))
                 } else if let Some(layout) = self.ir.indirect_layout(self.ty(left)) {
                     let bytes = self
                         .builder
@@ -1623,7 +1625,7 @@ impl Emitter<'_, '_> {
         self.builder.ins().select(nan, canonical, bits)
     }
 
-    fn float_binary(&mut self, op: Binary, ty: Type, a: Value, b: Value) -> Value {
+    fn float_binary(&mut self, dest: Register, op: Binary, ty: Type, a: Value, b: Value) -> Value {
         use Binary::*;
         let x = self.as_float(ty, a);
         let y = self.as_float(ty, b);
@@ -1646,6 +1648,12 @@ impl Emitter<'_, '_> {
                 return ins.fcmp(cc, x, y);
             }
         };
+        if !self.observed_bits[dest.0 as usize] {
+            return self
+                .builder
+                .ins()
+                .bitcast(ir_type(ty), MemFlagsData::new(), value);
+        }
         self.float_result(ty, value)
     }
 

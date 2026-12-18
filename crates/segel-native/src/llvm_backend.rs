@@ -266,6 +266,7 @@ fn generate(
             entry,
             intrinsics: &mut intrinsics,
             next_label: 0,
+            observed_bits: crate::float::observed_bits(function),
             slice_owners: HashSet::new(),
         };
         emitter.body();
@@ -329,6 +330,7 @@ struct Emitter<'a> {
     entry: Option<usize>,
     intrinsics: &'a mut BTreeSet<String>,
     next_label: usize,
+    observed_bits: Vec<bool>,
     slice_owners: HashSet<u32>,
 }
 
@@ -1863,8 +1865,10 @@ impl Emitter<'_> {
         emit!(self, "  %fp{dest} = {opcode} {fp} %fx{dest}, %fy{dest}");
         if segel_ir::comparison(op) {
             emit!(self, "  %v{dest} = zext i1 %fp{dest} to i8");
-        } else {
+        } else if self.observed_bits[dest as usize] {
             self.float_result(dest, ty);
+        } else {
+            emit!(self, "  %v{dest} = bitcast {fp} %fp{dest} to {int}");
         }
     }
 

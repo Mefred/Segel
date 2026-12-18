@@ -1,5 +1,14 @@
 # Segel implementation log
 
+## December 18, 2026 · Native floating intermediates
+
+[ADR 029](design/decisions/029-nan-observations.md) preserves canonical
+NaNs at every bit-sensitive use. The [second transform run](benchmarks/application/README.md#removing-redundant-nan-checks)
+reduced median LLVM wall time from 10.24 to 5.29 ms and shared Cranelift
+from 18.88 to 16.36 ms. Rust measured 3.21 ms. Results are workload-specific.
+Both workspace configurations passed (298 default and 325 all-feature
+tests), as did Clippy, the 13 foundation cases and application oracles.
+
 ## December 18, 2026 · Binary32 application baseline
 
 The [math library](stdlib/math.sg) supplies constants, classification,

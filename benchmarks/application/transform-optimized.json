@@ -1,0 +1,724 @@
+{
+  "trials": 11,
+  "cpu": 0,
+  "seed": 8213,
+  "platform": "Linux-7.3.9-arch1-1-x86_64-with-glibc2.44",
+  "hardware": "Intel(R) Core(TM) Ultra 5 125H",
+  "compiler_sha256": "af9f08e50f68b46c3352d56d0d6054cef7e4882d78738cb616e721a5088f6c9d",
+  "versions": {
+    "rustc": "rustc 1.100.1 (20ddd0171 2026-11-25)\nbinary: rustc\ncommit-hash: 20ddd01716a87c0fcf06ae4752d85a4abc15bcdf\ncommit-date: 2026-11-25\nhost: x86_64-unknown-linux-gnu\nrelease: 1.100.1\nLLVM version: 23.1.5\n",
+    "clang": "clang version 23.1.7\nTarget: x86_64-pc-linux-gnu\nThread model: posix\nInstalledDir: /usr/bin\n",
+    "cc": "cc (GCC) 16.2.1 20260810\nCopyright (C) 2026 Free Software Foundation, Inc.\nThis is free software; see the source for copying conditions.  There is NO\nwarranty; not even for MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.\n\n"
+  },
+  "sources": {
+    "benchmarks/application/transform.rs": "d3f576633716918b74621796bad37501850d5ddcaacfb6b8272faf3f5cd9c8d2",
+    "stdlib/transform.sgproject": "96e4e332982205de8097caabc10aa37be36de41b1754771a3310ad4f32e5909f",
+    "stdlib/examples/transform.sg": "8ccb5856b26adc6a6defc7b51f82c461b548cad53d62ff37afeb4f729ed9e14e",
+    "stdlib/math.sg": "af1269eda490da16190ff108d86646ab357b1fb14348b7e09a998dce96faf336",
+    "stdlib/vector.sg": "2b2f190da249bfead62903bff6c4725789b705bb56fff340e6c263b323927a02",
+    "stdlib/stream.sg": "362ff0d6c9ac81e0665477f4b4fd92cb4a2275b3bcbad308507859e13d7b636e"
+  },
+  "flags": {
+    "shared": [
+      "build",
+      "--shared-ir"
+    ],
+    "llvm": [
+      "build",
+      "--backend=llvm"
+    ],
+    "mixed": [
+      "build",
+      "--backend-fn=app::step:llvm"
+    ],
+    "rust": [
+      "--edition=2024",
+      "-O",
+      "-C",
+      "overflow-checks=yes",
+      "-C",
+      "strip=symbols"
+    ]
+  },
+  "input_hex": "00804000",
+  "output_sha256": "a5dcf77c0259063213f1c32560faa54822496e6a750fdc2e9460c6c3087b4de2",
+  "hits": 319134,
+  "orders": [
+    [
+      "mixed",
+      "rust",
+      "llvm",
+      "shared"
+    ],
+    [
+      "shared",
+      "mixed",
+      "llvm",
+      "rust"
+    ],
+    [
+      "rust",
+      "mixed",
+      "llvm",
+      "shared"
+    ],
+    [
+      "shared",
+      "rust",
+      "mixed",
+      "llvm"
+    ],
+    [
+      "mixed",
+      "llvm",
+      "rust",
+      "shared"
+    ],
+    [
+      "rust",
+      "llvm",
+      "shared",
+      "mixed"
+    ],
+    [
+      "llvm",
+      "rust",
+      "mixed",
+      "shared"
+    ],
+    [
+      "llvm",
+      "rust",
+      "shared",
+      "mixed"
+    ],
+    [
+      "llvm",
+      "mixed",
+      "shared",
+      "rust"
+    ],
+    [
+      "llvm",
+      "mixed",
+      "rust",
+      "shared"
+    ],
+    [
+      "rust",
+      "mixed",
+      "llvm",
+      "shared"
+    ]
+  ],
+  "results": {
+    "shared": {
+      "build": [
+        {
+          "wall_ns": 21667343,
+          "cpu_us": 21216,
+          "max_rss_kib": 34564,
+          "elf_bytes": 13800
+        },
+        {
+          "wall_ns": 17941562,
+          "cpu_us": 17595,
+          "max_rss_kib": 34564,
+          "elf_bytes": 13800
+        },
+        {
+          "wall_ns": 16905718,
+          "cpu_us": 16591,
+          "max_rss_kib": 34564,
+          "elf_bytes": 13800
+        },
+        {
+          "wall_ns": 18197336,
+          "cpu_us": 17922,
+          "max_rss_kib": 34564,
+          "elf_bytes": 13800
+        },
+        {
+          "wall_ns": 19398548,
+          "cpu_us": 19074,
+          "max_rss_kib": 34564,
+          "elf_bytes": 13800
+        },
+        {
+          "wall_ns": 18549157,
+          "cpu_us": 18189,
+          "max_rss_kib": 34564,
+          "elf_bytes": 13800
+        },
+        {
+          "wall_ns": 18931859,
+          "cpu_us": 18525,
+          "max_rss_kib": 34564,
+          "elf_bytes": 13800
+        },
+        {
+          "wall_ns": 18483557,
+          "cpu_us": 18093,
+          "max_rss_kib": 34564,
+          "elf_bytes": 13800
+        },
+        {
+          "wall_ns": 19040434,
+          "cpu_us": 18775,
+          "max_rss_kib": 34564,
+          "elf_bytes": 13800
+        },
+        {
+          "wall_ns": 18238647,
+          "cpu_us": 17521,
+          "max_rss_kib": 34564,
+          "elf_bytes": 13800
+        },
+        {
+          "wall_ns": 18674106,
+          "cpu_us": 18242,
+          "max_rss_kib": 34564,
+          "elf_bytes": 13800
+        }
+      ],
+      "run": [
+        {
+          "wall_ns": 18615221,
+          "cpu_us": 18336,
+          "max_rss_kib": 34564,
+          "different_bytes": 0
+        },
+        {
+          "wall_ns": 16244962,
+          "cpu_us": 15990,
+          "max_rss_kib": 34564,
+          "different_bytes": 0
+        },
+        {
+          "wall_ns": 16360419,
+          "cpu_us": 16054,
+          "max_rss_kib": 34564,
+          "different_bytes": 0
+        },
+        {
+          "wall_ns": 16496456,
+          "cpu_us": 16217,
+          "max_rss_kib": 34564,
+          "different_bytes": 0
+        },
+        {
+          "wall_ns": 16189916,
+          "cpu_us": 15970,
+          "max_rss_kib": 34564,
+          "different_bytes": 0
+        },
+        {
+          "wall_ns": 16140330,
+          "cpu_us": 15933,
+          "max_rss_kib": 34564,
+          "different_bytes": 0
+        },
+        {
+          "wall_ns": 16447457,
+          "cpu_us": 16174,
+          "max_rss_kib": 34564,
+          "different_bytes": 0
+        },
+        {
+          "wall_ns": 16425429,
+          "cpu_us": 16138,
+          "max_rss_kib": 34564,
+          "different_bytes": 0
+        },
+        {
+          "wall_ns": 16149533,
+          "cpu_us": 15916,
+          "max_rss_kib": 34564,
+          "different_bytes": 0
+        },
+        {
+          "wall_ns": 16466339,
+          "cpu_us": 16151,
+          "max_rss_kib": 34564,
+          "different_bytes": 0
+        },
+        {
+          "wall_ns": 16322067,
+          "cpu_us": 16044,
+          "max_rss_kib": 34564,
+          "different_bytes": 0
+        }
+      ],
+      "compiler_hwm_kib": [
+        9504,
+        9496,
+        9568,
+        9452,
+        9584
+      ],
+      "program_hwm_kib": [
+        144,
+        144,
+        144,
+        144,
+        144
+      ]
+    },
+    "llvm": {
+      "build": [
+        {
+          "wall_ns": 74361269,
+          "cpu_us": 73448,
+          "max_rss_kib": 88100,
+          "elf_bytes": 13440
+        },
+        {
+          "wall_ns": 56392887,
+          "cpu_us": 55890,
+          "max_rss_kib": 88220,
+          "elf_bytes": 13440
+        },
+        {
+          "wall_ns": 53078325,
+          "cpu_us": 52569,
+          "max_rss_kib": 88140,
+          "elf_bytes": 13440
+        },
+        {
+          "wall_ns": 52929719,
+          "cpu_us": 52409,
+          "max_rss_kib": 88104,
+          "elf_bytes": 13440
+        },
+        {
+          "wall_ns": 56093194,
+          "cpu_us": 55535,
+          "max_rss_kib": 88104,
+          "elf_bytes": 13440
+        },
+        {
+          "wall_ns": 54482445,
+          "cpu_us": 53959,
+          "max_rss_kib": 88088,
+          "elf_bytes": 13440
+        },
+        {
+          "wall_ns": 55220672,
+          "cpu_us": 54596,
+          "max_rss_kib": 88100,
+          "elf_bytes": 13440
+        },
+        {
+          "wall_ns": 53872617,
+          "cpu_us": 53311,
+          "max_rss_kib": 88120,
+          "elf_bytes": 13440
+        },
+        {
+          "wall_ns": 54110482,
+          "cpu_us": 53521,
+          "max_rss_kib": 88016,
+          "elf_bytes": 13440
+        },
+        {
+          "wall_ns": 56112150,
+          "cpu_us": 55399,
+          "max_rss_kib": 88120,
+          "elf_bytes": 13440
+        },
+        {
+          "wall_ns": 54428152,
+          "cpu_us": 53923,
+          "max_rss_kib": 88088,
+          "elf_bytes": 13440
+        }
+      ],
+      "run": [
+        {
+          "wall_ns": 7377651,
+          "cpu_us": 7016,
+          "max_rss_kib": 34564,
+          "different_bytes": 0
+        },
+        {
+          "wall_ns": 5266267,
+          "cpu_us": 5106,
+          "max_rss_kib": 34564,
+          "different_bytes": 0
+        },
+        {
+          "wall_ns": 5268100,
+          "cpu_us": 5087,
+          "max_rss_kib": 34564,
+          "different_bytes": 0
+        },
+        {
+          "wall_ns": 5251847,
+          "cpu_us": 5092,
+          "max_rss_kib": 34564,
+          "different_bytes": 0
+        },
+        {
+          "wall_ns": 5302109,
+          "cpu_us": 5118,
+          "max_rss_kib": 34564,
+          "different_bytes": 0
+        },
+        {
+          "wall_ns": 5311459,
+          "cpu_us": 5103,
+          "max_rss_kib": 34564,
+          "different_bytes": 0
+        },
+        {
+          "wall_ns": 5233161,
+          "cpu_us": 5067,
+          "max_rss_kib": 34564,
+          "different_bytes": 0
+        },
+        {
+          "wall_ns": 5363265,
+          "cpu_us": 5156,
+          "max_rss_kib": 34564,
+          "different_bytes": 0
+        },
+        {
+          "wall_ns": 5287788,
+          "cpu_us": 5091,
+          "max_rss_kib": 34564,
+          "different_bytes": 0
+        },
+        {
+          "wall_ns": 5276363,
+          "cpu_us": 5094,
+          "max_rss_kib": 34564,
+          "different_bytes": 0
+        },
+        {
+          "wall_ns": 5301621,
+          "cpu_us": 5114,
+          "max_rss_kib": 34564,
+          "different_bytes": 0
+        }
+      ],
+      "compiler_hwm_kib": [
+        6156,
+        6184,
+        6192,
+        6180,
+        6212
+      ],
+      "program_hwm_kib": [
+        144,
+        144,
+        144,
+        144,
+        144
+      ]
+    },
+    "mixed": {
+      "build": [
+        {
+          "wall_ns": 54201984,
+          "cpu_us": 53372,
+          "max_rss_kib": 85972,
+          "elf_bytes": 17968
+        },
+        {
+          "wall_ns": 32784980,
+          "cpu_us": 32398,
+          "max_rss_kib": 85832,
+          "elf_bytes": 17968
+        },
+        {
+          "wall_ns": 34125740,
+          "cpu_us": 33527,
+          "max_rss_kib": 85756,
+          "elf_bytes": 17968
+        },
+        {
+          "wall_ns": 35106383,
+          "cpu_us": 34579,
+          "max_rss_kib": 85896,
+          "elf_bytes": 17968
+        },
+        {
+          "wall_ns": 32026860,
+          "cpu_us": 31568,
+          "max_rss_kib": 85864,
+          "elf_bytes": 17968
+        },
+        {
+          "wall_ns": 33922743,
+          "cpu_us": 33487,
+          "max_rss_kib": 85948,
+          "elf_bytes": 17968
+        },
+        {
+          "wall_ns": 34185515,
+          "cpu_us": 33732,
+          "max_rss_kib": 85772,
+          "elf_bytes": 17968
+        },
+        {
+          "wall_ns": 32908114,
+          "cpu_us": 32499,
+          "max_rss_kib": 85816,
+          "elf_bytes": 17968
+        },
+        {
+          "wall_ns": 34496297,
+          "cpu_us": 34043,
+          "max_rss_kib": 85856,
+          "elf_bytes": 17968
+        },
+        {
+          "wall_ns": 33298581,
+          "cpu_us": 32906,
+          "max_rss_kib": 85828,
+          "elf_bytes": 17968
+        },
+        {
+          "wall_ns": 34901610,
+          "cpu_us": 34407,
+          "max_rss_kib": 85824,
+          "elf_bytes": 17968
+        }
+      ],
+      "run": [
+        {
+          "wall_ns": 28878840,
+          "cpu_us": 28351,
+          "max_rss_kib": 34564,
+          "different_bytes": 0
+        },
+        {
+          "wall_ns": 16006891,
+          "cpu_us": 15754,
+          "max_rss_kib": 34564,
+          "different_bytes": 0
+        },
+        {
+          "wall_ns": 16131039,
+          "cpu_us": 15854,
+          "max_rss_kib": 34564,
+          "different_bytes": 0
+        },
+        {
+          "wall_ns": 16446994,
+          "cpu_us": 16155,
+          "max_rss_kib": 34564,
+          "different_bytes": 0
+        },
+        {
+          "wall_ns": 16160737,
+          "cpu_us": 15839,
+          "max_rss_kib": 34564,
+          "different_bytes": 0
+        },
+        {
+          "wall_ns": 16191053,
+          "cpu_us": 15927,
+          "max_rss_kib": 34564,
+          "different_bytes": 0
+        },
+        {
+          "wall_ns": 16053615,
+          "cpu_us": 15761,
+          "max_rss_kib": 34564,
+          "different_bytes": 0
+        },
+        {
+          "wall_ns": 16001554,
+          "cpu_us": 15735,
+          "max_rss_kib": 34564,
+          "different_bytes": 0
+        },
+        {
+          "wall_ns": 16087733,
+          "cpu_us": 15826,
+          "max_rss_kib": 34564,
+          "different_bytes": 0
+        },
+        {
+          "wall_ns": 16580478,
+          "cpu_us": 16170,
+          "max_rss_kib": 34564,
+          "different_bytes": 0
+        },
+        {
+          "wall_ns": 15933066,
+          "cpu_us": 15710,
+          "max_rss_kib": 34564,
+          "different_bytes": 0
+        }
+      ],
+      "compiler_hwm_kib": [
+        9576,
+        9580,
+        9508,
+        9420,
+        9608
+      ],
+      "program_hwm_kib": [
+        144,
+        144,
+        144,
+        144,
+        144
+      ]
+    },
+    "rust": {
+      "build": [
+        {
+          "wall_ns": 139091044,
+          "cpu_us": 137670,
+          "max_rss_kib": 146520,
+          "elf_bytes": 341096
+        },
+        {
+          "wall_ns": 88195118,
+          "cpu_us": 87403,
+          "max_rss_kib": 148732,
+          "elf_bytes": 341096
+        },
+        {
+          "wall_ns": 88984820,
+          "cpu_us": 88140,
+          "max_rss_kib": 146572,
+          "elf_bytes": 341096
+        },
+        {
+          "wall_ns": 90858201,
+          "cpu_us": 90133,
+          "max_rss_kib": 146464,
+          "elf_bytes": 341096
+        },
+        {
+          "wall_ns": 87230179,
+          "cpu_us": 86393,
+          "max_rss_kib": 146400,
+          "elf_bytes": 341096
+        },
+        {
+          "wall_ns": 87778664,
+          "cpu_us": 86991,
+          "max_rss_kib": 146388,
+          "elf_bytes": 341096
+        },
+        {
+          "wall_ns": 90040165,
+          "cpu_us": 89169,
+          "max_rss_kib": 146572,
+          "elf_bytes": 341096
+        },
+        {
+          "wall_ns": 88293501,
+          "cpu_us": 87534,
+          "max_rss_kib": 146436,
+          "elf_bytes": 341096
+        },
+        {
+          "wall_ns": 86805865,
+          "cpu_us": 86086,
+          "max_rss_kib": 148472,
+          "elf_bytes": 341096
+        },
+        {
+          "wall_ns": 86455751,
+          "cpu_us": 85712,
+          "max_rss_kib": 146412,
+          "elf_bytes": 341096
+        },
+        {
+          "wall_ns": 88489076,
+          "cpu_us": 87717,
+          "max_rss_kib": 146468,
+          "elf_bytes": 341096
+        }
+      ],
+      "run": [
+        {
+          "wall_ns": 5110722,
+          "cpu_us": 4890,
+          "max_rss_kib": 34564,
+          "different_bytes": 0
+        },
+        {
+          "wall_ns": 3189013,
+          "cpu_us": 3040,
+          "max_rss_kib": 34564,
+          "different_bytes": 0
+        },
+        {
+          "wall_ns": 3199276,
+          "cpu_us": 3047,
+          "max_rss_kib": 34564,
+          "different_bytes": 0
+        },
+        {
+          "wall_ns": 3207000,
+          "cpu_us": 3030,
+          "max_rss_kib": 34564,
+          "different_bytes": 0
+        },
+        {
+          "wall_ns": 3210915,
+          "cpu_us": 3066,
+          "max_rss_kib": 34564,
+          "different_bytes": 0
+        },
+        {
+          "wall_ns": 3207416,
+          "cpu_us": 3045,
+          "max_rss_kib": 34564,
+          "different_bytes": 0
+        },
+        {
+          "wall_ns": 3206807,
+          "cpu_us": 3048,
+          "max_rss_kib": 34564,
+          "different_bytes": 0
+        },
+        {
+          "wall_ns": 3221129,
+          "cpu_us": 3063,
+          "max_rss_kib": 34564,
+          "different_bytes": 0
+        },
+        {
+          "wall_ns": 3207357,
+          "cpu_us": 3039,
+          "max_rss_kib": 34564,
+          "different_bytes": 0
+        },
+        {
+          "wall_ns": 3204525,
+          "cpu_us": 3048,
+          "max_rss_kib": 34564,
+          "different_bytes": 0
+        },
+        {
+          "wall_ns": 3313469,
+          "cpu_us": 3150,
+          "max_rss_kib": 34564,
+          "different_bytes": 0
+        }
+      ],
+      "compiler_hwm_kib": [
+        146452,
+        146476,
+        146568,
+        146496,
+        146468
+      ],
+      "program_hwm_kib": [
+        2352,
+        2340,
+        2332,
+        2308,
+        2324
+      ]
+    }
+  }
+}

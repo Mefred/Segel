@@ -425,3 +425,28 @@ a redundant borrow on a store and an absent stream grant failed checking.
 The final program uses the input stream for bounded dimensions. The oracle
 also covers short headers, invalid dimensions, partial transfers, empty
 vectors and allocation failure one byte below the required budget.
+
+### Removing redundant NaN checks
+
+The [second set of trials](transform-optimized.json) uses the same
+workload hashes, options and schedule. Native emitters omit normalization
+of arithmetic intermediates consumed only by another arithmetic operation
+or a comparison. The final observed bits remain strict. The same Python
+oracle matched every byte on all 44 timed executions.
+
+| Lane | Build ms | Run ms | M updates/s | ELF bytes | Compiler / program VmHWM KiB |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Shared Cranelift | 18.55 | 16.36 | 128 | 13,800 | 9,504 / 144 |
+| LLVM | 54.48 | 5.29 | 397 | 13,440 | 6,184 / 144 |
+| Mixed | 34.13 | 16.13 | 130 | 17,968 | 9,576 / 144 |
+| Rust | 88.29 | 3.21 | 654 | 341,096 | 146,476 / 2,332 |
+
+The two compiler versions ran in separate sessions. LLVM's execution
+range moved from 10.16–10.40 ms to 5.23–7.38 ms. Shared Cranelift moved
+from 18.66–19.80 ms to 16.14–18.62 ms. Build ranges overlap. These are
+observations for one application and machine. The data support retaining
+the cheaper development build and the optional LLVM route. Using these
+medians, LLVM recovers its 35.93 ms extra build cost over shared Cranelift
+on the fourth execution. The Rust control remains faster at execution.
+The mixed build crosses native boundaries inside the point loop and
+provides little throughput benefit here. Memory caveats above still apply.

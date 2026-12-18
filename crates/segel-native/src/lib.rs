@@ -1,6 +1,7 @@
 //! x86-64 Linux native lowering for checked Segel modules.
 
 mod application;
+mod float;
 pub mod interpreter;
 mod ir_lower;
 #[cfg(feature = "llvm")]

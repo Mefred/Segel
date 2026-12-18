@@ -4880,3 +4880,57 @@ fn floating_equality_descends_into_active_generic_payloads_and_arrays() {
     #[cfg(feature = "llvm")]
     compare_hybrid(source, &["equal"]);
 }
+
+#[test]
+fn arithmetic_nan_bits_are_canonical_at_observation_boundaries() {
+    let source = r#"
+        struct Sample { x: f32, y:f32 }
+        fn bits(x:f32)->u32 = core::bit_cast::<u32>(x);
+        fn chain(x:f32)->f32 = (x + 1.0) * (x - 2.0) / (x + 3.0);
+        fn verify(x:f32, y:f64)->i32 {
+            assert(bits(chain(x)) == 0x7fc00000);
+            assert(bits(-(x + 1.0)) == 0xffc00000);
+            assert(core::bit_cast::<u64>((y+y) * (y-y)) == 0x7ff8000000000000);
+            assert(!((x-1.0) == (x-1.0)) && ((x+x)*x != 1.0));
+            var s=Sample{x:x*x,y:x};
+            assert(bits(core::replace_field(s.x,x/2.0)) == 0x7fc00000);
+            assert(bits(s.x) == 0x7fc00000 && bits(s.y) == 0xff812345);
+            let a=[x+1.0,x/x];
+            var b=[x;2];
+            b[0]=a[0]+x;
+            assert(bits(a[1]) == 0x7fc00000 && bits(b[0]) == 0x7fc00000);
+            let tagged:Option<f32> = .Some(x-x);
+            match tagged {
+                .None=>{return -1;}
+                .Some(z)=>{assert(bits(z)==0x7fc00000);}
+            }
+            return 42;
+        }
+        fn main()->i32 = verify(core::bit_cast::<f32>(0xff812345u32),
+                                core::bit_cast::<f64>(0xfff0000000000011u64));
+    "#;
+    let module = segel_frontend::check(source).unwrap();
+    let expected = evaluate(
+        module.program(),
+        module.entry().unwrap(),
+        &[],
+        Limits::default(),
+    );
+    assert_eq!(expected, Ok(Value::Int(segel_core::Type::I32, 42)));
+    compare_lowered(source, &module, expected, shared_profiles());
+    #[cfg(feature = "llvm")]
+    compare_hybrid(source, &["chain", "bits"]);
+}
+
+#[cfg(feature = "llvm")]
+#[test]
+fn llvm_only_normalizes_the_observable_arithmetic_result() {
+    let module = segel_frontend::check(
+        "fn polynomial(x:f64)->f64 = (x+1.0)*(x-2.0); fn main()->i32 = polynomial(4.0) as i32;",
+    )
+    .unwrap();
+    let ir = segel_native::lower_to_ir(&module).unwrap();
+    let llvm = segel_native::llvm_backend::generate_ir_from_ir(&ir, None).unwrap();
+    assert_eq!(llvm.matches("fcmp uno").count(), 1, "{llvm}");
+    assert!(!llvm.contains(" fast "));
+}

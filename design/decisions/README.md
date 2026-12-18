@@ -35,3 +35,4 @@ conditions for design decisions. For implemented behavior, see the
 | [026](026-borrowed-text.md) | Nominal shared loans and checked UTF-8 boundaries |
 | [027](027-field-exchange.md) | Field exchange and bounded storage of owners |
 | [028](028-aggregate-equality.md) | Recursive numeric equality for floating aggregates |
+| [029](029-nan-observations.md) | Canonical NaNs at observable boundaries |
