@@ -115,7 +115,7 @@ module.exports = grammar({
     ),
 
     prefix_view: $ => seq('view', '(', choice(
-      seq(optional('mut'), field('storage', $.identifier), '[', '..', field('length', $.identifier), ']'),
+      seq(optional('mut'), field('storage', choice($.identifier, alias('utf8', $.identifier))), '[', '..', field('length', $.identifier), ']'),
       seq('utf8', field('storage', $.identifier)),
     ), ')'),
 
