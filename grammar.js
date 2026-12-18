@@ -73,12 +73,14 @@ module.exports = grammar({
     parameters: $ => seq(
       '(',
       optional(seq(
-        $.parameter,
+        choice($.parameter, $.update_receiver),
         repeat(seq(',', $.parameter)),
         optional(','),
       )),
       ')',
     ),
+
+    update_receiver: $ => seq('mut', 'self', ':', field('type', $.type)),
 
     parameter: $ => seq(
       field('name', $.identifier),

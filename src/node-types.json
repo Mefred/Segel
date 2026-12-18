@@ -1820,6 +1820,10 @@
         {
           "type": "parameter",
           "named": true
+        },
+        {
+          "type": "update_receiver",
+          "named": true
         }
       ]
     }
@@ -2433,6 +2437,22 @@
     "fields": {}
   },
   {
+    "type": "update_receiver",
+    "named": true,
+    "fields": {
+      "type": {
+        "multiple": false,
+        "required": true,
+        "types": [
+          {
+            "type": "type",
+            "named": true
+          }
+        ]
+      }
+    }
+  },
+  {
     "type": "use_declaration",
     "named": true,
     "fields": {
@@ -2896,6 +2916,10 @@
   },
   {
     "type": "return",
+    "named": false
+  },
+  {
+    "type": "self",
     "named": false
   },
   {

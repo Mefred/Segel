@@ -1,0 +1,12 @@
+struct Slot<T> { value: T }
+
+fn set<T: copy>(mut self: Slot<T>, value: T) -> Slot<T> {
+    self.value = value;
+    return self;
+}
+
+fn main() -> i32 {
+    var slot = Slot::<i32> { value: 0 };
+    slot.set::<i32>(42);
+    return slot.value;
+}
