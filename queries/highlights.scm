@@ -6,7 +6,7 @@
 ;;   - Types (primitive, nominal, generic, array, unit)
 ;;   - Functions, parameters, variables, enum variants, bindings
 ;;   - Contextual constructors (.Ok, .Err, .BadTag, etc.)
-;;   - Literals (booleans, integers, typed integers)
+;;   - Literals (booleans, integers, typed integers, floats)
 ;;   - Operators (binary, unary, assignment, compound)
 ;;   - Punctuation (brackets, delimiters)
 ;;   - Contracts (requires, ensures)
@@ -26,6 +26,7 @@
 "struct" @keyword
 "noncopy" @keyword
 "sealed" @keyword
+"view" @keyword
 "copy" @keyword
 (type_parameter name: (identifier) @type)
 "use" @keyword

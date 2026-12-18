@@ -108,10 +108,14 @@ module.exports = grammar({
       optional('pub'), 'struct', optional(choice('noncopy', 'sealed')),
       field('name', $.identifier),
       optional($.type_parameters),
+      optional($.prefix_view),
       '{',
       optional(seq($.struct_field, repeat(seq(',', $.struct_field)), optional(','))),
       '}',
     ),
+
+    prefix_view: $ => seq('view', '(', optional('mut'),
+      field('storage', $.identifier), '[', '..', field('length', $.identifier), ']', ')'),
 
     struct_field: $ => seq(field('name', $.identifier), ':', field('type', $.type)),
 
