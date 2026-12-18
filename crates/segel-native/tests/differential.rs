@@ -4397,3 +4397,52 @@ fn generic_nominal_owner_moves_and_ignored_variants_release_storage() {
     assert_eq!(expected, Ok(Value::Int(segel_core::Type::I32, 42)));
     compare_lowered(source, &checked, expected, shared_profiles());
 }
+
+#[test]
+fn updating_receivers_preserve_entry_contracts_and_release_interrupted_owners() {
+    let source = r#"
+        enum Error { Stop }
+        fn next(mut self:i32)->i32 ensures(result>self) { self+=1; return self; }
+        fn add(mut self:Box<i32>,n:i32)->Box<i32> {
+            with &mut self as data { data[0]+=n; }
+            return self;
+        }
+        fn delta(stop:bool)->Result<i32,Error> {
+            if stop {return .Err(.Stop);}
+            return .Ok(1);
+        }
+        fn attempt(stop:bool)->Result<i32,Error> {
+            with core::box<i32>(40) as owner {
+                var x=owner;
+                x.add(delta(stop)?);
+                let view=&x;
+                return .Ok(view[0]);
+            } else {return .Ok(-1);}
+        }
+        fn main()->i32 {
+            assert(attempt(true)==.Err(.Stop));
+            var x=match attempt(false) { .Ok(v)=>v, .Err(_)=>0 };
+            x.next();
+            return x;
+        }
+    "#;
+    let module = segel_frontend::check(source)
+        .unwrap()
+        .with_heap_budget(Some(4));
+    let expected = evaluate(
+        module.program(),
+        module.entry().unwrap(),
+        &[],
+        Limits::default(),
+    );
+    assert_eq!(expected, Ok(Value::Int(segel_core::Type::I32, 42)));
+    let mut modes = shared_profiles();
+    if cfg!(feature = "llvm") {
+        modes.push(BuildOptions {
+            function_backend: [("add".to_owned(), segel_native::Backend::Llvm)].into(),
+            use_ir_lowering: true,
+            ..BuildOptions::default()
+        });
+    }
+    compare_lowered(source, &module, expected, modes);
+}

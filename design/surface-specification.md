@@ -280,6 +280,23 @@ uses the existing field rules. The existing `x.len()` spelling is reserved
 for the array and slice intrinsic. Each chained call consumes its receiver
 according to the first parameter type. See [owned methods](../examples/owned-methods.sg).
 
+### Updating methods
+
+A declaration such as `fn advance(mut self: Counter, step: i32) -> Counter`
+opts into updating calls. A standalone statement `x.advance(n);` elaborates
+to `x = advance(x, n);`. The receiver must be a named mutable local of
+exactly the declared receiver type, without widening. A field, indexed
+place or temporary cannot be the destination. Ordinary borrow and move
+checks apply. A later argument that propagates an error releases the
+pending receiver and skips the assignment.
+
+Calls in value position retain ordinary by-value semantics. Thus
+`let next = x.advance(n);` binds the returned value to `next` and consumes
+an affine `x`. The same applies to a final expression without a semicolon.
+An ordinary function call `advance(x, n)` never writes back implicitly.
+A receiver named `self` without the `mut` marker preserves the existing
+function rules. See [ADR 020](decisions/020-updating-methods.md).
+
 ### Fixed byte strings
 
 A declaration such as `var header = b"SG\0\x01";` initializes a local fixed array of four `u8` elements. Byte strings accept printable ASCII, with the escapes `\0`, `\n`, `\r`, `\t`, `\\`, `\"`, and `\xHH`. The hex escape consumes exactly two digits, and every escape emits one byte. There is no implicit terminator. A byte string supplies its element type even when empty. An explicit array annotation must use `u8` and agree with the decoded length if it specifies one. The declaration's `let` or `var` selects mutability. Ordinary fixed storage and borrowing rules apply.

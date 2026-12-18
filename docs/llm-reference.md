@@ -264,11 +264,17 @@ Include [vector.sg](../stdlib/vector.sg) as module `vector`. Import
 
 ```segel
 var values = vector::<i32>(data);
-values = values.push::<i32>(42);
+values.push::<i32>(42);
 if values.failed { return -1; }
 let items = &values.data;
 return items[0];
 ```
+
+`push` and `extend` declare `mut self`. A standalone `values.push::<i32>(42);`
+updates the named mutable local. In an expression, the call consumes the
+owner and returns its replacement. Declare your own updating method with
+`fn add(mut self: i32, n: i32) -> i32 = self + n;`. The first parameter
+and result must have the same value type.
 
 `values.used` counts logical elements. The view length gives capacity.
 Pass a slice to `values.extend::<i32>(&tail)` for bulk append. A failed

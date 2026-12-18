@@ -6,36 +6,35 @@ pub fn vector<T: copy>(data: Box<[T]>) -> Vector<T> =
 
 // Geometric growth copies only the used prefix. Allocation failure keeps
 // both the old capacity and every element available to the caller.
-pub fn extend<T: copy>(input: Vector<T>, tail: &[T]) -> Vector<T> {
-    var buffer = input;
+pub fn extend<T: copy>(mut self: Vector<T>, tail: &[T]) -> Vector<T> {
     var capacity = 0usize;
-    with &buffer.data as items { capacity = items.len; }
-    let start = buffer.used;
+    with &self.data as items { capacity = items.len; }
+    let start = self.used;
     assert(start <= capacity);
     let needed = start + tail.len;
     if needed > capacity {
         let doubled = capacity * 2;
         let size = if doubled < needed { needed } else { doubled };
         with core::box<[T]>(size) as replacement {
-            with &buffer.data as source {
+            with &self.data as source {
                 let destination = &mut replacement;
                 for i in 0usize..start { destination[i] = source[i]; }
             }
-            buffer = Vector::<T> { data: replacement, used: start, failed: false };
+            self = Vector::<T> { data: replacement, used: start, failed: false };
         } else {
-            buffer.failed = true;
-            return buffer;
+            self.failed = true;
+            return self;
         }
     }
-    with &mut buffer.data as items {
+    with &mut self.data as items {
         for i in 0usize..tail.len { items[start + i] = tail[i]; }
     }
-    buffer.used = needed;
-    buffer.failed = false;
-    return buffer;
+    self.used = needed;
+    self.failed = false;
+    return self;
 }
 
-pub fn push<T: copy>(input: Vector<T>, value: T) -> Vector<T> {
+pub fn push<T: copy>(mut self: Vector<T>, value: T) -> Vector<T> {
     let item: [T; 1] = [value];
-    return input.extend::<T>(&item);
+    return self.extend::<T>(&item);
 }

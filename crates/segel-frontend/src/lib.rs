@@ -60,6 +60,8 @@ pub(crate) type Result<T> = std::result::Result<T, Diagnostic>;
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 pub struct Symbol {
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub updates_receiver: bool,
     #[serde(skip_serializing)]
     uses_type_template: bool,
     pub name: String,

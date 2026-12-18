@@ -31,6 +31,7 @@ impl BodyLookup {
                     .or_default()
                     .insert(name.to_owned(), id);
                 Signature {
+                    updates_receiver: module.symbols[id].updates_receiver,
                     id,
                     parameters: function.parameters.clone(),
                     result: function.result,
@@ -168,6 +169,7 @@ impl Module {
                 || function.span != symbol.name_span.shifted(offset_change)
                 || function.declaration_start != declaration_start
                 || function.name != name
+                || function.updates_receiver != symbol.updates_receiver
                 || function.public != symbol.public
                 || function.io != symbol.io
                 || function.result != symbol.result

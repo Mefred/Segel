@@ -2117,3 +2117,70 @@ fn removing_the_last_generic_literal_requires_a_layout_refresh() {
         .unwrap();
     assert!(changes.is_none());
 }
+
+#[test]
+fn updating_methods_require_a_mutable_named_exact_receiver() {
+    let methods = "fn bump(mut self:i32)->i32 = self+1; fn plain(self:i32)->i32=self+1;";
+    let source = format!(
+        "{methods} fn main()->i32 {{var x=40; x.plain(); bump(x); x.bump(); let y=x.bump(); assert(x==41);return y;}}"
+    );
+    assert_eq!(execute(&source), Ok(Value::Int(Type::I32, 42)));
+    for (body, code) in [
+        ("let x=1; x.bump();", "S0104"),
+        ("var x:i16=1; x.bump();", "S0136"),
+        ("var x=1; x.bump().bump();", "S0136"),
+        ("var x=1; x.bump(2);", "S0105"),
+    ] {
+        let error = check(&format!("{methods} fn f()->() {{ {body} }}"))
+            .err()
+            .unwrap();
+        assert_eq!(error.code, code, "{body}");
+    }
+    for (source, code) in [
+        ("fn bad(mut self:i32)->bool=true;", "S0136"),
+        ("fn bad(mut self:&[i32])->i32=self[0];", "S0136"),
+        ("fn bad<T>(mut self:T)->i32=0;", "S0136"),
+        (
+            "fn id(mut self:Box<i32>)->Box<i32>=self; fn f(a:Box<i32>)->() {var x=a; let data=&x; x.id();}",
+            "S0112",
+        ),
+        (
+            "fn id(mut self:Box<i32>)->Box<i32>=self; fn f(a:Box<i32>)->() {var x=a; id(x);}",
+            "S0115",
+        ),
+        (
+            "fn id(mut self:Box<i32>)->Box<i32>=self; fn f(a:Box<i32>)->() {var x=a; let y=x; x.id();}",
+            "S0115",
+        ),
+    ] {
+        let error = check(source).err().unwrap();
+        assert_eq!(error.code, code, "{source}");
+    }
+}
+
+#[test]
+fn incremental_check_preserves_receiver_update_signatures() {
+    use segel_frontend::BodyCandidate;
+    let mut module =
+        check("fn bump(mut self:i32)->i32=self+1; fn main()->i32 {var x=41;return x;}").unwrap();
+    let declaration_start = module.symbols()[1].declaration_start;
+    assert!(
+        module
+            .recheck_bodies(&[BodyCandidate {
+                index: 1,
+                declaration_start,
+                source: "fn main()->i32 {var x=41;x.bump();return x;}"
+            }])
+            .unwrap()
+            .is_some()
+    );
+    assert_eq!(
+        evaluate(
+            module.program(),
+            module.entry().unwrap(),
+            &[],
+            Limits::default()
+        ),
+        Ok(Value::Int(Type::I32, 42))
+    );
+}

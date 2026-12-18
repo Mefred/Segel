@@ -303,6 +303,7 @@ impl Workspace {
                 (
                     id.clone(),
                     Signature {
+                        updates_receiver: false,
                         id: self.signatures.len() + offset,
                         parameters: function
                             .interface

@@ -110,6 +110,8 @@ enough information to generate valid Segel programs with minimal context.
 
 Generic functions support explicit calls like `identity::<i32>(42)`.
 Use `fn identity<T>(x:T)->T=x;` for moves and `T: copy` for duplication.
+A method declared with `mut self` writes its result back to a mutable
+local in statement position, as in `items.push::<i32>(42);`.
 Use `Cell<i32>` in type positions and `Cell::<i32> { item: 1 }` for literals.
 Use contextual `.Found(value)` for a generic enum variant. See
 `stdlib/vector.sg` for fallible push and extend on copyable elements.

@@ -19,6 +19,7 @@ struct ArmShape<'s> {
 }
 
 pub(crate) struct Signature {
+    pub(crate) updates_receiver: bool,
     pub(crate) id: usize,
     pub(crate) parameters: Vec<Parameter>,
     pub(crate) result: Type,
@@ -226,6 +227,7 @@ pub(crate) fn check(
             }
         }
         let signature = Signature {
+            updates_receiver: function.updates_receiver,
             id,
             parameters: function.parameters.iter().map(|&(_, _, ty)| ty).collect(),
             result: function.result,
@@ -286,6 +288,7 @@ pub(crate) fn check(
             .filter(|ns| !ns.name.is_empty())
             .map(|ns| format!("{}::{}", ns.name, function.name));
         let mut symbol = Symbol {
+            updates_receiver: function.updates_receiver,
             uses_type_template: function.uses_type_template,
             name: name.clone().unwrap_or_else(|| function.name.to_owned()),
             name_span: function.span,
@@ -598,7 +601,12 @@ impl<'f, 's> Body<'f, 's> {
                 }
                 Parameter::Stream(stream) => LocalType::Stream(stream),
             };
-            this.bind(name, binding, false, span)?;
+            this.bind(
+                name,
+                binding,
+                function.updates_receiver && name == "self",
+                span,
+            )?;
         }
         let mut body = Vec::new();
         if let Some((span, condition)) = function.pre {
@@ -635,6 +643,27 @@ impl<'f, 's> Body<'f, 's> {
         } else {
             None
         };
+        if function.updates_receiver && postcondition.is_some() {
+            // Postconditions refer to the entry parameter. Mutate a private
+            // binding in the body so that the original slot stays intact.
+            let (_, span, _) = function.parameters[0];
+            if this.is_affine(function.result) {
+                return Err(error(
+                    "S0109",
+                    span,
+                    "a postcondition needs a copyable mut self receiver",
+                ));
+            }
+            let slot =
+                this.insert_binding("self", LocalType::Scalar(function.result), true, span)?;
+            body.push(stmt(
+                StmtKind::Set {
+                    slot,
+                    value: local(0, span),
+                },
+                span,
+            ));
+        }
         let (statements, falls_through) = this.statements(&function.body)?;
         body.append(&mut this.literal_initializers);
         body.extend(statements);
@@ -1192,6 +1221,42 @@ impl<'f, 's> Body<'f, 's> {
                     StmtKind::Assert { condition }
                 }
                 Source::Evaluate(expr) => {
+                    // Only a standalone receiver call opts into writeback.
+                    // Lower it to the ordinary checked assignment, including
+                    // the same argument order and cleanup on early returns.
+                    if expr.receiver_call
+                        && let parse::ExprKind::Call(name, false, args) = &expr.kind
+                        && let Some(signature) = (self.signature)(name)
+                        && signature.updates_receiver
+                    {
+                        let receiver = &args[0];
+                        let parse::ExprKind::Name(target) = receiver.kind else {
+                            return Err(error(
+                                "S0136",
+                                receiver.span,
+                                "an updating method statement needs a mutable local receiver",
+                            ));
+                        };
+                        let binding = self.lookup(target, receiver.span)?;
+                        writable(binding, target, receiver.span)?;
+                        self.check_box_access(binding, &[], true, receiver.span)?;
+                        if !matches!(binding.ty, LocalType::Scalar(ty) if ty == signature.result) {
+                            return Err(error(
+                                "S0136",
+                                receiver.span,
+                                "an updating method needs the exact receiver type",
+                            ));
+                        }
+                        let value = self.assignment_value(expr, None, signature.result, span)?;
+                        body.push(stmt(
+                            StmtKind::Set {
+                                slot: binding.slot,
+                                value,
+                            },
+                            span,
+                        ));
+                        continue;
+                    }
                     if let parse::ExprKind::Call("drop_box", true, arguments) = &expr.kind {
                         let [value] = arguments.as_slice() else {
                             return Err(error(
@@ -1250,7 +1315,7 @@ impl<'f, 's> Body<'f, 's> {
                         return Err(error(
                             "S0115",
                             span,
-                            "bind the box or release it with core::drop_box",
+                            "bind the returned owner or release it with core::drop_box",
                         ));
                     }
                     StmtKind::Evaluate { value }

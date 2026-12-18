@@ -1,0 +1,288 @@
+{
+  "original": "8bb9e5c24dbea82ae8db7d309f448b0a54ac22d17a5c3ff59a77cf1dde925732",
+  "library": "f3effa6cbf1ca4af6fb3dcbc4baa02bc358ad1cc59c137dee4f4357ca8276e77",
+  "compiler": "87f8b80f4f7618e718b58e16b7a37cc610367aa41fb1a4bd127da8c3ffb309e8",
+  "rustc": "rustc 1.100.1 (20ddd0171 2026-11-25)\nbinary: rustc\ncommit-hash: 20ddd01716a87c0fcf06ae4752d85a4abc15bcdf\ncommit-date: 2026-11-25\nhost: x86_64-unknown-linux-gnu\nrelease: 1.100.1\nLLVM version: 23.1.5\n",
+  "results": [
+    {
+      "index": 0,
+      "lane": "segel",
+      "task": "evens",
+      "native": {
+        "command": [
+          "/toolchain/segel",
+          "build",
+          "--shared-ir",
+          "candidate.sg",
+          "-o",
+          "program"
+        ],
+        "build": {
+          "status": 0,
+          "timed_out": false,
+          "wall_ns": 26497487,
+          "cpu_seconds": 0.002329,
+          "max_rss_kib": 16228,
+          "output": ""
+        },
+        "executable_bytes": 27472,
+        "validate": {
+          "status": 0,
+          "timed_out": false,
+          "wall_ns": 3549465,
+          "cpu_seconds": 0.0016489999999999999,
+          "max_rss_kib": 16228,
+          "output": ""
+        }
+      },
+      "passed": true,
+      "original_passed": false
+    },
+    {
+      "index": 1,
+      "lane": "rust",
+      "task": "evens",
+      "native": {
+        "command": [
+          "/toolchain/rust/bin/rustc",
+          "--edition=2024",
+          "-O",
+          "-C",
+          "overflow-checks=yes",
+          "candidate.rs",
+          "-o",
+          "program"
+        ],
+        "build": {
+          "status": 0,
+          "timed_out": false,
+          "wall_ns": 89626359,
+          "cpu_seconds": 0.001279,
+          "max_rss_kib": 16228,
+          "output": ""
+        },
+        "executable_bytes": 4490256,
+        "validate": {
+          "status": 0,
+          "timed_out": false,
+          "wall_ns": 5751535,
+          "cpu_seconds": 0.0023109999999999997,
+          "max_rss_kib": 16228,
+          "output": ""
+        }
+      },
+      "passed": true,
+      "original_passed": true
+    },
+    {
+      "index": 2,
+      "lane": "rust",
+      "task": "mirror",
+      "native": {
+        "command": [
+          "/toolchain/rust/bin/rustc",
+          "--edition=2024",
+          "-O",
+          "-C",
+          "overflow-checks=yes",
+          "candidate.rs",
+          "-o",
+          "program"
+        ],
+        "build": {
+          "status": 0,
+          "timed_out": false,
+          "wall_ns": 96346244,
+          "cpu_seconds": 0.001387,
+          "max_rss_kib": 16036,
+          "output": ""
+        },
+        "executable_bytes": 4494912,
+        "validate": {
+          "status": 0,
+          "timed_out": false,
+          "wall_ns": 6122342,
+          "cpu_seconds": 0.0025239999999999998,
+          "max_rss_kib": 16228,
+          "output": ""
+        }
+      },
+      "passed": true,
+      "original_passed": true
+    },
+    {
+      "index": 3,
+      "lane": "segel",
+      "task": "mirror",
+      "native": {
+        "command": [
+          "/toolchain/segel",
+          "build",
+          "--shared-ir",
+          "candidate.sg",
+          "-o",
+          "program"
+        ],
+        "build": {
+          "status": 0,
+          "timed_out": false,
+          "wall_ns": 30233599,
+          "cpu_seconds": 0.0021060000000000002,
+          "max_rss_kib": 16112,
+          "output": ""
+        },
+        "executable_bytes": 41048,
+        "validate": {
+          "status": 0,
+          "timed_out": false,
+          "wall_ns": 5245243,
+          "cpu_seconds": 0.001315,
+          "max_rss_kib": 16232,
+          "output": ""
+        }
+      },
+      "passed": true,
+      "original_passed": false
+    },
+    {
+      "index": 4,
+      "lane": "rust",
+      "task": "evens",
+      "native": {
+        "command": [
+          "/toolchain/rust/bin/rustc",
+          "--edition=2024",
+          "-O",
+          "-C",
+          "overflow-checks=yes",
+          "candidate.rs",
+          "-o",
+          "program"
+        ],
+        "build": {
+          "status": 0,
+          "timed_out": false,
+          "wall_ns": 87751195,
+          "cpu_seconds": 0.001722,
+          "max_rss_kib": 16232,
+          "output": ""
+        },
+        "executable_bytes": 4490256,
+        "validate": {
+          "status": 0,
+          "timed_out": false,
+          "wall_ns": 3968958,
+          "cpu_seconds": 0.0018299999999999998,
+          "max_rss_kib": 16232,
+          "output": ""
+        }
+      },
+      "passed": true,
+      "original_passed": true
+    },
+    {
+      "index": 5,
+      "lane": "segel",
+      "task": "evens",
+      "native": {
+        "command": [
+          "/toolchain/segel",
+          "build",
+          "--shared-ir",
+          "candidate.sg",
+          "-o",
+          "program"
+        ],
+        "build": {
+          "status": 0,
+          "timed_out": false,
+          "wall_ns": 23804095,
+          "cpu_seconds": 0.001298,
+          "max_rss_kib": 16212,
+          "output": ""
+        },
+        "executable_bytes": 27472,
+        "validate": {
+          "status": 0,
+          "timed_out": false,
+          "wall_ns": 5416883,
+          "cpu_seconds": 0.001794,
+          "max_rss_kib": 16068,
+          "output": ""
+        }
+      },
+      "passed": true,
+      "original_passed": false
+    },
+    {
+      "index": 6,
+      "lane": "segel",
+      "task": "mirror",
+      "native": {
+        "command": [
+          "/toolchain/segel",
+          "build",
+          "--shared-ir",
+          "candidate.sg",
+          "-o",
+          "program"
+        ],
+        "build": {
+          "status": 0,
+          "timed_out": false,
+          "wall_ns": 28241360,
+          "cpu_seconds": 0.001986,
+          "max_rss_kib": 16236,
+          "output": ""
+        },
+        "executable_bytes": 41048,
+        "validate": {
+          "status": 0,
+          "timed_out": false,
+          "wall_ns": 5520266,
+          "cpu_seconds": 0.0018609999999999998,
+          "max_rss_kib": 16236,
+          "output": ""
+        }
+      },
+      "passed": true,
+      "original_passed": false
+    },
+    {
+      "index": 7,
+      "lane": "rust",
+      "task": "mirror",
+      "native": {
+        "command": [
+          "/toolchain/rust/bin/rustc",
+          "--edition=2024",
+          "-O",
+          "-C",
+          "overflow-checks=yes",
+          "candidate.rs",
+          "-o",
+          "program"
+        ],
+        "build": {
+          "status": 0,
+          "timed_out": false,
+          "wall_ns": 96030072,
+          "cpu_seconds": 0.0017369999999999998,
+          "max_rss_kib": 16240,
+          "output": ""
+        },
+        "executable_bytes": 4494912,
+        "validate": {
+          "status": 0,
+          "timed_out": false,
+          "wall_ns": 6653640,
+          "cpu_seconds": 0.0027129999999999997,
+          "max_rss_kib": 16072,
+          "output": ""
+        }
+      },
+      "passed": true,
+      "original_passed": true
+    }
+  ]
+}

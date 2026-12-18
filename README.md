@@ -79,7 +79,8 @@ matching on a contextually constructed `Result`.
 - **Values and control flow.** Fixed-width integers, checked arithmetic and
   casts, explicit wrapping and bit conversions, local type inference, range and
   slice iteration, typed module constants, expression-bodied functions,
-  and [chained receiver calls](examples/owned-methods.sg).
+  [chained receiver calls](examples/owned-methods.sg), and
+  [updating methods](design/surface-specification.md#updating-methods).
 - **Data and memory.** Fixed arrays, lexical shared and exclusive slice
   bindings, nested structs and enums, non-copyable values, scoped disjoint
   views, and typed heap buffers with automatic scope cleanup and project budgets.

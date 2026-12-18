@@ -22,6 +22,7 @@ use crate::{
 pub(crate) struct Expr<'s> {
     pub span: Span,
     pub kind: ExprKind<'s>,
+    pub receiver_call: bool,
     depth: u16,
 }
 
@@ -69,7 +70,12 @@ impl<'s> Expr<'s> {
                 "expression depth exceeds 128 levels",
             ));
         }
-        Ok(Self { span, kind, depth })
+        Ok(Self {
+            span,
+            kind,
+            depth,
+            receiver_call: false,
+        })
     }
 }
 
@@ -254,6 +260,7 @@ fn single_tail(body: Vec<Stmt<'_>>) -> Option<Expr<'_>> {
 }
 
 pub(crate) struct Function<'s> {
+    pub updates_receiver: bool,
     pub uses_type_template: bool,
     pub module: usize,
     pub name: &'s str,
@@ -922,6 +929,10 @@ impl<'s> Parser<'_, 's> {
             original
         };
         self.expect("(")?;
+        let updates_receiver = self.take("mut");
+        if updates_receiver && !self.at("self") {
+            return Err(self.error("expected `self` after `mut` in the receiver declaration"));
+        }
         let mut parameters = Vec::new();
         while !self.at(")") {
             let (parameter, span) = self.ident()?;
@@ -934,6 +945,15 @@ impl<'s> Parser<'_, 's> {
         self.expect(")")?;
         self.expect("->")?;
         let result = self.ty()?;
+        if updates_receiver
+            && !matches!(parameters.first(),Some((_,_,Parameter::Scalar(ty))) if *ty == result && result != Type::Unit)
+        {
+            return Err(Diagnostic::new(
+                "S0136",
+                span,
+                "a mut self method must return exactly its receiver's value type",
+            ));
+        }
         let io = self.take("effects");
         if io {
             self.host_error(self.tokens[self.cursor - 1].span)?;
@@ -955,6 +975,7 @@ impl<'s> Parser<'_, 's> {
             self.body_block(true)?
         };
         Ok(Some(Function {
+            updates_receiver,
             uses_type_template: self.generic.uses_type_template,
             module: self.generic.module,
             name,
@@ -1834,6 +1855,7 @@ impl<'s> Parser<'_, 's> {
                     ExprKind::Field(Box::new(atom), name)
                 };
                 atom = Expr::new(span, kind)?;
+                atom.receiver_call = matches!(atom.kind, ExprKind::Call(_, false, _));
             } else if self.take("?") {
                 atom = Expr::new(span, ExprKind::Try(Box::new(atom)))?;
             } else {

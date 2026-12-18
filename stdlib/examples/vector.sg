@@ -20,13 +20,13 @@ fn score(events: &[Event<Point>]) -> i32 {
 pub fn main() -> i32 {
     with core::box<[Event<Point>]>(1) as data {
         var events = vector::<Event<Point>>(data);
-        events = events.push::<Event<Point>>(.Move(Point { x: 20, y: 19 }));
-        events = events.push::<Event<Point>>(.Move(Point { x: 1, y: 2 }));
+        events.push::<Event<Point>>(.Move(Point { x: 20, y: 19 }));
+        events.push::<Event<Point>>(.Move(Point { x: 1, y: 2 }));
         assert(!events.failed && events.used == 2);
-        events = events.push::<Event<Point>>(.Stop);
+        events.push::<Event<Point>>(.Stop);
         assert(events.failed && events.used == 2);
         let none: [Event<Point>; 1] = [.Stop];
-        events = events.extend::<Event<Point>>(&none[..0]);
+        events.extend::<Event<Point>>(&none[..0]);
         assert(!events.failed && events.used == 2);
         let items = &events.data;
         assert(items.len == 2);

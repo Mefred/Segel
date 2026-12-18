@@ -147,3 +147,18 @@ OLLAMA_HOST=127.0.0.1:11439 OLLAMA_NO_CLOUD=1 ollama serve
 # In a second shell with qwen2.5-coder:3b already installed
 python3 benchmarks/llm-devcost/vector_tasks.py --segel target/release/segel --out /tmp/vector.json
 ```
+
+### Replaying the vector submissions
+
+The original four Segel generations used 710 reported prompt tokens and
+148 output tokens. Rust used 678 and 118. With explicit `mut self`
+declarations on the vector methods, [replaying the same eight submissions](results/vector-d926fad-replay.json)
+passed 4/4 per language. The replay changes the compiler and supplied
+library, preserves every generated fragment, verifies the original
+driver hash and runs the same native checks. This is a post-hoc repair
+of a language and library mismatch observed in these examples. No new
+generation or independent success-rate estimate is implied.
+
+```sh
+python3 benchmarks/llm-devcost/replay_vectors.py benchmarks/llm-devcost/results/vector-d926fad.json target/release/segel /tmp/vector-replay.json
+```

@@ -1,5 +1,13 @@
 # Segel implementation log
 
+## Updating methods
+
+A [matched model trial](benchmarks/llm-devcost/README.md#matched-vector-maintenance-at-d926fad)
+revealed discarded vector owners in four Segel submissions. Explicit
+[`mut self`](design/decisions/020-updating-methods.md) declarations
+now lower standalone method calls to checked assignment. The same four
+submissions pass in replay. The original failures are retained.
+
 ## Generic records, enums and vectors
 
 [Nominal applications](design/decisions/019-generic-types.md) share the
