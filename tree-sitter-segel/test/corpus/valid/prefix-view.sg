@@ -11,3 +11,4 @@ fn tail(text: &Text) -> usize {
     let part: &Text = &text[1..];
     return part.len;
 }
+struct sealed Bytes view(utf8[..used]) { utf8: Box<[u8]>, used: usize }
