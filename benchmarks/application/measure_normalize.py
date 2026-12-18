@@ -26,6 +26,7 @@ def main():
     parser.add_argument("old", type=Path)
     parser.add_argument("current", type=Path)
     parser.add_argument("--trials", type=int, default=15)
+    parser.add_argument("--baseline", default=BASE)
     args = parser.parse_args()
     cpu = min(os.sched_getaffinity(0))
     os.sched_setaffinity(0, {cpu})
@@ -35,7 +36,7 @@ def main():
     report = dict(cpu=cpu, trials=args.trials, seed=4201, platform=platform.platform(),
                   hardware=next(s.split(":")[1].strip() for s in Path("/proc/cpuinfo").read_text().splitlines()
                                 if s.startswith("model name")),
-                  previous=BASE, compiler_sha256=[sha(args.old), sha(args.current)],
+                  previous=args.baseline, compiler_sha256=[sha(args.old), sha(args.current)],
                   rust=subprocess.check_output([rust, "-Vv"], text=True),
                   profiles=profiles, orders=[], results={})
     with (tempfile.TemporaryDirectory() as tmp, tempfile.TemporaryFile() as stdin,
@@ -44,7 +45,7 @@ def main():
         for name in [MANIFEST.name] + [m["path"] for m in json.loads(MANIFEST.read_text())["modules"]]:
             path = old.parent / name
             path.parent.mkdir(exist_ok=True)
-            path.write_bytes(subprocess.check_output(["git", "show", f"{BASE}:stdlib/{name}"], cwd=ROOT))
+            path.write_bytes(subprocess.check_output(["git", "show", f"{args.baseline}:stdlib/{name}"], cwd=ROOT))
         commands = [[args.old.resolve(), "build", "--shared-ir", old],
                     [args.current.resolve(), "build", "--shared-ir", MANIFEST],
                     [args.current.resolve(), "build", "--backend=llvm", MANIFEST],

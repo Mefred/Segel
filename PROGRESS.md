@@ -1,5 +1,13 @@
 # Segel implementation log
 
+## Eliminating empty cleanup in shared IR
+
+The speed pass propagates possible ownership across branches and loops
+before eliminating empty slot drops. The verifier still requires cleanup
+on every normal return. In the normalizer this removes six drops from
+`app::main`, six from `owned_bytes::append` and three from the unused
+`reserve` function. See the [paired measurements](benchmarks/application/README.md#empty-slot-cleanup).
+
 ## Type context and repair measurements
 
 Session `context` resolves qualified types, including imports, alongside

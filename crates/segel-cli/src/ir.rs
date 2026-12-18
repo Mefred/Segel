@@ -130,6 +130,14 @@ pub fn emit(arguments: &[OsString]) -> Result<(), u8> {
         }
         for (index, function) in functions {
             if let Some(report) = diagnostics.as_ref().map(|reports| reports[index]) {
+                if report.empty_drops_removed != 0 {
+                    writeln!(
+                        output,
+                        "; {} empty drops removed",
+                        report.empty_drops_removed
+                    )
+                    .unwrap();
+                }
                 writeln!(
                     output,
                     "; {} constants folded, {} guards removed, {} bounds checks removed",

@@ -263,3 +263,26 @@ live run. `--controls-only` builds and validates the trusted controls.
 `--replay FILE` revalidates an archived response with the original
 compiler and host runtime. `--repair-from FILE` repeats the recorded
 repair setup for the specific black-pixel failure above.
+
+## Empty slot cleanup
+
+The shared speed pass tracks the first 64 owning slots in a function.
+Other slots retain all drops. Writes establish ownership. Moves and drops
+end it. At a join, a single predecessor that can still hold an allocation
+keeps cleanup necessary. Analysis converges before rewriting instructions.
+The optimization leaves initialization, source-level drop order, and the
+independent reference model unchanged.
+
+Compared with `0bba388`, GNU `size` reports a reduction in text from
+8,765 to 8,477 bytes for the same normalizer and from 1,620 to 1,133
+bytes for `examples/box-fields.sg`, both built with `--shared-ir`.
+The normalizer ELF stayed at 17,784 bytes. Cranelift median build
+time changed from 18.87 to 19.14 ms and startup-inclusive processing
+from 178.67 to 175.59 µs over 15 rounds. The [samples](empty-drops.json)
+use the Buffer comparison protocol above. The timing changes are small.
+The measured benefit here is reduced generated code.
+
+```sh
+python3 benchmarks/application/measure_normalize.py /tmp/segel-0bba388 target/release/segel --baseline 0bba388
+target/release/segel emit-ir --opt stdlib/normalize-text.sgproject
+```

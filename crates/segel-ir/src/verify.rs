@@ -1978,6 +1978,39 @@ mod tests {
     }
 
     #[test]
+    fn removes_only_drops_proved_empty_on_all_paths() {
+        let mut module = lowered(
+            "
+            fn relay(x: Box<u8>) -> Box<u8> { let y = x; return y; }
+            fn branch(x: Box<u8>, flag: bool) -> () { if flag { core::drop_box(x); } }
+            fn cycle(input: Box<u8>, count: usize) -> () {
+                var x = input;
+                for i in 0usize..count {
+                    with core::box<u8>(0) as next { x = next; }
+                }
+            }",
+        );
+        let count = |f: &IrFunction| {
+            f.blocks
+                .iter()
+                .flat_map(|b| &b.instructions)
+                .filter(|i| matches!(i, Inst::DropBoxSlot { .. }))
+                .count()
+        };
+        let reports = crate::optimize::functions(&mut module, |_| true);
+        assert!(reports[0].empty_drops_removed >= 2);
+        assert_eq!(count(&module.functions[0]), 0);
+        assert_eq!(count(&module.functions[1]), 1);
+        assert_eq!(count(&module.functions[2]), 2);
+        module.verify().unwrap();
+        assert!(
+            crate::optimize::functions(&mut module, |_| true)
+                .iter()
+                .all(|r| r.empty_drops_removed == 0)
+        );
+    }
+
+    #[test]
     fn rejects_forged_field_loans() {
         let module = lowered(
             "struct S { a: Box<u8>, b: Box<u8> }

@@ -9,6 +9,7 @@ pub struct Report {
     pub constants_folded: usize,
     pub guards_removed: usize,
     pub bounds_checks_removed: usize,
+    pub empty_drops_removed: usize,
 }
 
 /// Optimize already verified functions in reverse postorder. No control-flow
@@ -138,5 +139,90 @@ pub fn optimize_function(function: &mut IrFunction) -> Report {
             }
         }
     }
+    report.empty_drops_removed = remove_empty_drops(function);
     report
+}
+
+/// A verified owner slot can only become live through WriteLocal. A move or
+/// drop empties it. Track up to a word of owners per block and conservatively
+/// keep cleanup of any additional slots. Non-owning functions do no work.
+fn remove_empty_drops(function: &mut IrFunction) -> usize {
+    let Some(Inst::InitBoxSlot { .. }) =
+        function.blocks.first().and_then(|b| b.instructions.first())
+    else {
+        return 0;
+    };
+    let mut bits = vec![0u64; function.locals.len()];
+    for (index, inst) in function.blocks[0].instructions.iter().take(64).enumerate() {
+        let Inst::InitBoxSlot { slot } = *inst else {
+            break;
+        };
+        bits[slot] = 1u64 << index;
+    }
+
+    // Summarize a block once. Its last write or consumption of each owner
+    // determines that owner's outgoing state independently of the predecessors.
+    #[derive(Clone, Copy, Default)]
+    struct State {
+        incoming: u64,
+        written: u64,
+        changed: u64,
+        queued: bool,
+    }
+    let mut states = vec![State::default(); function.blocks.len()];
+    let mut pending = std::collections::VecDeque::new();
+    for (index, block) in function.blocks.iter().enumerate() {
+        let state = &mut states[index];
+        for inst in &block.instructions {
+            match *inst {
+                Inst::WriteLocal { slot, .. } => {
+                    state.changed |= bits[slot];
+                    state.written |= bits[slot];
+                }
+                Inst::MoveLocal { slot, .. } | Inst::DropBoxSlot { slot } => {
+                    state.changed |= bits[slot];
+                    state.written &= !bits[slot];
+                }
+                _ => {}
+            }
+        }
+        if state.written != 0 {
+            state.queued = true;
+            pending.push_back(index);
+        }
+    }
+    // A single possibly live predecessor, including a back edge, requires
+    // preserving cleanup. Finish the fixed point before rewriting anything.
+    while let Some(index) = pending.pop_front() {
+        states[index].queued = false;
+        let state = states[index];
+        let outgoing = (state.incoming & !state.changed) | state.written;
+        for next in function.blocks[index].terminator.successors() {
+            let target = &mut states[next.0 as usize];
+            if outgoing & !target.incoming != 0 {
+                target.incoming |= outgoing;
+                if !target.queued {
+                    target.queued = true;
+                    pending.push_back(next.0 as usize);
+                }
+            }
+        }
+    }
+    let mut removed = 0;
+    for (block, state) in function.blocks.iter_mut().zip(states) {
+        let mut live = state.incoming;
+        block.instructions.retain(|inst| {
+            match *inst {
+                Inst::WriteLocal { slot, .. } => live |= bits[slot],
+                Inst::DropBoxSlot { slot } if bits[slot] != 0 && live & bits[slot] == 0 => {
+                    removed += 1;
+                    return false;
+                }
+                Inst::MoveLocal { slot, .. } | Inst::DropBoxSlot { slot } => live &= !bits[slot],
+                _ => {}
+            }
+            true
+        });
+    }
+    removed
 }
