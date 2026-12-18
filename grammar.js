@@ -105,6 +105,7 @@ module.exports = grammar({
     struct_declaration: $ => seq(
       optional('pub'), 'struct', optional('noncopy'),
       field('name', $.identifier),
+      optional($.type_parameters),
       '{',
       optional(seq($.struct_field, repeat(seq(',', $.struct_field)), optional(','))),
       '}',
@@ -116,6 +117,7 @@ module.exports = grammar({
       optional('pub'),
       'enum',
       field('name', $.identifier),
+      optional($.type_parameters),
       '{',
       optional(seq(
         $.enum_variant,
@@ -161,7 +163,7 @@ module.exports = grammar({
       field('path', $.type_path),
       '<',
       field('first', $.type),
-      optional(seq(',', field('second', $.type))),
+      repeat(seq(',', $.type)),
       '>',
     ),
 
@@ -588,6 +590,7 @@ module.exports = grammar({
 
     struct_expression: $ => seq(
       field('name', $.identifier),
+      optional(seq('::', $.type_arguments)),
       '{',
       optional(seq($.struct_initializer, repeat(seq(',', $.struct_initializer)), optional(','))),
       '}',

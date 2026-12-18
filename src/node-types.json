@@ -867,6 +867,10 @@
         {
           "type": "enum_variant",
           "named": true
+        },
+        {
+          "type": "type_parameters",
+          "named": true
         }
       ]
     }
@@ -1273,17 +1277,17 @@
             "named": true
           }
         ]
-      },
-      "second": {
-        "multiple": false,
-        "required": false,
-        "types": [
-          {
-            "type": "type",
-            "named": true
-          }
-        ]
       }
+    },
+    "children": {
+      "multiple": true,
+      "required": false,
+      "types": [
+        {
+          "type": "type",
+          "named": true
+        }
+      ]
     }
   },
   {
@@ -2178,6 +2182,10 @@
         {
           "type": "struct_field",
           "named": true
+        },
+        {
+          "type": "type_parameters",
+          "named": true
         }
       ]
     }
@@ -2203,6 +2211,10 @@
       "types": [
         {
           "type": "struct_initializer",
+          "named": true
+        },
+        {
+          "type": "type_arguments",
           "named": true
         }
       ]
