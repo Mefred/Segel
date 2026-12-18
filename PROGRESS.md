@@ -1,5 +1,14 @@
 # Segel implementation log
 
+## December 18, 2026 · Assignment order after field exchange
+
+A packed pair initialized to (10, 12) produced 34 natively and 42 in the
+evaluator after `p.x += core::replace_field(p.y, 20)` and summing the fields.
+Lowering retained a stale snapshot of both fields. Capture the original
+target for the arithmetic, evaluate the right operand, then reload the
+record for the final write. Regression coverage includes assignment,
+compound assignment, nested writes to the same field and mixed calls.
+
 ## December 18, 2026 · Native floating intermediates
 
 [ADR 029](design/decisions/029-nan-observations.md) preserves canonical

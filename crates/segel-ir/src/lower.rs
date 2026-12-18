@@ -1594,12 +1594,17 @@ impl<'a> Lower<'a> {
                     let &[field] = fields.as_slice() else {
                         unreachable!("packed fields contain only scalars");
                     };
-                    let owner = self.read_local(slot);
-                    let old = update.map(|_| self.extract_field(owner, field));
+                    let old = update.map(|_| {
+                        let owner = self.read_local(slot);
+                        self.extract_field(owner, field)
+                    });
                     let mut value = self.expr(value)?;
                     if let (Some(op), Some(old)) = (update, old) {
                         value = self.binary(*op, old, value, span);
                     }
+                    // Only the target field's old value is captured before the
+                    // RHS. A nested exchange may have changed a sibling.
+                    let owner = self.read_local(slot);
                     let value = self.replace_field(owner, field, value);
                     self.emit(Inst::WriteLocal { slot, value });
                 } else {

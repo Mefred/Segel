@@ -4934,3 +4934,32 @@ fn llvm_only_normalizes_the_observable_arithmetic_result() {
     assert_eq!(llvm.matches("fcmp uno").count(), 1, "{llvm}");
     assert!(!llvm.contains(" fast "));
 }
+
+#[test]
+fn packed_assignment_preserves_sibling_exchanges_in_the_right_operand() {
+    let source = r#"
+        struct Pair { x:i32, y:i32 }
+        fn update(p:Pair)->i32 {
+            var r=p;
+            r.x += core::replace_field(r.y,20);
+            assert(r.x==22 && r.y==20);
+            r.y = core::replace_field(r.x,20);
+            assert(r.x==20 && r.y==22);
+            r.x += core::replace_field(r.x,11);
+            assert(r.x==40);
+            return r.x+r.y-20;
+        }
+        fn main()->i32 = update(Pair{x:10,y:12});
+    "#;
+    let module = segel_frontend::check(source).unwrap();
+    let expected = evaluate(
+        module.program(),
+        module.entry().unwrap(),
+        &[],
+        Limits::default(),
+    );
+    assert_eq!(expected, Ok(Value::Int(segel_core::Type::I32, 42)));
+    compare_lowered(source, &module, expected, shared_profiles());
+    #[cfg(feature = "llvm")]
+    compare_hybrid(source, &["update"]);
+}
