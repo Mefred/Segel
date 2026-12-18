@@ -1,5 +1,20 @@
 # Segel implementation log
 
+## Type context and repair measurements
+
+Session `context` resolves qualified types, including imports, alongside
+functions and constants. Diagnostics now spell out nested box and
+prelude arguments. In one release session against the normalizer, the
+append body reply occupied 1,233 bytes and its header with the imported
+buffer declaration occupied 419 bytes. Median JSON Lines round trips
+were 22.44 and 16.30 µs over 100 requests each after one warmup, in
+that order. These replies serve different editing needs. No model token
+or accuracy improvement follows from the byte counts alone.
+
+The [paired local model screen](benchmarks/llm-devcost/README.md#record-body-screen)
+recorded zero solved tasks for both languages under strict body transport.
+The named-body harness now builds the exact source accepted by the session.
+
 ## Disjoint box field loans and fallible byte append
 
 Core 28 supports shared and exclusive loans through named field paths.

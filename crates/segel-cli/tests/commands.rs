@@ -1492,3 +1492,83 @@ fn named_project_batch_accepts_checked_headers_and_rejects_partial_transactions(
     drop(input);
     assert!(child.wait().unwrap().success());
 }
+
+#[test]
+fn type_context_resolves_imports_and_respects_scope_and_budget() {
+    use serde_json::{Value, json};
+    use std::{io::Write, process::Stdio};
+
+    let mut child = Command::new(env!("CARGO_BIN_EXE_segel"))
+        .args(["session", "../../stdlib/normalize-text.sgproject"])
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .spawn()
+        .unwrap();
+    let mut input = child.stdin.take().unwrap();
+    for names in [
+        json!(["app::Buffer", "owned_bytes::append", "utf8::Error"]),
+        json!(["app::Error"]),
+    ] {
+        writeln!(
+            input,
+            "{}",
+            json!({"protocol":1,"op":"context","version":1,"names":names})
+        )
+        .unwrap();
+    }
+    drop(input);
+    let output = child.wait_with_output().unwrap();
+    assert!(output.status.success());
+    let replies: Vec<Value> = std::str::from_utf8(&output.stdout)
+        .unwrap()
+        .lines()
+        .map(|l| serde_json::from_str(l).unwrap())
+        .collect();
+    let reply = &replies[0];
+    assert_eq!(reply["functions"][0]["name"], "owned_bytes::append");
+    assert_eq!(
+        reply["types"][0],
+        json!({"name":"app::Buffer","copyable":false,"needs_drop":true,"declaration":"struct Buffer { data: Box<[u8]>, used: usize, failed: bool }"})
+    );
+    assert_eq!(
+        reply["types"][1]["declaration"],
+        "enum Error { End, OffsetOutOfRange, Invalid, Incomplete }"
+    );
+    assert_eq!(replies[1]["code"], "unknown_function");
+
+    let long_name = "a".repeat(120);
+    let fields = (0..20)
+        .map(|i| format!("{long_name}{i}: u8"))
+        .collect::<Vec<_>>()
+        .join(",");
+    let mut child = Command::new(env!("CARGO_BIN_EXE_segel"))
+        .arg("session")
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .spawn()
+        .unwrap();
+    let mut input = child.stdin.take().unwrap();
+    writeln!(
+        input,
+        "{}",
+        json!({"protocol":1,"op":"open","source":format!("struct Large {{ {fields} }}")})
+    )
+    .unwrap();
+    writeln!(
+        input,
+        "{}",
+        json!({"protocol":1,"op":"context","version":1,"names":vec!["Large";32]})
+    )
+    .unwrap();
+    drop(input);
+    let output = child.wait_with_output().unwrap();
+    let reply: Value = serde_json::from_str(
+        std::str::from_utf8(&output.stdout)
+            .unwrap()
+            .lines()
+            .last()
+            .unwrap(),
+    )
+    .unwrap();
+    assert_eq!(reply["code"], "context_too_large", "{reply}");
+}

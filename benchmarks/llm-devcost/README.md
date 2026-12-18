@@ -72,3 +72,43 @@ python3 benchmarks/llm-devcost/matched.py --segel target/release/segel \
 
 [Local failure analysis](failure-audit.md) · [Raw reports](results/) ·
 [Verified dataset](corpus/README.md)
+
+## Record body screen
+
+At `9776ad7` the installed Qwen 2.5 Coder 3B model attempted the first
+five packed record tasks once per language with one repair allowed.
+Each task has 16 development and 37 held-out cases. The
+[raw results](results/records-9776ad7.json) include prompts, model
+digest, counters, timings, build flags and failures. The model ran on
+eight CPU threads, seed 1729, temperature 0.15, 384 output token cap.
+The model server was freshly started. Cache reuse was uncontrolled.
+Other local compiler work overlapped the run. The first Rust attempt
+includes model loading. Wall times cannot rank the workflows.
+
+| Workflow | Solved | Attempts | Prompt tokens reported | Output tokens | Total seconds |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Segel terse | 0/5 | 10 | 2,277 | 749 | 80.96 |
+| Rust body | 0/5 | 10 | 2,581 | 667 | 92.14 |
+
+All attempts failed before held-out testing. None timed out. The strict
+body harness prepended a declaration even when the response included
+one. This affected all ten Segel and seven Rust outputs. In a
+[post-hoc replay](results/records-9776ad7-replay.json) removing exactly
+one matching header before wrapping, nine Segel and five Rust attempts
+compiled. Only the first Segel segment-window answer passed all cases.
+Repairs still reflect the original failures. This small screen establishes
+neither a cost per success nor a general language advantage. The tasks
+exercise integer logic and editing, not collection APIs.
+
+For reproduction use a release Segel build with LLVM enabled at `9776ad7`,
+the installed model on a loopback Ollama server and Linux bubblewrap.
+The replay checks the original compiler hash.
+
+```sh
+python3 benchmarks/llm-devcost/matched.py --segel target/release/segel \
+  --compiler-revision 9776ad7 --model qwen2.5-coder:3b \
+  --base-url http://127.0.0.1:11439 --workflow segel-terse rust-body \
+  --corpus records --context focused --tasks 5 --trials 1 --attempts 2 \
+  --threads 8 --timeout 90 --out /tmp/records.json
+python3 benchmarks/llm-devcost/replay_headers.py /tmp/records.json target/release/segel
+```

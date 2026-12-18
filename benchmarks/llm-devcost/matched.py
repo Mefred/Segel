@@ -317,7 +317,7 @@ def trial(args, workflow, spec, cases, trial_seed):
                         record["diagnostic"] = str(tests["reply"])
                     previous = record
                     continue
-                if workflow == SOURCE_FIRST:
+                if args.named_body or workflow == SOURCE_FIRST:
                     accepted = request(session, {"op": "context", "version": revision,
                                                  "names": ["solve"], "bodies": True})
                     record["accepted_source"] = accepted

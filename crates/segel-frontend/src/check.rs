@@ -607,7 +607,6 @@ impl<'f, 's> Body<'f, 's> {
     fn expect_type(&self, got: Type, expected: Option<Type>, span: Span) -> Result<()> {
         if let Some(expected) = expected
             && expected != got
-            && (matches!(got, Type::Struct(_)) || matches!(expected, Type::Struct(_)))
         {
             return Err(error(
                 "S0102",
@@ -619,18 +618,11 @@ impl<'f, 's> Body<'f, 's> {
                 ),
             ));
         }
-        exact(got, expected, span)
+        Ok(())
     }
 
-    fn type_name(&self, ty: Type) -> &str {
-        match ty {
-            Type::Struct(id) => &self.structs[id as usize].name,
-            Type::Enum(id) => self
-                .enums
-                .get(id as usize)
-                .map_or(display(ty), |definition| &definition.name),
-            _ => display(ty),
-        }
+    fn type_name(&self, ty: Type) -> String {
+        source_type(ty, self.structs, self.enums)
     }
 
     fn is_affine(&self, ty: Type) -> bool {
@@ -2351,7 +2343,7 @@ impl<'f, 's> Body<'f, 's> {
                         .iter()
                         .take(8)
                         .map(|parameter| match *parameter {
-                            Parameter::Scalar(ty) => self.type_name(ty).to_owned(),
+                            Parameter::Scalar(ty) => self.type_name(ty),
                             Parameter::View(view) => format!(
                                 "&{}[{}]",
                                 if view.mutable { "mut " } else { "" },
@@ -3358,6 +3350,40 @@ fn exact(ty: Type, expected: Option<Type>, span: Span) -> Result<()> {
     }
     Ok(())
 }
+/// Render only checked source types. Nominal declarations terminate expansion.
+pub(crate) fn source_type(ty: Type, structs: &[StructType], enums: &[EnumType]) -> String {
+    let nested = |ty| source_type(ty, structs, enums);
+    match ty {
+        Type::Struct(id) => structs
+            .get(id as usize)
+            .map_or_else(|| display(ty).into(), |record| record.name.clone()),
+        Type::Enum(id) => {
+            let Some(definition) = enums.get(id as usize) else {
+                return display(ty).into();
+            };
+            if matches!(definition.name.as_str(), "Option" | "Result") {
+                let args = definition
+                    .variants
+                    .iter()
+                    .filter_map(|v| v.payload.map(nested))
+                    .collect::<Vec<_>>();
+                format!("{}<{}>", definition.name, args.join(", "))
+            } else {
+                definition.name.clone()
+            }
+        }
+        Type::Boxed(element) => {
+            let inner = nested(element.ty());
+            if element.is_slice() {
+                format!("Box<[{inner}]>")
+            } else {
+                format!("Box<{inner}>")
+            }
+        }
+        _ => display(ty).into(),
+    }
+}
+
 fn display(ty: Type) -> &'static str {
     match ty {
         Type::Unit => "()",

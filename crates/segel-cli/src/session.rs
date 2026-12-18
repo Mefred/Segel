@@ -19,6 +19,71 @@ const PROTOCOL: u32 = 1;
 pub(crate) const MAX_REQUEST_BYTES: usize = 8 * MAX_SOURCE_BYTES;
 const MAX_EDITS: usize = 256;
 
+/// Return a compact declaration without internal IDs, spans or layout offsets.
+/// Charge each member while rendering so repeated large types stay bounded.
+fn type_context(
+    module: &Module,
+    name: &str,
+    ty: segel_core::Type,
+    remaining: usize,
+) -> Option<Value> {
+    use segel_core::Type;
+    use std::fmt::Write;
+
+    let program = module.program();
+    let mut declaration = String::new();
+    let copyable = match ty {
+        Type::Struct(id) => {
+            let record = &program.structs[id as usize];
+            let modifier = if record.copyable || record.needs_drop {
+                ""
+            } else {
+                "noncopy "
+            };
+            write!(declaration, "struct {modifier}{} {{ ", record.name).ok()?;
+            for (i, field) in record.fields.iter().enumerate() {
+                if i > 0 {
+                    declaration.push_str(", ");
+                }
+                write!(
+                    declaration,
+                    "{}: {}",
+                    field.name,
+                    module.source_type(field.ty)
+                )
+                .ok()?;
+                if declaration.len() > remaining {
+                    return None;
+                }
+            }
+            record.copyable
+        }
+        Type::Enum(id) => {
+            let enumeration = &program.enums[id as usize];
+            write!(declaration, "enum {} {{ ", enumeration.name).ok()?;
+            for (i, variant) in enumeration.variants.iter().enumerate() {
+                if i > 0 {
+                    declaration.push_str(", ");
+                }
+                declaration.push_str(&variant.name);
+                if let Some(payload) = variant.payload {
+                    write!(declaration, "({})", module.source_type(payload)).ok()?;
+                }
+                if declaration.len() > remaining {
+                    return None;
+                }
+            }
+            enumeration.copyable
+        }
+        _ => return None,
+    };
+    declaration.push_str(" }");
+    Some(
+        json!({"name":name, "declaration":declaration, "copyable":copyable,
+        "needs_drop":program.needs_drop(ty)}),
+    )
+}
+
 fn project_context(module: &Module, mut context: Value) -> Value {
     use segel_core::ApplicationOp::*;
     let caps = module.capabilities();
@@ -516,6 +581,7 @@ impl Session {
         let symbols = module.symbols();
         let mut functions = Vec::with_capacity(names.len());
         let mut constants = Vec::new();
+        let mut types = Vec::new();
         let mut bytes = 0;
         for name in names {
             let Some(found) = document.function_index(module, &name) else {
@@ -525,6 +591,17 @@ impl Session {
                         return self.error("context_too_large");
                     }
                     constants.push(json!({"name": name, "value": value}));
+                    continue;
+                }
+                if let Some(ty) = module.named_type(&name) {
+                    let Some(summary) = type_context(module, &name, ty, 64 * 1024 - bytes) else {
+                        return self.error("context_too_large");
+                    };
+                    bytes += summary.to_string().len();
+                    if bytes > 64 * 1024 {
+                        return self.error("context_too_large");
+                    }
+                    types.push(summary);
                     continue;
                 }
                 let mut reply = self.error("unknown_function");
@@ -566,6 +643,9 @@ impl Session {
             module,
             json!({"protocol": PROTOCOL, "version": self.version, "status": "ok", "functions": functions}),
         );
+        if !types.is_empty() {
+            reply["types"] = json!(types);
+        }
         if !constants.is_empty() {
             reply["constants"] = json!(constants);
         }

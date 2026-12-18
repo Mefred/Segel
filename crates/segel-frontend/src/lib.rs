@@ -116,6 +116,18 @@ impl Module {
         self
     }
 
+    /// Resolve in the requested module's checked scope, including imports.
+    pub fn named_type(&self, qualified_name: &str) -> Option<Type> {
+        let (module, name) = qualified_name
+            .rsplit_once("::")
+            .unwrap_or(("", qualified_name));
+        self.type_scopes.get(module)?.get(name).copied()
+    }
+
+    pub fn source_type(&self, ty: Type) -> String {
+        check::source_type(ty, &self.program.structs, &self.program.enums)
+    }
+
     /// Resolve a checked module constant, including a module's visible imports.
     pub fn constant(&self, qualified_name: &str) -> Option<segel_core::Value> {
         let (module, name) = qualified_name

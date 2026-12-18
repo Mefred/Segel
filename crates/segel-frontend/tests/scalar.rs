@@ -1866,3 +1866,17 @@ fn boxed_fields_reject_overlapping_loans_and_root_transfers() {
         assert_eq!(check(&source).err().unwrap().code, code, "{body}");
     }
 }
+
+#[test]
+fn mismatches_distinguish_box_shapes_and_generic_payloads() {
+    for (got, expected) in [
+        ("Box<u8>", "Box<[u8]>"),
+        ("Option<Box<[u8]>>", "Option<Box<u64>>"),
+        ("Result<u8, bool>", "Result<u8, i32>"),
+    ] {
+        let source = format!("fn f(x: {got}) -> {expected} = x;");
+        let failure = check(&source).err().unwrap();
+        assert_eq!(failure.code, "S0102");
+        assert_eq!(failure.message, format!("expected {expected}, found {got}"));
+    }
+}

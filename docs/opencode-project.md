@@ -68,7 +68,15 @@ budget before editing.
 }
 ```
 
-- `context` accepts checked function names, such as `["app::decode"]`. An
+- `context` accepts qualified functions, constants and nominal types in
+  the module's scope, including imports. Request
+  `["owned_bytes::append", "app::Buffer"]` with `bodies: false` in
+  `stdlib/normalize-text.sgproject` to see the signature and the buffer
+  declaration. The optional `types` array includes the requested name,
+  a reconstructed declaration, `copyable` and `needs_drop`. Member types
+  use source spelling. Nested declarations require a separate lookup in
+  their defining scope. Function and constant lookups take precedence.
+  An
   empty list returns up to 32 names and the available suites. Add an
   optional qualified `prefix` to narrow discovery. Responses
   identify the current revision and include the selected headers and bodies.

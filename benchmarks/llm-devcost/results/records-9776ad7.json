@@ -1,0 +1,3825 @@
+{
+  "metadata": {
+    "model": "qwen2.5-coder:3b",
+    "base_url": "http://127.0.0.1:11439",
+    "platform": "Linux-7.2.11-arch1-1-x86_64-with-glibc2.44",
+    "compiler_sha256": "dcb1cc8a0589aa652cd6a744779d8164ddba118d66392402efe20052a5c623d1",
+    "compiler_revision": "9776ad7",
+    "seed": 1729,
+    "temperature": 0.15,
+    "attempt_limit": 2,
+    "workflows": [
+      "segel-terse",
+      "rust-body"
+    ],
+    "task_limit": 5,
+    "context": "focused",
+    "trial_limit": 1,
+    "timeout_seconds": 90,
+    "inference_threads": 8,
+    "gpu_layers": 0,
+    "max_output_tokens": 384,
+    "named_body": false,
+    "compact_feedback": false,
+    "corpus": "records",
+    "vm_example": false,
+    "schema": null,
+    "cpu": "Intel(R) Core(TM) Ultra 5 125H",
+    "toolchains": {
+      "rustc": "rustc 1.100.1 (20ddd0171 2026-11-25)",
+      "gcc": "gcc (GCC) 16.2.1 20260810",
+      "g++": "g++ (GCC) 16.2.1 20260810",
+      "bwrap": "bubblewrap 0.13.1",
+      "ollama": "Warning: could not connect to a running Ollama instance"
+    },
+    "model_details": {
+      "name": "qwen2.5-coder:3b",
+      "model": "qwen2.5-coder:3b",
+      "modified_at": "2026-12-08T22:34:27.132798305-08:00",
+      "size": 1929912626,
+      "digest": "f72c60cabf6237b07f6e632b2c48d533cef25eda2efbd34bed21c5e9c01e6225",
+      "details": {
+        "parent_model": "",
+        "format": "gguf",
+        "family": "qwen2",
+        "families": [
+          "qwen2"
+        ],
+        "parameter_size": "3.1B",
+        "quantization_level": "Q4_K_M"
+      }
+    },
+    "server": {
+      "version": "0.24.0"
+    }
+  },
+  "controls": {
+    "segel-terse": {
+      "command": [
+        "/toolchain/segel",
+        "build",
+        "candidate.sg",
+        "-o",
+        "program"
+      ],
+      "build": {
+        "status": 0,
+        "timed_out": false,
+        "wall_ns": 33482947,
+        "cpu_seconds": 0.005618,
+        "max_rss_kib": 19112,
+        "output": ""
+      },
+      "executable_bytes": 5264,
+      "validate": {
+        "status": 0,
+        "timed_out": false,
+        "wall_ns": 6891680,
+        "cpu_seconds": 0.0034089999999999997,
+        "max_rss_kib": 19312,
+        "output": ""
+      }
+    },
+    "rust-body": {
+      "command": [
+        "/toolchain/rust/bin/rustc",
+        "--edition=2024",
+        "-O",
+        "-C",
+        "overflow-checks=yes",
+        "candidate.rs",
+        "-o",
+        "program"
+      ],
+      "build": {
+        "status": 0,
+        "timed_out": false,
+        "wall_ns": 88221863,
+        "cpu_seconds": 0.0037349999999999996,
+        "max_rss_kib": 19324,
+        "output": ""
+      },
+      "executable_bytes": 4484952,
+      "validate": {
+        "status": 0,
+        "timed_out": false,
+        "wall_ns": 10717942,
+        "cpu_seconds": 0.004372,
+        "max_rss_kib": 19160,
+        "output": ""
+      }
+    }
+  },
+  "results": [
+    {
+      "task": "segment_window",
+      "spec": "x is an unsigned 16-bit little-endian header. Its low byte is a start offset. Its high byte is a length. y is a buffer length in [0, 512]. Return start+length when that exclusive end is within the buffer, or -1. Empty ranges at the end are allowed.",
+      "cases": [
+        [
+          0,
+          0,
+          0
+        ],
+        [
+          255,
+          255,
+          255
+        ],
+        [
+          256,
+          0,
+          -1
+        ],
+        [
+          65535,
+          509,
+          -1
+        ],
+        [
+          65535,
+          510,
+          510
+        ],
+        [
+          5894,
+          420,
+          29
+        ],
+        [
+          59994,
+          173,
+          -1
+        ],
+        [
+          7625,
+          186,
+          -1
+        ],
+        [
+          38296,
+          371,
+          301
+        ],
+        [
+          37515,
+          212,
+          -1
+        ],
+        [
+          20451,
+          511,
+          306
+        ],
+        [
+          753,
+          467,
+          243
+        ],
+        [
+          48547,
+          405,
+          352
+        ],
+        [
+          46497,
+          420,
+          342
+        ],
+        [
+          46162,
+          228,
+          -1
+        ],
+        [
+          52695,
+          57,
+          -1
+        ],
+        [
+          6875,
+          99,
+          -1
+        ],
+        [
+          49449,
+          305,
+          234
+        ],
+        [
+          46019,
+          5,
+          -1
+        ],
+        [
+          37951,
+          469,
+          211
+        ],
+        [
+          62896,
+          423,
+          421
+        ],
+        [
+          58950,
+          444,
+          300
+        ],
+        [
+          30454,
+          6,
+          -1
+        ],
+        [
+          36198,
+          402,
+          243
+        ],
+        [
+          14653,
+          216,
+          118
+        ],
+        [
+          22716,
+          468,
+          276
+        ],
+        [
+          38009,
+          476,
+          269
+        ],
+        [
+          13886,
+          448,
+          116
+        ],
+        [
+          18759,
+          376,
+          144
+        ],
+        [
+          35866,
+          450,
+          166
+        ],
+        [
+          58759,
+          223,
+          -1
+        ],
+        [
+          42955,
+          124,
+          -1
+        ],
+        [
+          7648,
+          503,
+          253
+        ],
+        [
+          6276,
+          290,
+          156
+        ],
+        [
+          48473,
+          431,
+          278
+        ],
+        [
+          22818,
+          163,
+          123
+        ],
+        [
+          60979,
+          462,
+          289
+        ],
+        [
+          22972,
+          455,
+          277
+        ],
+        [
+          33905,
+          478,
+          245
+        ],
+        [
+          15525,
+          269,
+          225
+        ],
+        [
+          55941,
+          101,
+          -1
+        ],
+        [
+          8744,
+          486,
+          74
+        ],
+        [
+          36787,
+          19,
+          -1
+        ],
+        [
+          35138,
+          296,
+          203
+        ],
+        [
+          4112,
+          186,
+          32
+        ],
+        [
+          61608,
+          280,
+          -1
+        ],
+        [
+          29907,
+          194,
+          -1
+        ],
+        [
+          11664,
+          315,
+          189
+        ],
+        [
+          61900,
+          292,
+          -1
+        ],
+        [
+          33056,
+          443,
+          161
+        ],
+        [
+          38892,
+          508,
+          387
+        ],
+        [
+          50711,
+          0,
+          -1
+        ],
+        [
+          29930,
+          121,
+          -1
+        ]
+      ],
+      "workflow": "rust-body",
+      "repetition": 0,
+      "wall_ms": 23666.217919,
+      "solved": false,
+      "attempts": [
+        {
+          "attempt": 1,
+          "prompt": "Return only the block body for `fn solve(x: i32, y: i32) -> i32`, including its outer braces. Omit the header and Markdown.\n\nTask\nx is an unsigned 16-bit little-endian header. Its low byte is a start offset. Its high byte is a length. y is a buffer length in [0, 512]. Return start+length when that exclusive end is within the buffer, or -1. Empty ranges at the end are allowed.\n\nReference\nRust block syntax: `let mut n = x; if n < y { n += 1; } n`.\n",
+          "generation": {
+            "ok": true,
+            "wall_ms": 12538.588403,
+            "error": null,
+            "observed": {
+              "model": "qwen2.5-coder:3b",
+              "created_at": "2026-12-18T00:18:05.774501292Z",
+              "done": true,
+              "done_reason": "stop",
+              "total_duration": 12526835821,
+              "load_duration": 2789739326,
+              "prompt_eval_count": 163,
+              "prompt_eval_duration": 3920958700,
+              "eval_count": 89,
+              "eval_duration": 5683218863
+            },
+            "text": "```\nfn solve(x: i32, y: i32) -> i32 {\n    let start_offset = (x & 0xFF) as u8;\n    let length = ((x >> 8) & 0xFF) as u8;\n\n    if start_offset + length <= y {\n        return start_offset as i32 + length as i32;\n    }\n\n    -1\n}\n```",
+            "thinking_chars": 0
+          },
+          "output": "fn solve(x: i32, y: i32) -> i32 {\n    let start_offset = (x & 0xFF) as u8;\n    let length = ((x >> 8) & 0xFF) as u8;\n\n    if start_offset + length <= y {\n        return start_offset as i32 + length as i32;\n    }\n\n    -1\n}",
+          "development_native": {
+            "command": [
+              "/toolchain/rust/bin/rustc",
+              "--edition=2024",
+              "-O",
+              "-C",
+              "overflow-checks=yes",
+              "candidate.rs",
+              "-o",
+              "program"
+            ],
+            "build": {
+              "status": 1,
+              "timed_out": false,
+              "wall_ns": 29621208,
+              "cpu_seconds": 0.0030429999999999997,
+              "max_rss_kib": 20036,
+              "output": "error: expected one of `!`, `(`, `+`, `::`, `<`, `where`, or `{`, found keyword `fn`\n --> candidate.rs:1:33\n  |\n1 | fn solve(x: i32, y: i32) -> i32 fn solve(x: i32, y: i32) -> i32 {\n  |                                 ^^ expected one of 7 possible tokens\n\nerror: aborting due to 1 previous error\n\n"
+            }
+          },
+          "diagnostic": "error: expected one of `!`, `(`, `+`, `::`, `<`, `where`, or `{`, found keyword `fn`\n --> candidate.rs:1:33\n  |\n1 | fn solve(x: i32, y: i32) -> i32 fn solve(x: i32, y: i32) -> i32 {\n  |                                 ^^ expected one of 7 possible tokens\n\nerror: aborting due to 1 previous error\n\n"
+        },
+        {
+          "attempt": 2,
+          "prompt": "Return only the block body for `fn solve(x: i32, y: i32) -> i32`, including its outer braces. Omit the header and Markdown.\n\nTask\nx is an unsigned 16-bit little-endian header. Its low byte is a start offset. Its high byte is a length. y is a buffer length in [0, 512]. Return start+length when that exclusive end is within the buffer, or -1. Empty ranges at the end are allowed.\n\nReference\nRust block syntax: `let mut n = x; if n < y { n += 1; } n`.\n\nPrevious code\nfn solve(x: i32, y: i32) -> i32 {\n    let start_offset = (x & 0xFF) as u8;\n    let length = ((x >> 8) & 0xFF) as u8;\n\n    if start_offset + length <= y {\n        return start_offset as i32 + length as i32;\n    }\n\n    -1\n}\n\nValidation failure\nerror: expected one of `!`, `(`, `+`, `::`, `<`, `where`, or `{`, found keyword `fn`\n --> candidate.rs:1:33\n  |\n1 | fn solve(x: i32, y: i32) -> i32 fn solve(x: i32, y: i32) -> i32 {\n  |                                 ^^ expected one of 7 possible tokens\n\nerror: aborting due to 1 previous error\n\n\nRepair the previous code.\n",
+          "generation": {
+            "ok": true,
+            "wall_ms": 11076.959504,
+            "error": null,
+            "observed": {
+              "model": "qwen2.5-coder:3b",
+              "created_at": "2026-12-18T00:18:16.882277074Z",
+              "done": true,
+              "done_reason": "stop",
+              "total_duration": 11067115016,
+              "load_duration": 148172153,
+              "prompt_eval_count": 362,
+              "prompt_eval_duration": 5237300279,
+              "eval_count": 90,
+              "eval_duration": 5549805361
+            },
+            "text": "```rust\nfn solve(x: i32, y: i32) -> i32 {\n    let start_offset = (x & 0xFF) as u8;\n    let length = ((x >> 8) & 0xFF) as u8;\n\n    if start_offset + length <= y {\n        return start_offset as i32 + length as i32;\n    }\n\n    -1\n}\n```",
+            "thinking_chars": 0
+          },
+          "output": "fn solve(x: i32, y: i32) -> i32 {\n    let start_offset = (x & 0xFF) as u8;\n    let length = ((x >> 8) & 0xFF) as u8;\n\n    if start_offset + length <= y {\n        return start_offset as i32 + length as i32;\n    }\n\n    -1\n}",
+          "development_native": {
+            "command": [
+              "/toolchain/rust/bin/rustc",
+              "--edition=2024",
+              "-O",
+              "-C",
+              "overflow-checks=yes",
+              "candidate.rs",
+              "-o",
+              "program"
+            ],
+            "build": {
+              "status": 1,
+              "timed_out": false,
+              "wall_ns": 19273273,
+              "cpu_seconds": 0.003516,
+              "max_rss_kib": 20696,
+              "output": "error: expected one of `!`, `(`, `+`, `::`, `<`, `where`, or `{`, found keyword `fn`\n --> candidate.rs:1:33\n  |\n1 | fn solve(x: i32, y: i32) -> i32 fn solve(x: i32, y: i32) -> i32 {\n  |                                 ^^ expected one of 7 possible tokens\n\nerror: aborting due to 1 previous error\n\n"
+            }
+          },
+          "diagnostic": "error: expected one of `!`, `(`, `+`, `::`, `<`, `where`, or `{`, found keyword `fn`\n --> candidate.rs:1:33\n  |\n1 | fn solve(x: i32, y: i32) -> i32 fn solve(x: i32, y: i32) -> i32 {\n  |                                 ^^ expected one of 7 possible tokens\n\nerror: aborting due to 1 previous error\n\n"
+        }
+      ],
+      "session_open": null
+    },
+    {
+      "task": "segment_window",
+      "spec": "x is an unsigned 16-bit little-endian header. Its low byte is a start offset. Its high byte is a length. y is a buffer length in [0, 512]. Return start+length when that exclusive end is within the buffer, or -1. Empty ranges at the end are allowed.",
+      "cases": [
+        [
+          0,
+          0,
+          0
+        ],
+        [
+          255,
+          255,
+          255
+        ],
+        [
+          256,
+          0,
+          -1
+        ],
+        [
+          65535,
+          509,
+          -1
+        ],
+        [
+          65535,
+          510,
+          510
+        ],
+        [
+          5894,
+          420,
+          29
+        ],
+        [
+          59994,
+          173,
+          -1
+        ],
+        [
+          7625,
+          186,
+          -1
+        ],
+        [
+          38296,
+          371,
+          301
+        ],
+        [
+          37515,
+          212,
+          -1
+        ],
+        [
+          20451,
+          511,
+          306
+        ],
+        [
+          753,
+          467,
+          243
+        ],
+        [
+          48547,
+          405,
+          352
+        ],
+        [
+          46497,
+          420,
+          342
+        ],
+        [
+          46162,
+          228,
+          -1
+        ],
+        [
+          52695,
+          57,
+          -1
+        ],
+        [
+          6875,
+          99,
+          -1
+        ],
+        [
+          49449,
+          305,
+          234
+        ],
+        [
+          46019,
+          5,
+          -1
+        ],
+        [
+          37951,
+          469,
+          211
+        ],
+        [
+          62896,
+          423,
+          421
+        ],
+        [
+          58950,
+          444,
+          300
+        ],
+        [
+          30454,
+          6,
+          -1
+        ],
+        [
+          36198,
+          402,
+          243
+        ],
+        [
+          14653,
+          216,
+          118
+        ],
+        [
+          22716,
+          468,
+          276
+        ],
+        [
+          38009,
+          476,
+          269
+        ],
+        [
+          13886,
+          448,
+          116
+        ],
+        [
+          18759,
+          376,
+          144
+        ],
+        [
+          35866,
+          450,
+          166
+        ],
+        [
+          58759,
+          223,
+          -1
+        ],
+        [
+          42955,
+          124,
+          -1
+        ],
+        [
+          7648,
+          503,
+          253
+        ],
+        [
+          6276,
+          290,
+          156
+        ],
+        [
+          48473,
+          431,
+          278
+        ],
+        [
+          22818,
+          163,
+          123
+        ],
+        [
+          60979,
+          462,
+          289
+        ],
+        [
+          22972,
+          455,
+          277
+        ],
+        [
+          33905,
+          478,
+          245
+        ],
+        [
+          15525,
+          269,
+          225
+        ],
+        [
+          55941,
+          101,
+          -1
+        ],
+        [
+          8744,
+          486,
+          74
+        ],
+        [
+          36787,
+          19,
+          -1
+        ],
+        [
+          35138,
+          296,
+          203
+        ],
+        [
+          4112,
+          186,
+          32
+        ],
+        [
+          61608,
+          280,
+          -1
+        ],
+        [
+          29907,
+          194,
+          -1
+        ],
+        [
+          11664,
+          315,
+          189
+        ],
+        [
+          61900,
+          292,
+          -1
+        ],
+        [
+          33056,
+          443,
+          161
+        ],
+        [
+          38892,
+          508,
+          387
+        ],
+        [
+          50711,
+          0,
+          -1
+        ],
+        [
+          29930,
+          121,
+          -1
+        ]
+      ],
+      "workflow": "segel-terse",
+      "repetition": 0,
+      "wall_ms": 14005.594856,
+      "solved": false,
+      "attempts": [
+        {
+          "attempt": 1,
+          "prompt": "Return only the block body for `fn solve(x: i32, y: i32) -> i32`, including its outer braces. Omit the header and Markdown.\n\nTask\nx is an unsigned 16-bit little-endian header. Its low byte is a start offset. Its high byte is a length. y is a buffer length in [0, 512]. Return start+length when that exclusive end is within the buffer, or -1. Empty ranges at the end are allowed.\n\nReference\nSegel block syntax: `var n = x; if (n < y) { n += 1; } return n;`.\n",
+          "generation": {
+            "ok": true,
+            "wall_ms": 5866.313737,
+            "error": null,
+            "observed": {
+              "model": "qwen2.5-coder:3b",
+              "created_at": "2026-12-18T00:18:22.771593413Z",
+              "done": true,
+              "done_reason": "stop",
+              "total_duration": 5855981977,
+              "load_duration": 146290107,
+              "prompt_eval_count": 166,
+              "prompt_eval_duration": 852541190,
+              "eval_count": 77,
+              "eval_duration": 4734833495
+            },
+            "text": "```\nfn solve(x: i32, y: i32) -> i32 {\n    let start_offset = x & 0xFF;\n    let length = (x >> 8) as i32;\n\n    if start_offset + length <= y {\n        return start_offset + length;\n    } else {\n        return -1;\n    }\n}\n```",
+            "thinking_chars": 0
+          },
+          "output": "fn solve(x: i32, y: i32) -> i32 {\n    let start_offset = x & 0xFF;\n    let length = (x >> 8) as i32;\n\n    if start_offset + length <= y {\n        return start_offset + length;\n    } else {\n        return -1;\n    }\n}",
+          "edit": {
+            "wall_ms": 0.142854,
+            "input_bytes": 330,
+            "output_bytes": 141,
+            "reply": {
+              "candidate_diagnostic": {
+                "code": "S0002",
+                "message": "expected `{`",
+                "span": {
+                  "end": 34,
+                  "start": 32
+                }
+              },
+              "protocol": 1,
+              "status": "rejected",
+              "version": 1
+            }
+          },
+          "diagnostic": "{'code': 'S0002', 'message': 'expected `{`', 'span': {'end': 34, 'start': 32}}"
+        },
+        {
+          "attempt": 2,
+          "prompt": "Return only the block body for `fn solve(x: i32, y: i32) -> i32`, including its outer braces. Omit the header and Markdown.\n\nTask\nx is an unsigned 16-bit little-endian header. Its low byte is a start offset. Its high byte is a length. y is a buffer length in [0, 512]. Return start+length when that exclusive end is within the buffer, or -1. Empty ranges at the end are allowed.\n\nReference\nSegel block syntax: `var n = x; if (n < y) { n += 1; } return n;`.\n\nPrevious code\nfn solve(x: i32, y: i32) -> i32 {\n    let start_offset = x & 0xFF;\n    let length = (x >> 8) as i32;\n\n    if start_offset + length <= y {\n        return start_offset + length;\n    } else {\n        return -1;\n    }\n}\n\nValidation failure\n{'code': 'S0002', 'message': 'expected `{`', 'span': {'end': 34, 'start': 32}}\nRepair the previous code.\n",
+          "generation": {
+            "ok": true,
+            "wall_ms": 8134.666666,
+            "error": null,
+            "observed": {
+              "model": "qwen2.5-coder:3b",
+              "created_at": "2026-12-18T00:18:30.90661758Z",
+              "done": true,
+              "done_reason": "stop",
+              "total_duration": 8120798474,
+              "load_duration": 150120966,
+              "prompt_eval_count": 285,
+              "prompt_eval_duration": 3198650906,
+              "eval_count": 76,
+              "eval_duration": 4653084297
+            },
+            "text": "```\nfn solve(x: i32, y: i32) -> i32 {\n    let start_offset = x & 0xFF;\n    let length = (x >> 8) as i32;\n\n    if start_offset + length <= y {\n        return start_offset + length;\n    } else {\n        -1\n    }\n}\n```",
+            "thinking_chars": 0
+          },
+          "output": "fn solve(x: i32, y: i32) -> i32 {\n    let start_offset = x & 0xFF;\n    let length = (x >> 8) as i32;\n\n    if start_offset + length <= y {\n        return start_offset + length;\n    } else {\n        -1\n    }\n}",
+          "edit": {
+            "wall_ms": 0.342536,
+            "input_bytes": 322,
+            "output_bytes": 141,
+            "reply": {
+              "candidate_diagnostic": {
+                "code": "S0002",
+                "message": "expected `{`",
+                "span": {
+                  "end": 34,
+                  "start": 32
+                }
+              },
+              "protocol": 1,
+              "status": "rejected",
+              "version": 1
+            }
+          },
+          "diagnostic": "{'code': 'S0002', 'message': 'expected `{`', 'span': {'end': 34, 'start': 32}}"
+        }
+      ],
+      "session_open": {
+        "wall_ms": 1.391329,
+        "input_bytes": 75,
+        "output_bytes": 54,
+        "reply": {
+          "protocol": 1,
+          "status": "ok",
+          "valid": true,
+          "version": 1
+        }
+      }
+    },
+    {
+      "task": "polynomial_update",
+      "spec": "x is a 16-bit accumulator and y is an unsigned byte. XOR y into the accumulator's high byte. Repeat 8 times: shift the 16-bit accumulator one bit to the left, discarding bit 16, and XOR with 0x1021 if bit 15 before shifting was 1. Return the updated accumulator as an i32.",
+      "cases": [
+        [
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          128,
+          37256
+        ],
+        [
+          32768,
+          0,
+          37256
+        ],
+        [
+          65535,
+          255,
+          65280
+        ],
+        [
+          65535,
+          0,
+          57840
+        ],
+        [
+          40815,
+          91,
+          63176
+        ],
+        [
+          24555,
+          145,
+          54146
+        ],
+        [
+          33551,
+          93,
+          9651
+        ],
+        [
+          11768,
+          122,
+          53778
+        ],
+        [
+          59282,
+          43,
+          35520
+        ],
+        [
+          45456,
+          199,
+          36433
+        ],
+        [
+          39240,
+          246,
+          54601
+        ],
+        [
+          5268,
+          173,
+          41714
+        ],
+        [
+          23491,
+          209,
+          62402
+        ],
+        [
+          7234,
+          48,
+          42990
+        ],
+        [
+          13871,
+          188,
+          8130
+        ],
+        [
+          18581,
+          120,
+          41811
+        ],
+        [
+          20486,
+          16,
+          20164
+        ],
+        [
+          65369,
+          38,
+          852
+        ],
+        [
+          5847,
+          240,
+          19176
+        ],
+        [
+          34380,
+          202,
+          50504
+        ],
+        [
+          14773,
+          52,
+          25773
+        ],
+        [
+          19235,
+          154,
+          63580
+        ],
+        [
+          22737,
+          45,
+          65330
+        ],
+        [
+          49805,
+          72,
+          48578
+        ],
+        [
+          9875,
+          178,
+          20541
+        ],
+        [
+          33772,
+          205,
+          17674
+        ],
+        [
+          54921,
+          169,
+          1656
+        ],
+        [
+          60400,
+          124,
+          862
+        ],
+        [
+          54660,
+          185,
+          10538
+        ],
+        [
+          59998,
+          175,
+          18017
+        ],
+        [
+          51534,
+          16,
+          5204
+        ],
+        [
+          24795,
+          3,
+          34757
+        ],
+        [
+          34668,
+          120,
+          29424
+        ],
+        [
+          53278,
+          26,
+          26118
+        ],
+        [
+          52964,
+          199,
+          29993
+        ],
+        [
+          41134,
+          112,
+          25981
+        ],
+        [
+          34909,
+          232,
+          12710
+        ],
+        [
+          49681,
+          33,
+          56397
+        ],
+        [
+          16143,
+          34,
+          52380
+        ],
+        [
+          65448,
+          209,
+          28076
+        ],
+        [
+          2309,
+          195,
+          32006
+        ],
+        [
+          50447,
+          217,
+          56509
+        ],
+        [
+          51067,
+          19,
+          61689
+        ],
+        [
+          587,
+          182,
+          44127
+        ],
+        [
+          10431,
+          188,
+          31805
+        ],
+        [
+          35795,
+          173,
+          38820
+        ],
+        [
+          23604,
+          46,
+          27349
+        ],
+        [
+          18112,
+          76,
+          24906
+        ],
+        [
+          7714,
+          72,
+          6195
+        ],
+        [
+          14753,
+          242,
+          51495
+        ],
+        [
+          34448,
+          171,
+          26063
+        ],
+        [
+          57827,
+          88,
+          54770
+        ]
+      ],
+      "workflow": "segel-terse",
+      "repetition": 0,
+      "wall_ms": 20574.833851,
+      "solved": false,
+      "attempts": [
+        {
+          "attempt": 1,
+          "prompt": "Return only the block body for `fn solve(x: i32, y: i32) -> i32`, including its outer braces. Omit the header and Markdown.\n\nTask\nx is a 16-bit accumulator and y is an unsigned byte. XOR y into the accumulator's high byte. Repeat 8 times: shift the 16-bit accumulator one bit to the left, discarding bit 16, and XOR with 0x1021 if bit 15 before shifting was 1. Return the updated accumulator as an i32.\n\nReference\nSegel block syntax: `var n = x; if (n < y) { n += 1; } return n;`.\n",
+          "generation": {
+            "ok": true,
+            "wall_ms": 9673.561311,
+            "error": null,
+            "observed": {
+              "model": "qwen2.5-coder:3b",
+              "created_at": "2026-12-18T00:18:40.586504356Z",
+              "done": true,
+              "done_reason": "stop",
+              "total_duration": 9664019473,
+              "load_duration": 153683875,
+              "prompt_eval_count": 179,
+              "prompt_eval_duration": 2804184370,
+              "eval_count": 109,
+              "eval_duration": 6539949833
+            },
+            "text": "```\nfn solve(x: i32, y: i32) -> i32 {\n    let mut accumulator = x;\n    for _ in 0..8 {\n        let high_byte = (accumulator >> 8) as u8;\n        if high_byte & 1 == 1 {\n            accumulator ^= 0x1021;\n        }\n        accumulator <<= 1;\n        accumulator &= 0xFFFF; // Discard bit 16\n    }\n    accumulator as i32\n}\n```",
+            "thinking_chars": 0
+          },
+          "output": "fn solve(x: i32, y: i32) -> i32 {\n    let mut accumulator = x;\n    for _ in 0..8 {\n        let high_byte = (accumulator >> 8) as u8;\n        if high_byte & 1 == 1 {\n            accumulator ^= 0x1021;\n        }\n        accumulator <<= 1;\n        accumulator &= 0xFFFF; // Discard bit 16\n    }\n    accumulator as i32\n}",
+          "edit": {
+            "wall_ms": 0.360166,
+            "input_bytes": 433,
+            "output_bytes": 141,
+            "reply": {
+              "candidate_diagnostic": {
+                "code": "S0002",
+                "message": "expected `{`",
+                "span": {
+                  "end": 34,
+                  "start": 32
+                }
+              },
+              "protocol": 1,
+              "status": "rejected",
+              "version": 1
+            }
+          },
+          "diagnostic": "{'code': 'S0002', 'message': 'expected `{`', 'span': {'end': 34, 'start': 32}}"
+        },
+        {
+          "attempt": 2,
+          "prompt": "Return only the block body for `fn solve(x: i32, y: i32) -> i32`, including its outer braces. Omit the header and Markdown.\n\nTask\nx is a 16-bit accumulator and y is an unsigned byte. XOR y into the accumulator's high byte. Repeat 8 times: shift the 16-bit accumulator one bit to the left, discarding bit 16, and XOR with 0x1021 if bit 15 before shifting was 1. Return the updated accumulator as an i32.\n\nReference\nSegel block syntax: `var n = x; if (n < y) { n += 1; } return n;`.\n\nPrevious code\nfn solve(x: i32, y: i32) -> i32 {\n    let mut accumulator = x;\n    for _ in 0..8 {\n        let high_byte = (accumulator >> 8) as u8;\n        if high_byte & 1 == 1 {\n            accumulator ^= 0x1021;\n        }\n        accumulator <<= 1;\n        accumulator &= 0xFFFF; // Discard bit 16\n    }\n    accumulator as i32\n}\n\nValidation failure\n{'code': 'S0002', 'message': 'expected `{`', 'span': {'end': 34, 'start': 32}}\nRepair the previous code.\n",
+          "generation": {
+            "ok": true,
+            "wall_ms": 10896.881781,
+            "error": null,
+            "observed": {
+              "model": "qwen2.5-coder:3b",
+              "created_at": "2026-12-18T00:18:51.483577868Z",
+              "done": true,
+              "done_reason": "stop",
+              "total_duration": 10887756748,
+              "load_duration": 107507153,
+              "prompt_eval_count": 330,
+              "prompt_eval_duration": 3943416818,
+              "eval_count": 109,
+              "eval_duration": 6672731614
+            },
+            "text": "```\nfn solve(x: i32, y: i32) -> i32 {\n    let mut accumulator = x;\n    for _ in 0..8 {\n        let high_byte = (accumulator >> 8) as u8;\n        if high_byte & 1 == 1 {\n            accumulator ^= 0x1021;\n        }\n        accumulator <<= 1;\n        accumulator &= 0xFFFF; // Discard bit 16\n    }\n    accumulator as i32\n}\n```",
+            "thinking_chars": 0
+          },
+          "output": "fn solve(x: i32, y: i32) -> i32 {\n    let mut accumulator = x;\n    for _ in 0..8 {\n        let high_byte = (accumulator >> 8) as u8;\n        if high_byte & 1 == 1 {\n            accumulator ^= 0x1021;\n        }\n        accumulator <<= 1;\n        accumulator &= 0xFFFF; // Discard bit 16\n    }\n    accumulator as i32\n}",
+          "edit": {
+            "wall_ms": 0.101526,
+            "input_bytes": 433,
+            "output_bytes": 141,
+            "reply": {
+              "candidate_diagnostic": {
+                "code": "S0002",
+                "message": "expected `{`",
+                "span": {
+                  "end": 34,
+                  "start": 32
+                }
+              },
+              "protocol": 1,
+              "status": "rejected",
+              "version": 1
+            }
+          },
+          "diagnostic": "{'code': 'S0002', 'message': 'expected `{`', 'span': {'end': 34, 'start': 32}}"
+        }
+      ],
+      "session_open": {
+        "wall_ms": 1.396684,
+        "input_bytes": 75,
+        "output_bytes": 54,
+        "reply": {
+          "protocol": 1,
+          "status": "ok",
+          "valid": true,
+          "version": 1
+        }
+      }
+    },
+    {
+      "task": "polynomial_update",
+      "spec": "x is a 16-bit accumulator and y is an unsigned byte. XOR y into the accumulator's high byte. Repeat 8 times: shift the 16-bit accumulator one bit to the left, discarding bit 16, and XOR with 0x1021 if bit 15 before shifting was 1. Return the updated accumulator as an i32.",
+      "cases": [
+        [
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          128,
+          37256
+        ],
+        [
+          32768,
+          0,
+          37256
+        ],
+        [
+          65535,
+          255,
+          65280
+        ],
+        [
+          65535,
+          0,
+          57840
+        ],
+        [
+          40815,
+          91,
+          63176
+        ],
+        [
+          24555,
+          145,
+          54146
+        ],
+        [
+          33551,
+          93,
+          9651
+        ],
+        [
+          11768,
+          122,
+          53778
+        ],
+        [
+          59282,
+          43,
+          35520
+        ],
+        [
+          45456,
+          199,
+          36433
+        ],
+        [
+          39240,
+          246,
+          54601
+        ],
+        [
+          5268,
+          173,
+          41714
+        ],
+        [
+          23491,
+          209,
+          62402
+        ],
+        [
+          7234,
+          48,
+          42990
+        ],
+        [
+          13871,
+          188,
+          8130
+        ],
+        [
+          18581,
+          120,
+          41811
+        ],
+        [
+          20486,
+          16,
+          20164
+        ],
+        [
+          65369,
+          38,
+          852
+        ],
+        [
+          5847,
+          240,
+          19176
+        ],
+        [
+          34380,
+          202,
+          50504
+        ],
+        [
+          14773,
+          52,
+          25773
+        ],
+        [
+          19235,
+          154,
+          63580
+        ],
+        [
+          22737,
+          45,
+          65330
+        ],
+        [
+          49805,
+          72,
+          48578
+        ],
+        [
+          9875,
+          178,
+          20541
+        ],
+        [
+          33772,
+          205,
+          17674
+        ],
+        [
+          54921,
+          169,
+          1656
+        ],
+        [
+          60400,
+          124,
+          862
+        ],
+        [
+          54660,
+          185,
+          10538
+        ],
+        [
+          59998,
+          175,
+          18017
+        ],
+        [
+          51534,
+          16,
+          5204
+        ],
+        [
+          24795,
+          3,
+          34757
+        ],
+        [
+          34668,
+          120,
+          29424
+        ],
+        [
+          53278,
+          26,
+          26118
+        ],
+        [
+          52964,
+          199,
+          29993
+        ],
+        [
+          41134,
+          112,
+          25981
+        ],
+        [
+          34909,
+          232,
+          12710
+        ],
+        [
+          49681,
+          33,
+          56397
+        ],
+        [
+          16143,
+          34,
+          52380
+        ],
+        [
+          65448,
+          209,
+          28076
+        ],
+        [
+          2309,
+          195,
+          32006
+        ],
+        [
+          50447,
+          217,
+          56509
+        ],
+        [
+          51067,
+          19,
+          61689
+        ],
+        [
+          587,
+          182,
+          44127
+        ],
+        [
+          10431,
+          188,
+          31805
+        ],
+        [
+          35795,
+          173,
+          38820
+        ],
+        [
+          23604,
+          46,
+          27349
+        ],
+        [
+          18112,
+          76,
+          24906
+        ],
+        [
+          7714,
+          72,
+          6195
+        ],
+        [
+          14753,
+          242,
+          51495
+        ],
+        [
+          34448,
+          171,
+          26063
+        ],
+        [
+          57827,
+          88,
+          54770
+        ]
+      ],
+      "workflow": "rust-body",
+      "repetition": 0,
+      "wall_ms": 19639.807168,
+      "solved": false,
+      "attempts": [
+        {
+          "attempt": 1,
+          "prompt": "Return only the block body for `fn solve(x: i32, y: i32) -> i32`, including its outer braces. Omit the header and Markdown.\n\nTask\nx is a 16-bit accumulator and y is an unsigned byte. XOR y into the accumulator's high byte. Repeat 8 times: shift the 16-bit accumulator one bit to the left, discarding bit 16, and XOR with 0x1021 if bit 15 before shifting was 1. Return the updated accumulator as an i32.\n\nReference\nRust block syntax: `let mut n = x; if n < y { n += 1; } n`.\n",
+          "generation": {
+            "ok": true,
+            "wall_ms": 7589.630731,
+            "error": null,
+            "observed": {
+              "model": "qwen2.5-coder:3b",
+              "created_at": "2026-12-18T00:18:59.075626896Z",
+              "done": true,
+              "done_reason": "stop",
+              "total_duration": 7580716229,
+              "load_duration": 147764127,
+              "prompt_eval_count": 176,
+              "prompt_eval_duration": 780888499,
+              "eval_count": 105,
+              "eval_duration": 6493761723
+            },
+            "text": "```\nfn solve(x: i32, y: i32) -> i32 {\n    let mut acc = x;\n    for _ in 0..8 {\n        let high_byte = (acc >> 8) as u8;\n        if high_byte & 1 == 1 {\n            acc ^= 0x1021;\n        }\n        acc <<= 1;\n        acc &= 0xFFFF; // Discard bit 16\n    }\n    acc\n}\n```",
+            "thinking_chars": 0
+          },
+          "output": "fn solve(x: i32, y: i32) -> i32 {\n    let mut acc = x;\n    for _ in 0..8 {\n        let high_byte = (acc >> 8) as u8;\n        if high_byte & 1 == 1 {\n            acc ^= 0x1021;\n        }\n        acc <<= 1;\n        acc &= 0xFFFF; // Discard bit 16\n    }\n    acc\n}",
+          "development_native": {
+            "command": [
+              "/toolchain/rust/bin/rustc",
+              "--edition=2024",
+              "-O",
+              "-C",
+              "overflow-checks=yes",
+              "candidate.rs",
+              "-o",
+              "program"
+            ],
+            "build": {
+              "status": 1,
+              "timed_out": false,
+              "wall_ns": 23395663,
+              "cpu_seconds": 0.004933,
+              "max_rss_kib": 23932,
+              "output": "error: expected one of `!`, `(`, `+`, `::`, `<`, `where`, or `{`, found keyword `fn`\n --> candidate.rs:1:33\n  |\n1 | fn solve(x: i32, y: i32) -> i32 fn solve(x: i32, y: i32) -> i32 {\n  |                                 ^^ expected one of 7 possible tokens\n\nerror: aborting due to 1 previous error\n\n"
+            }
+          },
+          "diagnostic": "error: expected one of `!`, `(`, `+`, `::`, `<`, `where`, or `{`, found keyword `fn`\n --> candidate.rs:1:33\n  |\n1 | fn solve(x: i32, y: i32) -> i32 fn solve(x: i32, y: i32) -> i32 {\n  |                                 ^^ expected one of 7 possible tokens\n\nerror: aborting due to 1 previous error\n\n"
+        },
+        {
+          "attempt": 2,
+          "prompt": "Return only the block body for `fn solve(x: i32, y: i32) -> i32`, including its outer braces. Omit the header and Markdown.\n\nTask\nx is a 16-bit accumulator and y is an unsigned byte. XOR y into the accumulator's high byte. Repeat 8 times: shift the 16-bit accumulator one bit to the left, discarding bit 16, and XOR with 0x1021 if bit 15 before shifting was 1. Return the updated accumulator as an i32.\n\nReference\nRust block syntax: `let mut n = x; if n < y { n += 1; } n`.\n\nPrevious code\nfn solve(x: i32, y: i32) -> i32 {\n    let mut acc = x;\n    for _ in 0..8 {\n        let high_byte = (acc >> 8) as u8;\n        if high_byte & 1 == 1 {\n            acc ^= 0x1021;\n        }\n        acc <<= 1;\n        acc &= 0xFFFF; // Discard bit 16\n    }\n    acc\n}\n\nValidation failure\nerror: expected one of `!`, `(`, `+`, `::`, `<`, `where`, or `{`, found keyword `fn`\n --> candidate.rs:1:33\n  |\n1 | fn solve(x: i32, y: i32) -> i32 fn solve(x: i32, y: i32) -> i32 {\n  |                                 ^^ expected one of 7 possible tokens\n\nerror: aborting due to 1 previous error\n\n\nRepair the previous code.\n",
+          "generation": {
+            "ok": true,
+            "wall_ms": 12001.267652,
+            "error": null,
+            "observed": {
+              "model": "qwen2.5-coder:3b",
+              "created_at": "2026-12-18T00:19:11.099966484Z",
+              "done": true,
+              "done_reason": "stop",
+              "total_duration": 11990847898,
+              "load_duration": 154990990,
+              "prompt_eval_count": 391,
+              "prompt_eval_duration": 5502173509,
+              "eval_count": 81,
+              "eval_duration": 6185977235
+            },
+            "text": "```\nlet mut acc = x;\nfor _ in 0..8 {\n    let high_byte = (acc >> 8) as u8;\n    if high_byte & 1 == 1 {\n        acc ^= 0x1021;\n    }\n    acc <<= 1;\n    acc &= 0xFFFF; // Discard bit 16\n}\nacc\n```",
+            "thinking_chars": 0
+          },
+          "output": "let mut acc = x;\nfor _ in 0..8 {\n    let high_byte = (acc >> 8) as u8;\n    if high_byte & 1 == 1 {\n        acc ^= 0x1021;\n    }\n    acc <<= 1;\n    acc &= 0xFFFF; // Discard bit 16\n}\nacc",
+          "development_native": {
+            "command": [
+              "/toolchain/rust/bin/rustc",
+              "--edition=2024",
+              "-O",
+              "-C",
+              "overflow-checks=yes",
+              "candidate.rs",
+              "-o",
+              "program"
+            ],
+            "build": {
+              "status": 1,
+              "timed_out": false,
+              "wall_ns": 23275443,
+              "cpu_seconds": 0.004524,
+              "max_rss_kib": 24712,
+              "output": "error: expected one of `!`, `(`, `+`, `::`, `<`, `where`, or `{`, found keyword `let`\n --> candidate.rs:1:33\n  |\n1 | fn solve(x: i32, y: i32) -> i32 let mut acc = x;\n  |                                 ^^^ expected one of 7 possible tokens\n\nerror: aborting due to 1 previous error\n\n"
+            }
+          },
+          "diagnostic": "error: expected one of `!`, `(`, `+`, `::`, `<`, `where`, or `{`, found keyword `let`\n --> candidate.rs:1:33\n  |\n1 | fn solve(x: i32, y: i32) -> i32 let mut acc = x;\n  |                                 ^^^ expected one of 7 possible tokens\n\nerror: aborting due to 1 previous error\n\n"
+        }
+      ],
+      "session_open": null
+    },
+    {
+      "task": "base128_pair",
+      "spec": "x and y are bytes in [0, 255]. If x has bit 7 clear, return x and ignore y. Otherwise return the low seven bits of x plus 128 times y. In the two-byte form return -1 when y is zero (overlong) or y has bit 7 set (unfinished).",
+      "cases": [
+        [
+          127,
+          255,
+          127
+        ],
+        [
+          128,
+          1,
+          128
+        ],
+        [
+          255,
+          127,
+          16383
+        ],
+        [
+          128,
+          0,
+          -1
+        ],
+        [
+          128,
+          128,
+          -1
+        ],
+        [
+          186,
+          106,
+          13626
+        ],
+        [
+          69,
+          151,
+          69
+        ],
+        [
+          76,
+          166,
+          76
+        ],
+        [
+          153,
+          77,
+          9881
+        ],
+        [
+          245,
+          197,
+          -1
+        ],
+        [
+          151,
+          201,
+          -1
+        ],
+        [
+          79,
+          106,
+          79
+        ],
+        [
+          124,
+          143,
+          124
+        ],
+        [
+          254,
+          48,
+          6270
+        ],
+        [
+          6,
+          185,
+          6
+        ],
+        [
+          206,
+          221,
+          -1
+        ],
+        [
+          11,
+          239,
+          11
+        ],
+        [
+          234,
+          174,
+          -1
+        ],
+        [
+          33,
+          216,
+          33
+        ],
+        [
+          44,
+          77,
+          44
+        ],
+        [
+          136,
+          208,
+          -1
+        ],
+        [
+          250,
+          109,
+          14074
+        ],
+        [
+          183,
+          62,
+          7991
+        ],
+        [
+          158,
+          32,
+          4126
+        ],
+        [
+          153,
+          182,
+          -1
+        ],
+        [
+          105,
+          248,
+          105
+        ],
+        [
+          105,
+          99,
+          105
+        ],
+        [
+          214,
+          244,
+          -1
+        ],
+        [
+          132,
+          103,
+          13188
+        ],
+        [
+          224,
+          255,
+          -1
+        ],
+        [
+          160,
+          180,
+          -1
+        ],
+        [
+          50,
+          246,
+          50
+        ],
+        [
+          148,
+          111,
+          14228
+        ],
+        [
+          98,
+          255,
+          98
+        ],
+        [
+          66,
+          232,
+          66
+        ],
+        [
+          67,
+          183,
+          67
+        ],
+        [
+          203,
+          123,
+          15819
+        ],
+        [
+          247,
+          241,
+          -1
+        ],
+        [
+          154,
+          153,
+          -1
+        ],
+        [
+          252,
+          6,
+          892
+        ],
+        [
+          196,
+          35,
+          4548
+        ],
+        [
+          101,
+          55,
+          101
+        ],
+        [
+          32,
+          126,
+          32
+        ],
+        [
+          71,
+          154,
+          71
+        ],
+        [
+          84,
+          96,
+          84
+        ],
+        [
+          81,
+          35,
+          81
+        ],
+        [
+          44,
+          129,
+          44
+        ],
+        [
+          2,
+          223,
+          2
+        ],
+        [
+          144,
+          116,
+          14864
+        ],
+        [
+          244,
+          5,
+          756
+        ],
+        [
+          25,
+          219,
+          25
+        ],
+        [
+          240,
+          176,
+          -1
+        ],
+        [
+          73,
+          95,
+          73
+        ]
+      ],
+      "workflow": "segel-terse",
+      "repetition": 0,
+      "wall_ms": 21439.046105,
+      "solved": false,
+      "attempts": [
+        {
+          "attempt": 1,
+          "prompt": "Return only the block body for `fn solve(x: i32, y: i32) -> i32`, including its outer braces. Omit the header and Markdown.\n\nTask\nx and y are bytes in [0, 255]. If x has bit 7 clear, return x and ignore y. Otherwise return the low seven bits of x plus 128 times y. In the two-byte form return -1 when y is zero (overlong) or y has bit 7 set (unfinished).\n\nReference\nSegel block syntax: `var n = x; if (n < y) { n += 1; } return n;`.\n",
+          "generation": {
+            "ok": true,
+            "wall_ms": 13525.211352,
+            "error": null,
+            "observed": {
+              "model": "qwen2.5-coder:3b",
+              "created_at": "2026-12-18T00:19:24.65463608Z",
+              "done": true,
+              "done_reason": "stop",
+              "total_duration": 13511491192,
+              "load_duration": 163601832,
+              "prompt_eval_count": 169,
+              "prompt_eval_duration": 2939723022,
+              "eval_count": 72,
+              "eval_duration": 10266714309
+            },
+            "text": "```\nfn solve(x: i32, y: i32) -> i32 {\n    let mut n = x;\n    if n & 0x80 == 0 {\n        n\n    } else {\n        (n & 0x7F) + (y * 128)\n    }\n}\n```",
+            "thinking_chars": 0
+          },
+          "output": "fn solve(x: i32, y: i32) -> i32 {\n    let mut n = x;\n    if n & 0x80 == 0 {\n        n\n    } else {\n        (n & 0x7F) + (y * 128)\n    }\n}",
+          "edit": {
+            "wall_ms": 0.161449,
+            "input_bytes": 250,
+            "output_bytes": 141,
+            "reply": {
+              "candidate_diagnostic": {
+                "code": "S0002",
+                "message": "expected `{`",
+                "span": {
+                  "end": 34,
+                  "start": 32
+                }
+              },
+              "protocol": 1,
+              "status": "rejected",
+              "version": 1
+            }
+          },
+          "diagnostic": "{'code': 'S0002', 'message': 'expected `{`', 'span': {'end': 34, 'start': 32}}"
+        },
+        {
+          "attempt": 2,
+          "prompt": "Return only the block body for `fn solve(x: i32, y: i32) -> i32`, including its outer braces. Omit the header and Markdown.\n\nTask\nx and y are bytes in [0, 255]. If x has bit 7 clear, return x and ignore y. Otherwise return the low seven bits of x plus 128 times y. In the two-byte form return -1 when y is zero (overlong) or y has bit 7 set (unfinished).\n\nReference\nSegel block syntax: `var n = x; if (n < y) { n += 1; } return n;`.\n\nPrevious code\nfn solve(x: i32, y: i32) -> i32 {\n    let mut n = x;\n    if n & 0x80 == 0 {\n        n\n    } else {\n        (n & 0x7F) + (y * 128)\n    }\n}\n\nValidation failure\n{'code': 'S0002', 'message': 'expected `{`', 'span': {'end': 34, 'start': 32}}\nRepair the previous code.\n",
+          "generation": {
+            "ok": true,
+            "wall_ms": 7909.992846,
+            "error": null,
+            "observed": {
+              "model": "qwen2.5-coder:3b",
+              "created_at": "2026-12-18T00:19:32.565763217Z",
+              "done": true,
+              "done_reason": "stop",
+              "total_duration": 7899595949,
+              "load_duration": 155984237,
+              "prompt_eval_count": 283,
+              "prompt_eval_duration": 3548223874,
+              "eval_count": 72,
+              "eval_duration": 4083029444
+            },
+            "text": "```\nfn solve(x: i32, y: i32) -> i32 {\n    let mut n = x;\n    if n & 0x80 == 0 {\n        n\n    } else {\n        (n & 0x7F) + (y * 128)\n    }\n}\n```",
+            "thinking_chars": 0
+          },
+          "output": "fn solve(x: i32, y: i32) -> i32 {\n    let mut n = x;\n    if n & 0x80 == 0 {\n        n\n    } else {\n        (n & 0x7F) + (y * 128)\n    }\n}",
+          "edit": {
+            "wall_ms": 0.085507,
+            "input_bytes": 250,
+            "output_bytes": 141,
+            "reply": {
+              "candidate_diagnostic": {
+                "code": "S0002",
+                "message": "expected `{`",
+                "span": {
+                  "end": 34,
+                  "start": 32
+                }
+              },
+              "protocol": 1,
+              "status": "rejected",
+              "version": 1
+            }
+          },
+          "diagnostic": "{'code': 'S0002', 'message': 'expected `{`', 'span': {'end': 34, 'start': 32}}"
+        }
+      ],
+      "session_open": {
+        "wall_ms": 1.234262,
+        "input_bytes": 75,
+        "output_bytes": 54,
+        "reply": {
+          "protocol": 1,
+          "status": "ok",
+          "valid": true,
+          "version": 1
+        }
+      }
+    },
+    {
+      "task": "base128_pair",
+      "spec": "x and y are bytes in [0, 255]. If x has bit 7 clear, return x and ignore y. Otherwise return the low seven bits of x plus 128 times y. In the two-byte form return -1 when y is zero (overlong) or y has bit 7 set (unfinished).",
+      "cases": [
+        [
+          127,
+          255,
+          127
+        ],
+        [
+          128,
+          1,
+          128
+        ],
+        [
+          255,
+          127,
+          16383
+        ],
+        [
+          128,
+          0,
+          -1
+        ],
+        [
+          128,
+          128,
+          -1
+        ],
+        [
+          186,
+          106,
+          13626
+        ],
+        [
+          69,
+          151,
+          69
+        ],
+        [
+          76,
+          166,
+          76
+        ],
+        [
+          153,
+          77,
+          9881
+        ],
+        [
+          245,
+          197,
+          -1
+        ],
+        [
+          151,
+          201,
+          -1
+        ],
+        [
+          79,
+          106,
+          79
+        ],
+        [
+          124,
+          143,
+          124
+        ],
+        [
+          254,
+          48,
+          6270
+        ],
+        [
+          6,
+          185,
+          6
+        ],
+        [
+          206,
+          221,
+          -1
+        ],
+        [
+          11,
+          239,
+          11
+        ],
+        [
+          234,
+          174,
+          -1
+        ],
+        [
+          33,
+          216,
+          33
+        ],
+        [
+          44,
+          77,
+          44
+        ],
+        [
+          136,
+          208,
+          -1
+        ],
+        [
+          250,
+          109,
+          14074
+        ],
+        [
+          183,
+          62,
+          7991
+        ],
+        [
+          158,
+          32,
+          4126
+        ],
+        [
+          153,
+          182,
+          -1
+        ],
+        [
+          105,
+          248,
+          105
+        ],
+        [
+          105,
+          99,
+          105
+        ],
+        [
+          214,
+          244,
+          -1
+        ],
+        [
+          132,
+          103,
+          13188
+        ],
+        [
+          224,
+          255,
+          -1
+        ],
+        [
+          160,
+          180,
+          -1
+        ],
+        [
+          50,
+          246,
+          50
+        ],
+        [
+          148,
+          111,
+          14228
+        ],
+        [
+          98,
+          255,
+          98
+        ],
+        [
+          66,
+          232,
+          66
+        ],
+        [
+          67,
+          183,
+          67
+        ],
+        [
+          203,
+          123,
+          15819
+        ],
+        [
+          247,
+          241,
+          -1
+        ],
+        [
+          154,
+          153,
+          -1
+        ],
+        [
+          252,
+          6,
+          892
+        ],
+        [
+          196,
+          35,
+          4548
+        ],
+        [
+          101,
+          55,
+          101
+        ],
+        [
+          32,
+          126,
+          32
+        ],
+        [
+          71,
+          154,
+          71
+        ],
+        [
+          84,
+          96,
+          84
+        ],
+        [
+          81,
+          35,
+          81
+        ],
+        [
+          44,
+          129,
+          44
+        ],
+        [
+          2,
+          223,
+          2
+        ],
+        [
+          144,
+          116,
+          14864
+        ],
+        [
+          244,
+          5,
+          756
+        ],
+        [
+          25,
+          219,
+          25
+        ],
+        [
+          240,
+          176,
+          -1
+        ],
+        [
+          73,
+          95,
+          73
+        ]
+      ],
+      "workflow": "rust-body",
+      "repetition": 0,
+      "wall_ms": 15298.038136,
+      "solved": false,
+      "attempts": [
+        {
+          "attempt": 1,
+          "prompt": "Return only the block body for `fn solve(x: i32, y: i32) -> i32`, including its outer braces. Omit the header and Markdown.\n\nTask\nx and y are bytes in [0, 255]. If x has bit 7 clear, return x and ignore y. Otherwise return the low seven bits of x plus 128 times y. In the two-byte form return -1 when y is zero (overlong) or y has bit 7 set (unfinished).\n\nReference\nRust block syntax: `let mut n = x; if n < y { n += 1; } n`.\n",
+          "generation": {
+            "ok": true,
+            "wall_ms": 5453.915745,
+            "error": null,
+            "observed": {
+              "model": "qwen2.5-coder:3b",
+              "created_at": "2026-12-18T00:19:38.022682641Z",
+              "done": true,
+              "done_reason": "stop",
+              "total_duration": 5445986747,
+              "load_duration": 137144500,
+              "prompt_eval_count": 166,
+              "prompt_eval_duration": 793053798,
+              "eval_count": 79,
+              "eval_duration": 4396426807
+            },
+            "text": "```\nfn solve(x: i32, y: i32) -> i32 {\n    let mut n = x;\n    if (x & 0x80) == 0 && y != 0 && (y & 0x80) == 0 {\n        n += y * 128;\n    }\n    n\n}\n```",
+            "thinking_chars": 0
+          },
+          "output": "fn solve(x: i32, y: i32) -> i32 {\n    let mut n = x;\n    if (x & 0x80) == 0 && y != 0 && (y & 0x80) == 0 {\n        n += y * 128;\n    }\n    n\n}",
+          "development_native": {
+            "command": [
+              "/toolchain/rust/bin/rustc",
+              "--edition=2024",
+              "-O",
+              "-C",
+              "overflow-checks=yes",
+              "candidate.rs",
+              "-o",
+              "program"
+            ],
+            "build": {
+              "status": 1,
+              "timed_out": false,
+              "wall_ns": 24557358,
+              "cpu_seconds": 0.004986,
+              "max_rss_kib": 26708,
+              "output": "error: expected one of `!`, `(`, `+`, `::`, `<`, `where`, or `{`, found keyword `fn`\n --> candidate.rs:1:33\n  |\n1 | fn solve(x: i32, y: i32) -> i32 fn solve(x: i32, y: i32) -> i32 {\n  |                                 ^^ expected one of 7 possible tokens\n\nerror: aborting due to 1 previous error\n\n"
+            }
+          },
+          "diagnostic": "error: expected one of `!`, `(`, `+`, `::`, `<`, `where`, or `{`, found keyword `fn`\n --> candidate.rs:1:33\n  |\n1 | fn solve(x: i32, y: i32) -> i32 fn solve(x: i32, y: i32) -> i32 {\n  |                                 ^^ expected one of 7 possible tokens\n\nerror: aborting due to 1 previous error\n\n"
+        },
+        {
+          "attempt": 2,
+          "prompt": "Return only the block body for `fn solve(x: i32, y: i32) -> i32`, including its outer braces. Omit the header and Markdown.\n\nTask\nx and y are bytes in [0, 255]. If x has bit 7 clear, return x and ignore y. Otherwise return the low seven bits of x plus 128 times y. In the two-byte form return -1 when y is zero (overlong) or y has bit 7 set (unfinished).\n\nReference\nRust block syntax: `let mut n = x; if n < y { n += 1; } n`.\n\nPrevious code\nfn solve(x: i32, y: i32) -> i32 {\n    let mut n = x;\n    if (x & 0x80) == 0 && y != 0 && (y & 0x80) == 0 {\n        n += y * 128;\n    }\n    n\n}\n\nValidation failure\nerror: expected one of `!`, `(`, `+`, `::`, `<`, `where`, or `{`, found keyword `fn`\n --> candidate.rs:1:33\n  |\n1 | fn solve(x: i32, y: i32) -> i32 fn solve(x: i32, y: i32) -> i32 {\n  |                                 ^^ expected one of 7 possible tokens\n\nerror: aborting due to 1 previous error\n\n\nRepair the previous code.\n",
+          "generation": {
+            "ok": true,
+            "wall_ms": 9797.055919,
+            "error": null,
+            "observed": {
+              "model": "qwen2.5-coder:3b",
+              "created_at": "2026-12-18T00:19:47.844348234Z",
+              "done": true,
+              "done_reason": "stop",
+              "total_duration": 9786169013,
+              "load_duration": 152147636,
+              "prompt_eval_count": 355,
+              "prompt_eval_duration": 4927111567,
+              "eval_count": 79,
+              "eval_duration": 4580398278
+            },
+            "text": "```\nfn solve(x: i32, y: i32) -> i32 {\n    let mut n = x;\n    if (x & 0x80) == 0 && y != 0 && (y & 0x80) == 0 {\n        n += y * 128;\n    }\n    n\n}\n```",
+            "thinking_chars": 0
+          },
+          "output": "fn solve(x: i32, y: i32) -> i32 {\n    let mut n = x;\n    if (x & 0x80) == 0 && y != 0 && (y & 0x80) == 0 {\n        n += y * 128;\n    }\n    n\n}",
+          "development_native": {
+            "command": [
+              "/toolchain/rust/bin/rustc",
+              "--edition=2024",
+              "-O",
+              "-C",
+              "overflow-checks=yes",
+              "candidate.rs",
+              "-o",
+              "program"
+            ],
+            "build": {
+              "status": 1,
+              "timed_out": false,
+              "wall_ns": 20601713,
+              "cpu_seconds": 0.004314,
+              "max_rss_kib": 27380,
+              "output": "error: expected one of `!`, `(`, `+`, `::`, `<`, `where`, or `{`, found keyword `fn`\n --> candidate.rs:1:33\n  |\n1 | fn solve(x: i32, y: i32) -> i32 fn solve(x: i32, y: i32) -> i32 {\n  |                                 ^^ expected one of 7 possible tokens\n\nerror: aborting due to 1 previous error\n\n"
+            }
+          },
+          "diagnostic": "error: expected one of `!`, `(`, `+`, `::`, `<`, `where`, or `{`, found keyword `fn`\n --> candidate.rs:1:33\n  |\n1 | fn solve(x: i32, y: i32) -> i32 fn solve(x: i32, y: i32) -> i32 {\n  |                                 ^^ expected one of 7 possible tokens\n\nerror: aborting due to 1 previous error\n\n"
+        }
+      ],
+      "session_open": null
+    },
+    {
+      "task": "sensor_delta",
+      "spec": "x in [0, 65535] encodes a signed delta. An even x encodes x/2. An odd x encodes -(x/2)-1 using integer division. Add the delta to the previous observation y in [-2048, 2047], and clamp the new observation into that same signed range.",
+      "cases": [
+        [
+          0,
+          2047,
+          2047
+        ],
+        [
+          1,
+          -2048,
+          -2048
+        ],
+        [
+          2,
+          2047,
+          2047
+        ],
+        [
+          1,
+          0,
+          -1
+        ],
+        [
+          65535,
+          2047,
+          -2048
+        ],
+        [
+          3089,
+          -1288,
+          -2048
+        ],
+        [
+          47775,
+          920,
+          -2048
+        ],
+        [
+          657,
+          860,
+          531
+        ],
+        [
+          55709,
+          1627,
+          -2048
+        ],
+        [
+          3499,
+          -1288,
+          -2048
+        ],
+        [
+          22327,
+          563,
+          -2048
+        ],
+        [
+          944,
+          1826,
+          2047
+        ],
+        [
+          18430,
+          -1744,
+          2047
+        ],
+        [
+          383,
+          797,
+          605
+        ],
+        [
+          62632,
+          1049,
+          2047
+        ],
+        [
+          976,
+          935,
+          1423
+        ],
+        [
+          65140,
+          1362,
+          2047
+        ],
+        [
+          4043,
+          400,
+          -1622
+        ],
+        [
+          19838,
+          1948,
+          2047
+        ],
+        [
+          769,
+          -1649,
+          -2034
+        ],
+        [
+          54725,
+          134,
+          -2048
+        ],
+        [
+          2037,
+          562,
+          -457
+        ],
+        [
+          49660,
+          1367,
+          2047
+        ],
+        [
+          1169,
+          840,
+          255
+        ],
+        [
+          7596,
+          886,
+          2047
+        ],
+        [
+          489,
+          -1377,
+          -1622
+        ],
+        [
+          59392,
+          -820,
+          2047
+        ],
+        [
+          288,
+          952,
+          1096
+        ],
+        [
+          8501,
+          126,
+          -2048
+        ],
+        [
+          3682,
+          -134,
+          1707
+        ],
+        [
+          30078,
+          1252,
+          2047
+        ],
+        [
+          2904,
+          411,
+          1863
+        ],
+        [
+          41673,
+          510,
+          -2048
+        ],
+        [
+          386,
+          -394,
+          -201
+        ],
+        [
+          59889,
+          1536,
+          -2048
+        ],
+        [
+          3866,
+          -1194,
+          739
+        ],
+        [
+          55569,
+          505,
+          -2048
+        ],
+        [
+          3266,
+          353,
+          1986
+        ],
+        [
+          50002,
+          721,
+          2047
+        ],
+        [
+          3257,
+          298,
+          -1331
+        ],
+        [
+          33641,
+          -849,
+          -2048
+        ],
+        [
+          1210,
+          -850,
+          -245
+        ],
+        [
+          32131,
+          -1399,
+          -2048
+        ],
+        [
+          1120,
+          934,
+          1494
+        ],
+        [
+          23529,
+          -418,
+          -2048
+        ],
+        [
+          3768,
+          1558,
+          2047
+        ],
+        [
+          44877,
+          -984,
+          -2048
+        ],
+        [
+          672,
+          289,
+          625
+        ],
+        [
+          58901,
+          669,
+          -2048
+        ],
+        [
+          658,
+          -564,
+          -235
+        ],
+        [
+          41840,
+          -74,
+          2047
+        ],
+        [
+          3728,
+          -1519,
+          345
+        ],
+        [
+          59555,
+          -859,
+          -2048
+        ]
+      ],
+      "workflow": "rust-body",
+      "repetition": 0,
+      "wall_ms": 19504.146033,
+      "solved": false,
+      "attempts": [
+        {
+          "attempt": 1,
+          "prompt": "Return only the block body for `fn solve(x: i32, y: i32) -> i32`, including its outer braces. Omit the header and Markdown.\n\nTask\nx in [0, 65535] encodes a signed delta. An even x encodes x/2. An odd x encodes -(x/2)-1 using integer division. Add the delta to the previous observation y in [-2048, 2047], and clamp the new observation into that same signed range.\n\nReference\nRust block syntax: `let mut n = x; if n < y { n += 1; } n`.\n",
+          "generation": {
+            "ok": true,
+            "wall_ms": 12899.354047,
+            "error": null,
+            "observed": {
+              "model": "qwen2.5-coder:3b",
+              "created_at": "2026-12-18T00:20:00.765999544Z",
+              "done": true,
+              "done_reason": "stop",
+              "total_duration": 12888815869,
+              "load_duration": 148658857,
+              "prompt_eval_count": 170,
+              "prompt_eval_duration": 4140694980,
+              "eval_count": 48,
+              "eval_duration": 8492544344
+            },
+            "text": "```\nfn solve(x: i32, y: i32) -> i32 {\n    let mut n = x;\n    if n < y {\n        n += 1;\n    }\n    n\n}\n```",
+            "thinking_chars": 0
+          },
+          "output": "fn solve(x: i32, y: i32) -> i32 {\n    let mut n = x;\n    if n < y {\n        n += 1;\n    }\n    n\n}",
+          "development_native": {
+            "command": [
+              "/toolchain/rust/bin/rustc",
+              "--edition=2024",
+              "-O",
+              "-C",
+              "overflow-checks=yes",
+              "candidate.rs",
+              "-o",
+              "program"
+            ],
+            "build": {
+              "status": 1,
+              "timed_out": false,
+              "wall_ns": 24942584,
+              "cpu_seconds": 0.0043879999999999995,
+              "max_rss_kib": 28012,
+              "output": "error: expected one of `!`, `(`, `+`, `::`, `<`, `where`, or `{`, found keyword `fn`\n --> candidate.rs:1:33\n  |\n1 | fn solve(x: i32, y: i32) -> i32 fn solve(x: i32, y: i32) -> i32 {\n  |                                 ^^ expected one of 7 possible tokens\n\nerror: aborting due to 1 previous error\n\n"
+            }
+          },
+          "diagnostic": "error: expected one of `!`, `(`, `+`, `::`, `<`, `where`, or `{`, found keyword `fn`\n --> candidate.rs:1:33\n  |\n1 | fn solve(x: i32, y: i32) -> i32 fn solve(x: i32, y: i32) -> i32 {\n  |                                 ^^ expected one of 7 possible tokens\n\nerror: aborting due to 1 previous error\n\n"
+        },
+        {
+          "attempt": 2,
+          "prompt": "Return only the block body for `fn solve(x: i32, y: i32) -> i32`, including its outer braces. Omit the header and Markdown.\n\nTask\nx in [0, 65535] encodes a signed delta. An even x encodes x/2. An odd x encodes -(x/2)-1 using integer division. Add the delta to the previous observation y in [-2048, 2047], and clamp the new observation into that same signed range.\n\nReference\nRust block syntax: `let mut n = x; if n < y { n += 1; } n`.\n\nPrevious code\nfn solve(x: i32, y: i32) -> i32 {\n    let mut n = x;\n    if n < y {\n        n += 1;\n    }\n    n\n}\n\nValidation failure\nerror: expected one of `!`, `(`, `+`, `::`, `<`, `where`, or `{`, found keyword `fn`\n --> candidate.rs:1:33\n  |\n1 | fn solve(x: i32, y: i32) -> i32 fn solve(x: i32, y: i32) -> i32 {\n  |                                 ^^ expected one of 7 possible tokens\n\nerror: aborting due to 1 previous error\n\n\nRepair the previous code.\n",
+          "generation": {
+            "ok": true,
+            "wall_ms": 6555.663487,
+            "error": null,
+            "observed": {
+              "model": "qwen2.5-coder:3b",
+              "created_at": "2026-12-18T00:20:07.347939095Z",
+              "done": true,
+              "done_reason": "stop",
+              "total_duration": 6540776502,
+              "load_duration": 179905242,
+              "prompt_eval_count": 328,
+              "prompt_eval_duration": 4903094846,
+              "eval_count": 24,
+              "eval_duration": 1413997328
+            },
+            "text": "```\nlet mut n = x;\nif n < y {\n    n += 1;\n}\nn\n```",
+            "thinking_chars": 0
+          },
+          "output": "let mut n = x;\nif n < y {\n    n += 1;\n}\nn",
+          "development_native": {
+            "command": [
+              "/toolchain/rust/bin/rustc",
+              "--edition=2024",
+              "-O",
+              "-C",
+              "overflow-checks=yes",
+              "candidate.rs",
+              "-o",
+              "program"
+            ],
+            "build": {
+              "status": 1,
+              "timed_out": false,
+              "wall_ns": 21487661,
+              "cpu_seconds": 0.003968,
+              "max_rss_kib": 28700,
+              "output": "error: expected one of `!`, `(`, `+`, `::`, `<`, `where`, or `{`, found keyword `let`\n --> candidate.rs:1:33\n  |\n1 | fn solve(x: i32, y: i32) -> i32 let mut n = x;\n  |                                 ^^^ expected one of 7 possible tokens\n\nerror: aborting due to 1 previous error\n\n"
+            }
+          },
+          "diagnostic": "error: expected one of `!`, `(`, `+`, `::`, `<`, `where`, or `{`, found keyword `let`\n --> candidate.rs:1:33\n  |\n1 | fn solve(x: i32, y: i32) -> i32 let mut n = x;\n  |                                 ^^^ expected one of 7 possible tokens\n\nerror: aborting due to 1 previous error\n\n"
+        }
+      ],
+      "session_open": null
+    },
+    {
+      "task": "sensor_delta",
+      "spec": "x in [0, 65535] encodes a signed delta. An even x encodes x/2. An odd x encodes -(x/2)-1 using integer division. Add the delta to the previous observation y in [-2048, 2047], and clamp the new observation into that same signed range.",
+      "cases": [
+        [
+          0,
+          2047,
+          2047
+        ],
+        [
+          1,
+          -2048,
+          -2048
+        ],
+        [
+          2,
+          2047,
+          2047
+        ],
+        [
+          1,
+          0,
+          -1
+        ],
+        [
+          65535,
+          2047,
+          -2048
+        ],
+        [
+          3089,
+          -1288,
+          -2048
+        ],
+        [
+          47775,
+          920,
+          -2048
+        ],
+        [
+          657,
+          860,
+          531
+        ],
+        [
+          55709,
+          1627,
+          -2048
+        ],
+        [
+          3499,
+          -1288,
+          -2048
+        ],
+        [
+          22327,
+          563,
+          -2048
+        ],
+        [
+          944,
+          1826,
+          2047
+        ],
+        [
+          18430,
+          -1744,
+          2047
+        ],
+        [
+          383,
+          797,
+          605
+        ],
+        [
+          62632,
+          1049,
+          2047
+        ],
+        [
+          976,
+          935,
+          1423
+        ],
+        [
+          65140,
+          1362,
+          2047
+        ],
+        [
+          4043,
+          400,
+          -1622
+        ],
+        [
+          19838,
+          1948,
+          2047
+        ],
+        [
+          769,
+          -1649,
+          -2034
+        ],
+        [
+          54725,
+          134,
+          -2048
+        ],
+        [
+          2037,
+          562,
+          -457
+        ],
+        [
+          49660,
+          1367,
+          2047
+        ],
+        [
+          1169,
+          840,
+          255
+        ],
+        [
+          7596,
+          886,
+          2047
+        ],
+        [
+          489,
+          -1377,
+          -1622
+        ],
+        [
+          59392,
+          -820,
+          2047
+        ],
+        [
+          288,
+          952,
+          1096
+        ],
+        [
+          8501,
+          126,
+          -2048
+        ],
+        [
+          3682,
+          -134,
+          1707
+        ],
+        [
+          30078,
+          1252,
+          2047
+        ],
+        [
+          2904,
+          411,
+          1863
+        ],
+        [
+          41673,
+          510,
+          -2048
+        ],
+        [
+          386,
+          -394,
+          -201
+        ],
+        [
+          59889,
+          1536,
+          -2048
+        ],
+        [
+          3866,
+          -1194,
+          739
+        ],
+        [
+          55569,
+          505,
+          -2048
+        ],
+        [
+          3266,
+          353,
+          1986
+        ],
+        [
+          50002,
+          721,
+          2047
+        ],
+        [
+          3257,
+          298,
+          -1331
+        ],
+        [
+          33641,
+          -849,
+          -2048
+        ],
+        [
+          1210,
+          -850,
+          -245
+        ],
+        [
+          32131,
+          -1399,
+          -2048
+        ],
+        [
+          1120,
+          934,
+          1494
+        ],
+        [
+          23529,
+          -418,
+          -2048
+        ],
+        [
+          3768,
+          1558,
+          2047
+        ],
+        [
+          44877,
+          -984,
+          -2048
+        ],
+        [
+          672,
+          289,
+          625
+        ],
+        [
+          58901,
+          669,
+          -2048
+        ],
+        [
+          658,
+          -564,
+          -235
+        ],
+        [
+          41840,
+          -74,
+          2047
+        ],
+        [
+          3728,
+          -1519,
+          345
+        ],
+        [
+          59555,
+          -859,
+          -2048
+        ]
+      ],
+      "workflow": "segel-terse",
+      "repetition": 0,
+      "wall_ms": 12558.082707,
+      "solved": false,
+      "attempts": [
+        {
+          "attempt": 1,
+          "prompt": "Return only the block body for `fn solve(x: i32, y: i32) -> i32`, including its outer braces. Omit the header and Markdown.\n\nTask\nx in [0, 65535] encodes a signed delta. An even x encodes x/2. An odd x encodes -(x/2)-1 using integer division. Add the delta to the previous observation y in [-2048, 2047], and clamp the new observation into that same signed range.\n\nReference\nSegel block syntax: `var n = x; if (n < y) { n += 1; } return n;`.\n",
+          "generation": {
+            "ok": true,
+            "wall_ms": 4403.980733,
+            "error": null,
+            "observed": {
+              "model": "qwen2.5-coder:3b",
+              "created_at": "2026-12-18T00:20:11.776871205Z",
+              "done": true,
+              "done_reason": "stop",
+              "total_duration": 4390159845,
+              "load_duration": 148143585,
+              "prompt_eval_count": 173,
+              "prompt_eval_duration": 1061463909,
+              "eval_count": 48,
+              "eval_duration": 3091837759
+            },
+            "text": "```\nfn solve(x: i32, y: i32) -> i32 {\n    let mut n = x;\n    if n < y {\n        n += 1;\n    }\n    n\n}\n```",
+            "thinking_chars": 0
+          },
+          "output": "fn solve(x: i32, y: i32) -> i32 {\n    let mut n = x;\n    if n < y {\n        n += 1;\n    }\n    n\n}",
+          "edit": {
+            "wall_ms": 0.311302,
+            "input_bytes": 209,
+            "output_bytes": 141,
+            "reply": {
+              "candidate_diagnostic": {
+                "code": "S0002",
+                "message": "expected `{`",
+                "span": {
+                  "end": 34,
+                  "start": 32
+                }
+              },
+              "protocol": 1,
+              "status": "rejected",
+              "version": 1
+            }
+          },
+          "diagnostic": "{'code': 'S0002', 'message': 'expected `{`', 'span': {'end': 34, 'start': 32}}"
+        },
+        {
+          "attempt": 2,
+          "prompt": "Return only the block body for `fn solve(x: i32, y: i32) -> i32`, including its outer braces. Omit the header and Markdown.\n\nTask\nx in [0, 65535] encodes a signed delta. An even x encodes x/2. An odd x encodes -(x/2)-1 using integer division. Add the delta to the previous observation y in [-2048, 2047], and clamp the new observation into that same signed range.\n\nReference\nSegel block syntax: `var n = x; if (n < y) { n += 1; } return n;`.\n\nPrevious code\nfn solve(x: i32, y: i32) -> i32 {\n    let mut n = x;\n    if n < y {\n        n += 1;\n    }\n    n\n}\n\nValidation failure\n{'code': 'S0002', 'message': 'expected `{`', 'span': {'end': 34, 'start': 32}}\nRepair the previous code.\n",
+          "generation": {
+            "ok": true,
+            "wall_ms": 8150.049467,
+            "error": null,
+            "observed": {
+              "model": "qwen2.5-coder:3b",
+              "created_at": "2026-12-18T00:20:19.929813115Z",
+              "done": true,
+              "done_reason": "stop",
+              "total_duration": 8138623205,
+              "load_duration": 144275041,
+              "prompt_eval_count": 263,
+              "prompt_eval_duration": 3210922336,
+              "eval_count": 48,
+              "eval_duration": 4687734351
+            },
+            "text": "```\nfn solve(x: i32, y: i32) -> i32 {\n    let mut n = x;\n    if n < y {\n        n += 1;\n    }\n    n\n}\n```",
+            "thinking_chars": 0
+          },
+          "output": "fn solve(x: i32, y: i32) -> i32 {\n    let mut n = x;\n    if n < y {\n        n += 1;\n    }\n    n\n}",
+          "edit": {
+            "wall_ms": 0.205186,
+            "input_bytes": 209,
+            "output_bytes": 141,
+            "reply": {
+              "candidate_diagnostic": {
+                "code": "S0002",
+                "message": "expected `{`",
+                "span": {
+                  "end": 34,
+                  "start": 32
+                }
+              },
+              "protocol": 1,
+              "status": "rejected",
+              "version": 1
+            }
+          },
+          "diagnostic": "{'code': 'S0002', 'message': 'expected `{`', 'span': {'end': 34, 'start': 32}}"
+        }
+      ],
+      "session_open": {
+        "wall_ms": 1.232995,
+        "input_bytes": 75,
+        "output_bytes": 54,
+        "reply": {
+          "protocol": 1,
+          "status": "ok",
+          "valid": true,
+          "version": 1
+        }
+      }
+    },
+    {
+      "task": "timestamp_window",
+      "spec": "x and y are 16-bit unsigned timestamps in [0, 65535]. Compute forward distance from x to y in the 65536-tick ring. Return the distance if it is at most 4096, inclusive, else -1.",
+      "cases": [
+        [
+          0,
+          0,
+          0
+        ],
+        [
+          65535,
+          0,
+          1
+        ],
+        [
+          65535,
+          4095,
+          4096
+        ],
+        [
+          65535,
+          4096,
+          -1
+        ],
+        [
+          1,
+          0,
+          -1
+        ],
+        [
+          40470,
+          43215,
+          2745
+        ],
+        [
+          52330,
+          4878,
+          -1
+        ],
+        [
+          31794,
+          33996,
+          2202
+        ],
+        [
+          51590,
+          47941,
+          -1
+        ],
+        [
+          41216,
+          42153,
+          937
+        ],
+        [
+          3981,
+          56928,
+          -1
+        ],
+        [
+          33156,
+          35301,
+          2145
+        ],
+        [
+          49857,
+          37825,
+          -1
+        ],
+        [
+          30509,
+          31787,
+          1278
+        ],
+        [
+          27431,
+          36601,
+          -1
+        ],
+        [
+          47072,
+          47481,
+          409
+        ],
+        [
+          62409,
+          45436,
+          -1
+        ],
+        [
+          18964,
+          19144,
+          180
+        ],
+        [
+          1828,
+          6469,
+          -1
+        ],
+        [
+          37225,
+          38207,
+          982
+        ],
+        [
+          27161,
+          43169,
+          -1
+        ],
+        [
+          11321,
+          13191,
+          1870
+        ],
+        [
+          60509,
+          18371,
+          -1
+        ],
+        [
+          12599,
+          15056,
+          2457
+        ],
+        [
+          26214,
+          16373,
+          -1
+        ],
+        [
+          3161,
+          3230,
+          69
+        ],
+        [
+          50729,
+          31327,
+          -1
+        ],
+        [
+          14348,
+          16685,
+          2337
+        ],
+        [
+          33607,
+          29434,
+          -1
+        ],
+        [
+          8423,
+          11142,
+          2719
+        ],
+        [
+          45178,
+          17743,
+          -1
+        ],
+        [
+          2887,
+          4575,
+          1688
+        ],
+        [
+          50011,
+          31015,
+          -1
+        ],
+        [
+          17329,
+          17683,
+          354
+        ],
+        [
+          18100,
+          46800,
+          -1
+        ],
+        [
+          55349,
+          55956,
+          607
+        ],
+        [
+          56917,
+          47109,
+          -1
+        ],
+        [
+          7927,
+          10385,
+          2458
+        ],
+        [
+          51065,
+          46445,
+          -1
+        ],
+        [
+          30921,
+          32468,
+          1547
+        ],
+        [
+          47567,
+          54337,
+          -1
+        ],
+        [
+          63708,
+          1328,
+          3156
+        ],
+        [
+          39077,
+          57071,
+          -1
+        ],
+        [
+          49036,
+          51086,
+          2050
+        ],
+        [
+          42585,
+          31219,
+          -1
+        ],
+        [
+          51450,
+          54551,
+          3101
+        ],
+        [
+          30198,
+          25284,
+          -1
+        ],
+        [
+          1750,
+          5204,
+          3454
+        ],
+        [
+          59432,
+          47665,
+          -1
+        ],
+        [
+          42798,
+          45173,
+          2375
+        ],
+        [
+          52523,
+          64841,
+          -1
+        ],
+        [
+          34163,
+          36834,
+          2671
+        ],
+        [
+          30160,
+          29168,
+          -1
+        ]
+      ],
+      "workflow": "rust-body",
+      "repetition": 0,
+      "wall_ms": 14033.118347,
+      "solved": false,
+      "attempts": [
+        {
+          "attempt": 1,
+          "prompt": "Return only the block body for `fn solve(x: i32, y: i32) -> i32`, including its outer braces. Omit the header and Markdown.\n\nTask\nx and y are 16-bit unsigned timestamps in [0, 65535]. Compute forward distance from x to y in the 65536-tick ring. Return the distance if it is at most 4096, inclusive, else -1.\n\nReference\nRust block syntax: `let mut n = x; if n < y { n += 1; } n`.\n",
+          "generation": {
+            "ok": true,
+            "wall_ms": 6867.230813,
+            "error": null,
+            "observed": {
+              "model": "qwen2.5-coder:3b",
+              "created_at": "2026-12-18T00:20:26.798812768Z",
+              "done": true,
+              "done_reason": "stop",
+              "total_duration": 6856813976,
+              "load_duration": 152473125,
+              "prompt_eval_count": 156,
+              "prompt_eval_duration": 3171357808,
+              "eval_count": 48,
+              "eval_duration": 3445471769
+            },
+            "text": "```\nfn solve(x: i32, y: i32) -> i32 {\n    let mut n = x;\n    if n < y {\n        n += 1;\n    }\n    n\n}\n```",
+            "thinking_chars": 0
+          },
+          "output": "fn solve(x: i32, y: i32) -> i32 {\n    let mut n = x;\n    if n < y {\n        n += 1;\n    }\n    n\n}",
+          "development_native": {
+            "command": [
+              "/toolchain/rust/bin/rustc",
+              "--edition=2024",
+              "-O",
+              "-C",
+              "overflow-checks=yes",
+              "candidate.rs",
+              "-o",
+              "program"
+            ],
+            "build": {
+              "status": 1,
+              "timed_out": false,
+              "wall_ns": 25123796,
+              "cpu_seconds": 0.004611,
+              "max_rss_kib": 30712,
+              "output": "error: expected one of `!`, `(`, `+`, `::`, `<`, `where`, or `{`, found keyword `fn`\n --> candidate.rs:1:33\n  |\n1 | fn solve(x: i32, y: i32) -> i32 fn solve(x: i32, y: i32) -> i32 {\n  |                                 ^^ expected one of 7 possible tokens\n\nerror: aborting due to 1 previous error\n\n"
+            }
+          },
+          "diagnostic": "error: expected one of `!`, `(`, `+`, `::`, `<`, `where`, or `{`, found keyword `fn`\n --> candidate.rs:1:33\n  |\n1 | fn solve(x: i32, y: i32) -> i32 fn solve(x: i32, y: i32) -> i32 {\n  |                                 ^^ expected one of 7 possible tokens\n\nerror: aborting due to 1 previous error\n\n"
+        },
+        {
+          "attempt": 2,
+          "prompt": "Return only the block body for `fn solve(x: i32, y: i32) -> i32`, including its outer braces. Omit the header and Markdown.\n\nTask\nx and y are 16-bit unsigned timestamps in [0, 65535]. Compute forward distance from x to y in the 65536-tick ring. Return the distance if it is at most 4096, inclusive, else -1.\n\nReference\nRust block syntax: `let mut n = x; if n < y { n += 1; } n`.\n\nPrevious code\nfn solve(x: i32, y: i32) -> i32 {\n    let mut n = x;\n    if n < y {\n        n += 1;\n    }\n    n\n}\n\nValidation failure\nerror: expected one of `!`, `(`, `+`, `::`, `<`, `where`, or `{`, found keyword `fn`\n --> candidate.rs:1:33\n  |\n1 | fn solve(x: i32, y: i32) -> i32 fn solve(x: i32, y: i32) -> i32 {\n  |                                 ^^ expected one of 7 possible tokens\n\nerror: aborting due to 1 previous error\n\n\nRepair the previous code.\n",
+          "generation": {
+            "ok": true,
+            "wall_ms": 7115.30073,
+            "error": null,
+            "observed": {
+              "model": "qwen2.5-coder:3b",
+              "created_at": "2026-12-18T00:20:33.940719012Z",
+              "done": true,
+              "done_reason": "stop",
+              "total_duration": 7104917631,
+              "load_duration": 151416072,
+              "prompt_eval_count": 314,
+              "prompt_eval_duration": 5348137855,
+              "eval_count": 24,
+              "eval_duration": 1555840060
+            },
+            "text": "```\nlet mut n = x;\nif n < y {\n    n += 1;\n}\nn\n```",
+            "thinking_chars": 0
+          },
+          "output": "let mut n = x;\nif n < y {\n    n += 1;\n}\nn",
+          "development_native": {
+            "command": [
+              "/toolchain/rust/bin/rustc",
+              "--edition=2024",
+              "-O",
+              "-C",
+              "overflow-checks=yes",
+              "candidate.rs",
+              "-o",
+              "program"
+            ],
+            "build": {
+              "status": 1,
+              "timed_out": false,
+              "wall_ns": 23219652,
+              "cpu_seconds": 0.004886,
+              "max_rss_kib": 31272,
+              "output": "error: expected one of `!`, `(`, `+`, `::`, `<`, `where`, or `{`, found keyword `let`\n --> candidate.rs:1:33\n  |\n1 | fn solve(x: i32, y: i32) -> i32 let mut n = x;\n  |                                 ^^^ expected one of 7 possible tokens\n\nerror: aborting due to 1 previous error\n\n"
+            }
+          },
+          "diagnostic": "error: expected one of `!`, `(`, `+`, `::`, `<`, `where`, or `{`, found keyword `let`\n --> candidate.rs:1:33\n  |\n1 | fn solve(x: i32, y: i32) -> i32 let mut n = x;\n  |                                 ^^^ expected one of 7 possible tokens\n\nerror: aborting due to 1 previous error\n\n"
+        }
+      ],
+      "session_open": null
+    },
+    {
+      "task": "timestamp_window",
+      "spec": "x and y are 16-bit unsigned timestamps in [0, 65535]. Compute forward distance from x to y in the 65536-tick ring. Return the distance if it is at most 4096, inclusive, else -1.",
+      "cases": [
+        [
+          0,
+          0,
+          0
+        ],
+        [
+          65535,
+          0,
+          1
+        ],
+        [
+          65535,
+          4095,
+          4096
+        ],
+        [
+          65535,
+          4096,
+          -1
+        ],
+        [
+          1,
+          0,
+          -1
+        ],
+        [
+          40470,
+          43215,
+          2745
+        ],
+        [
+          52330,
+          4878,
+          -1
+        ],
+        [
+          31794,
+          33996,
+          2202
+        ],
+        [
+          51590,
+          47941,
+          -1
+        ],
+        [
+          41216,
+          42153,
+          937
+        ],
+        [
+          3981,
+          56928,
+          -1
+        ],
+        [
+          33156,
+          35301,
+          2145
+        ],
+        [
+          49857,
+          37825,
+          -1
+        ],
+        [
+          30509,
+          31787,
+          1278
+        ],
+        [
+          27431,
+          36601,
+          -1
+        ],
+        [
+          47072,
+          47481,
+          409
+        ],
+        [
+          62409,
+          45436,
+          -1
+        ],
+        [
+          18964,
+          19144,
+          180
+        ],
+        [
+          1828,
+          6469,
+          -1
+        ],
+        [
+          37225,
+          38207,
+          982
+        ],
+        [
+          27161,
+          43169,
+          -1
+        ],
+        [
+          11321,
+          13191,
+          1870
+        ],
+        [
+          60509,
+          18371,
+          -1
+        ],
+        [
+          12599,
+          15056,
+          2457
+        ],
+        [
+          26214,
+          16373,
+          -1
+        ],
+        [
+          3161,
+          3230,
+          69
+        ],
+        [
+          50729,
+          31327,
+          -1
+        ],
+        [
+          14348,
+          16685,
+          2337
+        ],
+        [
+          33607,
+          29434,
+          -1
+        ],
+        [
+          8423,
+          11142,
+          2719
+        ],
+        [
+          45178,
+          17743,
+          -1
+        ],
+        [
+          2887,
+          4575,
+          1688
+        ],
+        [
+          50011,
+          31015,
+          -1
+        ],
+        [
+          17329,
+          17683,
+          354
+        ],
+        [
+          18100,
+          46800,
+          -1
+        ],
+        [
+          55349,
+          55956,
+          607
+        ],
+        [
+          56917,
+          47109,
+          -1
+        ],
+        [
+          7927,
+          10385,
+          2458
+        ],
+        [
+          51065,
+          46445,
+          -1
+        ],
+        [
+          30921,
+          32468,
+          1547
+        ],
+        [
+          47567,
+          54337,
+          -1
+        ],
+        [
+          63708,
+          1328,
+          3156
+        ],
+        [
+          39077,
+          57071,
+          -1
+        ],
+        [
+          49036,
+          51086,
+          2050
+        ],
+        [
+          42585,
+          31219,
+          -1
+        ],
+        [
+          51450,
+          54551,
+          3101
+        ],
+        [
+          30198,
+          25284,
+          -1
+        ],
+        [
+          1750,
+          5204,
+          3454
+        ],
+        [
+          59432,
+          47665,
+          -1
+        ],
+        [
+          42798,
+          45173,
+          2375
+        ],
+        [
+          52523,
+          64841,
+          -1
+        ],
+        [
+          34163,
+          36834,
+          2671
+        ],
+        [
+          30160,
+          29168,
+          -1
+        ]
+      ],
+      "workflow": "segel-terse",
+      "repetition": 0,
+      "wall_ms": 12377.767484,
+      "solved": false,
+      "attempts": [
+        {
+          "attempt": 1,
+          "prompt": "Return only the block body for `fn solve(x: i32, y: i32) -> i32`, including its outer braces. Omit the header and Markdown.\n\nTask\nx and y are 16-bit unsigned timestamps in [0, 65535]. Compute forward distance from x to y in the 65536-tick ring. Return the distance if it is at most 4096, inclusive, else -1.\n\nReference\nSegel block syntax: `var n = x; if (n < y) { n += 1; } return n;`.\n",
+          "generation": {
+            "ok": true,
+            "wall_ms": 5271.548074,
+            "error": null,
+            "observed": {
+              "model": "qwen2.5-coder:3b",
+              "created_at": "2026-12-18T00:20:39.241700167Z",
+              "done": true,
+              "done_reason": "stop",
+              "total_duration": 5258744564,
+              "load_duration": 144559966,
+              "prompt_eval_count": 159,
+              "prompt_eval_duration": 945403895,
+              "eval_count": 69,
+              "eval_duration": 4046910322
+            },
+            "text": "```\nfn solve(x: i32, y: i32) -> i32 {\n    let mut n = x;\n    if n < y {\n        n += 1;\n    }\n    if n > 65535 {\n        -1\n    } else {\n        n\n    }\n}\n```",
+            "thinking_chars": 0
+          },
+          "output": "fn solve(x: i32, y: i32) -> i32 {\n    let mut n = x;\n    if n < y {\n        n += 1;\n    }\n    if n > 65535 {\n        -1\n    } else {\n        n\n    }\n}",
+          "edit": {
+            "wall_ms": 0.205825,
+            "input_bytes": 266,
+            "output_bytes": 141,
+            "reply": {
+              "candidate_diagnostic": {
+                "code": "S0002",
+                "message": "expected `{`",
+                "span": {
+                  "end": 34,
+                  "start": 32
+                }
+              },
+              "protocol": 1,
+              "status": "rejected",
+              "version": 1
+            }
+          },
+          "diagnostic": "{'code': 'S0002', 'message': 'expected `{`', 'span': {'end': 34, 'start': 32}}"
+        },
+        {
+          "attempt": 2,
+          "prompt": "Return only the block body for `fn solve(x: i32, y: i32) -> i32`, including its outer braces. Omit the header and Markdown.\n\nTask\nx and y are 16-bit unsigned timestamps in [0, 65535]. Compute forward distance from x to y in the 65536-tick ring. Return the distance if it is at most 4096, inclusive, else -1.\n\nReference\nSegel block syntax: `var n = x; if (n < y) { n += 1; } return n;`.\n\nPrevious code\nfn solve(x: i32, y: i32) -> i32 {\n    let mut n = x;\n    if n < y {\n        n += 1;\n    }\n    if n > 65535 {\n        -1\n    } else {\n        n\n    }\n}\n\nValidation failure\n{'code': 'S0002', 'message': 'expected `{`', 'span': {'end': 34, 'start': 32}}\nRepair the previous code.\n",
+          "generation": {
+            "ok": true,
+            "wall_ms": 7099.585512,
+            "error": null,
+            "observed": {
+              "model": "qwen2.5-coder:3b",
+              "created_at": "2026-12-18T00:20:46.34232057Z",
+              "done": true,
+              "done_reason": "stop",
+              "total_duration": 7088627644,
+              "load_duration": 140145560,
+              "prompt_eval_count": 270,
+              "prompt_eval_duration": 2940724475,
+              "eval_count": 69,
+              "eval_duration": 3900648908
+            },
+            "text": "```\nfn solve(x: i32, y: i32) -> i32 {\n    let mut n = x;\n    if n < y {\n        n += 1;\n    }\n    if n > 65535 {\n        -1\n    } else {\n        n\n    }\n}\n```",
+            "thinking_chars": 0
+          },
+          "output": "fn solve(x: i32, y: i32) -> i32 {\n    let mut n = x;\n    if n < y {\n        n += 1;\n    }\n    if n > 65535 {\n        -1\n    } else {\n        n\n    }\n}",
+          "edit": {
+            "wall_ms": 0.120883,
+            "input_bytes": 266,
+            "output_bytes": 141,
+            "reply": {
+              "candidate_diagnostic": {
+                "code": "S0002",
+                "message": "expected `{`",
+                "span": {
+                  "end": 34,
+                  "start": 32
+                }
+              },
+              "protocol": 1,
+              "status": "rejected",
+              "version": 1
+            }
+          },
+          "diagnostic": "{'code': 'S0002', 'message': 'expected `{`', 'span': {'end': 34, 'start': 32}}"
+        }
+      ],
+      "session_open": {
+        "wall_ms": 1.594055,
+        "input_bytes": 75,
+        "output_bytes": 54,
+        "reply": {
+          "protocol": 1,
+          "status": "ok",
+          "valid": true,
+          "version": 1
+        }
+      }
+    }
+  ]
+}

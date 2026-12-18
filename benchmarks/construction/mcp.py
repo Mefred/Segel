@@ -40,7 +40,7 @@ BODY["properties"]["form"] = {"enum": ["body", "expression", "statements"]}
 PATCH = tool("patch", "", module=STRING, start=REVISION, end=REVISION, expected=STRING,
              replacement=STRING)["inputSchema"]
 PROJECT_TOOLS = [
-    tool("context", "Get the revision and selected named function headers and bodies. "
+    tool("context", "Get the revision, function headers and bodies, constants, or named type declarations and ownership flags. "
          "An empty list discovers up to 32 function names.", names=array(STRING, 32)),
     tool("edit", "Atomically replace named bodies or patch module-local UTF-8 byte ranges. "
          "A named body can be a complete function with its checked declaration. "
@@ -135,7 +135,7 @@ class Project:
         if name == "context" and "names" in arguments and arguments.keys() <= {"names", "prefix", "bodies", "callees"}:
             names = arguments["names"]
             if not isinstance(names, list) or len(names) > 32 or not all(isinstance(n, str) for n in names):
-                raise ValueError("supply at most 32 function names")
+                raise ValueError("supply at most 32 names")
             if names:
                 if "prefix" in arguments:
                     raise ValueError("use prefix with an empty names list")

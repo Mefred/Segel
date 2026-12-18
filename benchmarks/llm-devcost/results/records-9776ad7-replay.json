@@ -1,0 +1,641 @@
+{
+  "report": "records-9776ad7.json",
+  "results": [
+    {
+      "task": "segment_window",
+      "workflow": "rust-body",
+      "attempt": 1,
+      "removed": true,
+      "passed": false,
+      "native": {
+        "command": [
+          "/toolchain/rust/bin/rustc",
+          "--edition=2024",
+          "-O",
+          "-C",
+          "overflow-checks=yes",
+          "candidate.rs",
+          "-o",
+          "program"
+        ],
+        "build": {
+          "status": 1,
+          "timed_out": false,
+          "wall_ns": 62337062,
+          "cpu_seconds": 0.005053,
+          "max_rss_kib": 16468,
+          "output": "error[E0308]: mismatched types\n --> candidate.rs:5:33\n  |\n5 |     if start_offset + length <= y {\n  |        ---------------------    ^ expected `u8`, found `i32`\n  |        |\n  |        expected because this is `u8`\n  |\nhelp: you can convert `start_offset + length` from `u8` to `i32`, matching the type of `y`\n  |\n5 |     if i32::from(start_offset + length) <= y {\n  |        ++++++++++                     +\n\nerror: aborting due to 1 previous error\n\nFor more information about this error, try `rustc --explain E0308`.\n"
+        }
+      }
+    },
+    {
+      "task": "segment_window",
+      "workflow": "rust-body",
+      "attempt": 2,
+      "removed": true,
+      "passed": false,
+      "native": {
+        "command": [
+          "/toolchain/rust/bin/rustc",
+          "--edition=2024",
+          "-O",
+          "-C",
+          "overflow-checks=yes",
+          "candidate.rs",
+          "-o",
+          "program"
+        ],
+        "build": {
+          "status": 1,
+          "timed_out": false,
+          "wall_ns": 45862114,
+          "cpu_seconds": 0.004475,
+          "max_rss_kib": 16468,
+          "output": "error[E0308]: mismatched types\n --> candidate.rs:5:33\n  |\n5 |     if start_offset + length <= y {\n  |        ---------------------    ^ expected `u8`, found `i32`\n  |        |\n  |        expected because this is `u8`\n  |\nhelp: you can convert `start_offset + length` from `u8` to `i32`, matching the type of `y`\n  |\n5 |     if i32::from(start_offset + length) <= y {\n  |        ++++++++++                     +\n\nerror: aborting due to 1 previous error\n\nFor more information about this error, try `rustc --explain E0308`.\n"
+        }
+      }
+    },
+    {
+      "task": "segment_window",
+      "workflow": "segel-terse",
+      "attempt": 1,
+      "removed": true,
+      "passed": true,
+      "native": {
+        "command": [
+          "/toolchain/segel",
+          "build",
+          "candidate.sg",
+          "-o",
+          "program"
+        ],
+        "build": {
+          "status": 0,
+          "timed_out": false,
+          "wall_ns": 34191431,
+          "cpu_seconds": 0.005377,
+          "max_rss_kib": 16476,
+          "output": ""
+        },
+        "executable_bytes": 7112,
+        "validate": {
+          "status": 0,
+          "timed_out": false,
+          "wall_ns": 10425536,
+          "cpu_seconds": 0.0045049999999999995,
+          "max_rss_kib": 16476,
+          "output": ""
+        }
+      }
+    },
+    {
+      "task": "segment_window",
+      "workflow": "segel-terse",
+      "attempt": 2,
+      "removed": true,
+      "passed": false,
+      "native": {
+        "command": [
+          "/toolchain/segel",
+          "build",
+          "candidate.sg",
+          "-o",
+          "program"
+        ],
+        "build": {
+          "status": 1,
+          "timed_out": false,
+          "wall_ns": 8595774,
+          "cpu_seconds": 0.0028569999999999997,
+          "max_rss_kib": 16472,
+          "output": "candidate.sg:10:1: [S0002] a final `if` value requires a single expression in each arm and a final `else`\n"
+        }
+      }
+    },
+    {
+      "task": "polynomial_update",
+      "workflow": "segel-terse",
+      "attempt": 1,
+      "removed": true,
+      "passed": false,
+      "native": {
+        "command": [
+          "/toolchain/segel",
+          "build",
+          "candidate.sg",
+          "-o",
+          "program"
+        ],
+        "build": {
+          "status": 0,
+          "timed_out": false,
+          "wall_ns": 33872689,
+          "cpu_seconds": 0.0035299999999999997,
+          "max_rss_kib": 16484,
+          "output": ""
+        },
+        "executable_bytes": 7184,
+        "validate": {
+          "status": 2,
+          "timed_out": false,
+          "wall_ns": 9503219,
+          "cpu_seconds": 0.003469,
+          "max_rss_kib": 16324,
+          "output": ""
+        }
+      }
+    },
+    {
+      "task": "polynomial_update",
+      "workflow": "segel-terse",
+      "attempt": 2,
+      "removed": true,
+      "passed": false,
+      "native": {
+        "command": [
+          "/toolchain/segel",
+          "build",
+          "candidate.sg",
+          "-o",
+          "program"
+        ],
+        "build": {
+          "status": 0,
+          "timed_out": false,
+          "wall_ns": 33918516,
+          "cpu_seconds": 0.003721,
+          "max_rss_kib": 16492,
+          "output": ""
+        },
+        "executable_bytes": 7184,
+        "validate": {
+          "status": 2,
+          "timed_out": false,
+          "wall_ns": 9860488,
+          "cpu_seconds": 0.003877,
+          "max_rss_kib": 16492,
+          "output": ""
+        }
+      }
+    },
+    {
+      "task": "polynomial_update",
+      "workflow": "rust-body",
+      "attempt": 1,
+      "removed": true,
+      "passed": false,
+      "native": {
+        "command": [
+          "/toolchain/rust/bin/rustc",
+          "--edition=2024",
+          "-O",
+          "-C",
+          "overflow-checks=yes",
+          "candidate.rs",
+          "-o",
+          "program"
+        ],
+        "build": {
+          "status": 0,
+          "timed_out": false,
+          "wall_ns": 97288180,
+          "cpu_seconds": 0.003459,
+          "max_rss_kib": 16496,
+          "output": "warning: unused variable: `y`\n --> candidate.rs:1:18\n  |\n1 | fn solve(x: i32, y: i32) -> i32 {\n  |                  ^ help: if this is intentional, prefix it with an underscore: `_y`\n  |\n  = note: `#[warn(unused_variables)]` (part of `#[warn(unused)]`) on by default\n\nwarning: 1 warning emitted\n\n"
+        },
+        "executable_bytes": 4485728,
+        "validate": {
+          "status": 2,
+          "timed_out": false,
+          "wall_ns": 11764935,
+          "cpu_seconds": 0.004824,
+          "max_rss_kib": 16496,
+          "output": ""
+        }
+      }
+    },
+    {
+      "task": "polynomial_update",
+      "workflow": "rust-body",
+      "attempt": 2,
+      "removed": false,
+      "passed": false,
+      "native": {
+        "command": [
+          "/toolchain/rust/bin/rustc",
+          "--edition=2024",
+          "-O",
+          "-C",
+          "overflow-checks=yes",
+          "candidate.rs",
+          "-o",
+          "program"
+        ],
+        "build": {
+          "status": 1,
+          "timed_out": false,
+          "wall_ns": 21280113,
+          "cpu_seconds": 0.0029839999999999997,
+          "max_rss_kib": 16328,
+          "output": "error: expected one of `!`, `(`, `+`, `::`, `<`, `where`, or `{`, found keyword `let`\n --> candidate.rs:1:33\n  |\n1 | fn solve(x: i32, y: i32) -> i32 let mut acc = x;\n  |                                 ^^^ expected one of 7 possible tokens\n\nerror: aborting due to 1 previous error\n\n"
+        }
+      }
+    },
+    {
+      "task": "base128_pair",
+      "workflow": "segel-terse",
+      "attempt": 1,
+      "removed": true,
+      "passed": false,
+      "native": {
+        "command": [
+          "/toolchain/segel",
+          "build",
+          "candidate.sg",
+          "-o",
+          "program"
+        ],
+        "build": {
+          "status": 0,
+          "timed_out": false,
+          "wall_ns": 34688223,
+          "cpu_seconds": 0.004118,
+          "max_rss_kib": 16500,
+          "output": ""
+        },
+        "executable_bytes": 7104,
+        "validate": {
+          "status": 4,
+          "timed_out": false,
+          "wall_ns": 11651425,
+          "cpu_seconds": 0.004383,
+          "max_rss_kib": 16508,
+          "output": ""
+        }
+      }
+    },
+    {
+      "task": "base128_pair",
+      "workflow": "segel-terse",
+      "attempt": 2,
+      "removed": true,
+      "passed": false,
+      "native": {
+        "command": [
+          "/toolchain/segel",
+          "build",
+          "candidate.sg",
+          "-o",
+          "program"
+        ],
+        "build": {
+          "status": 0,
+          "timed_out": false,
+          "wall_ns": 31912006,
+          "cpu_seconds": 0.0036309999999999997,
+          "max_rss_kib": 16476,
+          "output": ""
+        },
+        "executable_bytes": 7104,
+        "validate": {
+          "status": 4,
+          "timed_out": false,
+          "wall_ns": 6792524,
+          "cpu_seconds": 0.003515,
+          "max_rss_kib": 16508,
+          "output": ""
+        }
+      }
+    },
+    {
+      "task": "base128_pair",
+      "workflow": "rust-body",
+      "attempt": 1,
+      "removed": true,
+      "passed": false,
+      "native": {
+        "command": [
+          "/toolchain/rust/bin/rustc",
+          "--edition=2024",
+          "-O",
+          "-C",
+          "overflow-checks=yes",
+          "candidate.rs",
+          "-o",
+          "program"
+        ],
+        "build": {
+          "status": 0,
+          "timed_out": false,
+          "wall_ns": 90520700,
+          "cpu_seconds": 0.003922999999999999,
+          "max_rss_kib": 16508,
+          "output": ""
+        },
+        "executable_bytes": 4485728,
+        "validate": {
+          "status": 3,
+          "timed_out": false,
+          "wall_ns": 9788908,
+          "cpu_seconds": 0.0042829999999999995,
+          "max_rss_kib": 16508,
+          "output": ""
+        }
+      }
+    },
+    {
+      "task": "base128_pair",
+      "workflow": "rust-body",
+      "attempt": 2,
+      "removed": true,
+      "passed": false,
+      "native": {
+        "command": [
+          "/toolchain/rust/bin/rustc",
+          "--edition=2024",
+          "-O",
+          "-C",
+          "overflow-checks=yes",
+          "candidate.rs",
+          "-o",
+          "program"
+        ],
+        "build": {
+          "status": 0,
+          "timed_out": false,
+          "wall_ns": 87803726,
+          "cpu_seconds": 0.002976,
+          "max_rss_kib": 16508,
+          "output": ""
+        },
+        "executable_bytes": 4485728,
+        "validate": {
+          "status": 3,
+          "timed_out": false,
+          "wall_ns": 9713625,
+          "cpu_seconds": 0.0046359999999999995,
+          "max_rss_kib": 16340,
+          "output": ""
+        }
+      }
+    },
+    {
+      "task": "sensor_delta",
+      "workflow": "rust-body",
+      "attempt": 1,
+      "removed": true,
+      "passed": false,
+      "native": {
+        "command": [
+          "/toolchain/rust/bin/rustc",
+          "--edition=2024",
+          "-O",
+          "-C",
+          "overflow-checks=yes",
+          "candidate.rs",
+          "-o",
+          "program"
+        ],
+        "build": {
+          "status": 0,
+          "timed_out": false,
+          "wall_ns": 90601509,
+          "cpu_seconds": 0.004451,
+          "max_rss_kib": 16424,
+          "output": ""
+        },
+        "executable_bytes": 4485728,
+        "validate": {
+          "status": 1,
+          "timed_out": false,
+          "wall_ns": 9834749,
+          "cpu_seconds": 0.004456,
+          "max_rss_kib": 16512,
+          "output": ""
+        }
+      }
+    },
+    {
+      "task": "sensor_delta",
+      "workflow": "rust-body",
+      "attempt": 2,
+      "removed": false,
+      "passed": false,
+      "native": {
+        "command": [
+          "/toolchain/rust/bin/rustc",
+          "--edition=2024",
+          "-O",
+          "-C",
+          "overflow-checks=yes",
+          "candidate.rs",
+          "-o",
+          "program"
+        ],
+        "build": {
+          "status": 1,
+          "timed_out": false,
+          "wall_ns": 23907951,
+          "cpu_seconds": 0.004377,
+          "max_rss_kib": 16512,
+          "output": "error: expected one of `!`, `(`, `+`, `::`, `<`, `where`, or `{`, found keyword `let`\n --> candidate.rs:1:33\n  |\n1 | fn solve(x: i32, y: i32) -> i32 let mut n = x;\n  |                                 ^^^ expected one of 7 possible tokens\n\nerror: aborting due to 1 previous error\n\n"
+        }
+      }
+    },
+    {
+      "task": "sensor_delta",
+      "workflow": "segel-terse",
+      "attempt": 1,
+      "removed": true,
+      "passed": false,
+      "native": {
+        "command": [
+          "/toolchain/segel",
+          "build",
+          "candidate.sg",
+          "-o",
+          "program"
+        ],
+        "build": {
+          "status": 0,
+          "timed_out": false,
+          "wall_ns": 32593007,
+          "cpu_seconds": 0.0038069999999999996,
+          "max_rss_kib": 16512,
+          "output": ""
+        },
+        "executable_bytes": 7112,
+        "validate": {
+          "status": 1,
+          "timed_out": false,
+          "wall_ns": 7419213,
+          "cpu_seconds": 0.003643,
+          "max_rss_kib": 16516,
+          "output": ""
+        }
+      }
+    },
+    {
+      "task": "sensor_delta",
+      "workflow": "segel-terse",
+      "attempt": 2,
+      "removed": true,
+      "passed": false,
+      "native": {
+        "command": [
+          "/toolchain/segel",
+          "build",
+          "candidate.sg",
+          "-o",
+          "program"
+        ],
+        "build": {
+          "status": 0,
+          "timed_out": false,
+          "wall_ns": 30013365,
+          "cpu_seconds": 0.003948,
+          "max_rss_kib": 16516,
+          "output": ""
+        },
+        "executable_bytes": 7112,
+        "validate": {
+          "status": 1,
+          "timed_out": false,
+          "wall_ns": 10083740,
+          "cpu_seconds": 0.004836,
+          "max_rss_kib": 16516,
+          "output": ""
+        }
+      }
+    },
+    {
+      "task": "timestamp_window",
+      "workflow": "rust-body",
+      "attempt": 1,
+      "removed": true,
+      "passed": false,
+      "native": {
+        "command": [
+          "/toolchain/rust/bin/rustc",
+          "--edition=2024",
+          "-O",
+          "-C",
+          "overflow-checks=yes",
+          "candidate.rs",
+          "-o",
+          "program"
+        ],
+        "build": {
+          "status": 0,
+          "timed_out": false,
+          "wall_ns": 97432593,
+          "cpu_seconds": 0.004999,
+          "max_rss_kib": 16516,
+          "output": ""
+        },
+        "executable_bytes": 4485728,
+        "validate": {
+          "status": 2,
+          "timed_out": false,
+          "wall_ns": 9648776,
+          "cpu_seconds": 0.003809,
+          "max_rss_kib": 16348,
+          "output": ""
+        }
+      }
+    },
+    {
+      "task": "timestamp_window",
+      "workflow": "rust-body",
+      "attempt": 2,
+      "removed": false,
+      "passed": false,
+      "native": {
+        "command": [
+          "/toolchain/rust/bin/rustc",
+          "--edition=2024",
+          "-O",
+          "-C",
+          "overflow-checks=yes",
+          "candidate.rs",
+          "-o",
+          "program"
+        ],
+        "build": {
+          "status": 1,
+          "timed_out": false,
+          "wall_ns": 19424333,
+          "cpu_seconds": 0.0037539999999999995,
+          "max_rss_kib": 16516,
+          "output": "error: expected one of `!`, `(`, `+`, `::`, `<`, `where`, or `{`, found keyword `let`\n --> candidate.rs:1:33\n  |\n1 | fn solve(x: i32, y: i32) -> i32 let mut n = x;\n  |                                 ^^^ expected one of 7 possible tokens\n\nerror: aborting due to 1 previous error\n\n"
+        }
+      }
+    },
+    {
+      "task": "timestamp_window",
+      "workflow": "segel-terse",
+      "attempt": 1,
+      "removed": true,
+      "passed": false,
+      "native": {
+        "command": [
+          "/toolchain/segel",
+          "build",
+          "candidate.sg",
+          "-o",
+          "program"
+        ],
+        "build": {
+          "status": 0,
+          "timed_out": false,
+          "wall_ns": 31846687,
+          "cpu_seconds": 0.003352,
+          "max_rss_kib": 16524,
+          "output": ""
+        },
+        "executable_bytes": 7064,
+        "validate": {
+          "status": 2,
+          "timed_out": false,
+          "wall_ns": 7847319,
+          "cpu_seconds": 0.004033,
+          "max_rss_kib": 16324,
+          "output": ""
+        }
+      }
+    },
+    {
+      "task": "timestamp_window",
+      "workflow": "segel-terse",
+      "attempt": 2,
+      "removed": true,
+      "passed": false,
+      "native": {
+        "command": [
+          "/toolchain/segel",
+          "build",
+          "candidate.sg",
+          "-o",
+          "program"
+        ],
+        "build": {
+          "status": 0,
+          "timed_out": false,
+          "wall_ns": 31687136,
+          "cpu_seconds": 0.004174,
+          "max_rss_kib": 16528,
+          "output": ""
+        },
+        "executable_bytes": 7064,
+        "validate": {
+          "status": 2,
+          "timed_out": false,
+          "wall_ns": 9355324,
+          "cpu_seconds": 0.003743,
+          "max_rss_kib": 16568,
+          "output": ""
+        }
+      }
+    }
+  ]
+}
