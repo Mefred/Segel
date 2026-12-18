@@ -387,7 +387,7 @@ Use `with core::box<T>(initial) as owner { ... }` for one initialized
 copyable value whose ownership can move out of the block. Integers,
 booleans, and copyable structs and enums are supported. The
 initializer runs before allocation. Add `else { ... }` to handle failure.
-Move a `Box<T>` into a local, return it, or pass it by name to an owning
+Move a `Box<T>` into a local, return it, or pass it directly to an owning
 parameter. Unmoved owners are released on normal exits. Use
 `core::drop_box(owner);` for early release.
 `with core::open_box(owner) as cell { ... }` consumes the owner and exposes
@@ -413,8 +413,8 @@ must return the original allocation on failure. Match to bind the active
 owner, or propagate using `?`. Ignoring an owning payload drops it.
 
 A struct can combine owners with ordinary metadata, e.g.
-`struct Buffer { bytes: Box<[u8]>, used: usize }`. Bind each owner before
-constructing the struct. Move the whole struct by name. Read or update
+`struct Buffer { bytes: Box<[u8]>, used: usize }`. Owning fields can take
+call results directly. Move the whole struct. Read or update
 copyable fields such as `buffer.used`. Scope exit, replacement and
 `core::drop_box(buffer)` release nested owners in reverse field order.
 
@@ -422,6 +422,13 @@ Use `with &mut buffer.bytes as data { data[0] = 42; }` or
 `let data = &buffer.bytes;` for a boxed field. Separate fields can be
 borrowed together. Bind the slice before passing it to a function.
 The root cannot move until all its views expire.
+
+Declare a method with a regular typed first parameter, e.g.
+`fn advance(self: Counter, times: i32) -> Counter`.
+`counter().advance(2).read()` calls `read(advance(counter(), 2))`.
+Import the functions you use. There is no automatic borrowing. The
+`.len()` intrinsic keeps its array and slice meaning. If a later argument
+or field exits through `?`, earlier owning results are released.
 
 ## Shared IR testing
 

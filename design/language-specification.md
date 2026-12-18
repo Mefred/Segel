@@ -153,11 +153,11 @@ outlive its allocation scope through an ordinary whole-value transfer.
 
 Normal scope exits release still-owned boxes in reverse declaration order,
 including parameters. Whole-local replacement evaluates its right-hand side
-before destroying the old value. An owning call argument is a named local.
-Arguments are evaluated left to right and ownership is reserved at the argument
-position. Actual transfer occurs when the call begins, after all arguments
-have evaluated successfully. A propagation exit during argument evaluation
-therefore releases any still-owned arguments. `drop_box` consumes and releases
+before destroying the old value. Arguments evaluate left to right.
+An owning expression, including a nested call, moves into a pending argument
+at that position. The callee receives all arguments together on success.
+If a later operand propagates an error, release pending owners in reverse
+evaluation order before leaving the caller's enclosing scopes. `drop_box` consumes and releases
 an owner immediately. `open_box` consumes the owner and transfers its charge
 and storage to an exclusive length-one view. Its normal exit releases the
 storage under the scoped buffer rules. Box contents are initialized throughout.
@@ -215,9 +215,8 @@ owners. Nested owning enum payloads remain outside this profile.
 
 Core format 27 derives a struct's `needs_drop` flag from its fields. A
 struct containing a box, owning enum or another owning struct is affine.
-Initialize each owning field from a named local. Static move checks use
-written order. The transfer commits after all other initializers succeed,
-so early propagation still cleans up each owner. Move or replace the
+Field expressions evaluate in written order under the same pending
+ownership rules as arguments. Pack the struct only after all succeed. Move or replace the
 whole struct. Copyable fields may be read from a bound struct and assigned
 through a mutable binding. Reading an owning field by value is prohibited.
 Scope exit, replacement and explicit `core::drop_box` destroy owning fields

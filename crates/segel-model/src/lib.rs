@@ -1009,38 +1009,32 @@ impl Evaluator<'_, '_> {
         arguments: &[Argument],
     ) -> Evaluation<Value> {
         let mut args = Vec::with_capacity(arguments.len());
-        let mut transfers = Vec::new();
         for arg in arguments {
-            let value = match arg {
-                Argument::Scalar(Expr {
-                    kind: ExprKind::Local { slot },
-                    ..
-                }) if frame
-                    .types
-                    .get(*slot)
-                    .is_some_and(|&ty| self.program.needs_drop(ty)) =>
-                {
-                    transfers.push((args.len(), arg));
-                    RuntimeArg::Scalar(Value::Unit)
-                }
-                Argument::Scalar(value) => RuntimeArg::Scalar(self.expr(value, frame)?),
+            let result = match arg {
+                Argument::Scalar(value) => self.expr(value, frame).map(RuntimeArg::Scalar),
                 Argument::Borrow { borrow } => {
-                    RuntimeArg::View(self.borrow_argument(borrow, frame)?)
+                    self.borrow_argument(borrow, frame).map(RuntimeArg::View)
                 }
-                Argument::Stream { stream } => {
-                    if !frame.streams[*stream as usize] {
-                        return Err(Failure::InvalidCore("stream argument lacks authority").into());
+                Argument::Stream { stream } if frame.streams[*stream as usize] => {
+                    Ok(RuntimeArg::Stream(*stream))
+                }
+                Argument::Stream { .. } => {
+                    Err(Failure::InvalidCore("stream argument lacks authority").into())
+                }
+            };
+            match result {
+                Ok(value) => args.push(value),
+                Err(stop) => {
+                    for arg in args.into_iter().rev() {
+                        if let RuntimeArg::Scalar(value) = arg
+                            && self.program.needs_drop(value.ty())
+                        {
+                            self.drop_owned(value)?;
+                        }
                     }
-                    RuntimeArg::Stream(*stream)
+                    return Err(stop);
                 }
-            };
-            args.push(value);
-        }
-        for (index, argument) in transfers {
-            let Argument::Scalar(value) = argument else {
-                unreachable!()
-            };
-            args[index] = RuntimeArg::Scalar(self.expr(value, frame)?);
+            }
         }
         Ok(self.call(function, &args)?)
     }
@@ -1266,31 +1260,29 @@ impl Evaluator<'_, '_> {
             .get(ty as usize)
             .ok_or(Failure::InvalidCore("unknown struct type"))?;
         let mut slots = vec![None; definition.fields.len()];
-        let mut transfers = Vec::new();
-        for (field, value) in fields {
+        for (index, (field, value)) in fields.iter().enumerate() {
             let slot = slots
                 .get_mut(*field)
                 .ok_or(Failure::InvalidCore("unknown struct field"))?;
             if slot.is_some() {
                 return Err(Failure::InvalidCore("duplicate struct initializer").into());
             }
-            if self.program.needs_drop(definition.fields[*field].ty) {
-                if !matches!(value.kind, ExprKind::Local { .. }) {
-                    return Err(
-                        Failure::InvalidCore("bind the owner before struct construction").into(),
-                    );
+            match self.expr(value, frame) {
+                Ok(value) => {
+                    validate(self.program, &value, definition.fields[*field].ty, 0)?;
+                    *slot = Some(value);
                 }
-                transfers.push((*field, value));
-                continue;
+                Err(stop) => {
+                    for (filled, _) in fields[..index].iter().rev() {
+                        if let Some(value) = slots[*filled].take()
+                            && self.program.needs_drop(value.ty())
+                        {
+                            self.drop_owned(value)?;
+                        }
+                    }
+                    return Err(stop);
+                }
             }
-            let value = self.expr(value, frame)?;
-            validate(self.program, &value, definition.fields[*field].ty, 0)?;
-            *slot = Some(value);
-        }
-        for (field, value) in transfers {
-            let value = self.expr(value, frame)?;
-            validate(self.program, &value, definition.fields[field].ty, 0)?;
-            slots[field] = Some(value);
         }
         let fields = slots
             .into_iter()

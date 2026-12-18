@@ -4239,3 +4239,39 @@ fn failed_growth_preserves_bytes_and_allows_retry_in_place() {
     assert_eq!(expected, Ok(Value::Int(segel_core::Type::I32, 42)));
     compare_lowered(source, &module, expected, shared_profiles());
 }
+
+#[test]
+fn receiver_chains_cleanup_on_later_argument_or_field_propagation() {
+    let source = include_str!("../../../examples/owned-methods.sg").replace(
+        "assert(attempt(true)",
+        "assert(partial() == .Err(.Stop)); assert(nested() == .Err(.Stop)); assert(attempt(true)",
+    ) + r#"
+        fn partial() -> Result<i32, Fault> {
+            let counter = Counter { cell: cell(), step: stop()? };
+            return .Ok(counter.read());
+        }
+        fn combine(x: Counter, y: Counter, n: i32) -> i32 = x.read() + y.read() + n;
+        fn nested() -> Result<i32, Fault> {
+            return .Ok(counter().combine(counter().advance(1), stop()?));
+        }
+    "#;
+    let module = segel_frontend::check(&source)
+        .unwrap()
+        .with_heap_budget(Some(8));
+    let expected = evaluate(
+        module.program(),
+        module.entry().unwrap(),
+        &[],
+        Limits::default(),
+    );
+    assert_eq!(expected, Ok(Value::Int(segel_core::Type::I32, 42)));
+    let mut modes = shared_profiles();
+    if cfg!(feature = "llvm") {
+        modes.push(BuildOptions {
+            function_backend: [("advance".to_owned(), segel_native::Backend::Llvm)].into(),
+            use_ir_lowering: true,
+            ..BuildOptions::default()
+        });
+    }
+    compare_lowered(&source, &module, expected, modes);
+}

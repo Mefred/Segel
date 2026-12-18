@@ -74,6 +74,7 @@ enum Cleanup {
     Allocation(Value),
     Box(usize),
     BoxLoan(Value),
+    Temporary(Value),
 }
 
 struct Lower<'a> {
@@ -305,6 +306,7 @@ impl<'a> Lower<'a> {
             self.emit(match self.owners[index] {
                 Cleanup::Allocation(owner) => Inst::Release { owner },
                 Cleanup::Box(slot) => Inst::DropBoxSlot { slot },
+                Cleanup::Temporary(value) => Inst::DropBox { value },
                 Cleanup::BoxLoan(view) => Inst::EndBoxBorrow { view },
             });
         }
@@ -733,19 +735,11 @@ impl<'a> Lower<'a> {
             ExprKind::Struct { ty, fields } => {
                 let ty = Type::Struct(*ty);
                 let mut values = vec![None; fields.len()];
-                let mut transfers = Vec::new();
+                let depth = self.owners.len();
                 for (field, expr) in fields {
-                    if let ExprKind::Local { slot } = expr.kind
-                        && self.program.needs_drop(self.locals[slot])
-                    {
-                        transfers.push((*field, slot));
-                    } else {
-                        values[*field] = Some(self.expr(expr)?);
-                    }
+                    values[*field] = Some(self.pending_operand(expr)?);
                 }
-                for (field, slot) in transfers {
-                    values[field] = Some(self.read_local(slot));
-                }
+                self.owners.truncate(depth);
                 let fields = values
                     .into_iter()
                     .map(|field| field.expect("checked struct initializer"))
@@ -820,31 +814,31 @@ impl<'a> Lower<'a> {
         })
     }
 
-    fn call_arguments(&mut self, arguments: &[Argument]) -> Result<Vec<Value>> {
-        let mut transfers = Vec::new();
-        let mut values = arguments
-            .iter()
-            .enumerate()
-            .map(|(index, argument)| match argument {
-                Argument::Scalar(Expr {
-                    kind: ExprKind::Local { slot },
-                    ..
-                }) if self.program.needs_drop(self.locals[*slot]) => {
-                    transfers.push((index, *slot));
-                    Ok(None)
-                }
-                Argument::Scalar(expr) => self.expr(expr).map(Some),
-                Argument::Borrow { borrow } => self.borrow(borrow).map(Some),
-                Argument::Stream { stream } => Ok(self.streams[*stream as usize]),
-            })
-            .collect::<Result<Vec<_>>>()?;
-        for (index, slot) in transfers {
-            values[index] = Some(self.read_local(slot));
+    // A later operand can propagate an error before the call or pack
+    // takes ownership. Keep completed owning operands on the cleanup stack
+    // until the entire expression commits, including across nested calls.
+    fn pending_operand(&mut self, expr: &Expr) -> Result<Value> {
+        let value = self.expr(expr)?;
+        if self.program.needs_drop(self.ty(value)) {
+            self.owners.push(Cleanup::Temporary(value));
         }
-        Ok(values
-            .into_iter()
-            .map(|value| value.expect("checked argument"))
-            .collect())
+        Ok(value)
+    }
+
+    fn call_arguments(&mut self, arguments: &[Argument]) -> Result<Vec<Value>> {
+        let depth = self.owners.len();
+        let mut values = Vec::with_capacity(arguments.len());
+        for argument in arguments {
+            values.push(match argument {
+                Argument::Scalar(expr) => self.pending_operand(expr)?,
+                Argument::Borrow { borrow } => self.borrow(borrow)?,
+                Argument::Stream { stream } => {
+                    self.streams[*stream as usize].expect("checked stream")
+                }
+            });
+        }
+        self.owners.truncate(depth);
+        Ok(values)
     }
 
     fn pack_variant(&mut self, ty: Type, tag: u32, payload: Option<Value>) -> Value {

@@ -23,3 +23,4 @@ conditions for design decisions. For implemented behavior, see the
 | [014](014-local-projects.md) | Local projects and explicit imports |
 | [015](015-scoped-generation-and-validation.md) | Scoped obligations and independent validation |
 | [016](016-typed-storage-and-owner-transfers.md) | Typed allocation, wide copyable storage, and the transferable ownership gate |
+| [017](017-receiver-calls.md) | Lexical receiver calls and cleanup of pending operands |

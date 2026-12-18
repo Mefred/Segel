@@ -232,7 +232,7 @@ in a typed buffer. The successful block binds a mutable
 `Box<T>` owner. The optional failure block handles heap-budget exhaustion
 and allocator failure. Without it, failure traps at the allocation site.
 Move the whole owner by binding it, assigning it, returning it, or
-passing a named owner to a function. A bare value statement cannot discard
+passing an owning expression to a function. A bare value statement cannot discard
 an owner. Use `core::drop_box(owner);` to release it early.
 
 `with core::open_box(owner) as cell { ... }` consumes the owner and binds a
@@ -263,10 +263,22 @@ function can return `Result<Box<[u8]>, Box<[u8]>>`, with the replacement
 on success and the original on failure.
 
 A struct may contain boxes, inline owning enums and nested owning structs.
-Initialize owning fields from named locals. Move or replace the whole value.
+Initialize owning fields with expressions of the declared type. Move or replace the whole value.
 Use `with &mut table.row.data as bytes { ... }` or `let bytes = &table.row.data;`
 to borrow a boxed field. Bind the view before slicing it or passing it as
 an argument. See [disjoint field loans](../examples/box-fields.sg).
+
+### Receiver calls
+
+Declare a method as an ordinary function with a typed first parameter.
+The conventional name `self` has no special binding behavior. In a scope
+where `f` is visible, `x.f(a, b)` elaborates to `f(x, a, b)`. This includes
+the same left-to-right evaluation, permission checks, import rules,
+argument conversions and effect requirements. There is no implicit
+borrowing, dereference, dynamic lookup or overloading. A bare field access
+uses the existing field rules. The existing `x.len()` spelling is reserved
+for the array and slice intrinsic. Each chained call consumes its receiver
+according to the first parameter type. See [owned methods](../examples/owned-methods.sg).
 
 ### Fixed byte strings
 

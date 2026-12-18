@@ -706,13 +706,6 @@ impl<'f, 's> Body<'f, 's> {
                     format!("field `{field}` is initialized twice"),
                 ));
             }
-            if self.needs_drop(ty) && !matches!(value.kind, parse::ExprKind::Name(_)) {
-                return Err(error(
-                    "S0115",
-                    value.span,
-                    "bind the owner before putting it in a struct",
-                ));
-            }
             values.push((slot, self.expr(value, Some(ty))?.0));
         }
         if let Some(missing) = initialized.iter().position(|initialized| !initialized) {
@@ -2373,13 +2366,6 @@ impl<'f, 's> Body<'f, 's> {
                     .zip(&signature.parameters)
                     .map(|(arg, &ty)| match ty {
                         Parameter::Scalar(ty) => {
-                            if self.needs_drop(ty) && !matches!(arg.kind, Ast::Name(_)) {
-                                return Err(error(
-                                    "S0115",
-                                    arg.span,
-                                    "bind a Box to a local before passing ownership",
-                                ));
-                            }
                             let (expr, _) = self.value_at_boundary(arg, Some(ty))?;
                             Ok(Argument::Scalar(expr))
                         }

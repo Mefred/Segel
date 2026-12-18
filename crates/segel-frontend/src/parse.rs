@@ -1434,7 +1434,7 @@ impl<'s> Parser<'_, 's> {
                 ExprKind::Variant {
                     qualifier: None,
                     name,
-                    arguments: self.variant_arguments()?,
+                    arguments: self.arguments(None)?,
                 }
             }
             Kind::Word("match") => {
@@ -1461,7 +1461,7 @@ impl<'s> Parser<'_, 's> {
                         return self.host_call(token.span, member);
                     }
                     if name != "core" {
-                        let args = self.variant_arguments()?;
+                        let args = self.arguments(None)?;
                         return self.postfix(Expr::new(
                             token.span,
                             ExprKind::Variant {
@@ -1524,16 +1524,8 @@ impl<'s> Parser<'_, 's> {
                         order,
                         value,
                     }
-                } else if self.take("(") {
-                    let mut args = Vec::new();
-                    while !self.at(")") {
-                        args.push(self.expr(0)?);
-                        if !self.take(",") {
-                            break;
-                        }
-                    }
-                    self.expect(")")?;
-                    ExprKind::Call(name, intrinsic, args)
+                } else if self.at("(") {
+                    ExprKind::Call(name, intrinsic, self.arguments(None)?)
                 } else if !intrinsic && !self.suppress_struct_literal && self.take("{") {
                     let mut fields = Vec::new();
                     while !self.at("}") {
@@ -1704,8 +1696,11 @@ impl<'s> Parser<'_, 's> {
         }
     }
 
-    fn variant_arguments(&mut self) -> Result<Vec<Expr<'s>>> {
+    fn arguments(&mut self, receiver: Option<Expr<'s>>) -> Result<Vec<Expr<'s>>> {
         let mut values = Vec::new();
+        if let Some(receiver) = receiver {
+            values.push(receiver);
+        }
         if self.take("(") {
             while !self.at(")") {
                 values.push(self.expr(0)?);
@@ -1733,6 +1728,8 @@ impl<'s> Parser<'_, 's> {
                 let kind = if name == "len" && self.take("(") {
                     self.expect(")")?;
                     ExprKind::Call("len", true, vec![atom])
+                } else if self.at("(") {
+                    ExprKind::Call(name, false, self.arguments(Some(atom))?)
                 } else {
                     ExprKind::Field(Box::new(atom), name)
                 };

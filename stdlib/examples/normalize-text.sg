@@ -52,7 +52,7 @@ pub fn main(input: &mut host::Reader, output: &mut host::Writer) -> i32 effects(
             }
             if count == 0 { break; }
             if count > LIMIT - buffer.used { return 2; }
-            buffer = append(buffer, &chunk[..count]);
+            buffer = buffer.append(&chunk[..count]);
             if buffer.failed { return 4; }
         }
         with &mut buffer.data as bytes {

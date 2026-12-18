@@ -1,5 +1,14 @@
 # Segel implementation log
 
+## Receiver calls and pending ownership
+
+Declare a method with a typed first function parameter. Receiver syntax
+uses normal lexical lookup and lowers to the same checked call. Chained
+owners and struct initializer expressions now transfer without naming
+each intermediate. The model and shared IR clean up completed operands
+when a later argument or field propagates an error. See the
+[decision and measurements](design/decisions/017-receiver-calls.md).
+
 ## Eliminating empty cleanup in shared IR
 
 The speed pass propagates possible ownership across branches and loops

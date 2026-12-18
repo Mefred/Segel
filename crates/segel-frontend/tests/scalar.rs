@@ -1534,7 +1534,7 @@ fn owning_structs_require_whole_moves_and_initialized_fields() {
         "var y = x; y.payload = b;",
         "let y = x; let z = x.tag;",
         "let y = id(x).tag;",
-        "let y = Value { payload: make(), tag: 1 };",
+        "let y = Value { payload: make(), tag: 1 }; let z = y.payload;",
         "let y = Value { payload: b, tag: 1 }; core::drop_box(b);",
     ] {
         let source = format!(
@@ -1878,5 +1878,26 @@ fn mismatches_distinguish_box_shapes_and_generic_payloads() {
         let failure = check(&source).err().unwrap();
         assert_eq!(failure.code, "S0102");
         assert_eq!(failure.message, format!("expected {expected}, found {got}"));
+    }
+}
+
+#[test]
+fn receiver_calls_use_regular_lookup_and_transfer_rules() {
+    let functions = "fn add(self: i32, y: i32) -> i32 = self + y;
+        fn consume(self: Box<i32>) -> () {}
+        fn first(self: &[i32]) -> i32 = self[0];";
+    let positive = format!(
+        "{functions} pub fn main() -> i32 {{ let data = [40]; let values = &data; return values.first().add(2); }}"
+    );
+    assert_eq!(execute(&positive), Ok(Value::Int(Type::I32, 42)));
+    for (body, code) in [
+        ("x.consume(); x.consume();", "S0115"),
+        ("x.consume(1);", "S0105"),
+        ("x.unknown();", "S0100"),
+        ("let y = x.add(2);", "S0102"),
+        ("let v = &x; x.consume();", "S0112"),
+    ] {
+        let source = format!("{functions} fn f(x: Box<i32>) -> () {{ {body} }}");
+        assert_eq!(check(&source).err().unwrap().code, code, "{body}");
     }
 }

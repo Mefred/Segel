@@ -82,6 +82,7 @@
 (named_type) @type
 (generic_type path: (type_path) @type)
 (call_expression function: (identifier) @function)
+(method_call function: (field_name) @function)
 
 ;; Function names
 (function_declaration

@@ -1,0 +1,34 @@
+// The caller owns each returned value until the next call begins.
+struct Counter { cell: Box<i32>, step: i32 }
+enum Fault { Stop }
+
+fn cell() -> Box<i32> {
+    with core::box<i32>(38) as value { return value; }
+}
+
+fn counter() -> Counter = Counter { cell: cell(), step: 2 };
+
+fn advance(self: Counter, times: i32) -> Counter {
+    var next = self;
+    with &mut next.cell as value { value[0] += next.step * times; }
+    return next;
+}
+
+fn read(self: Counter) -> i32 {
+    let value = &self.cell;
+    return value[0];
+}
+
+fn stop() -> Result<i32, Fault> = .Err(.Stop);
+
+fn attempt(early: bool) -> Result<i32, Fault> {
+    if early {
+        return .Ok(counter().advance(stop()?).read());
+    }
+    return .Ok(counter().advance(1).advance(1).read());
+}
+
+pub fn main() -> i32 {
+    assert(attempt(true) == .Err(.Stop));
+    return match attempt(false) { .Ok(n) => n, .Err(_) => 1 };
+}

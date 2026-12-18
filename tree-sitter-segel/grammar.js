@@ -414,6 +414,7 @@ module.exports = grammar({
       $.index_expression,
       $.field_expression,
       $.length_expression,
+      $.method_call,
       $.try_expression,
       $.primary_expression,
     ),
@@ -508,6 +509,12 @@ module.exports = grammar({
       field('value', $.expression),
       '.',
       field('field', $.field_name),
+    )),
+
+    method_call: $ => prec.left(14, seq(
+      field('receiver', $.expression), '.',
+      field('function', $.field_name),
+      field('arguments', $.arguments),
     )),
 
     length_expression: $ => prec.left(13, seq(field('value', $.expression), '.', 'len', '(', ')')),
