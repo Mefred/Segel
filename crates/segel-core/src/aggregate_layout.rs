@@ -23,6 +23,7 @@ pub struct StructLayout {
     pub layout: Layout,
     pub offsets: Vec<u32>,
     pub copyable: bool,
+    pub needs_drop: bool,
 }
 
 pub fn aggregate_layouts<'a>(
@@ -76,6 +77,7 @@ struct Shape {
     height: u8,
     direct: bool,
     copyable: bool,
+    needs_drop: bool,
     tag_only: bool,
 }
 
@@ -119,6 +121,7 @@ where
                     height: 0,
                     direct: true,
                     copyable: false,
+                    needs_drop: true,
                     tag_only: false,
                 })
             }
@@ -127,6 +130,7 @@ where
                 height: 0,
                 direct: true,
                 copyable: true,
+                needs_drop: false,
                 tag_only: false,
             }),
         }
@@ -157,18 +161,14 @@ where
         let mut layout = Layout { size: 0, align: 1 };
         let mut height = 1;
         let mut copyable = definition.copyable;
+        let mut needs_drop = false;
         for field in &definition.fields {
             if !names.insert(&field.name) {
                 return Err(error("duplicate struct field"));
             }
-            if crate::needs_drop(field.ty, &self.enums) {
-                return Err(AggregateLayoutError {
-                    ty: field.ty,
-                    reason: "struct fields that own allocations require aggregate destruction",
-                });
-            }
             let nested = self.resolve(field.ty, depth + 1)?;
             copyable &= nested.copyable;
+            needs_drop |= nested.needs_drop;
             height = height.max(1 + nested.height);
             let (offset, next) = layout
                 .append_field(nested.layout)
@@ -190,6 +190,7 @@ where
             height,
             direct,
             copyable,
+            needs_drop,
             tag_only: false,
         };
         self.struct_states[id as usize] = State::Done((
@@ -198,6 +199,7 @@ where
                 layout,
                 offsets,
                 copyable,
+                needs_drop,
             },
         ));
         Ok(shape)
@@ -227,16 +229,18 @@ where
         let mut direct = true;
         let mut copyable = true;
         let mut tag_only = true;
+        let mut needs_drop = false;
         for ty in definition
             .variants
             .iter()
             .filter_map(|variant| variant.payload)
         {
-            if matches!(ty, Type::Enum(_)) && crate::needs_drop(ty, &self.enums) {
-                return Err(error("a nested enum cannot yet own a Box"));
-            }
             let nested = self.resolve(ty, depth + 1)?;
+            if nested.needs_drop && !matches!(ty, Type::Boxed(_)) {
+                return Err(error("an owning enum payload must be a direct Box"));
+            }
             copyable &= nested.copyable;
+            needs_drop |= nested.needs_drop;
             height = height.max(1 + nested.height);
             direct &= if matches!(ty, Type::Enum(_)) {
                 nested.tag_only
@@ -246,7 +250,7 @@ where
             tag_only = false;
             payload_size = payload_size.max(nested.layout.size);
         }
-        if !direct && definition.box_payloads().next().is_some() {
+        if !direct && needs_drop {
             return Err(error("a Box payload requires an inline enum layout"));
         }
         let layout = if direct {
@@ -263,6 +267,7 @@ where
             height,
             direct,
             copyable,
+            needs_drop,
             tag_only,
         };
         self.enum_states[id as usize] = State::Done(shape);

@@ -112,6 +112,7 @@ impl Module {
                         ty.size == layout.layout.size
                             && ty.align == layout.layout.align
                             && ty.copyable == layout.copyable
+                            && ty.needs_drop == layout.needs_drop
                             && ty
                                 .fields
                                 .iter()
@@ -826,7 +827,14 @@ impl<'a> Verifier<'a> {
                 base,
                 ref path,
                 value,
-            } => self.operand_type(value, self.field_type(base, path, true)?),
+            } => {
+                let ty = self.field_type(base, path, true)?;
+                self.require(
+                    !matches!(ty, Scalar(ty) if self.module.needs_drop(ty)),
+                    "replace the entire owning struct",
+                )?;
+                self.operand_type(value, ty)
+            }
             Inst::PackVariant { dest, tag, payload } => {
                 let layout = self.enum_layout(self.value_type(dest)?)?;
                 let variant = layout
@@ -890,7 +898,8 @@ impl<'a> Verifier<'a> {
                     Inst::Call { dest, .. } => self.expect_type(dest, Scalar(callee.result)),
                     Inst::CallInto { slot, .. } => {
                         self.require(
-                            self.module.indirect_layout(callee.result).is_some(),
+                            self.module.indirect_layout(callee.result).is_some()
+                                && !self.module.needs_drop(callee.result),
                             "call destination requires an indirect result",
                         )?;
                         self.require(
@@ -1958,6 +1967,26 @@ mod tests {
         assert_eq!(
             module.verify().unwrap_err().message,
             "Box loan requires an initialized owner"
+        );
+    }
+
+    #[test]
+    fn rejects_forged_struct_cleanup_and_missing_destructor() {
+        let mut module = lowered("struct Item { data: Box<u64> } fn consume(x: Item) -> () {}");
+        module.structs[0].as_mut().unwrap().needs_drop = false;
+        assert_eq!(
+            module.verify().unwrap_err().message,
+            "invalid inline struct layout"
+        );
+        module.structs[0].as_mut().unwrap().needs_drop = true;
+        for block in &mut module.functions[0].blocks {
+            block
+                .instructions
+                .retain(|inst| !matches!(inst, Instruction::DropBoxSlot { .. }));
+        }
+        assert_eq!(
+            module.verify().unwrap_err().message,
+            "return leaves a live Box"
         );
     }
 

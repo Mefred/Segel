@@ -581,6 +581,11 @@ impl Interpreter {
         let mut mutable = Vec::new();
         for (index, (&parameter, arg)) in code.parameters.iter().zip(arguments).enumerate() {
             match (parameter, arg) {
+                (Parameter::Scalar(ty), _) if self.module.needs_drop(ty) => {
+                    return Invocation::failed(ExecResult::InvalidInvocation(
+                        "cannot supply a heap owner from outside the interpreter".into(),
+                    ));
+                }
                 (Parameter::Stream(stream), Input::Capability(grant)) if stream == grant => {
                     if host.is_none() {
                         return Invocation::failed(ExecResult::InvalidInvocation(
@@ -947,27 +952,32 @@ impl Interpreter {
                             } else {
                                 0
                             };
-                            used -= heap.release(owner_address(
+                            used -= release_owner(
+                                &mut heap,
                                 &self.module,
                                 ty,
                                 frame.get(value),
                                 tag,
-                            ));
+                                memory,
+                            );
                             Ok(())
                         }
                         Instruction::DropBoxSlot { slot } => {
-                            let value = std::mem::take(&mut frame.locals[slot]);
-                            let tag = if self.module.is_inline_enum(code.locals[slot]) {
-                                std::mem::take(&mut frame.local_tags[slot])
+                            let ty = code.locals[slot];
+                            let tag = if self.module.is_inline_enum(ty) {
+                                frame.local_tags[slot]
                             } else {
                                 0
                             };
-                            used -= heap.release(owner_address(
+                            used -= release_owner(
+                                &mut heap,
                                 &self.module,
-                                code.locals[slot],
-                                value,
+                                ty,
+                                frame.locals[slot],
                                 tag,
-                            ));
+                                memory,
+                            );
+                            clear_owner(frame, slot, ty, &self.module, memory);
                             Ok(())
                         }
                         _ => execute(
@@ -1125,10 +1135,7 @@ fn execute(
                 bits = frame.snapshot(layout, dest, bits as usize, record.size as usize, memory);
             }
             if matches!(inst, Instruction::MoveLocal { .. }) && module.needs_drop(ty(dest)) {
-                frame.locals[slot] = 0;
-                if module.is_inline_enum(ty(dest)) {
-                    frame.local_tags[slot] = 0;
-                }
+                clear_owner(frame, slot, ty(dest), module, memory);
             }
             (dest, bits)
         }
@@ -1148,10 +1155,7 @@ fn execute(
             return Ok(());
         }
         Instruction::InitBoxSlot { slot } => {
-            frame.locals[slot] = 0;
-            if module.is_inline_enum(code.locals[slot]) {
-                frame.local_tags[slot] = 0;
-            }
+            clear_owner(frame, slot, code.locals[slot], module, memory);
             return Ok(());
         }
         Instruction::AdoptBox { dest, allocation } => {
@@ -1639,7 +1643,49 @@ fn execute(
     Ok(())
 }
 
-fn owner_address(module: &Module, ty: Type, value: u64, tag: u64) -> u64 {
+fn clear_owner(frame: &mut Frame, slot: usize, ty: Type, module: &Module, memory: &mut [u8]) {
+    if let Some(layout) = module.indirect_layout(ty) {
+        let start = frame.locals[slot] as usize;
+        memory[start..start + layout.size as usize].fill(0);
+    } else {
+        frame.locals[slot] = 0;
+        if module.is_inline_enum(ty) {
+            frame.local_tags[slot] = 0;
+        }
+    }
+}
+
+fn release_owner(
+    heap: &mut Heap,
+    module: &Module,
+    ty: Type,
+    value: u64,
+    tag: u64,
+    memory: &[u8],
+) -> usize {
+    if let Some(record) = module.struct_type(ty) {
+        let mut released = 0;
+        for field in record
+            .fields
+            .iter()
+            .rev()
+            .filter(|field| module.needs_drop(field.ty))
+        {
+            let at = value as usize + field.offset as usize;
+            let bits = if module.struct_type(field.ty).is_some() {
+                at as u64
+            } else {
+                read_word(&memory[at..at + 8], ByteOrder::Little)
+            };
+            let tag = if module.is_inline_enum(field.ty) {
+                read_word(&memory[at + 8..at + 16], ByteOrder::Little)
+            } else {
+                0
+            };
+            released += release_owner(heap, module, field.ty, bits, tag, memory);
+        }
+        return released;
+    }
     if let Some(definition) = module.enum_type(ty)
         && !matches!(
             definition
@@ -1651,7 +1697,7 @@ fn owner_address(module: &Module, ty: Type, value: u64, tag: u64) -> u64 {
     {
         return 0;
     }
-    value
+    heap.release(value)
 }
 
 fn box_view(heap: &mut Heap, base: u64, element: segel_core::BoxElement) -> (u64, u64) {

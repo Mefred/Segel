@@ -42,7 +42,8 @@ session also supports experimental LLVM object reuse. Start
 `segel session project.sgproject --native-output path/to/program` with
 an LLVM-enabled compiler and send
 `{"protocol":1,"op":"build_native","version":1,"llvm_island":"app::decode"}`.
-Omit `llvm_island` to compile all functions with LLVM. The reply reports
+Omit `llvm_island` to compile all functions with LLVM when enabled.
+A default compiler build uses Cranelift and reports zero LLVM hits. The reply reports
 `llvm_object_hits`. The MCP build uses ordinary Cranelift compilation.
 
 Use a JSON file with up to 32 named suites and 16 visible cases per suite.

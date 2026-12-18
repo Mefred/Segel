@@ -13,7 +13,7 @@ pub use application::{
     Timing, Window, physical_key,
 };
 
-pub const FORMAT_VERSION: u32 = 26;
+pub const FORMAT_VERSION: u32 = 27;
 
 fn byte_element() -> Type {
     Type::U8
@@ -674,9 +674,14 @@ impl EnumType {
     }
 }
 
-pub fn needs_drop<'a>(ty: Type, enumeration: impl FnOnce(u32) -> Option<&'a EnumType>) -> bool {
+pub fn needs_drop<'a>(
+    ty: Type,
+    structure: impl FnOnce(u32) -> Option<&'a StructType>,
+    enumeration: impl FnOnce(u32) -> Option<&'a EnumType>,
+) -> bool {
     match ty {
         Type::Boxed(_) => true,
+        Type::Struct(id) => structure(id).is_some_and(|ty| ty.needs_drop),
         Type::Enum(id) => enumeration(id).is_some_and(|ty| ty.box_payloads().next().is_some()),
         _ => false,
     }
@@ -705,6 +710,8 @@ pub struct StructType {
     pub align: u32,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub copyable: bool,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub needs_drop: bool,
 }
 
 impl StructType {
@@ -842,7 +849,11 @@ pub const DEFAULT_HEAP_LIMIT: u64 = 1 << 20;
 
 impl Program {
     pub fn needs_drop(&self, ty: Type) -> bool {
-        needs_drop(ty, |id| self.enums.get(id as usize))
+        needs_drop(
+            ty,
+            |id| self.structs.get(id as usize),
+            |id| self.enums.get(id as usize),
+        )
     }
 
     pub fn layout(&self, ty: Type) -> Layout {

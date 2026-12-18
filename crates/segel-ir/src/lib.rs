@@ -445,7 +445,29 @@ pub struct Module {
 
 impl Module {
     pub fn needs_drop(&self, ty: Type) -> bool {
-        segel_core::needs_drop(ty, |id| self.enum_type(Type::Enum(id)))
+        segel_core::needs_drop(
+            ty,
+            |id| self.struct_type(Type::Struct(id)),
+            |id| self.enum_type(Type::Enum(id)),
+        )
+    }
+
+    pub fn owning_fields(&self, ty: Type) -> Vec<(u32, Type)> {
+        fn append(module: &Module, ty: Type, offset: u32, out: &mut Vec<(u32, Type)>) {
+            if !module.needs_drop(ty) {
+                return;
+            }
+            if let Some(structure) = module.struct_type(ty) {
+                for field in structure.fields.iter().rev() {
+                    append(module, field.ty, offset + field.offset, out);
+                }
+            } else {
+                out.push((offset, ty));
+            }
+        }
+        let mut fields = Vec::new();
+        append(self, ty, 0, &mut fields);
+        fields
     }
 
     pub fn heap_limit(&self) -> u64 {

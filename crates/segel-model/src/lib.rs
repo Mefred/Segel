@@ -273,6 +273,14 @@ impl Evaluator<'_, '_> {
 
     fn drop_owned(&mut self, value: Value) -> Result<(), Failure> {
         match value {
+            Value::Struct { fields, .. } => {
+                for field in fields.into_iter().rev() {
+                    if self.program.needs_drop(field.ty()) {
+                        self.drop_owned(field)?;
+                    }
+                }
+                Ok(())
+            }
             Value::Enum { payload, .. } => {
                 if let Some(payload) = payload
                     && matches!(*payload, Value::Boxed(..))
@@ -1251,6 +1259,7 @@ impl Evaluator<'_, '_> {
             .get(ty as usize)
             .ok_or(Failure::InvalidCore("unknown struct type"))?;
         let mut slots = vec![None; definition.fields.len()];
+        let mut transfers = Vec::new();
         for (field, value) in fields {
             let slot = slots
                 .get_mut(*field)
@@ -1258,9 +1267,23 @@ impl Evaluator<'_, '_> {
             if slot.is_some() {
                 return Err(Failure::InvalidCore("duplicate struct initializer").into());
             }
+            if self.program.needs_drop(definition.fields[*field].ty) {
+                if !matches!(value.kind, ExprKind::Local { .. }) {
+                    return Err(
+                        Failure::InvalidCore("bind the owner before struct construction").into(),
+                    );
+                }
+                transfers.push((*field, value));
+                continue;
+            }
             let value = self.expr(value, frame)?;
             validate(self.program, &value, definition.fields[*field].ty, 0)?;
             *slot = Some(value);
+        }
+        for (field, value) in transfers {
+            let value = self.expr(value, frame)?;
+            validate(self.program, &value, definition.fields[field].ty, 0)?;
+            slots[field] = Some(value);
         }
         let fields = slots
             .into_iter()

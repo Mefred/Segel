@@ -623,7 +623,26 @@ impl Emitter<'_, '_> {
     }
 
     fn release_owned(&mut self, value: Value, ty: Type) {
-        if let Some(definition) = self.ir.enum_type(ty) {
+        if self.ir.indirect_struct(ty).is_some() {
+            for (offset, field) in self.ir.owning_fields(ty) {
+                let payload =
+                    self.builder
+                        .ins()
+                        .load(types::I64, MemFlagsData::new(), value, offset as i32);
+                let bits = if self.ir.is_inline_enum(field) {
+                    let tag = self.builder.ins().load(
+                        types::I64,
+                        MemFlagsData::new(),
+                        value,
+                        offset as i32 + 8,
+                    );
+                    self.builder.ins().iconcat(payload, tag)
+                } else {
+                    payload
+                };
+                self.release_owned(bits, field);
+            }
+        } else if let Some(definition) = self.ir.enum_type(ty) {
             let (payload, discriminant) = self.builder.ins().isplit(value);
             let done = self.builder.create_block();
             for (tag, element) in definition.box_payloads() {
@@ -643,6 +662,20 @@ impl Emitter<'_, '_> {
             self.builder.switch_to_block(done);
         } else {
             self.release_box(value, ty);
+        }
+    }
+
+    fn clear_owner_fields(&mut self, address: Value, ty: Type) {
+        let zero = self.builder.ins().iconst(types::I64, 0);
+        for (offset, field) in self.ir.owning_fields(ty) {
+            self.builder
+                .ins()
+                .store(MemFlagsData::new(), zero, address, offset as i32);
+            if self.ir.is_inline_enum(field) {
+                self.builder
+                    .ins()
+                    .store(MemFlagsData::new(), zero, address, offset as i32 + 8);
+            }
         }
     }
 
@@ -674,7 +707,12 @@ impl Emitter<'_, '_> {
                     }
                     Local::Memory(slot) => {
                         let source = self.builder.ins().stack_addr(types::I64, slot, 0);
-                        self.snapshot(self.ty(dest), source)
+                        let ty = self.ty(dest);
+                        let value = self.snapshot(ty, source);
+                        if matches!(inst, Instruction::MoveLocal { .. }) && self.ir.needs_drop(ty) {
+                            self.clear_owner_fields(source, ty);
+                        }
+                        value
                     }
                 };
                 (dest, value)
@@ -690,14 +728,24 @@ impl Emitter<'_, '_> {
                 return;
             }
             Instruction::InitBoxSlot { slot } | Instruction::DropBoxSlot { slot } => {
-                let Local::Register(variable) = self.locals[slot] else {
-                    unreachable!("verified Box slot")
-                };
-                if matches!(inst, Instruction::DropBoxSlot { .. }) {
-                    let pointer = self.builder.use_var(variable);
-                    self.release_owned(pointer, self.function.locals[slot]);
+                let ty = self.function.locals[slot];
+                let drop = matches!(inst, Instruction::DropBoxSlot { .. });
+                match self.locals[slot] {
+                    Local::Register(variable) => {
+                        if drop {
+                            let bits = self.builder.use_var(variable);
+                            self.release_owned(bits, ty);
+                        }
+                        self.clear_owner(variable, ty);
+                    }
+                    Local::Memory(storage) => {
+                        let address = self.builder.ins().stack_addr(types::I64, storage, 0);
+                        if drop {
+                            self.release_owned(address, ty);
+                        }
+                        self.clear_owner_fields(address, ty);
+                    }
                 }
-                self.clear_owner(variable, self.function.locals[slot]);
                 return;
             }
             Instruction::DropBox { value } => {

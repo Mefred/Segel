@@ -412,6 +412,12 @@ for fallible creation and `Result<Box<[u8]>, Box<[u8]>>` when growth
 must return the original allocation on failure. Match to bind the active
 owner, or propagate using `?`. Ignoring an owning payload drops it.
 
+A struct can combine owners with ordinary metadata, e.g.
+`struct Buffer { bytes: Box<[u8]>, used: usize }`. Bind each owner before
+constructing the struct. Move the whole struct by name. Read or update
+copyable fields such as `buffer.used`. Scope exit, replacement and
+`core::drop_box(buffer)` release nested owners in reverse field order.
+
 ## Shared IR testing
 
 In a persistent session, body edits reuse checked signatures and existing

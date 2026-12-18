@@ -150,6 +150,26 @@ pub(crate) fn verify_boxes(module: &Module, function: &IrFunction) -> Result<(),
                     move_site: Some(_),
                     ..
                 } => consume(&mut state, value)?,
+                Inst::PackStruct { ref fields, .. } => {
+                    for &field in fields {
+                        consume(&mut state, field)?;
+                    }
+                }
+                Inst::ReadField {
+                    base: StructBase::Local(slot),
+                    ..
+                }
+                | Inst::WriteField {
+                    base: StructBase::Local(slot),
+                    ..
+                } if boxed_slot(slot) && !state.slots.must.contains(&(slot as u32)) => {
+                    return Err(error(index, "field access requires an initialized owner"));
+                }
+                Inst::ExtractField { base, .. }
+                    if boxed_value(base) && !state.values.must.contains(&base.0) =>
+                {
+                    return Err(error(index, "field read after ownership transfer"));
+                }
                 Inst::EnumTag { input, .. }
                     if boxed_value(input) && !state.values.must.contains(&input.0) =>
                 {

@@ -458,7 +458,7 @@ impl Session {
             return self.report(false);
         };
         let options = BuildOptions {
-            backend: if llvm_island.is_some() {
+            backend: if llvm_island.is_some() || !cfg!(feature = "llvm") {
                 Backend::Cranelift
             } else {
                 Backend::Llvm

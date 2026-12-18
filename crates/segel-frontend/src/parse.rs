@@ -740,6 +740,7 @@ impl<'s> Parser<'_, 's> {
             size: 0,
             align: 0,
             copyable,
+            needs_drop: false,
         });
         Ok(())
     }

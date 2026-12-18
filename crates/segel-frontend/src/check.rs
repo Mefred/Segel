@@ -150,8 +150,11 @@ pub(crate) fn check(
     };
     let mut entry = None;
     for (id, function) in syntax.iter().enumerate() {
-        if segel_core::needs_drop(function.result, |id| enums.get(id as usize))
-            && function.post.is_some()
+        if segel_core::needs_drop(
+            function.result,
+            |id| structs.get(id as usize),
+            |id| enums.get(id as usize),
+        ) && function.post.is_some()
         {
             return Err(error(
                 "S0109",
@@ -631,7 +634,11 @@ impl<'f, 's> Body<'f, 's> {
     }
 
     fn needs_drop(&self, ty: Type) -> bool {
-        segel_core::needs_drop(ty, |id| self.enums.get(id as usize))
+        segel_core::needs_drop(
+            ty,
+            |id| self.structs.get(id as usize),
+            |id| self.enums.get(id as usize),
+        )
     }
 
     fn reserve(&mut self, bytes: u32, span: Span) -> Result<()> {
@@ -696,6 +703,13 @@ impl<'f, 's> Body<'f, 's> {
                     "S0125",
                     site,
                     format!("field `{field}` is initialized twice"),
+                ));
+            }
+            if self.needs_drop(ty) && !matches!(value.kind, parse::ExprKind::Name(_)) {
+                return Err(error(
+                    "S0115",
+                    value.span,
+                    "bind the owner before putting it in a struct",
                 ));
             }
             values.push((slot, self.expr(value, Some(ty))?.0));
@@ -786,6 +800,9 @@ impl<'f, 's> Body<'f, 's> {
             let (field, field_ty) = self.field(ty, name, site)?;
             fields.push(field);
             ty = field_ty;
+        }
+        if self.needs_drop(ty) {
+            return Err(error("S0115", span, "replace the entire owning struct"));
         }
         let value = self.assignment_value(value, op, ty, span)?;
         Ok(StmtKind::SetField {
@@ -1121,7 +1138,7 @@ impl<'f, 's> Body<'f, 's> {
                             return Err(error(
                                 "S0102",
                                 value.span,
-                                "expected a Box or an enum that owns a Box",
+                                "expected a Box or an aggregate that owns a Box",
                             ));
                         }
                         body.push(stmt(StmtKind::DropBox { value }, span));
@@ -2162,6 +2179,15 @@ impl<'f, 's> Body<'f, 's> {
                     self.array_length(name, span)?
                 } else {
                     let (base, ty) = self.expression(base, None, false, true)?;
+                    if self.needs_drop(ty)
+                        && !matches!(base.kind, ExprKind::Local { .. } | ExprKind::Field { .. })
+                    {
+                        return Err(error(
+                            "S0115",
+                            span,
+                            "bind the owning struct before reading a field",
+                        ));
+                    }
                     let (field, ty) = self.field(ty, field, span)?;
                     if !projecting && self.is_affine(ty) {
                         return Err(error(

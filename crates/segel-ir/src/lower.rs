@@ -733,8 +733,18 @@ impl<'a> Lower<'a> {
             ExprKind::Struct { ty, fields } => {
                 let ty = Type::Struct(*ty);
                 let mut values = vec![None; fields.len()];
+                let mut transfers = Vec::new();
                 for (field, expr) in fields {
-                    values[*field] = Some(self.expr(expr)?);
+                    if let ExprKind::Local { slot } = expr.kind
+                        && self.program.needs_drop(self.locals[slot])
+                    {
+                        transfers.push((*field, slot));
+                    } else {
+                        values[*field] = Some(self.expr(expr)?);
+                    }
+                }
+                for (field, slot) in transfers {
+                    values[field] = Some(self.read_local(slot));
                 }
                 let fields = values
                     .into_iter()
@@ -1180,6 +1190,7 @@ impl<'a> Lower<'a> {
                     function,
                     arguments,
                 } = &value.kind
+                    && !self.program.needs_drop(ty)
                     && match ty {
                         Type::Enum(id) => self.program.wide_enums.contains_key(&id),
                         Type::Struct(_) => !self.packed(ty),

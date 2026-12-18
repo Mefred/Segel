@@ -1525,13 +1525,26 @@ fn boxes_reject_duplicate_transfers_and_unsupported_storage() {
         let failure = check(&source).err().unwrap();
         assert_eq!(failure.code, code, "{body}: {failure:?}");
     }
-    assert_eq!(
-        check("struct Value { payload: Box<u64> }")
-            .err()
-            .unwrap()
-            .code,
-        "S0115"
-    );
+}
+
+#[test]
+fn owning_structs_require_whole_moves_and_initialized_fields() {
+    for body in [
+        "let y = x.payload;",
+        "var y = x; y.payload = b;",
+        "let y = x; let z = x.tag;",
+        "let y = id(x).tag;",
+        "let y = Value { payload: make(), tag: 1 };",
+        "let y = Value { payload: b, tag: 1 }; core::drop_box(b);",
+    ] {
+        let source = format!(
+            "struct Value {{ payload: Box<u64>, tag: i32 }}
+            fn make() -> Box<u64> {{ loop {{}} }}
+            fn id(x: Value) -> Value = x;
+            fn f(x: Value, b: Box<u64>) -> () {{ {body} }}"
+        );
+        assert!(check(&source).is_err(), "{body}");
+    }
 }
 
 #[test]
@@ -1539,7 +1552,7 @@ fn owning_enum_payloads_require_a_supported_layout_and_whole_value_moves() {
     for source in [
         "enum Nested { Owner(Option<Box<u64>>) }",
         "struct Wide { x: u64, y: u64 } enum Mixed { Owner(Box<u64>), Plain(Wide) }",
-        "struct Field { owner: Option<Box<u64>> }",
+        "struct Field { owner: Option<Box<u64>> } enum Nested { Owned(Field) }",
         "struct noncopy Node { value: u64 } enum Owner { Boxed(Box<Node>) }",
         "enum Recursive { Linked(Box<Recursive>), End }",
     ] {

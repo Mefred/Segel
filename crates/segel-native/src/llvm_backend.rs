@@ -839,7 +839,21 @@ impl Emitter<'_> {
     }
 
     fn release_owned(&mut self, bits: &str, ty: Type) {
-        if let Some(definition) = self.ir.enum_type(ty) {
+        if self.ir.indirect_struct(ty).is_some() {
+            for (offset, field) in self.ir.owning_fields(ty) {
+                let label = self.fresh();
+                emit!(
+                    self,
+                    "  %drop_address{label} = getelementptr i8, ptr {bits}, i64 {offset}"
+                );
+                emit!(
+                    self,
+                    "  %drop_field{label} = load {}, ptr %drop_address{label}, align 8",
+                    llvm_type(field)
+                );
+                self.release_owned(&format!("%drop_field{label}"), field);
+            }
+        } else if let Some(definition) = self.ir.enum_type(ty) {
             let label = self.fresh();
             emit!(self, "  %drop_payload{label} = trunc i128 {bits} to i64");
             emit!(self, "  %drop_wide_tag{label} = lshr i128 {bits}, 64");
@@ -869,6 +883,25 @@ impl Emitter<'_> {
         }
     }
 
+    fn clear_owner(&mut self, slot: usize, ty: Type) {
+        if self.ir.indirect_struct(ty).is_some() {
+            for (offset, field) in self.ir.owning_fields(ty) {
+                let label = self.fresh();
+                emit!(
+                    self,
+                    "  %clear_owner{label} = getelementptr i8, ptr %local{slot}, i64 {offset}"
+                );
+                emit!(
+                    self,
+                    "  store {} 0, ptr %clear_owner{label}, align 8",
+                    llvm_type(field)
+                );
+            }
+        } else {
+            emit!(self, "  store {} 0, ptr %local{slot}", llvm_type(ty));
+        }
+    }
+
     fn instruction(&mut self, instruction: &Inst) {
         match *instruction {
             Inst::Constant {
@@ -893,9 +926,9 @@ impl Emitter<'_> {
                         "  %v{dest} = load {}, ptr %local{slot}",
                         llvm_type(ty)
                     );
-                    if matches!(instruction, Inst::MoveLocal { .. }) && self.ir.needs_drop(ty) {
-                        emit!(self, "  store {} 0, ptr %local{slot}", llvm_type(ty));
-                    }
+                }
+                if matches!(instruction, Inst::MoveLocal { .. }) && self.ir.needs_drop(ty) {
+                    self.clear_owner(slot, ty);
                 }
             }
             Inst::WriteLocal { slot, value } => {
@@ -912,22 +945,23 @@ impl Emitter<'_> {
                 }
             }
             Inst::InitBoxSlot { slot } => {
-                emit!(
-                    self,
-                    "  store {} 0, ptr %local{slot}",
-                    llvm_type(self.function.locals[slot])
-                );
+                self.clear_owner(slot, self.function.locals[slot]);
             }
             Inst::DropBoxSlot { slot } => {
                 let ty = self.function.locals[slot];
-                let label = self.fresh();
-                emit!(
-                    self,
-                    "  %boxbits{label} = load {}, ptr %local{slot}",
-                    llvm_type(ty)
-                );
-                self.release_owned(&format!("%boxbits{label}"), ty);
-                emit!(self, "  store {} 0, ptr %local{slot}", llvm_type(ty));
+                let bits = if self.ir.indirect_struct(ty).is_some() {
+                    format!("%local{slot}")
+                } else {
+                    let label = self.fresh();
+                    emit!(
+                        self,
+                        "  %boxbits{label} = load {}, ptr %local{slot}",
+                        llvm_type(ty)
+                    );
+                    format!("%boxbits{label}")
+                };
+                self.release_owned(&bits, ty);
+                self.clear_owner(slot, ty);
             }
             Inst::DropBox { value } => {
                 self.release_owned(&format!("%v{}", value.0), self.ty(value));

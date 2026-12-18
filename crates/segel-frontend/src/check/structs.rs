@@ -52,6 +52,7 @@ pub(crate) fn finish_layouts(
     for (ty, computed) in structs.iter_mut().zip(layouts.structures) {
         let computed = computed.expect("every source struct has a layout");
         ty.copyable = computed.copyable;
+        ty.needs_drop = computed.needs_drop;
         ty.size = computed.layout.size;
         ty.align = computed.layout.align;
         for (field, offset) in ty.fields.iter_mut().zip(computed.offsets) {

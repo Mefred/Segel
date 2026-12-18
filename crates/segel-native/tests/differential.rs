@@ -4129,3 +4129,56 @@ fn shared_enums_agree_through_recursive_mixed_calls_and_propagation() {
         shared_profiles(),
     );
 }
+
+#[test]
+fn nested_owners_move_replace_and_release_under_exact_budget() {
+    let source = r#"
+        struct Leaf { data: Box<[u8]>, count: i32 }
+        struct State { extra: Option<Box<u64>>, leaf: Leaf }
+        fn make() -> State {
+            with core::box<[u8]>(4) as data {
+                with core::box<u64>(8) as cell {
+                    let leaf = Leaf { data: data, count: 40 };
+                    let extra: Option<Box<u64>> = .Some(cell);
+                    return State { leaf: leaf, extra: extra };
+                }
+            }
+        }
+        fn update(input: State) -> State {
+            var state = input;
+            state.leaf.count += 2;
+            return state;
+        }
+        pub fn main() -> i32 {
+            for i in 0usize..5 {
+                var state = make();
+                state = make();
+                state = update(state);
+                assert(state.leaf.count == 42);
+                core::drop_box(state);
+                core::drop_box(make());
+            }
+            let final_state = make();
+            return final_state.leaf.count + 2;
+        }
+    "#;
+    let module = segel_frontend::check(source)
+        .unwrap()
+        .with_heap_budget(Some(40));
+    let expected = evaluate(
+        module.program(),
+        module.entry().unwrap(),
+        &[],
+        Limits::default(),
+    );
+    assert_eq!(expected, Ok(Value::Int(segel_core::Type::I32, 42)));
+    let mut modes = shared_profiles();
+    if cfg!(feature = "llvm") {
+        modes.push(BuildOptions {
+            function_backend: [("update".to_owned(), segel_native::Backend::Llvm)].into(),
+            use_ir_lowering: true,
+            ..BuildOptions::default()
+        });
+    }
+    compare_lowered(source, &module, expected, modes);
+}

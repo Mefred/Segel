@@ -147,7 +147,10 @@ fn project_session_keeps_box_loans_revision_checked() {
     assert_eq!(replies[3]["candidate_diagnostic"]["code"], "S0112");
     assert_eq!(replies[3]["version"], 2);
     assert_eq!(
-        Command::new(executable).status().unwrap().code(),
+        Command::new(executable)
+            .status()
+            .unwrap_or_else(|e| panic!("{e}: {replies:?}"))
+            .code(),
         Some(42),
         "{replies:?}"
     );

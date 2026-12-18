@@ -211,7 +211,18 @@ arm ignores it. The binding is subject to normal cleanup on all exits.
 box carried by the error variant. Reading a literal payload pattern on
 an owning enum and using an owning return value with a postcondition
 are outside this profile. Box payloads cannot themselves contain other
-owners. Struct fields and nested enums that own boxes remain future work.
+owners. Nested owning enum payloads remain outside this profile.
+
+Core format 27 derives a struct's `needs_drop` flag from its fields. A
+struct containing a box, owning enum or another owning struct is affine.
+Initialize each owning field from a named local. Static move checks use
+written order. The transfer commits after all other initializers succeed,
+so early propagation still cleans up each owner. Move or replace the
+whole struct. Copyable fields may be read from a bound struct and assigned
+through a mutable binding. Reading an owning field by value is prohibited.
+Scope exit, replacement and explicit `core::drop_box` destroy owning fields
+recursively in reverse declaration order. Moved storage owns nothing.
+An owning struct cannot be stored in a box, array or enum payload.
 
 Core format 12 adds a `copyable` flag to `StructType`. A `noncopy` struct
 local is consumed when used by value. Reading a copyable field leaves the

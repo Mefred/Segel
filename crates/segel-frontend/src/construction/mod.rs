@@ -591,6 +591,7 @@ fn stage_types(existing: &[StructType], declarations: Vec<StructDecl>) -> Result
             size: 0,
             align: 0,
             copyable: true,
+            needs_drop: false,
         });
     }
     check::structs::finish(&mut types).map_err(|diagnostic| Failure {

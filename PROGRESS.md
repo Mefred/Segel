@@ -1,5 +1,21 @@
 # Segel implementation log
 
+## Nested owning structs
+
+Core 27 supports whole moves, replacement and reverse-order destruction
+of structs containing boxes, inline owning enums and other owning structs.
+The differential test cycles two 20-byte states under a 40-byte budget
+through the model, both IR modes, Cranelift, LLVM and a mixed call.
+Both workspace configurations passed. Session native builds now select
+Cranelift when compiled without LLVM.
+
+[Paired controls](benchmarks/application/owning-struct-headless.json)
+using `measure_headless.py` with the previous normalizer compiler and
+the new release build (LLVM enabled, default backend) produced identical
+executables. Median fresh-process builds over 30 pairs were 14.94 to
+14.44 ms for scalar and 14.12 to 13.99 ms for stdio. Neither workload
+uses the new ownership path. These are regression checks only.
+
 ## Growable owned text workload
 
 The [UTF-8 normalizer](stdlib/normalize-text.sgproject) reads a bounded

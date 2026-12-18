@@ -101,6 +101,7 @@ fn affine_local_moves_consume_the_slot_without_consuming_field_projections() {
             size: 4,
             align: 4,
             copyable: false,
+            needs_drop: false,
         }],
         wide_enums: Default::default(),
         heap_limit: None,
