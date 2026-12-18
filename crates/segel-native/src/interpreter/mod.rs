@@ -1674,39 +1674,48 @@ fn release_owner(
     tag: u64,
     memory: &[u8],
 ) -> usize {
+    let mut release_at = |ty: Type, at: usize| {
+        let bits = if module.indirect_layout(ty).is_some() {
+            at as u64
+        } else {
+            read_word(&memory[at..at + 8], ByteOrder::Little)
+        };
+        let tag = if module.is_inline_enum(ty) {
+            read_word(&memory[at + 8..at + 16], ByteOrder::Little)
+        } else {
+            0
+        };
+        release_owner(heap, module, ty, bits, tag, memory)
+    };
     if let Some(record) = module.struct_type(ty) {
-        let mut released = 0;
-        for field in record
+        return record
             .fields
             .iter()
             .rev()
-            .filter(|field| module.needs_drop(field.ty))
-        {
-            let at = value as usize + field.offset as usize;
-            let bits = if module.struct_type(field.ty).is_some() {
-                at as u64
-            } else {
-                read_word(&memory[at..at + 8], ByteOrder::Little)
-            };
-            let tag = if module.is_inline_enum(field.ty) {
-                read_word(&memory[at + 8..at + 16], ByteOrder::Little)
-            } else {
-                0
-            };
-            released += release_owner(heap, module, field.ty, bits, tag, memory);
-        }
-        return released;
+            .filter(|f| module.needs_drop(f.ty))
+            .map(|f| release_at(f.ty, value as usize + f.offset as usize))
+            .sum();
     }
-    if let Some(definition) = module.enum_type(ty)
-        && !matches!(
-            definition
-                .variants
-                .get(tag as usize)
-                .and_then(|v| v.payload),
-            Some(Type::Boxed(_))
-        )
-    {
-        return 0;
+    if let Some(definition) = module.enum_type(ty) {
+        let at = value as usize;
+        let wide = !module.is_inline_enum(ty);
+        let active = if wide {
+            read_word(&memory[at..at + 8], ByteOrder::Little)
+        } else {
+            tag
+        };
+        let Some(payload) = definition
+            .variants
+            .get(active as usize)
+            .and_then(|v| v.payload)
+            .filter(|&ty| module.needs_drop(ty))
+        else {
+            return 0;
+        };
+        if wide {
+            return release_at(payload, at + ENUM_PAYLOAD_OFFSET as usize);
+        }
+        debug_assert!(matches!(payload, Type::Boxed(_)));
     }
     heap.release(value)
 }

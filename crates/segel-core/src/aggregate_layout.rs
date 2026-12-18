@@ -6,6 +6,7 @@ use crate::{EnumType, Layout, StructType, Type, packed_fields};
 
 pub const ENUM_PAYLOAD_OFFSET: u32 = 8;
 const MAX_DEPTH: u8 = 32;
+const MAX_DROP_PATHS: u32 = 1024;
 
 #[derive(Debug)]
 pub struct AggregateLayoutError {
@@ -17,6 +18,7 @@ pub struct AggregateLayouts {
     pub structures: Vec<Option<StructLayout>>,
     pub wide_enums: BTreeMap<u32, Layout>,
     pub affine_enums: Vec<u32>,
+    pub owning_enums: Vec<u32>,
 }
 
 pub struct StructLayout {
@@ -40,6 +42,7 @@ pub fn aggregate_layouts<'a>(
     };
     let mut wide_enums = BTreeMap::new();
     let mut affine_enums = Vec::new();
+    let mut owning_enums = Vec::new();
     for id in 0..struct_count as u32 {
         if (resolver.structs)(id).is_some() {
             resolver.resolve(Type::Struct(id), 0)?;
@@ -50,6 +53,9 @@ pub fn aggregate_layouts<'a>(
             let profile = resolver.resolve(Type::Enum(id), 0)?;
             if !profile.direct {
                 wide_enums.insert(id, profile.layout);
+            }
+            if profile.drop_paths != 0 {
+                owning_enums.push(id);
             }
             if !profile.copyable {
                 affine_enums.push(id);
@@ -68,6 +74,7 @@ pub fn aggregate_layouts<'a>(
         structures,
         wide_enums,
         affine_enums,
+        owning_enums,
     })
 }
 
@@ -77,7 +84,9 @@ struct Shape {
     height: u8,
     direct: bool,
     copyable: bool,
-    needs_drop: bool,
+    // Bound the number of inlined release paths even for a small
+    // layout with many alternatives referencing the same nested type.
+    drop_paths: u32,
     tag_only: bool,
 }
 
@@ -121,7 +130,7 @@ where
                     height: 0,
                     direct: true,
                     copyable: false,
-                    needs_drop: true,
+                    drop_paths: 1,
                     tag_only: false,
                 })
             }
@@ -130,7 +139,7 @@ where
                 height: 0,
                 direct: true,
                 copyable: true,
-                needs_drop: false,
+                drop_paths: 0,
                 tag_only: false,
             }),
         }
@@ -161,14 +170,17 @@ where
         let mut layout = Layout { size: 0, align: 1 };
         let mut height = 1;
         let mut copyable = definition.copyable;
-        let mut needs_drop = false;
+        let mut drop_paths = 0;
         for field in &definition.fields {
             if !names.insert(&field.name) {
                 return Err(error("duplicate struct field"));
             }
             let nested = self.resolve(field.ty, depth + 1)?;
             copyable &= nested.copyable;
-            needs_drop |= nested.needs_drop;
+            drop_paths += nested.drop_paths;
+            if drop_paths > MAX_DROP_PATHS {
+                return Err(error("aggregate exceeds 1024 ownership paths"));
+            }
             height = height.max(1 + nested.height);
             let (offset, next) = layout
                 .append_field(nested.layout)
@@ -190,7 +202,7 @@ where
             height,
             direct,
             copyable,
-            needs_drop,
+            drop_paths,
             tag_only: false,
         };
         self.struct_states[id as usize] = State::Done((
@@ -199,7 +211,7 @@ where
                 layout,
                 offsets,
                 copyable,
-                needs_drop,
+                needs_drop: drop_paths != 0,
             },
         ));
         Ok(shape)
@@ -229,18 +241,18 @@ where
         let mut direct = true;
         let mut copyable = true;
         let mut tag_only = true;
-        let mut needs_drop = false;
+        let mut drop_paths = 0;
         for ty in definition
             .variants
             .iter()
             .filter_map(|variant| variant.payload)
         {
             let nested = self.resolve(ty, depth + 1)?;
-            if nested.needs_drop && !matches!(ty, Type::Boxed(_)) {
-                return Err(error("an owning enum payload must be a direct Box"));
-            }
             copyable &= nested.copyable;
-            needs_drop |= nested.needs_drop;
+            drop_paths += nested.drop_paths;
+            if drop_paths > MAX_DROP_PATHS {
+                return Err(error("aggregate exceeds 1024 ownership paths"));
+            }
             height = height.max(1 + nested.height);
             direct &= if matches!(ty, Type::Enum(_)) {
                 nested.tag_only
@@ -249,9 +261,6 @@ where
             };
             tag_only = false;
             payload_size = payload_size.max(nested.layout.size);
-        }
-        if !direct && needs_drop {
-            return Err(error("a Box payload requires an inline enum layout"));
         }
         let layout = if direct {
             Layout::INLINE_ENUM_STORAGE
@@ -267,7 +276,7 @@ where
             height,
             direct,
             copyable,
-            needs_drop,
+            drop_paths,
             tag_only,
         };
         self.enum_states[id as usize] = State::Done(shape);

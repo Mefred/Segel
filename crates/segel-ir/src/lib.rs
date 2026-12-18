@@ -454,6 +454,16 @@ impl Module {
         )
     }
 
+    /// The active tag selects exactly one of these release paths.
+    pub fn owning_variants(&self, ty: Type) -> impl Iterator<Item = (usize, Type)> + Clone + '_ {
+        self.enum_type(ty)
+            .expect("verified enum")
+            .variants
+            .iter()
+            .enumerate()
+            .filter_map(move |(tag, v)| Some((tag, v.payload.filter(|&p| self.needs_drop(p))?)))
+    }
+
     pub fn owning_fields(&self, ty: Type) -> Vec<(u32, Type)> {
         fn append(module: &Module, ty: Type, offset: u32, out: &mut Vec<(u32, Type)>) {
             if !module.needs_drop(ty) {

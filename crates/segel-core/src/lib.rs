@@ -13,7 +13,7 @@ pub use application::{
     Timing, Window, physical_key,
 };
 
-pub const FORMAT_VERSION: u32 = 28;
+pub const FORMAT_VERSION: u32 = 29;
 
 fn byte_element() -> Type {
     Type::U8
@@ -655,6 +655,8 @@ pub struct EnumVariant {
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct EnumType {
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub needs_drop: bool,
     pub name: String,
     pub variants: Vec<EnumVariant>,
     #[serde(default = "copyable_enum", skip_serializing_if = "is_copyable_enum")]
@@ -684,7 +686,7 @@ pub fn needs_drop<'a>(
     match ty {
         Type::Boxed(_) => true,
         Type::Struct(id) => structure(id).is_some_and(|ty| ty.needs_drop),
-        Type::Enum(id) => enumeration(id).is_some_and(|ty| ty.box_payloads().next().is_some()),
+        Type::Enum(id) => enumeration(id).is_some_and(|ty| ty.needs_drop),
         _ => false,
     }
 }
@@ -851,6 +853,15 @@ pub const DEFAULT_HEAP_LIMIT: u64 = 1 << 20;
 
 impl Program {
     pub fn needs_drop(&self, ty: Type) -> bool {
+        if self.version < 29
+            && let Type::Enum(id) = ty
+        {
+            // Earlier cores supported only direct owning payloads.
+            return self
+                .enums
+                .get(id as usize)
+                .is_some_and(|e| e.box_payloads().next().is_some());
+        }
         needs_drop(
             ty,
             |id| self.structs.get(id as usize),

@@ -401,6 +401,7 @@ fn expand_enums(
 ) -> Result<Vec<EnumType>> {
     let count = enums.len() + applications.len() + user.len();
     enums.resize_with(count, || EnumType {
+        needs_drop: false,
         name: String::new(),
         variants: Vec::new(),
         copyable: true,
@@ -415,6 +416,7 @@ fn expand_enums(
             [("Ok", Some(first)), ("Err", second)]
         };
         enums[index as usize] = EnumType {
+            needs_drop: false,
             name: name.to_owned(),
             copyable: true,
             variants: pairs
@@ -768,6 +770,7 @@ impl<'s> Parser<'_, 's> {
         }
         self.expect("}")?;
         self.definitions.push(EnumType {
+            needs_drop: false,
             name: name.to_owned(),
             variants,
             copyable: true,

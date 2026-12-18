@@ -259,6 +259,10 @@ fn main() -> i32 {
 ```
 
 Include [vector.sg](../stdlib/vector.sg) as module `vector`. Import
+`try_vector` to create a vector with an initial capacity in elements.
+`try_vector::<i32>(4)` returns `Option<Vector<i32>>`. Match `.Some(initial)`
+and move into `var values = initial;`, or handle `.None` on failure.
+For existing storage, import
 `Vector`, `vector`, `push` and `extend` individually as needed. Within
 `with core::box<[i32]>(4) as data`, use the following pattern.
 
@@ -472,6 +476,8 @@ Use `Option<Box<T>>` for optional ownership. Use `Result<Box<[u8]>, E>`
 for fallible creation and `Result<Box<[u8]>, Box<[u8]>>` when growth
 must return the original allocation on failure. Match to bind the active
 owner, or propagate using `?`. Ignoring an owning payload drops it.
+Variants may own other variants and structs containing multiple
+allocations. See [nested error propagation](../examples/nested-ownership.sg).
 
 A struct can combine owners with ordinary metadata, e.g.
 `struct Buffer { bytes: Box<[u8]>, used: usize }`. Owning fields can take

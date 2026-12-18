@@ -115,6 +115,8 @@ local in statement position, as in `items.push::<i32>(42);`.
 Use `Cell<i32>` in type positions and `Cell::<i32> { item: 1 }` for literals.
 Use contextual `.Found(value)` for a generic enum variant. See
 `stdlib/vector.sg` for fallible push and extend on copyable elements.
+`try_vector::<i32>(8)` returns `Option<Vector<i32>>`. Matching moves
+the active owner, and ignoring a variant releases nested allocations.
 
 Early research prototype, not production-ready. External packages,
 general host capabilities beyond manifest-granted standard streams,

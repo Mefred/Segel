@@ -281,9 +281,9 @@ impl Evaluator<'_, '_> {
             }
             Value::Enum { payload, .. } => {
                 if let Some(payload) = payload
-                    && matches!(*payload, Value::Boxed(..))
+                    && self.program.needs_drop(payload.ty())
                 {
-                    self.drop_box(*payload)?;
+                    self.drop_owned(*payload)?;
                 }
                 Ok(())
             }

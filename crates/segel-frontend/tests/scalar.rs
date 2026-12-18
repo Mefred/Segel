@@ -1548,11 +1548,15 @@ fn owning_structs_require_whole_moves_and_initialized_fields() {
 }
 
 #[test]
-fn owning_enum_payloads_require_a_supported_layout_and_whole_value_moves() {
+fn owning_enum_payloads_support_nested_owners_and_require_whole_value_moves() {
     for source in [
         "enum Nested { Owner(Option<Box<u64>>) }",
         "struct Wide { x: u64, y: u64 } enum Mixed { Owner(Box<u64>), Plain(Wide) }",
         "struct Field { owner: Option<Box<u64>> } enum Nested { Owned(Field) }",
+    ] {
+        check(source).unwrap();
+    }
+    for source in [
         "struct noncopy Node { value: u64 } enum Owner { Boxed(Box<Node>) }",
         "enum Recursive { Linked(Box<Recursive>), End }",
     ] {
@@ -2181,6 +2185,42 @@ fn incremental_check_preserves_receiver_update_signatures() {
             &[],
             Limits::default()
         ),
+        Ok(Value::Int(Type::I32, 42))
+    );
+}
+
+#[test]
+fn rejects_exponential_owning_variant_expansion() {
+    let mut source = String::from("enum E0 { Value(Box<i32>) }");
+    for n in 1..=11 {
+        let prior = n - 1;
+        source.push_str(&format!("enum E{n} {{ Left(E{prior}), Right(E{prior}) }}"));
+    }
+    let error = check(&source).err().unwrap();
+    assert!(error.message.contains("ownership paths"));
+}
+
+#[test]
+fn model_still_releases_direct_owners_in_core_28() {
+    let module = check(
+        "fn main()->i32 {
+        for i in 0..4 {
+            with core::box<i32>(i) as b {
+                let value: Option<Box<i32>> = .Some(b);
+            } else {return -1;}
+        }
+        return 42;
+    }",
+    )
+    .unwrap()
+    .with_heap_budget(Some(4));
+    let mut program = module.program().clone();
+    program.version = 28;
+    for variant in &mut program.enums {
+        variant.needs_drop = false;
+    }
+    assert_eq!(
+        evaluate(&program, module.entry().unwrap(), &[], Limits::default()),
         Ok(Value::Int(Type::I32, 42))
     );
 }

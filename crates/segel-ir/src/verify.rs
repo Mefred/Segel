@@ -131,7 +131,16 @@ impl Module {
             .enumerate()
             .filter(|(_, ty)| ty.as_ref().is_some_and(|ty| !ty.copyable))
             .map(|(id, _)| id as u32);
-        if computed.wide_enums != self.wide_enums || !computed.affine_enums.into_iter().eq(affine) {
+        let owning = self
+            .enums
+            .iter()
+            .enumerate()
+            .filter(|(_, ty)| ty.as_ref().is_some_and(|ty| ty.needs_drop))
+            .map(|(id, _)| id as u32);
+        if computed.wide_enums != self.wide_enums
+            || !computed.owning_enums.into_iter().eq(owning)
+            || !computed.affine_enums.into_iter().eq(affine)
+        {
             return Err(invalid("invalid enum layout"));
         }
         Ok(())
@@ -2052,6 +2061,33 @@ mod tests {
         assert_eq!(
             module.verify().unwrap_err().message,
             "return leaves a live Box"
+        );
+    }
+
+    #[test]
+    fn verifies_nested_variant_ownership_and_active_payload_checks() {
+        let mut module = lowered(
+            "struct Item { data: Box<u64> }
+            fn consume(input: Option<Item>)->() {
+                match input { .Some(x)=>{core::drop_box(x);} .None=>{} }
+            }",
+        );
+        module.enums[0].as_mut().unwrap().needs_drop = false;
+        assert_eq!(module.verify().unwrap_err().message, "invalid enum layout");
+        module.enums[0].as_mut().unwrap().needs_drop = true;
+        let projection = module.functions[0]
+            .blocks
+            .iter_mut()
+            .flat_map(|b| &mut b.instructions)
+            .find_map(|inst| match inst {
+                Inst::VariantPayload { move_site, .. } => Some(move_site),
+                _ => None,
+            })
+            .unwrap();
+        *projection = None;
+        assert_eq!(
+            module.verify().unwrap_err().message,
+            "payload transfer must match its copyability"
         );
     }
 

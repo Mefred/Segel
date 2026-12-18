@@ -179,7 +179,8 @@ and use the CPU placement and compiler identified in their raw reports.
 
 Segel is an experimental compiler. Enums and built-in `Result` and `Option`
 can carry nested enums and structs. Affine payloads move through matches
-and error propagation. Heap storage supports fallible scoped buffers and
+and [nested error propagation](examples/nested-ownership.sg).
+Heap storage supports fallible scoped buffers and
 [transferable boxes](examples/box.sg) of copyable values or
 [runtime-sized slices](examples/owned-buffer.sg). The
 [UTF-8 normalizer](stdlib/normalize-text.sgproject) uses a growable

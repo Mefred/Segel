@@ -1,0 +1,33 @@
+// A successful packet owns two allocations. Errors retain one or none.
+struct Packet { left: Box<i32>, right: Box<i32> }
+enum Failure { Empty, Partial(Option<Box<i32>>) }
+struct Pending { state: Result<Packet, Failure>, id: i32 }
+
+fn packet(mode: i32) -> Result<Packet, Failure> {
+    if mode == 0 { return .Err(.Empty); }
+    with core::box<i32>(19) as left {
+        if mode == 1 { return .Err(.Partial(.Some(left))); }
+        with core::box<i32>(23) as right {
+            return .Ok(Packet { left: left, right: right });
+        }
+    }
+}
+
+fn read(mode: i32) -> Result<i32, Failure> {
+    let p = packet(mode)?;
+    let a = &p.left;
+    let b = &p.right;
+    return .Ok(a[0] + b[0]);
+}
+
+pub fn main() -> i32 {
+    for mode in 0..3 {
+        match read(mode) {
+            .Ok(x) => { assert(x == 42 && mode == 2); }
+            .Err(_) => { assert(mode < 2); }
+        }
+        let queued = Pending { state: packet(mode), id: mode };
+        assert(queued.id == mode);
+    }
+    return match read(2) { .Ok(x) => x, .Err(_) => -1 };
+}

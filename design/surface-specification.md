@@ -262,7 +262,12 @@ an active box into its arm binding or drops it if ignored. Propagating a
 function can return `Result<Box<[u8]>, Box<[u8]>>`, with the replacement
 on success and the original on failure.
 
-A struct may contain boxes, inline owning enums and nested owning structs.
+An enum can also carry owning structs or other owning variants.
+Match `Option<Vector<T>>` to acquire a vector or handle failed allocation.
+Returning `Result<Packet, Failure>` can transfer distinct nested owners in
+each outcome. See [nested ownership](../examples/nested-ownership.sg).
+
+A struct may contain boxes, owning enums and nested owning structs.
 Initialize owning fields with expressions of the declared type. Move or replace the whole value.
 Use `with &mut table.row.data as bytes { ... }` or `let bytes = &table.row.data;`
 to borrow a boxed field. Bind the view before slicing it or passing it as

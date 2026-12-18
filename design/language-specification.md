@@ -220,7 +220,7 @@ arm ignores it. The binding is subject to normal cleanup on all exits.
 box carried by the error variant. Reading a literal payload pattern on
 an owning enum and using an owning return value with a postcondition
 are outside this profile. Box payloads cannot themselves contain other
-owners. Nested owning enum payloads remain outside this profile.
+owners. Format 29 extends the set of owning payloads.
 
 Core format 27 derives a struct's `needs_drop` flag from its fields. A
 struct containing a box, owning enum or another owning struct is affine.
@@ -230,7 +230,7 @@ whole struct. Copyable fields may be read from a bound struct and assigned
 through a mutable binding. Reading an owning field by value is prohibited.
 Scope exit, replacement and explicit `core::drop_box` destroy owning fields
 recursively in reverse declaration order. Moved storage owns nothing.
-An owning struct cannot be stored in a box, array or enum payload.
+An owning struct cannot be stored in a box or array.
 
 Core format 28 extends a lexical box loan with a sequence of struct field
 indices. An empty path borrows the local itself. The final type must be a
@@ -240,6 +240,19 @@ they use the same root and field path and either is exclusive. Distinct
 box fields own distinct live allocations. A loan forbids moving, replacing
 or dropping its root. Copyable sibling metadata remains accessible.
 The view cannot outlive its lexical scope.
+
+Core format 29 derives `EnumType.needs_drop` when any payload needs
+destruction. Such an enum is affine, including when its active variant
+carries no owner. Destruction visits only the active payload, recursively.
+A successful move clears ownership in the source. An ignored arm or
+replacement destroys the previous active payload once. A consuming
+projection verifies its tag before transferring ownership. Propagation
+preserves these rules for both outcomes. Direct boxed payloads keep their
+inline layout where possible. Other owning variants use the ordinary
+wide layout when needed. To bound native cleanup expansion, the static
+sum of possible box releases over fields and variant alternatives may
+not exceed 1,024 per type. A box contributes one, and primitives zero.
+The evaluator derives direct box ownership for older formats.
 
 Core format 12 adds a `copyable` flag to `StructType`. A `noncopy` struct
 local is consumed when used by value. Reading a copyable field leaves the

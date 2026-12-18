@@ -838,41 +838,57 @@ impl Emitter<'_> {
         }
     }
 
+    fn release_at(&mut self, address: &str, ty: Type) {
+        if self.ir.indirect_layout(ty).is_some() {
+            self.release_owned(address, ty);
+        } else {
+            let label = self.fresh();
+            emit!(
+                self,
+                "  %drop_field{label} = load {}, ptr {address}, align 8",
+                llvm_type(ty)
+            );
+            self.release_owned(&format!("%drop_field{label}"), ty);
+        }
+    }
+
     fn release_owned(&mut self, bits: &str, ty: Type) {
         if self.ir.indirect_struct(ty).is_some() {
             for (offset, field) in self.ir.owning_fields(ty) {
-                let label = self.fresh();
-                emit!(
-                    self,
-                    "  %drop_address{label} = getelementptr i8, ptr {bits}, i64 {offset}"
-                );
-                emit!(
-                    self,
-                    "  %drop_field{label} = load {}, ptr %drop_address{label}, align 8",
-                    llvm_type(field)
-                );
-                self.release_owned(&format!("%drop_field{label}"), field);
+                let address = self.field_address(bits, offset);
+                self.release_at(&address, field);
             }
-        } else if let Some(definition) = self.ir.enum_type(ty) {
+        } else if self.ir.enum_type(ty).is_some() {
             let label = self.fresh();
-            emit!(self, "  %drop_payload{label} = trunc i128 {bits} to i64");
-            emit!(self, "  %drop_wide_tag{label} = lshr i128 {bits}, 64");
-            emit!(
-                self,
-                "  %drop_tag{label} = trunc i128 %drop_wide_tag{label} to i64"
-            );
+            let inline = self.ir.is_inline_enum(ty);
+            let payload = if inline {
+                emit!(self, "  %drop_payload{label} = trunc i128 {bits} to i64");
+                emit!(self, "  %drop_wide_tag{label} = lshr i128 {bits}, 64");
+                emit!(
+                    self,
+                    "  %drop_tag{label} = trunc i128 %drop_wide_tag{label} to i64"
+                );
+                format!("%drop_payload{label}")
+            } else {
+                emit!(self, "  %drop_tag{label} = load i64, ptr {bits}, align 8");
+                self.field_address(bits, ENUM_PAYLOAD_OFFSET)
+            };
+            let variants = self.ir.owning_variants(ty);
             emit!(
                 self,
                 "  switch i64 %drop_tag{label}, label %drop_done{label} ["
             );
-            for (tag, _) in definition.box_payloads() {
+            for (tag, _) in variants.clone() {
                 emit!(self, "    i64 {tag}, label %drop_variant{label}_{tag}");
             }
             emit!(self, "  ]");
-            let payload = format!("%drop_payload{label}");
-            for (tag, element) in definition.box_payloads() {
+            for (tag, field) in variants {
                 emit!(self, "drop_variant{label}_{tag}:");
-                self.release_box(&payload, element);
+                if inline {
+                    self.release_owned(&payload, field);
+                } else {
+                    self.release_at(&payload, field);
+                }
                 emit!(self, "  br label %drop_done{label}");
             }
             emit!(self, "drop_done{label}:");
@@ -884,18 +900,19 @@ impl Emitter<'_> {
     }
 
     fn clear_owner(&mut self, slot: usize, ty: Type) {
-        if self.ir.indirect_struct(ty).is_some() {
+        if self.ir.indirect_layout(ty).is_some() {
             for (offset, field) in self.ir.owning_fields(ty) {
-                let label = self.fresh();
-                emit!(
-                    self,
-                    "  %clear_owner{label} = getelementptr i8, ptr %local{slot}, i64 {offset}"
-                );
-                emit!(
-                    self,
-                    "  store {} 0, ptr %clear_owner{label}, align 8",
-                    llvm_type(field)
-                );
+                let address = self.field_address(&format!("%local{slot}"), offset);
+                if self.ir.indirect_layout(field).is_some() {
+                    // A cleared wide variant has no active payload.
+                    emit!(self, "  store i64 -1, ptr {address}, align 8");
+                } else {
+                    emit!(
+                        self,
+                        "  store {} 0, ptr {address}, align 8",
+                        llvm_type(field)
+                    );
+                }
             }
         } else {
             emit!(self, "  store {} 0, ptr %local{slot}", llvm_type(ty));
@@ -949,7 +966,7 @@ impl Emitter<'_> {
             }
             Inst::DropBoxSlot { slot } => {
                 let ty = self.function.locals[slot];
-                let bits = if self.ir.indirect_struct(ty).is_some() {
+                let bits = if self.ir.indirect_layout(ty).is_some() {
                     format!("%local{slot}")
                 } else {
                     let label = self.fresh();

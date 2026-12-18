@@ -622,30 +622,32 @@ impl Emitter<'_, '_> {
         }
     }
 
+    fn release_at(&mut self, address: Value, ty: Type) {
+        let bits = if self.ir.indirect_layout(ty).is_some() {
+            address
+        } else {
+            self.load_bits(ty, address, ByteOrder::Little)
+        };
+        self.release_owned(bits, ty);
+    }
+
     fn release_owned(&mut self, value: Value, ty: Type) {
         if self.ir.indirect_struct(ty).is_some() {
             for (offset, field) in self.ir.owning_fields(ty) {
-                let payload =
-                    self.builder
-                        .ins()
-                        .load(types::I64, MemFlagsData::new(), value, offset as i32);
-                let bits = if self.ir.is_inline_enum(field) {
-                    let tag = self.builder.ins().load(
-                        types::I64,
-                        MemFlagsData::new(),
-                        value,
-                        offset as i32 + 8,
-                    );
-                    self.builder.ins().iconcat(payload, tag)
-                } else {
-                    payload
-                };
-                self.release_owned(bits, field);
+                let address = self.field_address(value, offset);
+                self.release_at(address, field);
             }
-        } else if let Some(definition) = self.ir.enum_type(ty) {
-            let (payload, discriminant) = self.builder.ins().isplit(value);
+        } else if self.ir.enum_type(ty).is_some() {
+            let (payload, discriminant) = if self.ir.is_inline_enum(ty) {
+                self.builder.ins().isplit(value)
+            } else {
+                (
+                    self.field_address(value, ENUM_PAYLOAD_OFFSET),
+                    self.tag(ty, value),
+                )
+            };
             let done = self.builder.create_block();
-            for (tag, element) in definition.box_payloads() {
+            for (tag, field) in self.ir.owning_variants(ty) {
                 let release = self.builder.create_block();
                 let next = self.builder.create_block();
                 let matches = self
@@ -654,7 +656,11 @@ impl Emitter<'_, '_> {
                     .icmp_imm_u(IntCC::Equal, discriminant, tag as i64);
                 self.builder.ins().brif(matches, release, &[], next, &[]);
                 self.builder.switch_to_block(release);
-                self.release_box(payload, Type::Boxed(element));
+                if self.ir.is_inline_enum(ty) {
+                    self.release_box(payload, field);
+                } else {
+                    self.release_at(payload, field);
+                }
                 self.builder.ins().jump(done, &[]);
                 self.builder.switch_to_block(next);
             }
@@ -668,9 +674,16 @@ impl Emitter<'_, '_> {
     fn clear_owner_fields(&mut self, address: Value, ty: Type) {
         let zero = self.builder.ins().iconst(types::I64, 0);
         for (offset, field) in self.ir.owning_fields(ty) {
+            // A moved wide enum has no active variant. Do not read or
+            // clear the inactive payload, which may be uninitialized.
+            let empty = if self.ir.indirect_layout(field).is_some() {
+                self.builder.ins().iconst(types::I64, -1)
+            } else {
+                zero
+            };
             self.builder
                 .ins()
-                .store(MemFlagsData::new(), zero, address, offset as i32);
+                .store(MemFlagsData::new(), empty, address, offset as i32);
             if self.ir.is_inline_enum(field) {
                 self.builder
                     .ins()

@@ -28,11 +28,12 @@ Shared and exclusive lexical loans expose the box as a length-one slice
 and suspend ownership changes until the loan ends.
 Runtime-sized owning slices extend these rules to initialized heap buffers.
 They can grow fallibly through an explicit allocate, copy and move.
-Inline enums can own direct box payloads and transfer them through
-`Option`, `Result`, pattern matching, and propagation.
-Struct fields now support recursive destruction and disjoint loans.
-The next storage gate is a nested owning variant with explicit active
-payload verification and cleanup on propagation and ignored arms. Scoped allocation supports integers,
+[Nested owning variants](decisions/021-nested-enum-ownership.md) transfer
+through `Option`, `Result`, pattern matching and propagation. Struct fields
+support recursive destruction and disjoint loans. A future storage gate
+is a verified initialized prefix for collections of affine elements,
+including partial construction and cleanup on allocation failure.
+Scoped allocation supports integers,
 booleans, copyable structs, and copyable enums with an optional failure handler.
 Projects can cap total live heap bytes across calls using `heap_budget`.
 Shared and exclusive slice views can be renewed through nested lexical

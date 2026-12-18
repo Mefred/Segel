@@ -1,5 +1,14 @@
 # Segel implementation log
 
+## Core 29 · Nested owning variants
+
+The [packet example](examples/nested-ownership.sg) carries two allocations
+on success or an owned optional allocation on failure. The model and IR
+interpreter independently destroy active payloads. Both native backends
+use the verified layout. [ADR 021](design/decisions/021-nested-enum-ownership.md)
+records limits, tests and size controls. The event application now starts
+with `try_vector` and handles failure before the first append.
+
 ## Updating methods
 
 A [matched model trial](benchmarks/llm-devcost/README.md#matched-vector-maintenance-at-d926fad)

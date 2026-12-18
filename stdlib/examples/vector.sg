@@ -1,5 +1,5 @@
 use vector::Vector;
-use vector::vector;
+use vector::try_vector;
 use vector::push;
 use vector::extend;
 
@@ -18,20 +18,25 @@ fn score(events: &[Event<Point>]) -> i32 {
 }
 
 pub fn main() -> i32 {
-    with core::box<[Event<Point>]>(1) as data {
-        var events = vector::<Event<Point>>(data);
-        events.push::<Event<Point>>(.Move(Point { x: 20, y: 19 }));
-        events.push::<Event<Point>>(.Move(Point { x: 1, y: 2 }));
-        assert(!events.failed && events.used == 2);
-        events.push::<Event<Point>>(.Stop);
-        assert(events.failed && events.used == 2);
-        let none: [Event<Point>; 1] = [.Stop];
-        events.extend::<Event<Point>>(&none[..0]);
-        assert(!events.failed && events.used == 2);
-        let items = &events.data;
-        assert(items.len == 2);
-        return score(&items[..events.used]);
-    } else {
-        return -1;
+    match try_vector::<Event<Point>>(100) {
+        .Some(_) => { return -2; }
+        .None => {}
+    }
+    match try_vector::<Event<Point>>(1) {
+        .None => { return -1; }
+        .Some(initial) => {
+            var events: Vector<Event<Point>> = initial;
+            events.push::<Event<Point>>(.Move(Point { x: 20, y: 19 }));
+            events.push::<Event<Point>>(.Move(Point { x: 1, y: 2 }));
+            assert(!events.failed && events.used == 2);
+            events.push::<Event<Point>>(.Stop);
+            assert(events.failed && events.used == 2);
+            let none: [Event<Point>; 1] = [.Stop];
+            events.extend::<Event<Point>>(&none[..0]);
+            assert(!events.failed && events.used == 2);
+            let items = &events.data;
+            assert(items.len == 2);
+            return score(&items[..events.used]);
+        }
     }
 }

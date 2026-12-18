@@ -59,6 +59,9 @@ pub(crate) fn finish_layouts(
             field.offset = offset;
         }
     }
+    for id in layouts.owning_enums {
+        enums[id as usize].needs_drop = true;
+    }
     for id in layouts.affine_enums {
         enums[id as usize].copyable = false;
     }

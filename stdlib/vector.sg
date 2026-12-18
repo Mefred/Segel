@@ -4,6 +4,15 @@ pub struct Vector<T: copy> { data: Box<[T]>, used: usize, failed: bool }
 pub fn vector<T: copy>(data: Box<[T]>) -> Vector<T> =
     Vector::<T> { data: data, used: 0, failed: false };
 
+// Return an empty vector or None without exposing a partially built owner.
+pub fn try_vector<T: copy>(capacity: usize) -> Option<Vector<T>> {
+    with core::box<[T]>(capacity) as data {
+        return .Some(vector::<T>(data));
+    } else {
+        return .None;
+    }
+}
+
 // Geometric growth copies only the used prefix. Allocation failure keeps
 // both the old capacity and every element available to the caller.
 pub fn extend<T: copy>(mut self: Vector<T>, tail: &[T]) -> Vector<T> {

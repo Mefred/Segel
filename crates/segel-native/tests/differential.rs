@@ -4446,3 +4446,54 @@ fn updating_receivers_preserve_entry_contracts_and_release_interrupted_owners() 
     }
     compare_lowered(source, &module, expected, modes);
 }
+
+#[test]
+fn nested_owning_variants_destroy_only_the_active_payload() {
+    let source = include_str!("../../../examples/nested-ownership.sg");
+    let replacement = r#"
+        struct Wide { x:u64, y:u64 }
+        enum Storage { Single(Box<i32>), Pair(Option<Box<i32>>), Plain(Wide), Empty }
+        fn make(n:i32)->Storage {
+            with core::box<i32>(n) as owner {
+                if n==0 {return .Single(owner);}
+                return .Pair(.Some(owner));
+            }
+        }
+        fn main()->i32 {
+            var s:Storage=.Empty;
+            for i in 0..8 {
+                s=make(0);
+                s=make(i);
+                s=.Plain(Wide{x:1,y:2});
+                core::drop_box(s);
+                s=.Empty;
+            }
+            s=make(42);
+            match s {
+                .Pair(p)=>{match p { .Some(b)=>{let v=&b;return v[0];} .None=>{return -1;} }}
+                _=>{return -2;}
+            }
+        }
+    "#;
+    for (source, island) in [(source, "packet"), (replacement, "make")] {
+        let module = segel_frontend::check(source)
+            .unwrap()
+            .with_heap_budget(Some(8));
+        let expected = evaluate(
+            module.program(),
+            module.entry().unwrap(),
+            &[],
+            Limits::default(),
+        );
+        assert_eq!(expected, Ok(Value::Int(segel_core::Type::I32, 42)));
+        let mut modes = shared_profiles();
+        if cfg!(feature = "llvm") {
+            modes.push(BuildOptions {
+                function_backend: [(island.to_owned(), segel_native::Backend::Llvm)].into(),
+                use_ir_lowering: true,
+                ..BuildOptions::default()
+            });
+        }
+        compare_lowered(source, &module, expected, modes);
+    }
+}
