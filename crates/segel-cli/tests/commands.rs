@@ -1533,7 +1533,7 @@ fn type_context_resolves_imports_and_respects_scope_and_budget() {
     assert_eq!(reply["functions"][0]["name"], "vector::extend");
     assert_eq!(
         reply["types"][0],
-        json!({"name":"app::Vector<u8>","copyable":false,"needs_drop":true,"declaration":"struct Vector<u8> { data: Box<[u8]>, used: usize, failed: bool }"})
+        json!({"name":"app::Vector<u8>","copyable":false,"needs_drop":true,"declaration":"struct sealed Vector<u8> view(mut data[..used]) { data: Box<[u8]>, used: usize, capacity: usize, failed: bool }"})
     );
     assert_eq!(
         reply["types"][1]["declaration"],

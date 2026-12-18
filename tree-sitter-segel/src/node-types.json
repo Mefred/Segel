@@ -1890,6 +1890,32 @@
     }
   },
   {
+    "type": "prefix_view",
+    "named": true,
+    "fields": {
+      "length": {
+        "multiple": false,
+        "required": true,
+        "types": [
+          {
+            "type": "identifier",
+            "named": true
+          }
+        ]
+      },
+      "storage": {
+        "multiple": false,
+        "required": true,
+        "types": [
+          {
+            "type": "identifier",
+            "named": true
+          }
+        ]
+      }
+    }
+  },
+  {
     "type": "primary_expression",
     "named": true,
     "fields": {},
@@ -2187,6 +2213,10 @@
       "multiple": true,
       "required": false,
       "types": [
+        {
+          "type": "prefix_view",
+          "named": true
+        },
         {
           "type": "struct_field",
           "named": true
@@ -2984,6 +3014,10 @@
   },
   {
     "type": "var",
+    "named": false
+  },
+  {
+    "type": "view",
     "named": false
   },
   {

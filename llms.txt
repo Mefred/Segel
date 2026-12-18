@@ -114,7 +114,10 @@ A method declared with `mut self` writes its result back to a mutable
 local in statement position, as in `items.push::<i32>(42);`.
 Use `Cell<i32>` in type positions and `Cell::<i32> { item: 1 }` for literals.
 Use contextual `.Found(value)` for a generic enum variant. See
-`stdlib/vector.sg` for fallible push and extend on copyable elements.
+`stdlib/vector.sg` for checked updates on copyable elements.
+Read `v.len()` and `v.capacity`. Bind `let items = &v;` for indexing,
+iteration and `items.last::<i32>()`. Use `with &mut v as items { ... }`
+for in-place edits. Check `v.failed` after growing or replacing.
 `try_vector::<i32>(8)` returns `Option<Vector<i32>>`. Matching moves
 the active owner, and ignoring a variant releases nested allocations.
 

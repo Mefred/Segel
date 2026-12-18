@@ -2396,3 +2396,53 @@ fn take_field_consumes_the_record_and_respects_seals_and_loans() {
     ];
     assert_eq!(check_project(&sources, "app").err().unwrap().code, "S0137");
 }
+
+#[test]
+fn sealed_prefix_views_never_grant_the_backing_box_or_outer_write_access() {
+    use segel_frontend::{ProjectSource, check_project};
+    let lib = "
+        pub struct sealed Buf<T: copy> view(mut data[..n]) {data:Box<[T]>, n:usize}
+        pub struct sealed Text { bytes:Buf<u8> }
+        pub struct sealed ReadOnly view(data[..n]) {data:Box<[u8]>, n:usize}
+    ";
+    for (body, code) in [
+        ("a.n=1;", "S0137"),
+        ("let items=&a.data;", "S0137"),
+        ("let items=&mut a.data;", "S0137"),
+        ("let items=&mut b.bytes;", "S0137"),
+        ("let items=&b.bytes.data;", "S0137"),
+        ("let items=&mut c;", "S0137"),
+        ("let x=&a;let y=&mut a;", "S0112"),
+        ("let x=&mut a;let y=&a;", "S0112"),
+        ("let x=&a;let y=a;", "S0112"),
+        ("let x=a[0];", "S0102"),
+    ] {
+        let app = format!(
+            "use lib::Buf; use lib::Text; use lib::ReadOnly;
+            fn f(first:Buf<u8>, second:Text, third:ReadOnly)->() {{
+                var a=first; var b=second; var c=third; {body} }}"
+        );
+        let result = check_project(
+            &[
+                ProjectSource {
+                    module: "lib",
+                    source: lib,
+                },
+                ProjectSource {
+                    module: "app",
+                    source: &app,
+                },
+            ],
+            "app",
+        );
+        assert_eq!(result.err().unwrap().code, code, "{body}");
+    }
+    for fields in [
+        "data:Box<u8>, n:usize",
+        "data:Box<[u8]>, n:u32",
+        "other:Box<[u8]>, n:usize",
+    ] {
+        let source = format!("struct sealed Buf view(data[..n]) {{ {fields} }}");
+        assert_eq!(check(&source).err().unwrap().code, "S0137");
+    }
+}

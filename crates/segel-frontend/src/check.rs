@@ -29,8 +29,13 @@ pub(crate) struct Signature {
 type SignatureLookup<'a> = dyn Fn(&str) -> Option<&'a Signature> + 'a;
 type TypeLookup<'a> = dyn Fn(&str) -> Option<Type> + 'a;
 
+pub(crate) struct Seal {
+    module: String,
+    pub(crate) prefix: Option<parse::PrefixView>,
+}
+
 pub(crate) struct Globals<'a> {
-    pub(crate) access: Option<(&'a str, &'a HashMap<u32, String>)>,
+    pub(crate) access: Option<(&'a str, &'a HashMap<u32, Seal>)>,
     pub(crate) types: Option<&'a TypeLookup<'a>>,
     pub(crate) constants: Option<&'a ConstantLookup<'a>>,
     pub(crate) grants: &'a Capabilities,
@@ -152,7 +157,17 @@ pub(crate) fn check(
     } = file;
     let mut sealed: HashMap<_, _> = namespaces
         .iter()
-        .flat_map(|ns| ns.sealed.iter().map(move |&id| (id, ns.name.to_owned())))
+        .flat_map(|ns| {
+            ns.sealed.iter().map(move |&(id, prefix)| {
+                (
+                    id,
+                    Seal {
+                        module: ns.name.to_owned(),
+                        prefix,
+                    },
+                )
+            })
+        })
         .collect();
     let mut wide_enums = structs::finish_layouts(&mut structs, &mut enums)?;
     // Type arguments are interned before the outer application. Use
@@ -504,6 +519,7 @@ enum ScopedBorrow {
         slot: usize,
         path: Vec<usize>,
         mutable: bool,
+        prefix: Option<Box<Borrow>>,
     },
 }
 
@@ -515,19 +531,34 @@ impl ScopedBorrow {
                 slot,
                 path,
                 mutable,
-            } => StmtKind::BorrowBox {
-                path,
-                slot,
-                view,
-                mutable,
-                body,
-            },
+                prefix,
+            } => {
+                let (view, body) = if let Some(parent) = prefix {
+                    let ArrayBase::View { slot } = parent.base else {
+                        unreachable!()
+                    };
+                    let span = parent.span;
+                    (
+                        slot,
+                        vec![stmt(StmtKind::BorrowScope { view, body, parent }, span)],
+                    )
+                } else {
+                    (view, body)
+                };
+                StmtKind::BorrowBox {
+                    path,
+                    slot,
+                    view,
+                    mutable,
+                    body,
+                }
+            }
         }
     }
 }
 
 struct Body<'f, 's> {
-    access: Option<(&'f str, &'f HashMap<u32, String>)>,
+    access: Option<(&'f str, &'f HashMap<u32, Seal>)>,
     signature: &'f SignatureLookup<'f>,
     enums: &'f [EnumType],
     structs: &'f [StructType],
@@ -813,7 +844,7 @@ impl<'f, 's> Body<'f, 's> {
     fn require_field_access(&self, ty: Type, span: Span) -> Result<()> {
         if let Type::Struct(id) = ty
             && let Some((module, sealed)) = self.access
-            && let Some(origin) = sealed.get(&id)
+            && let Some(Seal { module: origin, .. }) = sealed.get(&id)
             && origin != module
         {
             return Err(error(
@@ -1064,6 +1095,11 @@ impl<'f, 's> Body<'f, 's> {
                 length: None,
                 mutable: ty.mutable,
             }),
+            LocalType::Scalar(ty) if self.prefix_view(ty).is_some() => Err(error(
+                "S0102",
+                span,
+                format!("bind a slice with `let items = &{name};` before indexing or iterating"),
+            )),
             LocalType::Scalar(_)
             | LocalType::MutableItem { .. }
             | LocalType::InferredArray(_)
@@ -2890,6 +2926,18 @@ impl<'f, 's> Body<'f, 's> {
     }
 
     fn array_length(&self, name: &str, span: Span) -> Result<(ExprKind, Type)> {
+        if let Some(binding) = self.local_binding(name)
+            && let LocalType::Scalar(ty) = binding.ty
+            && let Some(prefix) = self.prefix_view(ty)
+        {
+            return Ok((
+                ExprKind::Field {
+                    base: Box::new(local(binding.slot, span)),
+                    field: prefix.length,
+                },
+                Type::Usize,
+            ));
+        }
         let array = self.array(name, span)?;
         let value = match (array.base, array.length) {
             (ArrayBase::Local(_), Some(length)) => ExprKind::Const {
@@ -3017,6 +3065,11 @@ impl<'f, 's> Body<'f, 's> {
         })
     }
 
+    fn prefix_view(&self, ty: Type) -> Option<parse::PrefixView> {
+        let Type::Struct(id) = ty else { return None };
+        self.access?.1.get(&id)?.prefix
+    }
+
     fn scoped_borrow(
         &mut self,
         parent: &parse::Expr<'s>,
@@ -3034,17 +3087,69 @@ impl<'f, 's> Body<'f, 's> {
         };
         if let Some(binding) = self.local_binding(name)
             && let LocalType::Scalar(mut ty) = binding.ty
-            && (!fields.is_empty() || matches!(ty, Type::Boxed(_)))
+            && (!fields.is_empty()
+                || matches!(ty, Type::Boxed(_))
+                || self.prefix_view(ty).is_some())
         {
             let mut path = Vec::with_capacity(fields.len());
             for &(name, span) in fields {
+                let (index, field) = self.field(ty, name, span)?;
                 if mutable {
                     self.require_field_access(ty, span)?;
+                } else if self
+                    .prefix_view(ty)
+                    .is_some_and(|prefix| prefix.data == index)
+                {
+                    self.require_field_access(ty, span).map_err(|_| {
+                        error(
+                            "S0137",
+                            span,
+                            "borrow the sealed record directly to access its logical slice",
+                        )
+                    })?;
                 }
-                let (index, field) = self.field(ty, name, span)?;
                 path.push(index);
                 ty = field;
             }
+            let prefix = if let Some(prefix) = self.prefix_view(ty) {
+                let span = parent.span;
+                if mutable && !prefix.mutable {
+                    return Err(error(
+                        "S0137",
+                        span,
+                        "this record exposes only a shared view",
+                    ));
+                }
+                let Type::Struct(id) = ty else { unreachable!() };
+                let mut end = local(binding.slot, span);
+                for field in path.iter().copied().chain([prefix.length]) {
+                    end = Expr {
+                        span,
+                        kind: ExprKind::Field {
+                            base: Box::new(end),
+                            field,
+                        },
+                    };
+                }
+                ty = self.structs[id as usize].fields[prefix.data].ty;
+                path.push(prefix.data);
+                let slot = self.view_count;
+                self.view_count += 1;
+                let start = Expr {
+                    span,
+                    kind: ExprKind::Const {
+                        value: Value::Int(Type::Usize, 0),
+                    },
+                };
+                Some(Box::new(Borrow {
+                    base: ArrayBase::View { slot },
+                    mutable,
+                    span,
+                    range: Some(Box::new(BorrowRange { start, end })),
+                }))
+            } else {
+                None
+            };
             let Type::Boxed(element) = ty else {
                 return Err(error("S0111", parent.span, "the field must own a Box"));
             };
@@ -3071,6 +3176,7 @@ impl<'f, 's> Body<'f, 's> {
                     path,
                     slot: binding.slot,
                     mutable,
+                    prefix,
                 },
                 view,
             ));
@@ -3102,6 +3208,7 @@ impl<'f, 's> Body<'f, 's> {
                 slot,
                 path,
                 mutable,
+                ..
             } => self.box_loans.push((*slot, path.clone(), *mutable)),
         }
     }

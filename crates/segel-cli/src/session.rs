@@ -42,7 +42,12 @@ fn type_context(
             } else {
                 "noncopy "
             };
-            write!(declaration, "struct {modifier}{} {{ ", record.name).ok()?;
+            write!(declaration, "struct {modifier}{} ", record.name).ok()?;
+            if let Some((data, length, mutable)) = module.prefix_view(id) {
+                let permission = if mutable { "mut " } else { "" };
+                write!(declaration, "view({permission}{data}[..{length}]) ").ok()?;
+            }
+            declaration.push_str("{ ");
             for (i, field) in record.fields.iter().enumerate() {
                 if i > 0 {
                     declaration.push_str(", ");

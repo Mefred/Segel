@@ -4711,3 +4711,34 @@ fn consuming_the_only_owning_field_transfers_cleanup_under_an_exact_budget() {
     }
     compare_lowered(source, &checked, expected, modes);
 }
+
+#[test]
+fn prefix_views_check_the_length_and_exclude_spare_capacity() {
+    for (used, index) in [(5, 0), (1, 1)] {
+        let source = format!(
+            "struct sealed Prefix view(bytes[..used]) {{ bytes:Box<[u8]>, used:usize }}
+            fn main()->i32 {{
+                with core::box<[u8]>(4) as owner {{
+                    let p=Prefix {{ bytes:owner, used:{used} }};
+                    let view=&p;
+                    return view[{index}] as i32;
+                }}
+            }}"
+        );
+        let checked = segel_frontend::check(&source).unwrap();
+        let expected = evaluate(
+            checked.program(),
+            checked.entry().unwrap(),
+            &[],
+            Limits::default(),
+        );
+        assert!(matches!(
+            expected,
+            Err(Failure::Trap {
+                kind: segel_core::Trap::IndexOutOfBounds,
+                ..
+            })
+        ));
+        compare_lowered(&source, &checked, expected, shared_profiles());
+    }
+}

@@ -286,6 +286,19 @@ The value is affine. Other modules can use constructors and operations
 exported by the defining module. This includes updating methods that
 return a whole replacement. See [owned UTF-8](../stdlib/string.sg).
 
+### Checked prefix views
+
+A sealed declaration may add `view(mut data[..used])` before its opening
+brace, where `data: Box<[T]>` and `used: usize` are direct fields.
+`let xs = &v;` and `with &v as xs { ... }` borrow the first `v.used`
+elements. The `mut` grant also allows `&mut v` on a writable local.
+`v.len()` reads the declared length. Borrowing checks the length against
+the allocation once and traps at the borrow if it exceeds capacity.
+The implicit box loan survives through the entire slice scope. Slice
+arguments, subslices, indexing and iteration use the bound name. A
+projection through an outer sealed field still requires permission
+from that field's module for an exclusive loan.
+
 ### Receiver calls
 
 Declare a method as an ordinary function with a typed first parameter.

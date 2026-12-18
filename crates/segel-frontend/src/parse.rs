@@ -6,6 +6,13 @@ use std::collections::HashMap;
 
 pub(crate) use constants::Constant;
 pub(crate) use project::{Namespace, parse_project};
+#[derive(Clone, Copy)]
+pub(crate) struct PrefixView {
+    pub data: usize,
+    pub length: usize,
+    pub mutable: bool,
+}
+
 pub(crate) type ConstantLookup<'a> = dyn Fn(&str) -> Option<Constant> + 'a;
 
 use segel_core::{
@@ -795,6 +802,19 @@ impl<'s> Parser<'_, 's> {
         {
             return Ok(());
         }
+        let prefix = if sealed && self.take("view") {
+            self.expect("(")?;
+            let mutable = self.take("mut");
+            let (data, _) = self.ident()?;
+            self.expect("[")?;
+            self.expect("..")?;
+            let (length, _) = self.ident()?;
+            self.expect("]")?;
+            self.expect(")")?;
+            Some((data, length, mutable))
+        } else {
+            None
+        };
         self.expect("{")?;
         let mut fields = Vec::new();
         while !self.at("}") {
@@ -819,12 +839,35 @@ impl<'s> Parser<'_, 's> {
             let Some(Type::Struct(id)) = ty else {
                 return Err(self.error("unknown sealed struct"));
             };
+            let prefix = prefix
+                .map(|(data, length, mutable)| {
+                    let data = fields
+                        .iter()
+                        .position(|f| {
+                            f.name == data && matches!(f.ty, Type::Boxed(e) if e.is_slice())
+                        })
+                        .ok_or_else(|| {
+                            Diagnostic::new("S0137", span, "view storage must be a Box<[T]> field")
+                        })?;
+                    let length = fields
+                        .iter()
+                        .position(|f| f.name == length && f.ty == Type::Usize)
+                        .ok_or_else(|| {
+                            Diagnostic::new("S0137", span, "view length must be a usize field")
+                        })?;
+                    Ok(PrefixView {
+                        data,
+                        length,
+                        mutable,
+                    })
+                })
+                .transpose()?;
             self.generic
                 .registry
                 .as_mut()
                 .ok_or_else(|| Diagnostic::new("S0137", span, "missing sealed declaration scope"))?
                 .sealed
-                .insert(id, self.generic.module);
+                .insert(id, (self.generic.module, prefix));
         }
         self.struct_definitions.push(StructType {
             name: name.to_owned(),

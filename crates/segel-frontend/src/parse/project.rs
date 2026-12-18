@@ -13,7 +13,7 @@ use crate::{
 
 pub(crate) struct Namespace<'s> {
     pub name: &'s str,
-    pub sealed: Vec<u32>,
+    pub sealed: Vec<(u32, Option<super::PrefixView>)>,
     type_templates: HashMap<&'s str, Declaration<'s>>,
     pub call_imports: HashMap<&'s str, usize>,
     pub types: HashMap<&'s str, Type>,
@@ -187,8 +187,8 @@ pub(crate) fn parse_project<'s>(
         });
     }
     let enums = expand_enums(enums, applications, user_enums)?;
-    for (id, module) in registry.sealed {
-        namespaces[module].sealed.push(id);
+    for (id, (module, prefix)) in registry.sealed {
+        namespaces[module].sealed.push((id, prefix));
     }
     for ((module, symbol), ty) in registry.references {
         namespaces[module].types.insert(symbol, ty);

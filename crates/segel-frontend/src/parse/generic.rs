@@ -48,7 +48,7 @@ pub(super) struct Registry<'s> {
     pub structs: usize,
     pub enums: usize,
     pub opaque: Vec<StructType>,
-    pub sealed: HashMap<u32, usize>,
+    pub sealed: HashMap<u32, (usize, Option<super::PrefixView>)>,
     declarations: Vec<(Declaration<'s>, Span, Vec<Type>)>,
     pub type_names: Vec<(Type, &'s str, Vec<Type>)>,
     pub references: HashMap<(usize, &'s str), Type>,

@@ -1,5 +1,19 @@
 # Segel implementation log
 
+## December 18, 2026 · Collection access
+
+[Sealed vectors](design/decisions/025-prefix-views.md) now support checked
+shared and exclusive iteration, queries, replacement, reserve, insertion,
+removal, pop, truncation, clearing, bulk append and range replacement.
+The [collection exercise](stdlib/collection.sgproject) runs under 64 bytes
+and checks overflow, allocation failure, both shift directions and reuse.
+Strings transfer their buffer to the public vector API on append. Existing
+external code should change `&v.data` to `&v` and use `v.capacity` for
+storage size. The semantic context fixture now checks the new grant and
+capacity field. All 314 all-feature tests passed after updating its old
+declaration expectation. The [normalizer comparison](benchmarks/application/README.md#sealed-vector-comparison)
+records the build and size regressions. Elements still require `copy`.
+
 ## December 18, 2026 · Single-owner transfer
 
 The foundation checks passed on 56a1f4f and the distributed grammar

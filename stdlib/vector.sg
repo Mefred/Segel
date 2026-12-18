@@ -1,49 +1,144 @@
-// Only data[0..used] is logical content. failed describes the latest update.
-pub struct Vector<T: copy> { data: Box<[T]>, used: usize, failed: bool }
+// Borrow &v or &mut v to access exactly the logical elements.
+// failed describes the most recent update. Growth never changes v on failure
+// except for this flag.
+pub struct sealed Vector<T: copy> view(mut data[..used]) {
+    data: Box<[T]>, used: usize, capacity: usize, failed: bool,
+}
 
-pub fn vector<T: copy>(data: Box<[T]>) -> Vector<T> =
-    Vector::<T> { data: data, used: 0, failed: false };
+pub fn vector<T: copy>(data: Box<[T]>) -> Vector<T> {
+    var capacity = 0usize;
+    with &data as storage { capacity = storage.len; }
+    return Vector::<T> { data: data, used: 0, capacity: capacity, failed: false };
+}
 
-// Return an empty vector or None without exposing a partially built owner.
 pub fn try_vector<T: copy>(capacity: usize) -> Option<Vector<T>> {
     with core::box<[T]>(capacity) as data {
         return .Some(vector::<T>(data));
+    } else { return .None; }
+}
+
+// These queries also work on ordinary slices, including subranges.
+pub fn get<T: copy>(items: &[T], index: usize) -> Option<T> {
+    if index >= items.len { return .None; }
+    return .Some(items[index]);
+}
+
+pub fn first<T: copy>(items: &[T]) -> Option<T> = get::<T>(items, 0);
+
+pub fn last<T: copy>(items: &[T]) -> Option<T> {
+    if items.len == 0 { return .None; }
+    return .Some(items[items.len - 1]);
+}
+
+// Reserve space for additional elements without changing length.
+pub fn reserve<T: copy>(mut self: Vector<T>, additional: usize) -> Vector<T> {
+    self.failed = false;
+    if additional <= self.capacity - self.used { return self; }
+    if additional > 0xffff_ffff_ffff_ffffusize - self.used {
+        self.failed = true;
+        return self;
+    }
+    let needed = self.used + additional;
+    let size = core::max(needed, core::saturating_add(self.capacity, self.capacity));
+    with core::box<[T]>(size) as replacement {
+        with &self as source {
+            let dest = &mut replacement;
+            for i in 0usize..source.len { dest[i] = source[i]; }
+        }
+        return Vector::<T> { data: replacement, used: self.used, capacity: size, failed: false };
     } else {
-        return .None;
+        self.failed = true;
+        return self;
     }
 }
 
-// Geometric growth copies only the used prefix. Allocation failure keeps
-// both the old capacity and every element available to the caller.
-pub fn extend<T: copy>(mut self: Vector<T>, tail: &[T]) -> Vector<T> {
-    var capacity = 0usize;
-    with &self.data as items { capacity = items.len; }
-    let start = self.used;
-    assert(start <= capacity);
-    let needed = start + tail.len;
-    if needed > capacity {
-        let doubled = capacity * 2;
-        let size = if doubled < needed { needed } else { doubled };
-        with core::box<[T]>(size) as replacement {
-            with &self.data as source {
-                let destination = &mut replacement;
-                for i in 0usize..start { destination[i] = source[i]; }
-            }
-            self = Vector::<T> { data: replacement, used: start, failed: false };
-        } else {
-            self.failed = true;
-            return self;
-        }
+pub fn push<T: copy>(mut self: Vector<T>, value: T) -> Vector<T> {
+    if self.used == self.capacity {
+        self.reserve::<T>(1);
+        if self.failed { return self; }
     }
-    with &mut self.data as items {
-        for i in 0usize..tail.len { items[start + i] = tail[i]; }
-    }
-    self.used = needed;
+    with &mut self.data as storage { storage[self.used] = value; }
+    self.used += 1;
     self.failed = false;
     return self;
 }
 
-pub fn push<T: copy>(mut self: Vector<T>, value: T) -> Vector<T> {
-    let item: [T; 1] = [value];
-    return self.extend::<T>(&item);
+pub fn extend<T: copy>(mut self: Vector<T>, tail: &[T]) -> Vector<T> {
+    self.reserve::<T>(tail.len);
+    if self.failed { return self; }
+    with &mut self.data as storage {
+        for i in 0usize..tail.len { storage[self.used + i] = tail[i]; }
+    }
+    self.used += tail.len;
+    return self;
+}
+
+// Replace [start,end) atomically. Shift overlapping elements in the safe direction.
+pub fn splice<T: copy>(mut self: Vector<T>, start: usize, end: usize, values: &[T]) -> Vector<T> {
+    if start > end || end > self.used { self.failed = true; return self; }
+    let removed = end - start;
+    if values.len > removed {
+        self.reserve::<T>(values.len - removed);
+        if self.failed { return self; }
+    }
+    let tail = start + values.len;
+    with &mut self.data as storage {
+        if tail > end {
+            var i = self.used;
+            while i > end {
+                i -= 1;
+                storage[tail + (i - end)] = storage[i];
+            }
+        } else if tail < end {
+            for i in end..self.used { storage[tail + (i - end)] = storage[i]; }
+        }
+        for i in 0usize..values.len { storage[start + i] = values[i]; }
+    }
+    self.used = self.used - removed + values.len;
+    self.failed = false;
+    return self;
+}
+
+pub fn insert<T: copy>(mut self: Vector<T>, index: usize, value: T) -> Vector<T> {
+    let one = [value];
+    return self.splice::<T>(index, index, &one);
+}
+
+pub fn replace<T: copy>(mut self: Vector<T>, index: usize, value: T) -> Vector<T> {
+    if index >= self.used { self.failed = true; return self; }
+    with &mut self as items { items[index] = value; }
+    self.failed = false;
+    return self;
+}
+
+pub fn truncate<T: copy>(mut self: Vector<T>, length: usize) -> Vector<T> {
+    self.used = core::min(self.used, length);
+    self.failed = false;
+    return self;
+}
+
+pub fn clear<T: copy>(mut self: Vector<T>) -> Vector<T> = self.truncate::<T>(0);
+
+// Read value before transferring the vector back with core::take_field(result.items).
+pub struct Removal<T: copy> { items: Vector<T>, value: Option<T> }
+
+pub fn remove<T: copy>(input: Vector<T>, index: usize) -> Removal<T> {
+    var self = input;
+    if index >= self.used {
+        self.failed = true;
+        return Removal::<T> { items: self, value: .None };
+    }
+    var value: Option<T> = .None;
+    with &mut self as items {
+        value = .Some(items[index]);
+        for i in index + 1..items.len { items[i - 1] = items[i]; }
+    }
+    self.used -= 1;
+    self.failed = false;
+    return Removal::<T> { items: self, value: value };
+}
+
+pub fn pop<T: copy>(self: Vector<T>) -> Removal<T> {
+    let index = core::saturating_sub(self.used, 1);
+    return self.remove::<T>(index);
 }

@@ -34,9 +34,9 @@ pub fn main() -> i32 {
             let none: [Event<Point>; 1] = [.Stop];
             events.extend::<Event<Point>>(&none[..0]);
             assert(!events.failed && events.used == 2);
-            let items = &events.data;
+            let items = &events;
             assert(items.len == 2);
-            return score(&items[..events.used]);
+            return score(items);
         }
     }
 }

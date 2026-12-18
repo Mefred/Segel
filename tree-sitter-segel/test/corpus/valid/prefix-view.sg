@@ -1,0 +1,8 @@
+pub struct sealed Buffer<T: copy> view(mut data[..used]) {
+    data: Box<[T]>, used: usize,
+}
+struct sealed ReadOnly view(bytes[..count]) { bytes: Box<[u8]>, count: usize }
+fn first(x: Buffer<f32>) -> f32 {
+    let elements = &x;
+    return elements[0];
+}

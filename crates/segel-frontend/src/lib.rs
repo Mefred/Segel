@@ -87,7 +87,7 @@ impl Symbol {
 }
 
 pub struct Module {
-    sealed: std::collections::HashMap<u32, String>,
+    sealed: std::collections::HashMap<u32, check::Seal>,
     program: Program,
     entry: Option<usize>,
     symbols: Vec<Symbol>,
@@ -132,6 +132,17 @@ impl Module {
     /// Check whether a record restricts construction and mutation to its defining module.
     pub fn is_sealed(&self, id: u32) -> bool {
         self.sealed.contains_key(&id)
+    }
+
+    /// Return the storage and length field names and the granted write permission.
+    pub fn prefix_view(&self, id: u32) -> Option<(&str, &str, bool)> {
+        let prefix = self.sealed.get(&id)?.prefix?;
+        let fields = &self.program.structs[id as usize].fields;
+        Some((
+            &fields[prefix.data].name,
+            &fields[prefix.length].name,
+            prefix.mutable,
+        ))
     }
 
     /// Resolve in the requested module's checked scope, including imports.

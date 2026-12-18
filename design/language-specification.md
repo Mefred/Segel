@@ -39,7 +39,8 @@ type        = typename [typeargs] | "(" ")" | "[" type ";" INT "]"
 parameter   = (ID | "mut" "self") ":" type ;
 field       = ID ":" type ;
 variant     = ID [ "(" items(type) ")" ] ;
-struct_decl = "struct" [ "noncopy" | "sealed" ] ID [typeparams] "{" list(field) "}" ;
+struct_decl = "struct" [ "noncopy" | "sealed" ] ID [typeparams] [prefix_view] "{" list(field) "}" ;
+prefix_view = "view" "(" ["mut"] ID "[" ".." ID "]" ")" ;
 enumeration = "enum" ID [typeparams] "{" items(variant) "}" ;
 function    = "fn" ID [typeparams] "(" list(parameter) ")" "->" type
               ["effects" "(" items(ID) ")"]
@@ -76,7 +77,7 @@ Types are nominal except primitives, arrays, and reference forms. Integers have 
 
 All functions have complete declared parameter and result types. Local annotation omission and generic inference use equality constraints with an expected type from assignments, returns, and typed parameters. A narrower integer can widen losslessly at the value boundaries defined in the surface specification. There is no subtyping, dynamic dispatch, operator overloading, user-defined traits, or effect polymorphism. Integer literals adopt the unique expected or inferred integer type and default to `i32` when otherwise unconstrained. A minus directly applied to a literal is handled as a single signed constant for range validation. Other ambiguities and out-of-range literals are errors. A literal inside one array or binary operation can be constrained by the other elements or operand. Generic bodies are type-checked once over rigid type parameters and validated at each required layout. An unconstrained type parameter is treated as affine and supports moves, placement, and calls whose rigid types already match. Operations requiring integer, boolean, or copy structure must establish that structure from concrete types. Specialization occurs after type checking. A compiler may cap expanded instance counts and report the instantiation chain.
 
-**Sealed records.** A `struct sealed Name` is affine regardless of field types. Only the module declaring it can use its struct literal, assign a field through it, or form an exclusive loan through it. Check every record on a projected write or loan path, including nested owners. The defining module is determined by declaration identity after specialization. Shared observations, moving an entire record, and replacing a writable local with another value of that type are allowed. The seal protects integrity only. Violation produces S0137.
+**Sealed records.** A `struct sealed Name` is affine regardless of field types. Only the module declaring it can use its struct literal, assign a field through it, or form an exclusive loan through it. Check every record on a projected write or loan path, including nested owners. The defining module is determined by declaration identity after specialization. Shared observations, moving an entire record, and replacing a writable local with another value of that type are allowed. The seal protects integrity only. Violation produces S0137. A sealed declaration can grant a [prefix view](decisions/025-prefix-views.md) of a boxed slice. This grant authorizes element access only within the checked range. The backing box is private to the defining module for direct loans.
 
 **Consuming field (core 31).** `TakeField(slot, field)` consumes a live,
 unborrowed record local and yields the designated field. That field must

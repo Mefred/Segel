@@ -48,8 +48,8 @@ pub fn main(input: &mut host::Reader, output: &mut host::Writer) -> i32 effects(
         match finish_utf8(buffer) {
             .Err(_) => { return 1; }
             .Ok(text) => {
-                let bytes = &text.buffer.data;
-                return normalize(&bytes[..text.buffer.used], output);
+                let bytes = &text.buffer;
+                return normalize(bytes, output);
             }
         }
     } else {

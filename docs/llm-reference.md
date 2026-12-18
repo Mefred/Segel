@@ -281,7 +281,7 @@ For existing storage, import
 var values = vector::<i32>(data);
 values.push::<i32>(42);
 if values.failed { return -1; }
-let items = &values.data;
+let items = &values;
 return items[0];
 ```
 
@@ -291,17 +291,39 @@ owner and returns its replacement. Declare your own updating method with
 `fn add(mut self: i32, n: i32) -> i32 = self + n;`. The first parameter
 and result must have the same value type.
 
-`values.used` counts logical elements. The view length gives capacity.
-Pass a slice to `values.extend::<i32>(&tail)` for bulk append. A failed
-growth retains all elements. Check `failed` before the next update,
-which overwrites that flag. Allocate the initial storage with an
-`else` handler for recoverable failure. See the
-[typed event example](../stdlib/examples/vector.sg).
+`values.len()` and `values.used` count elements. `values.capacity` counts
+allocated slots. Borrow the prefix in a scope that ends before resizing.
+Import each operation you use from `vector`.
+
+```segel
+with &values as items {
+    if items.last::<i32>() == .None { return -1; }
+    for (x in items) { assert(x > 0); }
+}
+with &mut values as items { items[0] = 41; }
+values.insert::<i32>(1, 42);
+if values.failed { return -1; }
+let removed = values.pop::<i32>();
+assert(removed.value == .Some(42));
+values = core::take_field(removed.items);
+```
+
+| Operation | Behavior |
+| --- | --- |
+| `items[i]`, `items.get::<T>(i)`, `first`, `last` | Indexing traps outside the view. Queries return `Option<T>`. |
+| `reserve`, `push`, `extend` | Reserve an additional count, append one value, or append a slice. |
+| `insert`, `replace`, `splice` | Insert at a gap, replace an element, or replace a half-open range with a slice. |
+| `remove`, `pop` | Consume the owner and return a `Removal<T>` containing `items` and optional `value`. |
+| `truncate`, `clear` | Shorten to at most the requested length or zero. Keep capacity. |
+
+Invalid positions and allocation failures preserve the contents, length
+and capacity and set `failed`. A successful update resets it.
+[Collection exercise](../stdlib/examples/collection.sg) · [Event vector](../stdlib/examples/vector.sg)
 
 ## 10. Current limitations
 
 - External packages and grouped imports
-- Floats, Unicode string literals, a distinct borrowed text type
+- Unicode string literals, a distinct borrowed text type
 - Stored references, returned references, general lifetimes, generic argument inference
 - Concurrency, owned file capabilities, FFI, user destructors
 - Temporary array-literal borrows and vectors of affine elements
@@ -350,15 +372,13 @@ s.append_utf8(b"OK");
 if s.error != .None { return -1; }
 s.push_scalar(0x1f642);
 if s.error != .None { return -1; }
-let data = &s.buffer.data;
-with &data[..s.buffer.used] as text {
+with &s.buffer as text {
     assert(text.len == s.buffer.used);
 }
 ```
 
 `s.scalars` counts Unicode scalar values. `s.buffer.used` counts bytes.
-The full storage view may include spare capacity. Borrow only the used
-prefix for validated text. The loan has type `&[u8]`, so validate
+The view contains exactly the validated prefix. The loan has type `&[u8]`, so validate
 arbitrary subranges separately. Invalid text or allocation failure sets
 `s.error` to `.Some(.Invalid)` or `.Some(.Allocation)` and preserves
 the contents. Successful updates reset it to `.None`. A sealed record

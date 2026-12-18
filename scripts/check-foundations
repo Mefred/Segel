@@ -19,6 +19,7 @@ EXAMPLES = {
     "examples/owned-methods.sg": "advance",
     "examples/nested-ownership.sg": "packet",
     "stdlib/generic-storage.sgproject": "storage::reserve$u16",
+    "stdlib/collection.sgproject": "vector::splice$i32",
     "stdlib/vector.sgproject": "vector::extend$e0",
     "stdlib/string.sgproject": "string::append_valid",
 }

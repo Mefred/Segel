@@ -1,0 +1,80 @@
+use vector::try_vector;
+use vector::push;
+use vector::extend;
+use vector::reserve;
+use vector::get;
+use vector::first;
+use vector::last;
+use vector::replace;
+use vector::insert;
+use vector::remove;
+use vector::pop;
+use vector::truncate;
+use vector::clear;
+use vector::splice;
+
+pub fn main() -> i32 {
+    match try_vector::<i32>(0) {
+        .None => { return -1; }
+        .Some(empty) => {
+            var v = empty;
+            assert(v.len() == 0 && v.capacity == 0);
+            with &v as items { assert(items.last::<i32>() == .None); }
+            v.push::<i32>(2);
+            v.insert::<i32>(0, 1);
+            v.insert::<i32>(2, 4);
+            v.insert::<i32>(2, 3);
+            assert(v.len() == 4 && v.capacity == 4);
+            v.reserve::<i32>(4);
+            assert(v.len() == 4 && v.capacity == 8);
+            v.reserve::<i32>(0xffff_ffff_ffff_ffff);
+            assert(v.failed && v.capacity == 8);
+            v.replace::<i32>(4, 22);
+            assert(v.failed);
+            v.insert::<i32>(5, 10);
+            assert(v.failed && v.len() == 4);
+            v.replace::<i32>(1, 9);
+            assert(!v.failed);
+            with &mut v as items {
+                assert(items.len == 4 && items[1] == 9);
+                items[1] = 2;
+                for (&mut item in items) { *item *= 2; }
+            }
+            let extra = [10, 12];
+            v.extend::<i32>(&extra);
+            v.splice::<i32>(1, 2, &extra);
+            v.splice::<i32>(1, 3, &extra[..0]);
+            with &v as items {
+                assert(items.first::<i32>() == .Some(2));
+                assert(items.get::<i32>(1) == .Some(6));
+                assert(items.get::<i32>(5) == .None);
+                assert(items.last::<i32>() == .Some(12));
+            }
+            let too_many = [0; 4];
+            v.splice::<i32>(1, 1, &too_many);
+            assert(v.failed && v.len() == 5 && v.capacity == 8);
+            let old = v.remove::<i32>(2);
+            assert(old.value == .Some(8));
+            v = core::take_field(old.items);
+            let tail = v.pop::<i32>();
+            assert(tail.value == .Some(12));
+            v = core::take_field(tail.items);
+            with &v as items {
+                var total = 0;
+                for (x in items) { total += x; }
+                assert(total == 18);
+            }
+            v.truncate::<i32>(2);
+            v.truncate::<i32>(4);
+            assert(v.len() == 2 && v.capacity == 8);
+            v.clear::<i32>();
+            let none = v.pop::<i32>();
+            assert(none.value == .None);
+            v = core::take_field(none.items);
+            v.push::<i32>(42);
+            assert(!v.failed && v.capacity == 8);
+            let items = &v;
+            return items[0];
+        }
+    }
+}

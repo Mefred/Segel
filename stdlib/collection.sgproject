@@ -1,0 +1,9 @@
+{
+  "format": 1,
+  "root": "app",
+  "heap_budget": 64,
+  "modules": [
+    {"name": "app", "path": "examples/collection.sg"},
+    {"name": "vector", "path": "vector.sg"}
+  ]
+}

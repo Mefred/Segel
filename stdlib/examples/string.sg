@@ -21,7 +21,7 @@ pub fn main() -> i32 {
             assert(s.error == .Some(.Allocation));
             s.append_utf8(b"\0");
             assert(s.error == .None && s.scalars == 4);
-            let data = &s.buffer.data;
+            let data = &s.buffer;
             with &data[..s.buffer.used] as text {
                 assert(text.len == 8 && text[0] == 65 && text[7] == 0);
                 assert(text[1] == 0xf0 && text[2] == 0x9f && text[3] == 0x99 && text[4] == 0x82);

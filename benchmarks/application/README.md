@@ -340,3 +340,34 @@ The measured benefit here is reduced generated code.
 python3 benchmarks/application/measure_normalize.py /tmp/segel-0bba388 target/release/segel --baseline 0bba388
 target/release/segel emit-ir --opt stdlib/normalize-text.sgproject
 ```
+
+## Sealed vector comparison
+
+[Raw measurements](sealed-vector-normalize.json) compare the normalizer
+at `56a1f4f` with sealed prefix views, consolidated growth and string
+adoption. Both Segel builds use the 6,160-byte budget. The harness pins
+one CPU, checks eight inputs, then measures 15 randomized rounds of fresh
+builds and startup-inclusive runs on a 4 KiB UTF-8 input with warm caches.
+It checks the output against Python on every run. Five additional runs
+measure peak memory. All completed without retries. The report records
+the hardware, compiler hashes, flags via the harness, and trial order.
+The Segel compilers used Rust 1.100.1, release mode and the LLVM feature.
+The LLVM route used Clang 23.1.7.
+
+| Median | Build ms | Startup and 4 KiB µs | ELF bytes | Peak KiB |
+| --- | ---: | ---: | ---: | ---: |
+| Previous Cranelift | 19.05 | 181.90 | 13,720 | 24 |
+| Sealed Cranelift | 19.62 | 163.50 | 17,856 | 28 |
+| Sealed LLVM | 67.67 | 171.87 | 13,480 | 20 |
+| Rust -O | 83.03 | 463.96 | 340,112 | 2,364 |
+
+The stronger API costs 0.57 ms in median Cranelift build time and
+4,136 executable bytes here. Keep the invariant checks. Investigate
+code layout and owner transfers before attributing the size change to
+one operation. Startup noise limits conclusions about throughput.
+Rust has different I/O buffering, validation and runtime costs. This
+comparison measures the whole program and supplies no model cost data.
+
+```sh
+python3 benchmarks/application/measure_normalize.py --baseline 56a1f4f /tmp/sg-56a1f4f target/release/segel
+```
