@@ -1,0 +1,701 @@
+{
+  "seeds": [
+    29117,
+    29118
+  ],
+  "options": {
+    "num_thread": 8,
+    "num_gpu": 0,
+    "num_predict": 256,
+    "temperature": 0.15
+  },
+  "timeout": 90,
+  "host": "Linux-7.3.9-arch1-1-x86_64-with-glibc2.44",
+  "cpu": "Intel(R) Core(TM) Ultra 5 125H",
+  "hashes": {
+    "segel": "f324c28dcc6e9271d7d7a2a4ca83ee8868ba4529394122ab3edb6a505fd7d608",
+    "vector_streams.py": "74b287244f2fec8c0e96d8aff4415c641fe1c161aae2767acee78ef21acd796b",
+    "vector_tasks.py": "1c83360befb3b3f3235adb3469245df40399b2d391666d656d083c70db953bd2",
+    "vector.sg": "c7fb3cf3535d799bae1416900c8a33c3886d13cf70f11fe3f385295dec1cf43b"
+  },
+  "revision": "ebe166d587202ce79cb338d7e0d2a0814117dde0",
+  "rustc": "rustc 1.100.1 (20ddd0171 2026-11-25)\nbinary: rustc\ncommit-hash: 20ddd01716a87c0fcf06ae4752d85a4abc15bcdf\ncommit-date: 2026-11-25\nhost: x86_64-unknown-linux-gnu\nrelease: 1.100.1\nLLVM version: 23.1.5\n",
+  "controls": {
+    "segel/changes": {
+      "valid": {
+        "command": [
+          "/toolchain/segel",
+          "build",
+          "--shared-ir",
+          "candidate.sg",
+          "-o",
+          "program"
+        ],
+        "build": {
+          "status": 0,
+          "timed_out": false,
+          "wall_ns": 33074123,
+          "cpu_seconds": 0.003351,
+          "max_rss_kib": 16484,
+          "output": ""
+        },
+        "executable_bytes": 27648,
+        "validate": {
+          "status": 0,
+          "timed_out": false,
+          "wall_ns": 5431162,
+          "cpu_seconds": 0.002023,
+          "max_rss_kib": 16460,
+          "output": ""
+        }
+      },
+      "invalid": {
+        "command": [
+          "/toolchain/segel",
+          "build",
+          "--shared-ir",
+          "candidate.sg",
+          "-o",
+          "program"
+        ],
+        "build": {
+          "status": 0,
+          "timed_out": false,
+          "wall_ns": 25896939,
+          "cpu_seconds": 0.001883,
+          "max_rss_kib": 16484,
+          "output": ""
+        },
+        "executable_bytes": 27592,
+        "validate": {
+          "status": 2,
+          "timed_out": false,
+          "wall_ns": 5648296,
+          "cpu_seconds": 0.0017159999999999999,
+          "max_rss_kib": 16484,
+          "output": ""
+        }
+      }
+    },
+    "segel/rises": {
+      "valid": {
+        "command": [
+          "/toolchain/segel",
+          "build",
+          "--shared-ir",
+          "candidate.sg",
+          "-o",
+          "program"
+        ],
+        "build": {
+          "status": 0,
+          "timed_out": false,
+          "wall_ns": 24171567,
+          "cpu_seconds": 0.0013779999999999999,
+          "max_rss_kib": 16292,
+          "output": ""
+        },
+        "executable_bytes": 22264,
+        "validate": {
+          "status": 0,
+          "timed_out": false,
+          "wall_ns": 3627475,
+          "cpu_seconds": 0.001728,
+          "max_rss_kib": 16484,
+          "output": ""
+        }
+      },
+      "invalid": {
+        "command": [
+          "/toolchain/segel",
+          "build",
+          "--shared-ir",
+          "candidate.sg",
+          "-o",
+          "program"
+        ],
+        "build": {
+          "status": 0,
+          "timed_out": false,
+          "wall_ns": 22121778,
+          "cpu_seconds": 0.001989,
+          "max_rss_kib": 16484,
+          "output": ""
+        },
+        "executable_bytes": 22088,
+        "validate": {
+          "status": 5,
+          "timed_out": false,
+          "wall_ns": 3604604,
+          "cpu_seconds": 0.0018609999999999998,
+          "max_rss_kib": 16484,
+          "output": ""
+        }
+      }
+    },
+    "rust/changes": {
+      "valid": {
+        "command": [
+          "/toolchain/rust/bin/rustc",
+          "--edition=2024",
+          "-O",
+          "-C",
+          "overflow-checks=yes",
+          "candidate.rs",
+          "-o",
+          "program"
+        ],
+        "build": {
+          "status": 0,
+          "timed_out": false,
+          "wall_ns": 93992742,
+          "cpu_seconds": 0.001581,
+          "max_rss_kib": 16484,
+          "output": ""
+        },
+        "executable_bytes": 4490768,
+        "validate": {
+          "status": 0,
+          "timed_out": false,
+          "wall_ns": 5413900,
+          "cpu_seconds": 0.001465,
+          "max_rss_kib": 16484,
+          "output": ""
+        }
+      },
+      "invalid": {
+        "command": [
+          "/toolchain/rust/bin/rustc",
+          "--edition=2024",
+          "-O",
+          "-C",
+          "overflow-checks=yes",
+          "candidate.rs",
+          "-o",
+          "program"
+        ],
+        "build": {
+          "status": 0,
+          "timed_out": false,
+          "wall_ns": 90062492,
+          "cpu_seconds": 0.0021809999999999998,
+          "max_rss_kib": 16488,
+          "output": ""
+        },
+        "executable_bytes": 4490592,
+        "validate": {
+          "status": 2,
+          "timed_out": false,
+          "wall_ns": 6306171,
+          "cpu_seconds": 0.0025269999999999997,
+          "max_rss_kib": 16488,
+          "output": ""
+        }
+      }
+    },
+    "rust/rises": {
+      "valid": {
+        "command": [
+          "/toolchain/rust/bin/rustc",
+          "--edition=2024",
+          "-O",
+          "-C",
+          "overflow-checks=yes",
+          "candidate.rs",
+          "-o",
+          "program"
+        ],
+        "build": {
+          "status": 0,
+          "timed_out": false,
+          "wall_ns": 81935591,
+          "cpu_seconds": 0.002254,
+          "max_rss_kib": 16488,
+          "output": ""
+        },
+        "executable_bytes": 4489016,
+        "validate": {
+          "status": 0,
+          "timed_out": false,
+          "wall_ns": 5944214,
+          "cpu_seconds": 0.0027229999999999997,
+          "max_rss_kib": 16488,
+          "output": ""
+        }
+      },
+      "invalid": {
+        "command": [
+          "/toolchain/rust/bin/rustc",
+          "--edition=2024",
+          "-O",
+          "-C",
+          "overflow-checks=yes",
+          "candidate.rs",
+          "-o",
+          "program"
+        ],
+        "build": {
+          "status": 0,
+          "timed_out": false,
+          "wall_ns": 79541981,
+          "cpu_seconds": 0.0014039999999999999,
+          "max_rss_kib": 16320,
+          "output": ""
+        },
+        "executable_bytes": 4489056,
+        "validate": {
+          "status": 5,
+          "timed_out": false,
+          "wall_ns": 6042145,
+          "cpu_seconds": 0.00235,
+          "max_rss_kib": 16320,
+          "output": ""
+        }
+      }
+    }
+  },
+  "results": [
+    {
+      "lane": "segel",
+      "task": "changes",
+      "seed": 29117,
+      "prompt": "Complete this segel function. Return just the statements for IMPLEMENTATION. Preserve the existing elements. Append the first sample of each run of equal consecutive samples. For [2,2,3,2,2] append [2,3,2]. Samples may be empty and are integers between -100 and 100. Assume enough memory. Use for i in 0..samples.len { ... } and samples[i]. Use items.push::<i32>(value); to append an i32.\n\nfn fill(samples: &[i32], initial: Vector<i32>) -> Vector<i32> {\n    var items = initial;\n    // IMPLEMENTATION\n    return items;\n}",
+      "generation": {
+        "ok": true,
+        "wall_ms": 5982.672619,
+        "error": null,
+        "observed": {
+          "model": "qwen2.5-coder:3b",
+          "created_at": "2026-12-18T04:24:55.280337041Z",
+          "done": true,
+          "done_reason": "stop",
+          "total_duration": 5977489796,
+          "load_duration": 794073754,
+          "prompt_eval_count": 174,
+          "prompt_eval_duration": 2965815913,
+          "eval_count": 39,
+          "eval_duration": 2174580493
+        },
+        "text": "```\nfor i in 0..samples.len() {\n    if samples[i] != items.last().unwrap_or(&-1) {\n        items.push(samples[i]);\n    }\n}\n```",
+        "thinking_chars": 0
+      },
+      "body": "for i in 0..samples.len() {\n    if samples[i] != items.last().unwrap_or(&-1) {\n        items.push(samples[i]);\n    }\n}\n",
+      "native": {
+        "command": [
+          "/toolchain/segel",
+          "build",
+          "--shared-ir",
+          "candidate.sg",
+          "-o",
+          "program"
+        ],
+        "build": {
+          "status": 1,
+          "timed_out": false,
+          "wall_ns": 5962088,
+          "cpu_seconds": 0.0021449999999999998,
+          "max_rss_kib": 18748,
+          "output": "candidate.sg:54:46: [S0002] expected an identifier\n"
+        }
+      },
+      "passed": false
+    },
+    {
+      "lane": "rust",
+      "task": "changes",
+      "seed": 29117,
+      "prompt": "Complete this rust function. Return just the statements for IMPLEMENTATION. Preserve the existing elements. Append the first sample of each run of equal consecutive samples. For [2,2,3,2,2] append [2,3,2]. Samples may be empty and are integers between -100 and 100. Assume enough memory. Use for i in 0..samples.len() { ... } and samples[i]. Use items.push(value); to append an i32.\n\nfn fill(samples: &[i32], initial: Vec<i32>) -> Vec<i32> {\n    let mut items = initial;\n    // IMPLEMENTATION\n    return items;\n}",
+      "generation": {
+        "ok": true,
+        "wall_ms": 5142.613856,
+        "error": null,
+        "observed": {
+          "model": "qwen2.5-coder:3b",
+          "created_at": "2026-12-18T04:25:00.42975993Z",
+          "done": true,
+          "done_reason": "stop",
+          "total_duration": 5137059298,
+          "load_duration": 87606895,
+          "prompt_eval_count": 170,
+          "prompt_eval_duration": 2536907998,
+          "eval_count": 44,
+          "eval_duration": 2464785304
+        },
+        "text": "```\nfor i in 0..samples.len() {\n    if i > 0 && samples[i] == samples[i - 1] {\n        continue;\n    }\n    items.push(samples[i]);\n}\n```",
+        "thinking_chars": 0
+      },
+      "body": "for i in 0..samples.len() {\n    if i > 0 && samples[i] == samples[i - 1] {\n        continue;\n    }\n    items.push(samples[i]);\n}\n",
+      "native": {
+        "command": [
+          "/toolchain/rust/bin/rustc",
+          "--edition=2024",
+          "-O",
+          "-C",
+          "overflow-checks=yes",
+          "candidate.rs",
+          "-o",
+          "program"
+        ],
+        "build": {
+          "status": 0,
+          "timed_out": false,
+          "wall_ns": 90438670,
+          "cpu_seconds": 0.002385,
+          "max_rss_kib": 19392,
+          "output": ""
+        },
+        "executable_bytes": 4490768,
+        "validate": {
+          "status": 0,
+          "timed_out": false,
+          "wall_ns": 5935424,
+          "cpu_seconds": 0.002085,
+          "max_rss_kib": 19404,
+          "output": ""
+        }
+      },
+      "passed": true
+    },
+    {
+      "lane": "rust",
+      "task": "rises",
+      "seed": 29117,
+      "prompt": "Complete this rust function. Return just the statements for IMPLEMENTATION. Preserve the existing elements. For each adjacent pair whose second sample is larger, append the positive difference (second minus first). For [4,2,5,6,6] append [3,1]. Samples may be empty and are integers between -100 and 100. Assume enough memory. Use for i in 0..samples.len() { ... } and samples[i]. Use items.push(value); to append an i32.\n\nfn fill(samples: &[i32], initial: Vec<i32>) -> Vec<i32> {\n    let mut items = initial;\n    // IMPLEMENTATION\n    return items;\n}",
+      "generation": {
+        "ok": true,
+        "wall_ms": 5226.77813,
+        "error": null,
+        "observed": {
+          "model": "qwen2.5-coder:3b",
+          "created_at": "2026-12-18T04:25:05.754251415Z",
+          "done": true,
+          "done_reason": "stop",
+          "total_duration": 5218714046,
+          "load_duration": 89908633,
+          "prompt_eval_count": 175,
+          "prompt_eval_duration": 2517139119,
+          "eval_count": 46,
+          "eval_duration": 2559778783
+        },
+        "text": "```\nfor i in 0..samples.len() - 1 {\n    if samples[i + 1] > samples[i] {\n        items.push(samples[i + 1] - samples[i]);\n    }\n}\n```",
+        "thinking_chars": 0
+      },
+      "body": "for i in 0..samples.len() - 1 {\n    if samples[i + 1] > samples[i] {\n        items.push(samples[i + 1] - samples[i]);\n    }\n}\n",
+      "native": {
+        "command": [
+          "/toolchain/rust/bin/rustc",
+          "--edition=2024",
+          "-O",
+          "-C",
+          "overflow-checks=yes",
+          "candidate.rs",
+          "-o",
+          "program"
+        ],
+        "build": {
+          "status": 0,
+          "timed_out": false,
+          "wall_ns": 62684640,
+          "cpu_seconds": 0.0025239999999999998,
+          "max_rss_kib": 20064,
+          "output": ""
+        },
+        "executable_bytes": 4485272,
+        "validate": {
+          "status": 101,
+          "timed_out": false,
+          "wall_ns": 5834253,
+          "cpu_seconds": 0.002196,
+          "max_rss_kib": 20068,
+          "output": "\nthread 'main' (2) panicked at candidate.rs:3:17:\nattempt to subtract with overflow\nnote: run with `RUST_BACKTRACE=1` environment variable to display a backtrace\n"
+        }
+      },
+      "passed": false
+    },
+    {
+      "lane": "segel",
+      "task": "rises",
+      "seed": 29117,
+      "prompt": "Complete this segel function. Return just the statements for IMPLEMENTATION. Preserve the existing elements. For each adjacent pair whose second sample is larger, append the positive difference (second minus first). For [4,2,5,6,6] append [3,1]. Samples may be empty and are integers between -100 and 100. Assume enough memory. Use for i in 0..samples.len { ... } and samples[i]. Use items.push::<i32>(value); to append an i32.\n\nfn fill(samples: &[i32], initial: Vector<i32>) -> Vector<i32> {\n    var items = initial;\n    // IMPLEMENTATION\n    return items;\n}",
+      "generation": {
+        "ok": true,
+        "wall_ms": 6183.69285,
+        "error": null,
+        "observed": {
+          "model": "qwen2.5-coder:3b",
+          "created_at": "2026-12-18T04:25:12.007013293Z",
+          "done": true,
+          "done_reason": "stop",
+          "total_duration": 6176970191,
+          "load_duration": 91211323,
+          "prompt_eval_count": 179,
+          "prompt_eval_duration": 3046234400,
+          "eval_count": 53,
+          "eval_duration": 2981299030
+        },
+        "text": "```\nfor i in 0..samples.len() {\n    if i > 0 && samples[i] > samples[i - 1] {\n        items.push::<i32>(samples[i] - samples[i - 1]);\n    }\n}\n```",
+        "thinking_chars": 0
+      },
+      "body": "for i in 0..samples.len() {\n    if i > 0 && samples[i] > samples[i - 1] {\n        items.push::<i32>(samples[i] - samples[i - 1]);\n    }\n}\n",
+      "native": {
+        "command": [
+          "/toolchain/segel",
+          "build",
+          "--shared-ir",
+          "candidate.sg",
+          "-o",
+          "program"
+        ],
+        "build": {
+          "status": 0,
+          "timed_out": false,
+          "wall_ns": 24732479,
+          "cpu_seconds": 0.002812,
+          "max_rss_kib": 20760,
+          "output": ""
+        },
+        "executable_bytes": 22264,
+        "validate": {
+          "status": 0,
+          "timed_out": false,
+          "wall_ns": 5956603,
+          "cpu_seconds": 0.002465,
+          "max_rss_kib": 20764,
+          "output": ""
+        }
+      },
+      "passed": true
+    },
+    {
+      "lane": "rust",
+      "task": "changes",
+      "seed": 29118,
+      "prompt": "Complete this rust function. Return just the statements for IMPLEMENTATION. Preserve the existing elements. Append the first sample of each run of equal consecutive samples. For [2,2,3,2,2] append [2,3,2]. Samples may be empty and are integers between -100 and 100. Assume enough memory. Use for i in 0..samples.len() { ... } and samples[i]. Use items.push(value); to append an i32.\n\nfn fill(samples: &[i32], initial: Vec<i32>) -> Vec<i32> {\n    let mut items = initial;\n    // IMPLEMENTATION\n    return items;\n}",
+      "generation": {
+        "ok": true,
+        "wall_ms": 5252.679823,
+        "error": null,
+        "observed": {
+          "model": "qwen2.5-coder:3b",
+          "created_at": "2026-12-18T04:25:17.292768092Z",
+          "done": true,
+          "done_reason": "stop",
+          "total_duration": 5246996744,
+          "load_duration": 103473041,
+          "prompt_eval_count": 170,
+          "prompt_eval_duration": 2935836429,
+          "eval_count": 39,
+          "eval_duration": 2163034242
+        },
+        "text": "```\nfor i in 0..samples.len() {\n    if samples[i] != items[items.len() - 1] {\n        items.push(samples[i]);\n    }\n}\n```",
+        "thinking_chars": 0
+      },
+      "body": "for i in 0..samples.len() {\n    if samples[i] != items[items.len() - 1] {\n        items.push(samples[i]);\n    }\n}\n",
+      "native": {
+        "command": [
+          "/toolchain/rust/bin/rustc",
+          "--edition=2024",
+          "-O",
+          "-C",
+          "overflow-checks=yes",
+          "candidate.rs",
+          "-o",
+          "program"
+        ],
+        "build": {
+          "status": 0,
+          "timed_out": false,
+          "wall_ns": 82767800,
+          "cpu_seconds": 0.0030629999999999998,
+          "max_rss_kib": 21396,
+          "output": ""
+        },
+        "executable_bytes": 4487744,
+        "validate": {
+          "status": 6,
+          "timed_out": false,
+          "wall_ns": 5950138,
+          "cpu_seconds": 0.002485,
+          "max_rss_kib": 21404,
+          "output": ""
+        }
+      },
+      "passed": false
+    },
+    {
+      "lane": "segel",
+      "task": "changes",
+      "seed": 29118,
+      "prompt": "Complete this segel function. Return just the statements for IMPLEMENTATION. Preserve the existing elements. Append the first sample of each run of equal consecutive samples. For [2,2,3,2,2] append [2,3,2]. Samples may be empty and are integers between -100 and 100. Assume enough memory. Use for i in 0..samples.len { ... } and samples[i]. Use items.push::<i32>(value); to append an i32.\n\nfn fill(samples: &[i32], initial: Vector<i32>) -> Vector<i32> {\n    var items = initial;\n    // IMPLEMENTATION\n    return items;\n}",
+      "generation": {
+        "ok": true,
+        "wall_ms": 5829.405949,
+        "error": null,
+        "observed": {
+          "model": "qwen2.5-coder:3b",
+          "created_at": "2026-12-18T04:25:23.211022838Z",
+          "done": true,
+          "done_reason": "stop",
+          "total_duration": 5822745857,
+          "load_duration": 95809645,
+          "prompt_eval_count": 174,
+          "prompt_eval_duration": 3174550274,
+          "eval_count": 44,
+          "eval_duration": 2492453559
+        },
+        "text": "```\nfor i in 0..samples.len() {\n    if samples[i] != items[items.len() - 1] {\n        items.push::<i32>(samples[i]);\n    }\n}\n```",
+        "thinking_chars": 0
+      },
+      "body": "for i in 0..samples.len() {\n    if samples[i] != items[items.len() - 1] {\n        items.push::<i32>(samples[i]);\n    }\n}\n",
+      "native": {
+        "command": [
+          "/toolchain/segel",
+          "build",
+          "--shared-ir",
+          "candidate.sg",
+          "-o",
+          "program"
+        ],
+        "build": {
+          "status": 1,
+          "timed_out": false,
+          "wall_ns": 8394087,
+          "cpu_seconds": 0.002685,
+          "max_rss_kib": 22096,
+          "output": "candidate.sg:54:27: [S0102] `items` is not an array or slice view\n"
+        }
+      },
+      "passed": false
+    },
+    {
+      "lane": "segel",
+      "task": "rises",
+      "seed": 29118,
+      "prompt": "Complete this segel function. Return just the statements for IMPLEMENTATION. Preserve the existing elements. For each adjacent pair whose second sample is larger, append the positive difference (second minus first). For [4,2,5,6,6] append [3,1]. Samples may be empty and are integers between -100 and 100. Assume enough memory. Use for i in 0..samples.len { ... } and samples[i]. Use items.push::<i32>(value); to append an i32.\n\nfn fill(samples: &[i32], initial: Vector<i32>) -> Vector<i32> {\n    var items = initial;\n    // IMPLEMENTATION\n    return items;\n}",
+      "generation": {
+        "ok": true,
+        "wall_ms": 6255.115752,
+        "error": null,
+        "observed": {
+          "model": "qwen2.5-coder:3b",
+          "created_at": "2026-12-18T04:25:29.476163545Z",
+          "done": true,
+          "done_reason": "stop",
+          "total_duration": 6247864807,
+          "load_duration": 107018553,
+          "prompt_eval_count": 179,
+          "prompt_eval_duration": 3069078419,
+          "eval_count": 53,
+          "eval_duration": 2999443430
+        },
+        "text": "```\nfor i in 0..samples.len() {\n    if i > 0 && samples[i] > samples[i - 1] {\n        items.push::<i32>(samples[i] - samples[i - 1]);\n    }\n}\n```",
+        "thinking_chars": 0
+      },
+      "body": "for i in 0..samples.len() {\n    if i > 0 && samples[i] > samples[i - 1] {\n        items.push::<i32>(samples[i] - samples[i - 1]);\n    }\n}\n",
+      "native": {
+        "command": [
+          "/toolchain/segel",
+          "build",
+          "--shared-ir",
+          "candidate.sg",
+          "-o",
+          "program"
+        ],
+        "build": {
+          "status": 0,
+          "timed_out": false,
+          "wall_ns": 31685706,
+          "cpu_seconds": 0.0032589999999999997,
+          "max_rss_kib": 22764,
+          "output": ""
+        },
+        "executable_bytes": 22264,
+        "validate": {
+          "status": 0,
+          "timed_out": false,
+          "wall_ns": 5849180,
+          "cpu_seconds": 0.001936,
+          "max_rss_kib": 22768,
+          "output": ""
+        }
+      },
+      "passed": true
+    },
+    {
+      "lane": "rust",
+      "task": "rises",
+      "seed": 29118,
+      "prompt": "Complete this rust function. Return just the statements for IMPLEMENTATION. Preserve the existing elements. For each adjacent pair whose second sample is larger, append the positive difference (second minus first). For [4,2,5,6,6] append [3,1]. Samples may be empty and are integers between -100 and 100. Assume enough memory. Use for i in 0..samples.len() { ... } and samples[i]. Use items.push(value); to append an i32.\n\nfn fill(samples: &[i32], initial: Vec<i32>) -> Vec<i32> {\n    let mut items = initial;\n    // IMPLEMENTATION\n    return items;\n}",
+      "generation": {
+        "ok": true,
+        "wall_ms": 6087.573196,
+        "error": null,
+        "observed": {
+          "model": "qwen2.5-coder:3b",
+          "created_at": "2026-12-18T04:25:35.602029432Z",
+          "done": true,
+          "done_reason": "stop",
+          "total_duration": 6079771963,
+          "load_duration": 107973816,
+          "prompt_eval_count": 175,
+          "prompt_eval_duration": 3314498754,
+          "eval_count": 46,
+          "eval_duration": 2596156127
+        },
+        "text": "```\nfor i in 0..samples.len() - 1 {\n    if samples[i + 1] > samples[i] {\n        items.push(samples[i + 1] - samples[i]);\n    }\n}\n```",
+        "thinking_chars": 0
+      },
+      "body": "for i in 0..samples.len() - 1 {\n    if samples[i + 1] > samples[i] {\n        items.push(samples[i + 1] - samples[i]);\n    }\n}\n",
+      "native": {
+        "command": [
+          "/toolchain/rust/bin/rustc",
+          "--edition=2024",
+          "-O",
+          "-C",
+          "overflow-checks=yes",
+          "candidate.rs",
+          "-o",
+          "program"
+        ],
+        "build": {
+          "status": 0,
+          "timed_out": false,
+          "wall_ns": 80788933,
+          "cpu_seconds": 0.002786,
+          "max_rss_kib": 23412,
+          "output": ""
+        },
+        "executable_bytes": 4485272,
+        "validate": {
+          "status": 101,
+          "timed_out": false,
+          "wall_ns": 6404774,
+          "cpu_seconds": 0.0026089999999999998,
+          "max_rss_kib": 23416,
+          "output": "\nthread 'main' (2) panicked at candidate.rs:3:17:\nattempt to subtract with overflow\nnote: run with `RUST_BACKTRACE=1` environment variable to display a backtrace\n"
+        }
+      },
+      "passed": false
+    }
+  ],
+  "model": {
+    "name": "qwen2.5-coder:3b",
+    "model": "qwen2.5-coder:3b",
+    "modified_at": "2026-12-08T22:34:27.132798305-08:00",
+    "size": 1929912626,
+    "digest": "f72c60cabf6237b07f6e632b2c48d533cef25eda2efbd34bed21c5e9c01e6225",
+    "details": {
+      "parent_model": "",
+      "format": "gguf",
+      "family": "qwen2",
+      "families": [
+        "qwen2"
+      ],
+      "parameter_size": "3.1B",
+      "quantization_level": "Q4_K_M"
+    }
+  },
+  "ollama": {
+    "version": "0.24.0"
+  }
+}

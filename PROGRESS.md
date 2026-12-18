@@ -33,6 +33,9 @@ and an interactive display and audio check on an SDL3 host. The remaining
   invalidation with clean rebuilds and extend typed construction to generic
   applications. Keep new held-out model trials separate from the
   [vector replay](benchmarks/llm-devcost/README.md#replaying-the-vector-submissions).
+  The [first fresh sample](benchmarks/llm-devcost/README.md#fresh-borrowed-slice-tasks-at-ebe166d)
+  passed 2/4 for Segel and 1/4 for Rust. Both Segel failures assumed
+  unsupported collection reads. The sample cannot establish a general advantage.
 
 ## Sealed records and owned text
 

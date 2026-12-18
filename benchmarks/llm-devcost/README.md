@@ -162,3 +162,49 @@ generation or independent success-rate estimate is implied.
 ```sh
 python3 benchmarks/llm-devcost/replay_vectors.py benchmarks/llm-devcost/results/vector-d926fad.json target/release/segel /tmp/vector-replay.json
 ```
+
+## Fresh borrowed-slice tasks at ebe166d
+
+After the updating receiver change, [two new tasks](vector_streams.py)
+asked for statements that append to a supplied collection. One keeps
+the first sample of each consecutive run. The other records positive
+differences between adjacent samples. Each prompt included loop, indexing
+and push syntax. Neither prompt included the hidden initial element (91).
+Each native executable checks the whole result for 12 inputs, including
+empty input and a run beginning with 91. Python grouping and adjacent
+pairs supply the expected values. Correct controls passed. Controls
+writing 99 at every append preserved lengths and failed at the first
+nonempty expected suffix.
+
+| Language | Runs passed | Rises passed | Prompt / output tokens | Generation s | Build ms | Validation ms |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Segel | 0/2 | 2/2 | 706 / 189 | 24.25 | 70.77 | 11.81 |
+| Rust | 1/2 | 0/2 | 690 / 175 | 21.71 | 316.68 | 24.12 |
+
+[Raw one-shot trials and controls](results/vector-streams-ebe166d.json)
+include all eight completions. Segel's two run filters assumed a
+Rust-style last-element API or indexing a vector directly. Both failed
+to compile. One Rust filter compared against the prior output and
+omitted the first sample when it matched 91. Both Rust rises submissions
+subtracted one from a zero length and panicked with overflow checks.
+The two correct Segel rises loops were identical.
+
+Totals include failed attempts and exclude controls. Validation ran for
+two Segel and four Rust builds. The sums of generation, build and validation
+times were 24.33 s and 22.05 s respectively. This includes sandbox startup.
+The first Segel generation includes model loading. Cache reuse was
+uncontrolled. Build totals include two early Segel rejections. Repeated
+solutions, a single small model and two tasks give little evidence about
+general success rates, compilation speed or relative development cost.
+
+The runner used Qwen2.5-Coder 3B through Ollama 0.24.0 on an Intel Core
+Ultra 5 125H, eight CPU threads, temperature 0.15, seeds 29117 and 29118,
+alternating order and a 256-token limit. All requests completed within
+90 seconds without repair. Both toolchains used the preceding vector
+study's isolation, compilation and sufficient-memory assumptions.
+Reproduce with the loopback server above and this checkout. Add
+`--controls-only` to run without the model.
+
+```sh
+python3 benchmarks/llm-devcost/vector_streams.py --segel target/release/segel --out /tmp/vector-streams.json
+```
