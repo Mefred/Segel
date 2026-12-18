@@ -170,6 +170,9 @@ pub(crate) fn verify_boxes(module: &Module, function: &IrFunction) -> Result<(),
                 } if boxed_slot(slot) && !state.slots.must.contains(&(slot as u32)) => {
                     return Err(error(index, "field access requires an initialized owner"));
                 }
+                Inst::ExtractField { base, dest, .. } if boxed_value(dest) => {
+                    consume(&mut state, base)?;
+                }
                 Inst::ExtractField { base, .. }
                     if boxed_value(base) && !state.values.must.contains(&base.0) =>
                 {

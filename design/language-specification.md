@@ -78,6 +78,13 @@ All functions have complete declared parameter and result types. Local annotatio
 
 **Sealed records.** A `struct sealed Name` is affine regardless of field types. Only the module declaring it can use its struct literal, assign a field through it, or form an exclusive loan through it. Check every record on a projected write or loan path, including nested owners. The defining module is determined by declaration identity after specialization. Shared observations, moving an entire record, and replacing a writable local with another value of that type are allowed. The seal protects integrity only. Violation produces S0137.
 
+**Consuming field (core 31).** `TakeField(slot, field)` consumes a live,
+unborrowed record local and yields the designated field. That field must
+require destruction and all siblings must be copyable. The slot becomes
+uninitialized. Cleanup now follows the result, including pending operands
+discarded on propagation. The defining module controls this operation on
+sealed records. [ADR 024](decisions/024-consuming-field.md)
+
 **Updating methods.** Only the first parameter can be `mut self`. It must have a non-unit value type equal to the result type. It binds a mutable local in the function. The standalone receiver form is a checked assignment as specified in the [surface rules](surface-specification.md#updating-methods). A postcondition requires a copyable receiver and sees its entry value.
 
 **Implemented generic profile.** Declare one to sixteen distinct type parameters after a function, struct or enum name. The entry cannot be generic. Type parameter names cannot hide visible types. The contextual bound `copy` permits duplication and satisfies the copyability requirement for slice and box elements. Concrete storage and ownership restrictions still apply. Omitted bounds permit moves only. Type parameters introduce no value constructor. Write exactly one explicit argument per parameter with `f::<A,B>(x,y)` or `x.f::<A,B>(y)`. Arguments are value types, excluding views and capabilities. Write `Pair<A,B>` in type position and `Pair::<A,B> { first: a, second: b }` for a struct literal. Construct generic enum variants with a contextual leading dot. The implemented profile requires explicit call arguments and does not infer nominal type arguments from payloads.

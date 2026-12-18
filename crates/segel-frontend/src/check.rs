@@ -2472,6 +2472,47 @@ impl<'f, 's> Body<'f, 's> {
                 };
                 self.array_length(name, span)?
             }
+            Ast::Call("take_field", true, args) => {
+                let [
+                    parse::Expr {
+                        kind: Ast::Field(base, field),
+                        ..
+                    },
+                ] = args.as_slice()
+                else {
+                    return Err(error("S0115", span, "take_field requires one local.field"));
+                };
+                let Ast::Name(name) = base.kind else {
+                    return Err(error("S0115", span, "take_field requires a named record"));
+                };
+                let binding = self.lookup(name, span)?;
+                let LocalType::Scalar(ty @ Type::Struct(id)) = binding.ty else {
+                    return Err(error("S0115", span, "take_field requires a record"));
+                };
+                self.require_field_access(ty, span)?;
+                self.check_box_access(binding, &[], true, span)?;
+                let (field, result) = self.field(ty, field, span)?;
+                if !self.needs_drop(result)
+                    || self.structs[id as usize]
+                        .fields
+                        .iter()
+                        .enumerate()
+                        .any(|(i, f)| i != field && self.is_affine(f.ty))
+                {
+                    return Err(error(
+                        "S0115",
+                        span,
+                        "take_field requires one owning field and copyable siblings",
+                    ));
+                }
+                (
+                    ExprKind::TakeField {
+                        slot: binding.slot,
+                        field,
+                    },
+                    result,
+                )
+            }
             Ast::Call(name @ ("pop_count" | "abs" | "sqrt"), true, args) => {
                 let [input] = args.as_slice() else {
                     return Err(error("S0105", span, format!("{name} expects one operand")));

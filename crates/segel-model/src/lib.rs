@@ -1487,6 +1487,26 @@ impl Evaluator<'_, '_> {
             )
             .into()),
             ExprKind::Struct { ty, fields } => self.make_struct(*ty, fields, frame),
+            ExprKind::TakeField { slot, field } => {
+                if self.program.version < 31 {
+                    return Err(Failure::InvalidCore("take_field requires core 31").into());
+                }
+                let Value::Struct { mut fields, .. } = self.local_value(frame, *slot, false)?
+                else {
+                    return Err(Failure::InvalidCore("expected an owning record").into());
+                };
+                if !fields
+                    .get(*field)
+                    .is_some_and(|v| self.program.needs_drop(v.ty()))
+                    || fields
+                        .iter()
+                        .enumerate()
+                        .any(|(i, v)| i != *field && self.is_affine(v.ty()))
+                {
+                    return Err(Failure::InvalidCore("invalid owner extraction").into());
+                }
+                Ok(fields.swap_remove(*field))
+            }
             ExprKind::Field { base, field } => self.field_value(frame, base, *field, projecting),
             ExprKind::Match {
                 input,

@@ -1,5 +1,15 @@
 # Segel implementation log
 
+## December 18, 2026 · Single-owner transfer
+
+The foundation checks passed on 56a1f4f and the distributed grammar
+matches its Zed pin. Core 31 adds [consuming field extraction](design/decisions/024-consuming-field.md)
+for sealed wrappers. Frontend rejection, malformed IR and exact-budget
+differential tests passed, including an interrupted argument transfer.
+The first malformed IR test incorrectly assumed extraction was the final
+instruction and then expected the later affine diagnostic. It now targets
+the extraction directly and checks the first ownership diagnostic.
+
 ## December 18, 2026 · Floating point
 
 Checked core 30 adds [deterministic floating point](design/decisions/023-floating-point.md).

@@ -768,6 +768,10 @@ impl<'a> Lower<'a> {
                 self.emit(Inst::PackStruct { dest, fields });
                 dest
             }
+            ExprKind::TakeField { slot, field } => {
+                let base = self.read_local(*slot);
+                self.extract_field(base, *field)
+            }
             ExprKind::Field { base, field } => self.field_expr(base, *field)?,
             ExprKind::Variant { ty, tag, payload } => {
                 let ty = Type::Enum(*ty);

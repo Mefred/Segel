@@ -829,15 +829,23 @@ impl<'a> Verifier<'a> {
             }
             Inst::ExtractField { dest, base, field } => {
                 let layout = self.structure(self.operand(base)?)?;
-                let field = layout
+                let ty = layout
                     .fields
                     .get(field)
-                    .ok_or_else(|| self.error("unknown struct field"))?;
-                self.require(
-                    !self.module.is_affine(field.ty),
-                    "partial move of an affine field",
-                )?;
-                self.expect_type(dest, Scalar(field.ty))
+                    .ok_or_else(|| self.error("unknown struct field"))?
+                    .ty;
+                if self.module.is_affine(ty) {
+                    self.require(
+                        self.module.needs_drop(ty)
+                            && layout
+                                .fields
+                                .iter()
+                                .enumerate()
+                                .all(|(i, f)| i == field || !self.module.is_affine(f.ty)),
+                        "partial move of an affine field",
+                    )?;
+                }
+                self.expect_type(dest, Scalar(ty))
             }
             Inst::ReplaceField {
                 dest,
@@ -1368,6 +1376,29 @@ mod tests {
         assert_eq!(
             moved_return.verify().unwrap_err().message,
             "return of a moved affine value"
+        );
+    }
+
+    #[test]
+    fn rejects_reuse_after_consuming_an_owning_field() {
+        let mut module = lowered(
+            "struct Owner { data: Box<i32> } fn unwrap(x: Owner) -> Box<i32> = core::take_field(x.data);",
+        );
+        let f = &mut module.functions[0];
+        let instructions = &mut f.blocks[0].instructions;
+        let Inst::ExtractField { base, field, .. } = *instructions
+            .iter()
+            .find(|inst| matches!(inst, Inst::ExtractField { .. }))
+            .unwrap()
+        else {
+            unreachable!()
+        };
+        let dest = Value(f.values.len() as u32);
+        f.values.push(ValueType::Scalar(f.result));
+        instructions.push(Inst::ExtractField { dest, base, field });
+        assert_eq!(
+            module.verify().unwrap_err().message,
+            "Box value is not owned on every incoming path"
         );
     }
 

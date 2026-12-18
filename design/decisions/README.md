@@ -30,3 +30,4 @@ conditions for design decisions. For implemented behavior, see the
 | [021](021-nested-enum-ownership.md) | Verified destruction of nested active payloads |
 | [022](022-sealed-strings.md) | Module-controlled records and owned UTF-8 |
 | [023](023-floating-point.md) | Deterministic floating point and checked conversions |
+| [024](024-consuming-field.md) | Consuming a single-owner record |

@@ -4664,3 +4664,50 @@ fn invalid_float_casts_trap_at_the_conversion_before_later_operations() {
         compare_lowered(&source, &checked, expected, shared_profiles());
     }
 }
+
+#[test]
+fn consuming_the_only_owning_field_transfers_cleanup_under_an_exact_budget() {
+    let source = r#"
+        struct Inner { data: Box<[u8]> }
+        struct Outer { tag: usize, item: Inner }
+        fn unwrap(x: Outer) -> Inner = core::take_field(x.item);
+        fn fail() -> Result<i32,u8> = .Err(1);
+        fn consume(x: Inner, n: i32) -> Result<i32,u8> = .Ok(n);
+        fn step(early: bool) -> Result<i32,u8> {
+            with core::box<[u8]>(4) as b {
+                with &mut b as bytes { bytes[2] = 42; }
+                let x = Outer {tag: 3, item: Inner { data: b }};
+                if early { return consume(core::take_field(x.item),fail()?); }
+                let inner = unwrap(x);
+                let owner = core::take_field(inner.data);
+                let bytes = &owner;
+                return .Ok(bytes[2] as i32);
+            } else { return .Err(2); }
+        }
+        fn main() -> i32 {
+            for i in 0..12 {
+                assert(step(true) == .Err(1));
+                assert(step(false) == .Ok(42));
+            }
+            return 42;
+        }
+    "#;
+    let checked = segel_frontend::check(source)
+        .unwrap()
+        .with_heap_budget(Some(12));
+    let expected = evaluate(
+        checked.program(),
+        checked.entry().unwrap(),
+        &[],
+        Limits::default(),
+    );
+    assert_eq!(expected, Ok(Value::Int(segel_core::Type::I32, 42)));
+    let mut modes = shared_profiles();
+    if cfg!(feature = "llvm") {
+        modes.push(BuildOptions {
+            function_backend: [("unwrap".to_owned(), segel_native::Backend::Llvm)].into(),
+            ..BuildOptions::default()
+        });
+    }
+    compare_lowered(source, &checked, expected, modes);
+}

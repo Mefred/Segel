@@ -78,6 +78,9 @@ pub(crate) fn verify(module: &Module, function: &IrFunction) -> Result<(), Verif
                         consume(&mut state, field)?;
                     }
                 }
+                Inst::ExtractField { base, dest, .. } if affine_value(dest) => {
+                    consume(&mut state, base)?;
+                }
                 Inst::ExtractField { base, .. } => {
                     if state.values.contains(&base.0) {
                         return Err(error(index, "use of a moved affine value"));

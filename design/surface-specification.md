@@ -273,6 +273,11 @@ Use `with &mut table.row.data as bytes { ... }` or `let bytes = &table.row.data;
 to borrow a boxed field. Bind the view before slicing it or passing it as
 an argument. See [disjoint field loans](../examples/box-fields.sg).
 
+Use `let storage = core::take_field(record.buffer);` to consume a named
+record and transfer its single owning field. Every other field must be
+copyable. Read any needed metadata first. The entire record moves, and
+any live loan or external seal prevents the operation.
+
 ### Sealed records
 
 Declare `pub struct sealed Token<T> { value: T }` to expose readable

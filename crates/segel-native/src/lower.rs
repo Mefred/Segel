@@ -904,6 +904,7 @@ impl<'a, 'm> Lower<'a, 'm> {
                     }
                 }
             }
+            ExprKind::TakeField { .. } => unreachable!("owners use shared IR"),
             ExprKind::Field { base, field } => {
                 let (base_value, base_ty) = self.expr(base);
                 match base_ty {

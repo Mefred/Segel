@@ -13,7 +13,7 @@ pub use application::{
     Timing, Window, physical_key,
 };
 
-pub const FORMAT_VERSION: u32 = 30;
+pub const FORMAT_VERSION: u32 = 31;
 
 fn byte_element() -> Type {
     Type::U8
@@ -353,6 +353,11 @@ pub enum ExprKind {
     Struct {
         ty: u32,
         fields: Vec<(usize, Expr)>,
+    },
+    /// Consume the entire local, transferring its only owning field.
+    TakeField {
+        slot: usize,
+        field: usize,
     },
     Field {
         base: Box<Expr>,

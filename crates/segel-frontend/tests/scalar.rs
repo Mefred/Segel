@@ -2365,3 +2365,34 @@ fn floating_literals_are_contextual_and_distinct_from_integer_operations() {
         );
     }
 }
+
+#[test]
+fn take_field_consumes_the_record_and_respects_seals_and_loans() {
+    for body in [
+        "let a=core::take_field(x.data); return x.n;",
+        "let a=&x.data; let b=core::take_field(x.data); return 1;",
+        "return core::take_field(x.n);",
+    ] {
+        let source =
+            format!("struct Record {{ data:Box<u8>, n:i32 }} fn f(x:Record)->i32 {{ {body} }}");
+        assert!(check(&source).is_err(), "{source}");
+    }
+    assert!(
+        check(
+            "struct Pair { a:Box<i32>, b:Box<i32> } fn f(x:Pair)->Box<i32> = core::take_field(x.a);"
+        )
+        .is_err()
+    );
+    use segel_frontend::{ProjectSource, check_project};
+    let sources = [
+        ProjectSource {
+            module: "app",
+            source: "use lib::Token; fn f(x:Token)->Box<i32> = core::take_field(x.a); fn main()->i32 = 0;",
+        },
+        ProjectSource {
+            module: "lib",
+            source: "pub struct sealed Token { a:Box<i32> }",
+        },
+    ];
+    assert_eq!(check_project(&sources, "app").err().unwrap().code, "S0137");
+}
