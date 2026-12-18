@@ -73,6 +73,7 @@
 
 (integer_literal) @number
 (typed_integer_literal) @number
+(float_literal) @number
 (byte_string_literal) @string
 (byte_literal) @string
 

@@ -154,7 +154,7 @@ module.exports = grammar({
     primitive_type: _ => choice(
       'i8', 'i16', 'i32', 'i64', 'isize',
       'u8', 'u16', 'u32', 'u64', 'usize',
-      'bool',
+      'bool', 'f32', 'f64',
     ),
 
     // A nominal type path: either a plain identifier (`Result`) or a qualified
@@ -540,6 +540,7 @@ module.exports = grammar({
       $.boolean_literal,
       $.integer_literal,
       $.typed_integer_literal,
+      $.float_literal,
       $.byte_string_literal,
       $.byte_literal,
       $.unit_expression,
@@ -557,6 +558,10 @@ module.exports = grammar({
     ),
 
     boolean_literal: _ => choice('true', 'false'),
+
+    float_literal: _ => token(prec(2,
+      /[0-9](?:_?[0-9])*(?:\.[0-9](?:_?[0-9])*(?:[eE][+-]?[0-9](?:_?[0-9])*)?(?:f32|f64)?|[eE][+-]?[0-9](?:_?[0-9])*(?:f32|f64)?|f32|f64)/,
+    )),
 
     integer_literal: _ => integer,
 
