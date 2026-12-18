@@ -8,6 +8,7 @@ use segel_core::{
     Unary, Value, ViewType,
 };
 
+mod float;
 mod integer;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -227,6 +228,8 @@ fn zero_value(program: &Program, ty: Type) -> Value {
                 .map(|field| zero_value(program, field.ty))
                 .collect(),
         },
+        Type::F32 => Value::F32(0),
+        Type::F64 => Value::F64(0),
         _ => Value::Int(ty, 0),
     }
 }
@@ -1574,12 +1577,17 @@ impl Evaluator<'_, '_> {
                 target,
                 input,
                 mode,
-            } => Ok(integer::cast(
-                self.expr(input, frame)?,
-                *target,
-                *mode,
-                span,
-            )?),
+            } => {
+                if target.is_float() && self.program.version < 30 {
+                    return Err(Failure::InvalidCore("floats require core 30").into());
+                }
+                Ok(integer::cast(
+                    self.expr(input, frame)?,
+                    *target,
+                    *mode,
+                    span,
+                )?)
+            }
             ExprKind::Call {
                 function,
                 arguments,
@@ -1773,7 +1781,11 @@ fn boolean(value: &Value) -> Result<bool, Failure> {
 }
 
 fn unary(op: Unary, value: Value, span: Span) -> Result<Value, Failure> {
+    if value.ty().is_float() {
+        return float::unary(op, value);
+    }
     match op {
+        Unary::Sqrt => Err(Failure::InvalidCore("sqrt requires float")),
         Unary::Not => Ok(Value::Bool(!boolean(&value)?)),
         Unary::BitNot => integer::bit_not(value),
         Unary::PopCount => integer::pop_count(value),
@@ -1783,6 +1795,9 @@ fn unary(op: Unary, value: Value, span: Span) -> Result<Value, Failure> {
 }
 
 fn validate(program: &Program, value: &Value, ty: Type, depth: usize) -> Result<(), Failure> {
+    if ty.is_float() && program.version < 30 {
+        return Err(Failure::InvalidCore("floats require core 30"));
+    }
     validate_scalar(value, ty)?;
     match value {
         Value::Struct { ty, fields } => {

@@ -2318,3 +2318,50 @@ fn sealed_generic_values_cannot_be_forged_or_implicitly_copied() {
         );
     }
 }
+
+#[test]
+fn floating_literals_are_contextual_and_distinct_from_integer_operations() {
+    assert_eq!(
+        execute(
+            r#"
+        const X: f32 = 1_2.5_0E-0_1;
+        fn main() -> i32 {
+            let a = [-1.25, 1e2];
+            let b = [core::sqrt(0.25); 2];
+            let c = [0.0, 1f32];
+            assert(a[0] == -1.25f64 && a[1] == 100f64);
+            assert(b[0] == 0.5f64 && X + c[1] == 2.25f32);
+            return 42;
+        }
+    "#
+        ),
+        Ok(Value::Int(Type::I32, 42))
+    );
+    for value in [
+        "1e",
+        "1e+",
+        "1.0_",
+        "1.0e_2",
+        "1.5i32",
+        "1e39f32",
+        "1e400",
+        "1.0f32 + 1.0f64",
+        "1.0 + 2",
+        "2.0 % 1.0",
+        "2.0 << 1",
+        "core::sqrt(1)",
+        "core::pop_count(1.0)",
+        "core::bit_cast::<u32>(1f64)",
+        "core::trunc_cast::<u8>(1f32)",
+        "true as f64",
+        "1f32 as bool",
+    ] {
+        assert!(
+            check(&format!(
+                "fn main() -> i32 {{ let x = {value}; return 0; }}"
+            ))
+            .is_err(),
+            "{value}"
+        );
+    }
+}

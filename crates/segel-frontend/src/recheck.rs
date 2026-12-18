@@ -68,6 +68,7 @@ struct Update {
     index: usize,
     function: Function,
     callees: Vec<usize>,
+    uses_float: bool,
     name_span: Span,
     body_span: Span,
     declaration_start: u32,
@@ -93,7 +94,7 @@ impl Module {
                 wide_enums: Some(self.wide_enums()),
             },
         )
-        .map(|(function, _)| function)
+        .map(|(function, _, _)| function)
     }
 
     /// Check and replace function bodies in declaration order. Each
@@ -193,7 +194,7 @@ impl Module {
             let lookup_type = |name: &str| scoped_types.and_then(|scope| scope.get(name)).copied();
             let name_span = function.span;
             let body_span = function.body_span;
-            let (mut checked, callees) = check::recheck(
+            let (mut checked, callees, uses_float) = check::recheck(
                 function,
                 &signature,
                 &self.program,
@@ -210,6 +211,7 @@ impl Module {
                 index,
                 function: checked,
                 callees,
+                uses_float,
                 name_span,
                 body_span,
                 declaration_start,
@@ -227,6 +229,7 @@ impl Module {
             symbol.declaration_start = update.declaration_start;
             symbol.body_span = update.body_span;
             symbol.callees = update.callees;
+            symbol.uses_float = update.uses_float;
             self.program.functions[update.index] = update.function;
             relocated |= update.growth != 0;
             start = update.index + 1;

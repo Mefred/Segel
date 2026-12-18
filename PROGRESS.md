@@ -1,5 +1,35 @@
 # Segel implementation log
 
+## December 18, 2026 · Floating point
+
+Checked core 30 adds [deterministic floating point](design/decisions/023-floating-point.md).
+The [geometry example](examples/float-geometry.sg) returns 42 through the
+model, both IR modes, Cranelift, LLVM and mixed calls. The default workspace
+passed 283 tests and the all-feature build passed 309. Debug and release
+compilers passed the foundation checks with LLVM enabled. Tests cover
+signed zero, subnormals, NaN bits, rounding, probe inputs, malformed IR
+and checked integer conversions including the first trap site.
+
+On a Core Ultra 5 125H running x86-64 Linux with Rust 1.100.1 and Clang
+23.1.7, geometry build and link times were as follows.
+
+| Release compiler build flag | Median ms | Range ms | ELF bytes |
+| --- | ---: | ---: | ---: |
+| `--shared-ir` | 23.35 | 21.85–24.70 | 5,976 |
+| `--backend=llvm` | 51.69 | 47.14–58.94 | 5,112 |
+| `--backend-fn=scaled:llvm` | 53.22 | 51.17–54.74 | 9,224 |
+
+Build with `cargo build --release --locked -p segel --features llvm`.
+Time a fresh `target/release/segel build FLAG examples/float-geometry.sg -o FILE`
+process per sample with a new output path and captured pipes. Rotate the
+first route each round, warm once per route and measure nine rounds with
+warm filesystem caches. Run each executable outside the timer and require
+exit 42 with empty output. All passed without retries or timeouts. An
+initial timing run showed subprocess polling intervals of 32 and 64 ms
+and was discarded. LLVM saved 864 bytes at a median cost of 28.34 ms
+on this small example. Keep Cranelift as the default. Runtime throughput,
+peak memory and model authoring costs remain unmeasured for this workload.
+
 ## December 17, 2026 · Stabilization checkpoint
 
 The feature baseline is `fb53b77` with checked core format 29. For a
@@ -18,10 +48,6 @@ negative cases, allocation limits, interpreter and native agreement,
 and an interactive display and audio check on an SDL3 host. The remaining
 [roadmap](design/roadmap.md#practical-systems-increments) gates are open.
 
-* Start the next numeric change with a versioned `f32` and `f64` value
-  representation and fixtures for signed zero, NaNs, rounding and checked
-  integer conversions. Require agreement through direct probes, verified
-  IR, both native adapters and mixed calls before using it in graphics.
 * Define filesystem grants and path handling alongside a deterministic
   fixture host. Cover denial, partial transfers and close on early exit.
   Coordinate handle lifetimes and callback ownership with the
@@ -787,7 +813,7 @@ the program entry. LLVM can discard a private helper after inlining it.
 
 This research prototype accepts one `.sg` module or a closed local project. It supports fixed-width integers, booleans, unit, checked arithmetic, bit operations, integer conversions, explicit function signatures, contracts, and ordinary control flow. Fixed arrays, byte strings, slice parameters and ranged argument borrows support caller-owned buffers and endian word access. Copyable nested structs support by-value calls, field mutation, arrays and slice parameters. Nominal enums support scalar and payloadless-enum payloads, exhaustive matches, the prelude `Option` and `Result`, and `?` propagation. The reference evaluator and the Cranelift x86-64 backend use the same checked core.
 
-The current slice does **not** implement external packages, stored or returned references, general lifetimes or generics, floats, Unicode text strings, general host capabilities or effects beyond manifest-granted standard streams, concurrency, user FFI, or user-defined destructors. Fallible owned byte buffers (`core::alloc`/`free`), non-copyable aggregates (`struct noncopy`), and aggregate enum payloads are implemented. The design documents describe the larger target v0; see the [roadmap](design/roadmap.md) and [language specification](design/language-specification.md).
+The current slice does **not** implement external packages, stored or returned references, general lifetimes or generics, Unicode text strings, general host capabilities or effects beyond manifest-granted standard streams, concurrency, user FFI, or user-defined destructors. Fallible owned byte buffers (`core::alloc`/`free`), non-copyable aggregates (`struct noncopy`), and aggregate enum payloads are implemented. The design documents describe the larger target v0; see the [roadmap](design/roadmap.md) and [language specification](design/language-specification.md).
 
 The workspace tests, formatting check and clippy check pass. The scalar checksum, packet-table, binary-parser, hosted-stream, byte-initializer, session and deterministic construction pilots were rerun at compiler `02d16d5f`; their current numbers are in the [benchmark directories](benchmarks) and supersede earlier pilots where the compiler changed. The authoring and whole-program token counts reproduced with the pinned vocabularies. The first local-model generation pilot ran six language lanes and produced no validated model candidate for its record-decoding task in two attempts. [Historical pilot](benchmarks/generation/README.md).
 

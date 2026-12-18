@@ -86,6 +86,7 @@ pub(crate) enum ExprKind<'s> {
     Unit,
     Bool(bool),
     Int(u64, Option<Type>),
+    Float(&'s str, Option<Type>),
     Name(&'s str),
     Match(Box<Expr<'s>>, Vec<(Pattern<'s>, Expr<'s>)>),
     If(Box<Expr<'s>>, Box<Expr<'s>>, Box<Expr<'s>>),
@@ -626,7 +627,7 @@ impl<'s> Parser<'_, 's> {
             return Err(self.unsupported("only scalar types are implemented in this profile"));
         };
         let span = self.advance().span;
-        if let Some(ty) = crate::lex::integer_type(name) {
+        if let Some(ty) = crate::lex::numeric_type(name) {
             return Ok(ty);
         }
         if name == "bool" {
@@ -1501,6 +1502,10 @@ impl<'s> Parser<'_, 's> {
                 self.advance();
                 ExprKind::Bool(token.kind == Kind::Word("true"))
             }
+            Kind::Float(value, ty) => {
+                self.advance();
+                ExprKind::Float(value, ty)
+            }
             Kind::Number(value) | Kind::TypedNumber(value, _) => {
                 self.advance();
                 let ty = match token.kind {
@@ -1942,6 +1947,8 @@ pub(crate) fn reserved(name: &str) -> bool {
             | "bool"
             | "i8"
             | "i16"
+            | "f32"
+            | "f64"
             | "i32"
             | "i64"
             | "isize"

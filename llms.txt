@@ -123,9 +123,11 @@ validated copy or `finish_utf8(buffer)` to adopt a byte vector. Only
 the prefix through `s.buffer.used` is validated. A `sealed` record
 permits shared external reads and restricts field writes to its module.
 
+Use `f32` or `f64` for [floating point](examples/float-geometry.sg). Decimal literals default to `f64`, and precision changes require a cast.
+
 Early research prototype, not production-ready. External packages,
 general host capabilities beyond manifest-granted standard streams,
-concurrency, floats, Unicode string literals, stored/returned references, and vectors of
+concurrency, Unicode string literals, stored/returned references, and vectors of
 affine elements remain outside the implemented subset. No end-to-end LLM advantage has been
 measured. The local-model generation pilot ran all six language lanes and
 produced no validated candidate; the model experiments therefore establish cost

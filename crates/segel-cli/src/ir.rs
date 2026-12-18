@@ -248,6 +248,12 @@ fn write_function(out: &mut String, ir: &IrModule, index: usize, function: &IrFu
                     right,
                     ..
                 } => writeln!(out, "{operator:?}.overflow %{}, %{}", left.0, right.0),
+                Inst::FloatCast { input, bitcast, .. } => writeln!(
+                    out,
+                    "{} %{}",
+                    if bitcast { "bit_cast" } else { "float_cast" },
+                    input.0
+                ),
                 Inst::Convert { input, .. } => writeln!(out, "convert %{}", input.0),
                 Inst::Select {
                     condition, yes, no, ..
@@ -794,6 +800,8 @@ fn scalar_arg(ty: Type, value: &Value) -> Option<RuntimeValue> {
     let core = match ty {
         Type::Unit if value.is_null() => CoreValue::Unit,
         Type::Bool => CoreValue::Bool(value.as_bool()?),
+        Type::F32 => CoreValue::F32(value.as_u64()?.try_into().ok()?),
+        Type::F64 => CoreValue::F64(value.as_u64()?),
         _ => {
             let width = ty.width()?;
             let mask = u64::MAX >> (64 - width);

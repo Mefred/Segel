@@ -42,8 +42,8 @@ scopes. The checker restores the parent loan after the scope exits.
 owners and grow boxed slices of copyable values. [Nominal specializations](decisions/019-generic-types.md)
 support vector growth with an explicit used length, including tagged
 records. [Owned UTF-8](decisions/022-sealed-strings.md) supports validated
-adoption and scoped reads. Upcoming gates include a distinct borrowed
-text type with checked boundaries, floating point and manifest-granted
+adoption and scoped reads. [Floating point](decisions/023-floating-point.md) covers both scalar precisions and checked integer conversions. Upcoming gates include a distinct borrowed
+text type with checked boundaries and manifest-granted
 filesystem access with a deterministic host. Returned views require
 an explicit checked lifetime relationship to their source. The graphics engine
 and IDE remain separate projects beyond this language stabilization cycle.

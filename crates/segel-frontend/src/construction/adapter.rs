@@ -340,6 +340,26 @@ impl<'a> Adapter<'a> {
             }
             Expr::Unit => ExprKind::Unit,
             Expr::Bool { value } => ExprKind::Bool(*value),
+            Expr::Float { value } => {
+                let token = crate::lex::scan_prefix(value, 1)
+                    .ok()
+                    .and_then(|tokens| tokens.first().copied());
+                match token {
+                    Some(crate::lex::Token {
+                        kind: crate::lex::Kind::Float(text, suffix),
+                        span: site,
+                    }) if site.start == 0 && site.end as usize == value.len() => {
+                        ExprKind::Float(text, suffix)
+                    }
+                    _ => {
+                        return Err(Diagnostic::new(
+                            "S0202",
+                            span,
+                            "expected one floating literal",
+                        ));
+                    }
+                }
+            }
             Expr::Int { value } => ExprKind::Int(*value, None),
             Expr::Typed { ty, value } => ExprKind::Ascribe(*ty, child(value)?),
             Expr::Unary { operator, value } => ExprKind::Unary(*operator, child(value)?),

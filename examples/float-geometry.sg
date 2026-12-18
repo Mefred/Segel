@@ -1,0 +1,28 @@
+struct Point<T> { x: T, y: T }
+enum Sample<T> { Empty, Value(T) }
+const SCALE: f32 = 0.5;
+const OFFSET: f64 = 3.2e1;
+
+fn first<T: copy>(xs: &[T]) -> Sample<T> {
+    if xs.len == 0 { return .Empty; }
+    return .Value(xs[0]);
+}
+
+fn distance(a: Point<f32>, b: Point<f32>) -> f64 {
+    let dx = b.x - a.x;
+    let dy = b.y - a.y;
+    return core::sqrt(dx*dx + dy*dy) as f64;
+}
+
+fn scaled(x: f64, factor: f32) -> f64 = x * (factor as f64);
+
+fn main() -> i32 {
+    let origin = Point::<f32> { x: -0.0, y: 0.0 };
+    let end = Point::<f32> { x: 12.0, y: 16.0 };
+    var lengths: [f64; 2] = [0.0; 2];
+    lengths[0] = distance(origin, end);
+    match first::<f64>(&lengths) {
+        .Empty => { return -1; }
+        .Value(x) => { return (OFFSET + scaled(x, SCALE)) as i32; }
+    }
+}

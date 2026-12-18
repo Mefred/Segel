@@ -5,5 +5,6 @@ host/target/
 tree-sitter-segel.git/
 tree-sitter-segel/tree-sitter-segel.wasm
 /tree-sitter-segel/node_modules/
+/editors/zed/grammars/
 
 /benchmarks/llm-devcost/results/*.json.lock

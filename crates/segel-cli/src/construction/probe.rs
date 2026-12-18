@@ -119,7 +119,7 @@ fn valid(program: &Program, value: &Value, ty: Type) -> bool {
                             .all(|(field, value)| valid(program, value, field.ty))
                 })
             }
-            Value::Bool(_) | Value::Unit => true,
+            Value::F32(_) | Value::F64(_) | Value::Bool(_) | Value::Unit => true,
         }
 }
 
@@ -162,6 +162,12 @@ fn boundary_values(ty: Type) -> Vec<Value> {
             .collect()
     } else {
         match ty {
+            Type::F32 => [0.0, -0.0, f32::INFINITY, f32::NEG_INFINITY, f32::NAN]
+                .map(|x| Value::F32(x.to_bits()))
+                .to_vec(),
+            Type::F64 => [0.0, -0.0, f64::INFINITY, f64::NEG_INFINITY, f64::NAN]
+                .map(|x| Value::F64(x.to_bits()))
+                .to_vec(),
             Type::Unit => vec![Value::Unit],
             Type::Bool => vec![Value::Bool(false), Value::Bool(true)],
             _ => unreachable!("construction interfaces contain primitive types"),

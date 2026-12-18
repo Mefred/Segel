@@ -26,6 +26,8 @@ pub enum RuntimeValue {
     I16(i16),
     I32(i32),
     I64(i64),
+    F32(u32),
+    F64(u64),
     Isize(i64),
     U8(u8),
     U16(u16),
@@ -42,6 +44,8 @@ impl RuntimeValue {
             Self::I8(_) => Type::I8,
             Self::I16(_) => Type::I16,
             Self::I32(_) => Type::I32,
+            Self::F32(_) => Type::F32,
+            Self::F64(_) => Type::F64,
             Self::I64(_) => Type::I64,
             Self::Isize(_) => Type::Isize,
             Self::U8(_) => Type::U8,
@@ -56,12 +60,16 @@ impl RuntimeValue {
         match self {
             Self::Unit => CoreValue::Unit,
             Self::Bool(bit) => CoreValue::Bool(bit),
+            Self::F32(x) => CoreValue::F32(x),
+            Self::F64(x) => CoreValue::F64(x),
             _ => CoreValue::Int(self.ty(), self.bits()),
         }
     }
 
     pub fn from_core(value: &CoreValue) -> Option<Self> {
         match *value {
+            CoreValue::F32(x) => Some(Self::F32(x)),
+            CoreValue::F64(x) => Some(Self::F64(x)),
             CoreValue::Unit => Some(Self::Unit),
             CoreValue::Bool(bit) => Some(Self::Bool(bit)),
             CoreValue::Int(ty, bits) if ty.width().is_some_and(|_| bits <= mask(ty)) => {
@@ -81,8 +89,8 @@ impl RuntimeValue {
             Self::I64(value) | Self::Isize(value) => value as u64,
             Self::U8(value) => u64::from(value),
             Self::U16(value) => u64::from(value),
-            Self::U32(value) => u64::from(value),
-            Self::U64(value) | Self::Usize(value) => value,
+            Self::F32(value) | Self::U32(value) => u64::from(value),
+            Self::F64(value) | Self::U64(value) | Self::Usize(value) => value,
         }
     }
 
@@ -93,6 +101,8 @@ impl RuntimeValue {
             Type::I8 => Self::I8(bits as i8),
             Type::I16 => Self::I16(bits as i16),
             Type::I32 => Self::I32(bits as i32),
+            Type::F32 => Self::F32(bits as u32),
+            Type::F64 => Self::F64(bits),
             Type::I64 => Self::I64(bits as i64),
             Type::Isize => Self::Isize(bits as i64),
             Type::U8 => Self::U8(bits as u8),
@@ -1250,6 +1260,17 @@ fn execute(
             frame.set(overflow, u64::from(flag));
             (dest, result)
         }
+        Instruction::FloatCast {
+            dest,
+            target,
+            input,
+            bitcast,
+            span,
+        } => (
+            dest,
+            float_cast(ty(input), target, frame.get(input), bitcast)
+                .map_err(|kind| ExecResult::Trap { kind, span })?,
+        ),
         Instruction::Convert {
             dest,
             target,

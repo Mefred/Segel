@@ -183,7 +183,8 @@ fn build_objects(
             return Err(format!("unknown function override `{name}`").into());
         }
     }
-    if !checked.capabilities().is_empty()
+    if checked.symbols().iter().any(|s| s.uses_float)
+        || !checked.capabilities().is_empty()
         || !checked.wide_enums().is_empty()
         || program.functions.iter().any(|function| {
             program.needs_drop(function.result)

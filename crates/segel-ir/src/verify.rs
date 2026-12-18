@@ -559,7 +559,7 @@ impl<'a> Verifier<'a> {
                     Type::Unit => bits == 0,
                     Type::Bool => bits <= 1,
                     _ => ty
-                        .width()
+                        .numeric_width()
                         .is_some_and(|width| bits <= u64::MAX >> (64 - width)),
                 };
                 self.require(valid, "constant is outside its type")?;
@@ -682,7 +682,9 @@ impl<'a> Verifier<'a> {
                         Unary::BitNot | Unary::PopCount => {
                             matches!(ty, Scalar(t) if t.width().is_some())
                         }
-                        Unary::Neg | Unary::Abs => false,
+                        Unary::Neg | Unary::Abs | Unary::Sqrt => {
+                            matches!(ty, Scalar(t) if t.is_float())
+                        }
                     },
                     "invalid unary operation",
                 )?;
@@ -697,6 +699,13 @@ impl<'a> Verifier<'a> {
                 let ty = self.operand(left)?;
                 self.operand_type(right, ty)?;
                 let valid = match operator {
+                    _ if matches!(ty, Scalar(t) if t.is_float()) => {
+                        comparison(operator)
+                            || matches!(
+                                operator,
+                                Binary::Add | Binary::Sub | Binary::Mul | Binary::Div
+                            )
+                    }
                     Binary::Add
                     | Binary::Sub
                     | Binary::Mul
@@ -759,6 +768,26 @@ impl<'a> Verifier<'a> {
                 self.operand_type(right, ty)?;
                 self.expect_type(dest, ty)?;
                 self.expect_type(overflow, Scalar(Type::Bool))
+            }
+            Inst::FloatCast {
+                dest,
+                target,
+                input,
+                bitcast,
+                ..
+            } => {
+                let Scalar(source) = self.operand(input)? else {
+                    return Err(self.error("expected scalar float conversion"));
+                };
+                self.require(
+                    (source.is_float() || target.is_float())
+                        && source != target
+                        && source.numeric_width().is_some()
+                        && target.numeric_width().is_some()
+                        && (!bitcast || source.numeric_width() == target.numeric_width()),
+                    "invalid float conversion",
+                )?;
+                self.expect_type(dest, Scalar(target))
             }
             Inst::Convert {
                 dest,
@@ -1723,6 +1752,37 @@ mod tests {
         assert_eq!(
             module.verify().unwrap_err().message,
             "address has no bounds proof"
+        );
+    }
+
+    #[test]
+    fn rejects_malformed_float_operations() {
+        let mut module = lowered("fn widen(x: f32) -> f64 = x as f64;");
+        let Inst::FloatCast { bitcast, .. } = module.functions[0].blocks[0]
+            .instructions
+            .last_mut()
+            .unwrap()
+        else {
+            unreachable!();
+        };
+        *bitcast = true;
+        assert_eq!(
+            module.verify().unwrap_err().message,
+            "invalid float conversion"
+        );
+
+        let mut module = lowered("fn add(x: f32) -> f32 = x + x;");
+        let Inst::Binary { operator, .. } = module.functions[0].blocks[0]
+            .instructions
+            .last_mut()
+            .unwrap()
+        else {
+            unreachable!();
+        };
+        *operator = Binary::BitOr;
+        assert_eq!(
+            module.verify().unwrap_err().message,
+            "invalid binary operation"
         );
     }
 

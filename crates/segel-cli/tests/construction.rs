@@ -486,3 +486,32 @@ fn explicit_cast_modes_survive_conversion_from_source_fragments() {
     ]);
     assert_eq!(reopened[1]["result"], *snapshot);
 }
+
+#[test]
+fn float_probes_preserve_bits_and_accept_contextual_literals() {
+    let test = |optimized| {
+        json!({
+            "revision":1,"op":"test_ir","function":"scale","optimized":optimized,
+            "cases":[{"args":[0x80000000u32],"expect":{
+                "status":"return","value":{"type":"f64","value":0x8000000000000000u64}
+            }}]
+        })
+    };
+    let replies = exchange(vec![
+        json!({"revision":0,"op":"apply","edits":[
+            {"op":"declare","interface":{"id":"scale","parameters":[{"name":"x","ty":"f32"}],"result":"f64"}},
+            {"op":"fill_source","function":"scale","hole":"body","source":"(x * 0.5) as f64"}
+        ]}),
+        json!({"revision":1,"op":"probe","function":"scale","boundaries":true,"cases":[{
+            "arguments":[{"kind":"f32","value":0xff812345u32}],
+            "expected":{"kind":"f64","value":0x7ff8000000000000u64}
+        }]}),
+        test(false),
+        test(true),
+    ]);
+    assert_eq!(replies[1]["result"]["assertions_passed"], 1, "{replies:?}");
+    assert_eq!(replies[1]["result"]["generated"], 5);
+    for reply in &replies[2..] {
+        assert_eq!(reply["result"]["passed"], true, "{reply}");
+    }
+}

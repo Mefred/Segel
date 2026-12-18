@@ -18,7 +18,11 @@ pub(crate) struct Constant {
 
 impl Constant {
     pub(crate) fn value(self) -> Value {
-        if self.ty == Type::Bool {
+        if self.ty == Type::F32 {
+            Value::F32(self.bits as u32)
+        } else if self.ty == Type::F64 {
+            Value::F64(self.bits)
+        } else if self.ty == Type::Bool {
             Value::Bool(self.bits != 0)
         } else {
             Value::Int(self.ty, self.bits)
@@ -97,10 +101,10 @@ pub(super) fn discover<'s>(
     let (name, span) = parser.ident()?;
     parser.expect(":")?;
     let ty = parser.ty()?;
-    if ty != Type::Bool && ty.width().is_none() {
+    if ty != Type::Bool && ty.numeric_width().is_none() {
         return Err(error(
             span,
-            "a module constant requires a boolean or integer type",
+            "a module constant requires a boolean or numeric type",
         ));
     }
     parser.expect("=")?;
@@ -229,7 +233,7 @@ impl<'s> Resolver<'_, 's> {
 
 fn dependencies<'s>(expr: &Expr<'s>, result: &mut Vec<(&'s str, Span)>) -> Result<()> {
     match &expr.kind {
-        ExprKind::Int(..) | ExprKind::Bool(_) => {}
+        ExprKind::Float(..) | ExprKind::Int(..) | ExprKind::Bool(_) => {}
         ExprKind::Name(name) => result.push((name, expr.span)),
         ExprKind::Unary(_, child) | ExprKind::Cast(_, _, child) | ExprKind::Ascribe(_, child) => {
             dependencies(child, result)?;

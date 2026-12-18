@@ -226,6 +226,14 @@ fn generate(
                         params.extend(["i64".into(), "i64".into()]);
                     }
                 }
+                Parameter::Scalar(ty) if ty.is_float() => {
+                    let ty = abi_scalar(ty);
+                    params.push(if define {
+                        format!("{ty} %arg{index}")
+                    } else {
+                        ty.into()
+                    });
+                }
                 Parameter::Scalar(ty) => {
                     let ty = value_type(module, ty);
                     params.push(if define {
@@ -269,13 +277,21 @@ fn generate(
     out
 }
 
+fn abi_scalar(ty: Type) -> &'static str {
+    match ty {
+        Type::F32 => "float",
+        Type::F64 => "double",
+        _ => llvm_type(ty),
+    }
+}
+
 fn abi_result(module: &Module, ty: Type) -> &'static str {
     if module.is_inline_enum(ty) {
         "{ i64, i64 }"
     } else if module.indirect_layout(ty).is_some() {
         "void"
     } else {
-        llvm_type(ty)
+        abi_scalar(ty)
     }
 }
 
@@ -589,6 +605,16 @@ impl Emitter<'_> {
             emit!(self, "b{index}:");
             if index == 0 {
                 for (index, parameter) in self.function.parameters.iter().enumerate() {
+                    if let Parameter::Scalar(ty) = *parameter
+                        && ty.is_float()
+                    {
+                        emit!(
+                            self,
+                            "  %v{index} = bitcast {} %arg{index} to {}",
+                            abi_scalar(ty),
+                            llvm_type(ty)
+                        );
+                    }
                     if matches!(parameter, Parameter::Scalar(ty) if self.ir.is_inline_enum(*ty)) {
                         self.join_enum(
                             Value(index as u32),
@@ -685,6 +711,14 @@ impl Emitter<'_> {
                             "  %ret_pair{label} = insertvalue {ty} %ret_low{label}, i64 %tag{label}, 1"
                         );
                         emit!(self, "  ret {ty} %ret_pair{label}");
+                    } else if self.function.result.is_float() {
+                        emit!(
+                            self,
+                            "  %fret{index} = bitcast {} %v{} to {ty}",
+                            llvm_type(self.function.result),
+                            value.0
+                        );
+                        emit!(self, "  ret {ty} %fret{index}");
                     } else {
                         emit!(self, "  ret {ty} %v{}", value.0);
                     }
@@ -1045,7 +1079,8 @@ impl Emitter<'_> {
                 operator,
                 input,
             } => {
-                let ty = llvm_type(self.ty(input));
+                let scalar = self.ty(input);
+                let ty = llvm_type(scalar);
                 let input = input.0;
                 match operator {
                     Unary::Not => emit!(self, "  %v{dest} = xor i8 %v{input}, 1"),
@@ -1058,7 +1093,23 @@ impl Emitter<'_> {
                             "  %v{dest} = call {ty} @llvm.ctpop.{ty}({ty} %v{input})"
                         );
                     }
-                    Unary::Neg | Unary::Abs => unreachable!("verified IR"),
+                    Unary::Neg | Unary::Abs => {
+                        let sign = 1u64 << (scalar.numeric_width().unwrap() - 1);
+                        if operator == Unary::Neg {
+                            emit!(self, "  %v{dest} = xor {ty} %v{input}, {sign}");
+                        } else {
+                            emit!(self, "  %v{dest} = and {ty} %v{input}, {}", sign - 1);
+                        }
+                    }
+                    Unary::Sqrt => {
+                        let fp = abi_scalar(scalar);
+                        let name = format!("llvm.sqrt.f{}", scalar.numeric_width().unwrap());
+                        self.intrinsics
+                            .insert(format!("declare {fp} @{name}({fp})"));
+                        emit!(self, "  %fx{dest} = bitcast {ty} %v{input} to {fp}");
+                        emit!(self, "  %fp{dest} = call {fp} @{name}({fp} %fx{dest})");
+                        self.float_result(dest, scalar);
+                    }
                 }
             }
             Inst::Binary {
@@ -1111,6 +1162,13 @@ impl Emitter<'_> {
                 );
                 emit!(self, "  %v{overflow} = zext i1 %flag{overflow} to i8");
             }
+            Inst::FloatCast {
+                dest,
+                target,
+                input,
+                bitcast,
+                span,
+            } => self.float_cast(dest.0, target, input, bitcast, span),
             Inst::Convert {
                 dest: Value(dest),
                 target,
@@ -1354,6 +1412,17 @@ impl Emitter<'_> {
                             self.split_enum(label, arg);
                             args.push(format!("i64 %payload{label}, i64 %tag{label}"));
                         }
+                        ValueType::Scalar(ty) if ty.is_float() => {
+                            let label = self.fresh();
+                            let fp = abi_scalar(ty);
+                            emit!(
+                                self,
+                                "  %farg{label} = bitcast {} %v{} to {fp}",
+                                llvm_type(ty),
+                                arg.0
+                            );
+                            args.push(format!("{fp} %farg{label}"));
+                        }
                         ValueType::Capability(_) => {}
                         _ => {
                             args.push(format!("{} %v{}", value_type(self.ir, self.ty(arg)), arg.0))
@@ -1369,6 +1438,15 @@ impl Emitter<'_> {
                     if self.ir.is_inline_enum(ty) {
                         emit!(self, "  %pair{} = call {result} @{name}({args})", dest.0);
                         self.join_call_result(dest);
+                    } else if ty.is_float() {
+                        emit!(self, "  %callfp{} = call {result} @{name}({args})", dest.0);
+                        emit!(
+                            self,
+                            "  %v{} = bitcast {result} %callfp{} to {}",
+                            dest.0,
+                            dest.0,
+                            llvm_type(ty)
+                        );
                     } else {
                         emit!(self, "  %v{} = call {result} @{name}({args})", dest.0);
                     }
@@ -1733,7 +1811,94 @@ impl Emitter<'_> {
         emit!(self, "fill_exit{n}:");
     }
 
+    fn float_result(&mut self, dest: u32, ty: Type) {
+        let fp = abi_scalar(ty);
+        let int = llvm_type(ty);
+        let nan = segel_ir::scalar::canonical_nan(ty);
+        emit!(self, "  %nan{dest} = fcmp uno {fp} %fp{dest}, %fp{dest}");
+        emit!(self, "  %raw{dest} = bitcast {fp} %fp{dest} to {int}");
+        emit!(
+            self,
+            "  %v{dest} = select i1 %nan{dest}, {int} {nan}, {int} %raw{dest}"
+        );
+    }
+
+    fn float_binary(&mut self, dest: u32, op: Binary, left: Value, right: Value) {
+        use Binary::*;
+        let ty = self.ty(left);
+        let fp = abi_scalar(ty);
+        let int = llvm_type(ty);
+        emit!(self, "  %fx{dest} = bitcast {int} %v{} to {fp}", left.0);
+        emit!(self, "  %fy{dest} = bitcast {int} %v{} to {fp}", right.0);
+        let opcode = match op {
+            Eq => "fcmp oeq",
+            Ne => "fcmp une",
+            Lt => "fcmp olt",
+            Le => "fcmp ole",
+            Gt => "fcmp ogt",
+            Ge => "fcmp oge",
+            Add => "fadd",
+            Sub => "fsub",
+            Mul => "fmul",
+            Div => "fdiv",
+            _ => unreachable!("verified float operator"),
+        };
+        emit!(self, "  %fp{dest} = {opcode} {fp} %fx{dest}, %fy{dest}");
+        if segel_ir::comparison(op) {
+            emit!(self, "  %v{dest} = zext i1 %fp{dest} to i8");
+        } else {
+            self.float_result(dest, ty);
+        }
+    }
+
+    fn float_cast(&mut self, dest: u32, target: Type, input: Value, bitcast: bool, span: Span) {
+        let source = self.ty(input);
+        let int = llvm_type(source);
+        let src = abi_scalar(source);
+        let dst = abi_scalar(target);
+        if bitcast {
+            emit!(self, "  %v{dest} = or {int} %v{}, 0", input.0);
+        } else if !source.is_float() {
+            let op = if source.signed() { "sitofp" } else { "uitofp" };
+            emit!(self, "  %fp{dest} = {op} {src} %v{} to {dst}", input.0);
+            emit!(
+                self,
+                "  %v{dest} = bitcast {dst} %fp{dest} to {}",
+                llvm_type(target)
+            );
+        } else {
+            emit!(self, "  %fx{dest} = bitcast {int} %v{} to {src}", input.0);
+            if target.is_float() {
+                let op = if target == Type::F64 {
+                    "fpext"
+                } else {
+                    "fptrunc"
+                };
+                emit!(self, "  %fp{dest} = {op} {src} %fx{dest} to {dst}");
+                self.float_result(dest, target);
+                return;
+            }
+            let (lo, inclusive, hi) = segel_ir::scalar::float_bounds(source, target);
+            let cc = if inclusive { "oge" } else { "ogt" };
+            emit!(
+                self,
+                "  %low{dest} = fcmp {cc} {src} %fx{dest}, bitcast ({int} {lo} to {src})"
+            );
+            emit!(
+                self,
+                "  %high{dest} = fcmp olt {src} %fx{dest}, bitcast ({int} {hi} to {src})"
+            );
+            emit!(self, "  %fits{dest} = and i1 %low{dest}, %high{dest}");
+            self.guard(&format!("%fits{dest}"), Trap::ConversionOutOfRange, span);
+            let op = if target.signed() { "fptosi" } else { "fptoui" };
+            emit!(self, "  %v{dest} = {op} {src} %fx{dest} to {dst}");
+        }
+    }
+
     fn binary(&mut self, dest: u32, operator: Binary, left: Value, right: Value) {
+        if self.ty(left).is_float() {
+            return self.float_binary(dest, operator, left, right);
+        }
         use Binary::*;
         if let Some(layout) = self.ir.indirect_layout(self.ty(left)) {
             self.intrinsics

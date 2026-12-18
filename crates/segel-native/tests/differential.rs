@@ -4584,3 +4584,83 @@ fn owned_strings_validate_before_mutation_and_recover_from_failure() {
         compare_lowered(app, &checked, expected, modes);
     }
 }
+
+#[test]
+fn float_bits_rounding_and_checked_casts_agree_across_calls() {
+    let source = r#"
+        fn bits(x: f32) -> u32 = core::bit_cast::<u32>(x);
+        fn wide(x: f32) -> f64 = x as f64;
+        fn small(x: f64) -> i8 = x as i8;
+        fn unsigned(x: f64) -> u64 = x as u64;
+        fn round(n: u64) -> f32 = n as f32;
+        fn test(x: f32, y: f64) -> i32 {
+            assert(x == 0.0 && bits(x) == 0x80000000);
+            assert(bits(core::sqrt(x)) == 0x80000000);
+            assert(bits(core::abs(x)) == 0);
+            assert(bits(1.0 / x) == 0xff800000);
+            let nan = x / x;
+            assert(nan != nan && !(nan == nan) && !(nan <= x) && !(nan > x));
+            assert(bits(nan) == 0x7fc00000);
+            let raw = core::bit_cast::<f32>(0xff812345u32);
+            assert(bits(-raw) == 0x7f812345);
+            assert(bits(core::abs(raw)) == 0x7f812345);
+            assert(core::bit_cast::<u64>(wide(raw)) == 0x7ff8000000000000);
+            assert(core::bit_cast::<u64>(core::sqrt(-y)) == 0x7ff8000000000000);
+            assert(round(16_777_217) == 16_777_216.0);
+            assert(round(0xffff_ffff_ffff_ffff) == 18446744073709551616f32);
+            assert(small(-128.999) == -128 && small(127.999) == 127);
+            assert(unsigned(-0.999) == 0);
+            assert(unsigned(18446744073709549568.0) == 0xffff_ffff_ffff_f800);
+            assert(bits((16_777_216f32 + 1.0) - 16_777_216.0) == 0);
+            assert(bits(core::bit_cast::<f32>(1u32) * 2.0) == 2);
+            assert(bits(1e300f64 as f32) == 0x7f800000);
+            let left = [x], right = [0.0f32];
+            assert(left != right);
+            return 42;
+        }
+        fn main() -> i32 = test(-0.0, 1.0);
+    "#;
+    let checked = segel_frontend::check(source).unwrap();
+    let expected = evaluate(
+        checked.program(),
+        checked.entry().unwrap(),
+        &[],
+        Limits::default(),
+    );
+    assert_eq!(expected, Ok(Value::Int(segel_core::Type::I32, 42)));
+    compare_lowered(source, &checked, expected, shared_profiles());
+    #[cfg(feature = "llvm")]
+    compare_hybrid(source, &["test"]);
+}
+
+#[test]
+fn invalid_float_casts_trap_at_the_conversion_before_later_operations() {
+    for (source_ty, input, target) in [
+        ("f32", "0.0 / 0.0", "i32"),
+        ("f64", "1.0 / 0.0", "u64"),
+        ("f64", "-129.0", "i8"),
+        ("f32", "-1.0", "u8"),
+        ("f64", "18446744073709551616.0", "u64"),
+        ("f32", "2147483648.0", "i32"),
+    ] {
+        let source = format!(
+            "fn narrow(x: {source_ty}) -> i32 {{ let n = x as {target}; return 1/0; }}
+            fn main() -> i32 = narrow({input});"
+        );
+        let checked = segel_frontend::check(&source).unwrap();
+        let expected = evaluate(
+            checked.program(),
+            checked.entry().unwrap(),
+            &[],
+            Limits::default(),
+        );
+        assert!(matches!(
+            expected,
+            Err(Failure::Trap {
+                kind: segel_core::Trap::ConversionOutOfRange,
+                ..
+            })
+        ));
+        compare_lowered(&source, &checked, expected, shared_profiles());
+    }
+}

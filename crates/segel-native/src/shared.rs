@@ -12,7 +12,7 @@ use segel_ir::{Instruction, IrFunction, Module as IrModule};
 use std::collections::{BTreeSet, HashSet};
 
 use crate::{
-    Backend, BuildOptions, Optimization, Result, ir_lower, lower::ir_type, make_isa, symbol,
+    Backend, BuildOptions, Optimization, Result, ir_lower, ir_lower::abi_type, make_isa, symbol,
 };
 
 pub(crate) fn stream_symbol(stream: Stream) -> &'static str {
@@ -299,7 +299,7 @@ fn cranelift(
                     signature.params.push(AbiParam::new(types::I64));
                 }
                 segel_core::Parameter::Scalar(ty) => {
-                    signature.params.push(AbiParam::new(ir_type(ty)))
+                    signature.params.push(AbiParam::new(abi_type(ty)))
                 }
                 segel_core::Parameter::View(_) => {
                     signature.params.extend([AbiParam::new(types::I64); 2])
@@ -312,7 +312,7 @@ fn cranelift(
         } else if !indirect_result {
             signature
                 .returns
-                .push(AbiParam::new(ir_type(function.result)));
+                .push(AbiParam::new(abi_type(function.result)));
         }
         let linkage = if !define {
             Linkage::Import

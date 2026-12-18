@@ -404,6 +404,9 @@ impl<'a> Lower<'a> {
     fn binary(&mut self, operator: Binary, left: Value, mut right: Value, span: Span) -> Value {
         use Binary::*;
         let ty = self.ty(left);
+        if ty.is_float() {
+            return self.raw_binary(operator, left, right);
+        }
         match operator {
             Min | Max => {
                 let order = if operator == Min { Lt } else { Gt };
@@ -462,6 +465,21 @@ impl<'a> Lower<'a> {
     }
 
     fn cast(&mut self, input: Value, target: Type, mode: CastMode, span: Span) -> Value {
+        let source = self.ty(input);
+        if source.is_float() || target.is_float() {
+            if source == target {
+                return input;
+            }
+            let dest = self.scalar(target);
+            self.emit(Inst::FloatCast {
+                dest,
+                target,
+                input,
+                bitcast: mode == CastMode::BitPreserve,
+                span,
+            });
+            return dest;
+        }
         if mode == CastMode::Checked {
             let source = self.ty(input);
             let (source_min, source_max) = integer_range(source);
@@ -608,6 +626,8 @@ impl<'a> Lower<'a> {
             ExprKind::Const { value } => match *value {
                 CoreValue::Unit => self.constant(Type::Unit, 0),
                 CoreValue::Bool(value) => self.constant(Type::Bool, u64::from(value)),
+                CoreValue::F32(bits) => self.constant(Type::F32, bits.into()),
+                CoreValue::F64(bits) => self.constant(Type::F64, bits),
                 CoreValue::Int(ty, bits) => self.constant(ty, bits),
                 CoreValue::Boxed(..) => return Err(self.unsupported("Box constants")),
                 _ => return Err(self.unsupported("aggregate constants")),
@@ -615,7 +635,7 @@ impl<'a> Lower<'a> {
             ExprKind::Local { slot } => self.read_local(*slot),
             ExprKind::Unary { operator, input } => {
                 let input = self.expr(input)?;
-                if matches!(operator, Unary::Neg | Unary::Abs) {
+                if !self.ty(input).is_float() && matches!(operator, Unary::Neg | Unary::Abs) {
                     let zero = self.constant(self.ty(input), 0);
                     let negative = self.binary(Binary::Sub, zero, input, span);
                     if *operator == Unary::Abs {

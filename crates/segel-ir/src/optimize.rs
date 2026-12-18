@@ -67,6 +67,15 @@ pub fn optimize_function(function: &mut IrFunction) -> Report {
                     .zip(get(right))
                     .and_then(|(a, b)| scalar::binary(operator, ty(left), a, b).ok())
                     .map(|bits| (dest, bits)),
+                Inst::FloatCast {
+                    dest,
+                    target,
+                    input,
+                    bitcast,
+                    ..
+                } => get(input)
+                    .and_then(|bits| scalar::float_cast(ty(input), target, bits, bitcast).ok())
+                    .map(|bits| (dest, bits)),
                 Inst::Convert {
                     dest,
                     target,

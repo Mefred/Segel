@@ -39,7 +39,7 @@ Use `function_body` for the function body. A final expression without a semicolo
 
 Operator precedence from high to low is postfix (field, index, `?`), prefix, casts, multiplicative, additive, shifts, bitwise AND, XOR, OR, ordering, equality, logical AND, logical OR. Between operators listed at distinct levels the higher level binds first. Shifts and bitwise binary operators associate left. Compound assignment is a statement. A leading dot begins a variant only in the operand or arm position. A period following a value is a projection.
 
-Module constants have an explicit integer or boolean type. Initializers
+Module constants have an explicit numeric or boolean type. Initializers
 admit literals, references to other visible constants, scalar operators,
 casts, conditionals, and pure scalar intrinsics. A module may import a
 public constant with `use module::NAME;`. Forward references are allowed.
@@ -324,7 +324,7 @@ A single-byte literal such as `b'A'` has type `u8`. It uses the printable ASCII 
 
 ### Explicit integer conversions
 
-`value as T` and `core::checked_cast::<T>(value)` preserve the numeric value or trap with `ConversionOutOfRange`. `core::trunc_cast::<T>(value)` requires a narrower integer target and keeps its number of low bits. `core::bit_cast::<T>(value)` requires equal-width integers and preserves their full bit pattern. The target signedness determines how subsequent operations interpret the bits. The representation conversions evaluate their input once and add no range trap. The current target uses 64-bit `usize` and `isize`.
+Float conversions follow the [core floating-point rules](language-specification.md#6-execution-and-observable-behavior). Between integers, `value as T` and `core::checked_cast::<T>(value)` preserve the numeric value or trap with `ConversionOutOfRange`. `core::trunc_cast::<T>(value)` requires a narrower integer target and keeps its number of low bits. `core::bit_cast::<T>(value)` requires equal-width numeric types and preserves their full bit pattern. The target signedness determines how subsequent operations interpret the bits. The representation conversions evaluate their input once and add no range trap. The current target uses 64-bit `usize` and `isize`.
 
 ### Integer widening at value boundaries
 

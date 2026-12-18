@@ -212,7 +212,7 @@ impl Observer {
     }
 
     pub fn returned(&mut self, function: usize, ty: Type, bits: u64) {
-        if self.options.return_limit != 0 && (ty == Type::Bool || ty.width().is_some()) {
+        if self.options.return_limit != 0 && (ty == Type::Bool || ty.numeric_width().is_some()) {
             if self.returns.len() < self.options.return_limit {
                 self.returns
                     .push((function, RuntimeValue::from_bits(ty, bits)));

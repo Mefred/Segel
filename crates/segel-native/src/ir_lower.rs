@@ -2,7 +2,9 @@
 
 use cranelift_codegen::ir::{
     Block, FuncRef, InstBuilder, MemFlagsData, StackSlot, StackSlotData, StackSlotKind, TrapCode,
-    Type as ClType, Value, condcodes::IntCC, types,
+    Type as ClType, Value,
+    condcodes::{FloatCC, IntCC},
+    types,
 };
 use cranelift_frontend::{FunctionBuilder, Variable};
 use cranelift_module::{FuncId, Module};
@@ -18,6 +20,15 @@ use segel_ir::{
 use std::collections::HashMap;
 
 use crate::lower::ir_type;
+
+// Locals and packed fields keep raw bits. Scalar calls use the platform FP registers.
+pub(crate) fn abi_type(ty: Type) -> ClType {
+    match ty {
+        Type::F32 => types::F32,
+        Type::F64 => types::F64,
+        _ => ir_type(ty),
+    }
+}
 
 pub(crate) struct Runtime {
     pub streams: [Option<FuncId>; 2],
@@ -104,6 +115,11 @@ pub(crate) fn lower(
                 param_slot += 1;
                 first
             }
+            Parameter::Scalar(ty) if ty.is_float() => {
+                builder
+                    .ins()
+                    .bitcast(ir_type(*ty), MemFlagsData::new(), first)
+            }
             _ => first,
         });
     }
@@ -179,6 +195,11 @@ pub(crate) fn lower(
                     let (payload, tag) = emitter.builder.ins().isplit(value);
                     emitter.builder.ins().return_(&[payload, tag]);
                 } else {
+                    let value = if function.result.is_float() {
+                        emitter.as_float(function.result, value)
+                    } else {
+                        value
+                    };
                     emitter.builder.ins().return_(&[value]);
                 }
             }
@@ -825,7 +846,21 @@ impl Emitter<'_, '_> {
                     Unary::Not => self.builder.ins().icmp_imm_s(IntCC::Equal, value, 0),
                     Unary::BitNot => self.builder.ins().bnot(value),
                     Unary::PopCount => self.builder.ins().popcnt(value),
-                    Unary::Neg | Unary::Abs => unreachable!("verified IR"),
+                    Unary::Neg | Unary::Abs => {
+                        let ty = ir_type(self.ty(input));
+                        let sign = self.builder.ins().iconst(ty, 1i64 << (ty.bits() - 1));
+                        if operator == Unary::Neg {
+                            self.builder.ins().bxor(value, sign)
+                        } else {
+                            self.builder.ins().band_not(value, sign)
+                        }
+                    }
+                    Unary::Sqrt => {
+                        let ty = self.ty(input);
+                        let x = self.as_float(ty, value);
+                        let y = self.builder.ins().sqrt(x);
+                        self.float_result(ty, y)
+                    }
                 };
                 (dest, result)
             }
@@ -837,7 +872,9 @@ impl Emitter<'_, '_> {
             } => {
                 let a = self.get(left);
                 let b = self.get(right);
-                if let Some(layout) = self.ir.indirect_layout(self.ty(left)) {
+                if self.ty(left).is_float() {
+                    (dest, self.float_binary(operator, self.ty(left), a, b))
+                } else if let Some(layout) = self.ir.indirect_layout(self.ty(left)) {
                     let bytes = self
                         .builder
                         .ins()
@@ -908,6 +945,20 @@ impl Emitter<'_, '_> {
                 self.set(overflow, flag);
                 (dest, result)
             }
+            Instruction::FloatCast {
+                dest,
+                target,
+                input,
+                bitcast,
+                span,
+            } => (
+                dest,
+                if bitcast {
+                    self.get(input)
+                } else {
+                    self.float_cast(input, target, span)
+                },
+            ),
             Instruction::Convert {
                 dest,
                 target,
@@ -1161,6 +1212,9 @@ impl Emitter<'_, '_> {
                             let (payload, tag) = self.builder.ins().isplit(value);
                             args.extend([payload, tag]);
                         }
+                        ValueType::Scalar(ty) if ty.is_float() => {
+                            args.push(self.as_float(ty, value))
+                        }
                         _ => args.push(value),
                     }
                 }
@@ -1174,6 +1228,11 @@ impl Emitter<'_, '_> {
                 } else if self.ir.is_inline_enum(ty) {
                     let (payload, tag) = (results[0], results[1]);
                     self.builder.ins().iconcat(payload, tag)
+                } else if ty.is_float() {
+                    let v = results[0];
+                    self.builder
+                        .ins()
+                        .bitcast(ir_type(ty), MemFlagsData::new(), v)
                 } else {
                     results[0]
                 };
@@ -1513,6 +1572,111 @@ impl Emitter<'_, '_> {
         self.builder.seal_block(loop_block);
         self.builder.switch_to_block(exit);
         self.builder.seal_block(exit);
+    }
+
+    fn as_float(&mut self, ty: Type, bits: Value) -> Value {
+        self.builder
+            .ins()
+            .bitcast(abi_type(ty), MemFlagsData::new(), bits)
+    }
+
+    fn float_result(&mut self, ty: Type, value: Value) -> Value {
+        let nan = self.builder.ins().fcmp(FloatCC::Unordered, value, value);
+        let bits = self
+            .builder
+            .ins()
+            .bitcast(ir_type(ty), MemFlagsData::new(), value);
+        let canonical = self
+            .builder
+            .ins()
+            .iconst(ir_type(ty), segel_ir::scalar::canonical_nan(ty) as i64);
+        self.builder.ins().select(nan, canonical, bits)
+    }
+
+    fn float_binary(&mut self, op: Binary, ty: Type, a: Value, b: Value) -> Value {
+        use Binary::*;
+        let x = self.as_float(ty, a);
+        let y = self.as_float(ty, b);
+        let ins = self.builder.ins();
+        let value = match op {
+            Add => ins.fadd(x, y),
+            Sub => ins.fsub(x, y),
+            Mul => ins.fmul(x, y),
+            Div => ins.fdiv(x, y),
+            _ => {
+                let cc = match op {
+                    Eq => FloatCC::Equal,
+                    Ne => FloatCC::NotEqual,
+                    Lt => FloatCC::LessThan,
+                    Le => FloatCC::LessThanOrEqual,
+                    Gt => FloatCC::GreaterThan,
+                    Ge => FloatCC::GreaterThanOrEqual,
+                    _ => unreachable!("verified float comparison"),
+                };
+                return ins.fcmp(cc, x, y);
+            }
+        };
+        self.float_result(ty, value)
+    }
+
+    fn float_cast(&mut self, input: Register, target: Type, span: Span) -> Value {
+        let source = self.ty(input);
+        let value = self.get(input);
+        let dst = abi_type(target);
+        if source.is_float() {
+            let x = self.as_float(source, value);
+            if target.is_float() {
+                let y = if target == Type::F64 {
+                    self.builder.ins().fpromote(dst, x)
+                } else {
+                    self.builder.ins().fdemote(dst, x)
+                };
+                return self.float_result(target, y);
+            }
+            let (lo, inclusive, hi) = segel_ir::scalar::float_bounds(source, target);
+            let low = self.builder.ins().iconst(ir_type(source), lo as i64);
+            let high = self.builder.ins().iconst(ir_type(source), hi as i64);
+            let low = self.as_float(source, low);
+            let high = self.as_float(source, high);
+            let lower = self.builder.ins().fcmp(
+                if inclusive {
+                    FloatCC::GreaterThanOrEqual
+                } else {
+                    FloatCC::GreaterThan
+                },
+                x,
+                low,
+            );
+            let upper = self.builder.ins().fcmp(FloatCC::LessThan, x, high);
+            let ok = self.builder.ins().band(lower, upper);
+            self.guard(ok, Trap::ConversionOutOfRange, span);
+            let wide = if dst.bits() < 32 { types::I32 } else { dst };
+            let result = if target.signed() {
+                self.builder.ins().fcvt_to_sint_sat(wide, x)
+            } else {
+                self.builder.ins().fcvt_to_uint_sat(wide, x)
+            };
+            return if wide == dst {
+                result
+            } else {
+                self.builder.ins().ireduce(dst, result)
+            };
+        }
+        let value = if ir_type(source).bits() >= 32 {
+            value
+        } else if source.signed() {
+            self.builder.ins().sextend(types::I32, value)
+        } else {
+            self.builder.ins().uextend(types::I32, value)
+        };
+        let result = if source.signed() {
+            self.builder.ins().fcvt_from_sint(dst, value)
+        } else {
+            self.builder.ins().fcvt_from_uint(dst, value)
+        };
+        self.builder
+            .ins()
+            .bitcast(ir_type(target), MemFlagsData::new(), result)
     }
 
     fn binary(&mut self, operator: Binary, signed: bool, a: Value, b: Value) -> Value {

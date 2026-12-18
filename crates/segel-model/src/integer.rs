@@ -81,6 +81,48 @@ pub(crate) fn abs(value: Value, span: Span) -> Result<Value, Failure> {
 }
 
 pub(crate) fn cast(value: Value, ty: Type, mode: CastMode, span: Span) -> Result<Value, Failure> {
+    if ty.is_float() || value.ty().is_float() {
+        use crate::float::{double, single};
+        if mode == CastMode::BitPreserve && ty.numeric_width() == value.ty().numeric_width() {
+            let bits = match value {
+                Value::F32(x) => x as u64,
+                Value::F64(x) | Value::Int(_, x) => x,
+                _ => return Err(Failure::InvalidCore("invalid bit cast")),
+            };
+            return Ok(match ty {
+                Type::F32 => Value::F32(bits as u32),
+                Type::F64 => Value::F64(bits),
+                _ => Value::Int(ty, bits),
+            });
+        }
+        if mode != CastMode::Checked {
+            return Err(Failure::InvalidCore("invalid float cast"));
+        }
+        if value.ty() == ty {
+            return Ok(value);
+        }
+        let x = match value {
+            Value::F32(x) => f64::from(f32::from_bits(x)),
+            Value::F64(x) => f64::from_bits(x),
+            _ => {
+                let n = Integer::read(&value)?.number();
+                return Ok(if ty == Type::F32 {
+                    single(n as f32)
+                } else {
+                    double(n as f64)
+                });
+            }
+        };
+        return match ty {
+            Type::F32 => Ok(single(x as f32)),
+            Type::F64 => Ok(double(x)),
+            _ if !x.is_finite() => Err(Failure::Trap {
+                kind: Trap::ConversionOutOfRange,
+                span,
+            }),
+            _ => checked(x.trunc() as i128, ty, Trap::ConversionOutOfRange, span),
+        };
+    }
     let input = Integer::read(&value)?;
     let width = ty
         .width()
@@ -96,6 +138,9 @@ pub(crate) fn cast(value: Value, ty: Type, mode: CastMode, span: Span) -> Result
 }
 
 pub(crate) fn binary(op: Binary, a: &Value, b: &Value, span: Span) -> Result<Value, Failure> {
+    if a.ty().is_float() {
+        return crate::float::binary(op, a, b);
+    }
     if let (Value::Enum { ty: ta, .. }, Value::Enum { ty: tb, .. }) = (a, b)
         && ta == tb
     {

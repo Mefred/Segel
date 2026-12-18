@@ -98,7 +98,8 @@ pub(crate) fn evaluate_constant(
     })?;
     let bits = match value {
         Value::Bool(flag) => u64::from(flag),
-        Value::Int(_, bits) => bits,
+        Value::Int(_, bits) | Value::F64(bits) => bits,
+        Value::F32(bits) => u64::from(bits),
         _ => {
             return Err(error(
                 "S0140",
@@ -306,6 +307,7 @@ pub(crate) fn check(
             public: function.public,
             io: function.io,
             callees: Vec::new(),
+            uses_float: false,
         };
         let signature = |name: &str| {
             signatures[module].get(name).or_else(|| {
@@ -323,7 +325,7 @@ pub(crate) fn check(
                 .and_then(|constants| constants.get(name))
                 .copied()
         };
-        let (mut checked, callees) = Body::lower(
+        let (mut checked, callees, uses_float) = Body::lower(
             function,
             &signature,
             &enums,
@@ -341,6 +343,7 @@ pub(crate) fn check(
             checked.name = name;
         }
         symbol.callees = callees;
+        symbol.uses_float = uses_float;
         symbols.push(symbol);
         functions.push(checked);
     }
@@ -463,7 +466,7 @@ pub(crate) fn recheck<'a>(
     signature: &'a SignatureLookup<'a>,
     program: &'a Program,
     globals: Globals<'a>,
-) -> Result<(Function, Vec<usize>)> {
+) -> Result<(Function, Vec<usize>, bool)> {
     Body::lower(
         function,
         signature,
@@ -544,6 +547,7 @@ struct Body<'f, 's> {
     loop_kind: Option<Loop>,
     result: Type,
     callees: Vec<usize>,
+    uses_float: bool,
     partial: bool,
     io: bool,
 }
@@ -579,6 +583,7 @@ impl<'f, 's> Body<'f, 's> {
             loop_kind: None,
             result,
             callees: Vec::new(),
+            uses_float: false,
             partial,
             io,
         }
@@ -591,7 +596,7 @@ impl<'f, 's> Body<'f, 's> {
         structs: &'f [StructType],
         globals: Globals<'f>,
         partial: bool,
-    ) -> Result<(Function, Vec<usize>)> {
+    ) -> Result<(Function, Vec<usize>, bool)> {
         let mut this = Self::new(
             signature,
             enums,
@@ -601,6 +606,12 @@ impl<'f, 's> Body<'f, 's> {
             partial,
             function.io,
         );
+        this.uses_float = function.result.is_float()
+            || function.parameters.iter().any(|(_, _, p)| match p {
+                Parameter::Scalar(ty) => ty.is_float(),
+                Parameter::View(view) => view.element.is_float(),
+                Parameter::Stream(_) => false,
+            });
         this.check_box_element(function.result, function.span)?;
         for &(name, span, ty) in &function.parameters {
             let binding = match ty {
@@ -716,6 +727,7 @@ impl<'f, 's> Body<'f, 's> {
                 body,
             },
             this.callees,
+            this.uses_float,
         ))
     }
 
@@ -1774,7 +1786,7 @@ impl<'f, 's> Body<'f, 's> {
                 elements.len() as u32,
                 elements.iter().find_map(|e| self.hint(e)),
             ),
-            Ast::Repeat(value, count) => (*count, self.hint(value).or(Some(Type::I32))),
+            Ast::Repeat(value, count) => (*count, self.hint(value)),
             Ast::ByteString(bytes) => (bytes.len() as u32, Some(Type::U8)),
             _ => {
                 let expected = match annotation {
@@ -1804,6 +1816,7 @@ impl<'f, 's> Body<'f, 's> {
                 return Ok(StmtKind::Set { slot, value });
             }
         };
+        let mut first = None;
         let element = match annotation {
             Some(LocalType::Array(ty)) => {
                 if ty.length != length {
@@ -1816,8 +1829,23 @@ impl<'f, 's> Body<'f, 's> {
                 ty.element
             }
             Some(LocalType::InferredArray(element)) => element,
-            None if length > 0 || inferred.is_some() => inferred.unwrap_or(Type::I32),
-            None => return Err(error("S0102", span, "empty array needs an element type")),
+            None => match inferred {
+                Some(ty) => ty,
+                None => {
+                    // With no concrete hint, let the first expression choose its own
+                    // default precision. Keep the checked operand so we visit it once.
+                    let source = match &value.kind {
+                        Ast::Array(elements) => elements.first().ok_or_else(|| {
+                            error("S0102", span, "empty array needs an element type")
+                        })?,
+                        Ast::Repeat(value, _) => value.as_ref(),
+                        _ => unreachable!(),
+                    };
+                    let (expr, ty) = self.expr(source, None)?;
+                    first = Some(expr);
+                    ty
+                }
+            },
             _ => {
                 return Err(error(
                     "S0102",
@@ -1835,15 +1863,22 @@ impl<'f, 's> Body<'f, 's> {
         let ty = LocalType::Array(ArrayType { element, length });
         match &value.kind {
             Ast::Array(elements) => {
-                let elements = elements
-                    .iter()
-                    .map(|value| self.expr(value, Some(element)).map(|v| v.0))
-                    .collect::<Result<_>>()?;
+                let mut checked = Vec::with_capacity(elements.len());
+                checked.extend(first);
+                for value in &elements[checked.len()..] {
+                    checked.push(self.expr(value, Some(element))?.0);
+                }
                 let array = self.bind(name, ty, mutable, span)?;
-                Ok(StmtKind::InitArray { array, elements })
+                Ok(StmtKind::InitArray {
+                    array,
+                    elements: checked,
+                })
             }
             Ast::Repeat(value, _) => {
-                let (value, _) = self.expr(value, Some(element))?;
+                let value = match first {
+                    Some(expr) => expr,
+                    None => self.expr(value, Some(element))?.0,
+                };
                 let array = self.bind(name, ty, mutable, span)?;
                 Ok(StmtKind::FillArray { array, value })
             }
@@ -1883,7 +1918,7 @@ impl<'f, 's> Body<'f, 's> {
             Unit => Some(Type::Unit),
             Hole(ty) | Ascribe(ty, _) => Some(*ty),
             Bool(_) | Unary(segel_core::Unary::Not, _) => Some(Type::Bool),
-            Int(_, ty) => *ty,
+            Int(_, ty) | Float(_, ty) => *ty,
             Variant { qualifier, .. } => qualifier
                 .and_then(|name| self.named_enum(name))
                 .map(Type::Enum),
@@ -1997,6 +2032,38 @@ impl<'f, 's> Body<'f, 's> {
                 },
                 Type::Bool,
             ),
+            Ast::Float(text, suffix) => {
+                let ty = suffix.or(expected).unwrap_or(Type::F64);
+                let clean = text.contains('_').then(|| text.replace('_', ""));
+                let clean = clean.as_deref().unwrap_or(text);
+                let value = match ty {
+                    Type::F32 => clean
+                        .parse::<f32>()
+                        .ok()
+                        .filter(|x| x.is_finite())
+                        .map(|x| Value::F32(x.to_bits())),
+                    Type::F64 => clean
+                        .parse::<f64>()
+                        .ok()
+                        .filter(|x| x.is_finite())
+                        .map(|x| Value::F64(x.to_bits())),
+                    _ => {
+                        return Err(error(
+                            "S0102",
+                            span,
+                            "a floating literal requires f32 or f64",
+                        ));
+                    }
+                }
+                .ok_or_else(|| {
+                    error(
+                        "S0103",
+                        span,
+                        format!("floating literal out of range for {}", display(ty)),
+                    )
+                })?;
+                (ExprKind::Const { value }, ty)
+            }
             Ast::Int(value, suffix) => {
                 let ty = suffix.or(expected).unwrap_or(Type::I32);
                 (literal(*value, false, ty, span)?, ty)
@@ -2405,12 +2472,14 @@ impl<'f, 's> Body<'f, 's> {
                 };
                 self.array_length(name, span)?
             }
-            Ast::Call(name @ ("pop_count" | "abs"), true, args) => {
+            Ast::Call(name @ ("pop_count" | "abs" | "sqrt"), true, args) => {
                 let [input] = args.as_slice() else {
                     return Err(error("S0105", span, format!("{name} expects one operand")));
                 };
                 let (input, ty) = self.expr(input, expected)?;
-                let operator = if *name == "abs" {
+                let operator = if *name == "sqrt" {
+                    Unary::Sqrt
+                } else if *name == "abs" {
                     Unary::Abs
                 } else {
                     Unary::PopCount
@@ -2457,8 +2526,21 @@ impl<'f, 's> Body<'f, 's> {
             }
             Ast::Cast(target, mode, source) => {
                 let (source, ty) = self.expr(source, None)?;
-                let from = integer(ty, span)?;
-                let to = integer(*target, span)?;
+                let (from, to) = if ty.is_float() || target.is_float() {
+                    if *mode == CastMode::Truncate {
+                        return Err(error("S0132", span, "use as for numeric float conversions"));
+                    }
+                    let (Some(a), Some(b)) = (ty.numeric_width(), target.numeric_width()) else {
+                        return Err(error(
+                            "S0132",
+                            span,
+                            "a float conversion requires numeric types",
+                        ));
+                    };
+                    (a, b)
+                } else {
+                    (integer(ty, span)?, integer(*target, span)?)
+                };
                 match mode {
                     CastMode::Truncate if to >= from => {
                         return Err(error(
@@ -2471,7 +2553,7 @@ impl<'f, 's> Body<'f, 's> {
                         return Err(error(
                             "S0132",
                             span,
-                            "bit-preserving cast requires equal-width integer types",
+                            "bit-preserving cast requires equal-width numeric types",
                         ));
                     }
                     _ => {}
@@ -2576,6 +2658,7 @@ impl<'f, 's> Body<'f, 's> {
                 }
                 diagnostic
             })?;
+        self.uses_float |= ty.is_float();
         Ok((value, ty))
     }
 
@@ -3231,9 +3314,11 @@ fn writable(binding: Binding, name: &str, span: Span) -> Result<()> {
 fn ensure_total_contract(expr: &parse::Expr<'_>) -> Result<()> {
     use parse::ExprKind::*;
     match &expr.kind {
-        Bool(_) | Int(..) | Name(_) => Ok(()),
+        Bool(_) | Int(..) | Float(..) | Name(_) => Ok(()),
         Field(base, _) => ensure_total_contract(base),
-        Unary(segel_core::Unary::Neg, operand) if matches!(operand.kind, Int(..)) => Ok(()),
+        Unary(segel_core::Unary::Neg, operand) if matches!(operand.kind, Int(..) | Float(..)) => {
+            Ok(())
+        }
         Unary(segel_core::Unary::Not, operand) => ensure_total_contract(operand),
         Binary(op, left, right) if comparison(*op) || logical(*op) => {
             ensure_total_contract(left)?;
@@ -3362,6 +3447,8 @@ fn widen_integer(input: Expr, target: Type) -> Expr {
 
 fn check_unary_type(operator: Unary, ty: Type, span: Span) -> Result<()> {
     match operator {
+        Unary::Neg | Unary::Abs | Unary::Sqrt if ty.is_float() => Ok(()),
+        Unary::Sqrt => Err(error("S0103", span, "sqrt requires f32 or f64")),
         Unary::Not => Ok(()),
         Unary::Abs if !ty.signed() => Err(error("S0103", span, "abs requires a signed integer")),
         _ => integer(ty, span).map(|_| ()),
@@ -3484,7 +3571,13 @@ fn inferred_operator_type(op: Binary, operand: Type, span: Span) -> Result<Type>
         exact(operand, Some(Type::Bool), span)?;
         return Ok(Type::Bool);
     }
-    integer(operand, span)?;
+    if operand.is_float() {
+        if !comparison(op) && !matches!(op, Binary::Add | Binary::Sub | Binary::Mul | Binary::Div) {
+            return Err(error("S0103", span, "operator is unavailable for floats"));
+        }
+    } else {
+        integer(operand, span)?;
+    }
     Ok(if comparison(op) { Type::Bool } else { operand })
 }
 
@@ -3551,6 +3644,8 @@ fn display(ty: Type) -> &'static str {
         Type::I16 => "i16",
         Type::I32 => "i32",
         Type::I64 => "i64",
+        Type::F32 => "f32",
+        Type::F64 => "f64",
         Type::Isize => "isize",
         Type::U8 => "u8",
         Type::U16 => "u16",

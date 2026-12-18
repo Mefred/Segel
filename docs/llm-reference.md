@@ -24,7 +24,7 @@ can use `return value;` or end with a bare value expression, as in
 - Identifiers: `[A-Za-z_][A-Za-z0-9_]*`.
 - Reserved: `_ fn pub enum let var if else while loop for in with free break continue return
   true false assert as match use struct noncopy mut requires ensures effects bool i8 i16
-  i32 i64 isize u8 u16 u32 u64 usize`.
+  i32 i64 isize u8 u16 u32 u64 usize f32 f64`.
 - Integers use decimal digits, `0x` for hexadecimal, or `0b` for binary.
   Use underscores between digits and an adjacent suffix to fix the type,
   as in `12_000_000u32`, `0xffu8`, or `-0b1000_0000i8`.
@@ -32,7 +32,7 @@ can use `return value;` or end with a bare value expression, as in
 ## 3. Types
 
 ```segel
-i8 i16 i32 i64 isize u8 u16 u32 u64 usize bool
+i8 i16 i32 i64 isize u8 u16 u32 u64 usize f32 f64 bool
 ()                            // unit
 [T; N]                        // fixed array, N an unsuffixed integer literal
 [T; _]                        // fixed array, inferred length
@@ -221,6 +221,17 @@ expected integer type also supplies the width of a left shift. For example,
 `let word: u16 = (high << 8) | low;` works with two `u8` inputs. A left
 shift without a wider context uses its operand width. Right shifts and
 arithmetic keep their existing operand rules.
+
+### Floating point
+
+Use `let x: f32 = 1.5;`, `2f32` or `3.2e1`. Unsuffixed floating literals
+default to `f64` without a type context. Use `0.0` for float zero.
+Arithmetic and comparisons require matching precisions. Use `x as f64`
+to widen. `core::sqrt(x)` and `core::abs(x)` keep the input precision.
+Division by zero can produce infinity or NaN. A cast to integer truncates
+toward zero and traps on NaN, infinity or an out-of-range result.
+`core::bit_cast::<u32>(x)` exposes the exact bits of an `f32`.
+[Geometry example](../examples/float-geometry.sg).
 
 ### Generic functions
 
@@ -544,7 +555,8 @@ The focused JSON view includes the names and signatures of direct callees.
 
 Run a JSON batch with `segel test-ir file.sg`. Each case has positional
 `args` in declaration order. Use JSON integers, booleans, and `null` for
-unit. The signature determines the exact input widths. A file containing only
+unit. Float arguments and results use unsigned IEEE bit patterns, such as
+`2147483648` for negative zero in `f32`. The signature determines the exact input widths. A file containing only
 `fn double(x: i32) -> i32 = x + x;` supports this request.
 
 ```json

@@ -10,4 +10,4 @@ snippets = ["snippets/segel.json"]
 
 [grammars.segel]
 repository = "https://github.com/Mefred/Segel"
-rev = "c07b3a096483bfe45054543e902d4800e710b62d"
+rev = "efe1c09a811a43c9d9905da6730773ceff054c81"

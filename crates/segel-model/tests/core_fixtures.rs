@@ -151,3 +151,23 @@ fn affine_local_moves_consume_the_slot_without_consuming_field_projections() {
         )),
     );
 }
+
+#[test]
+fn float_constants_require_core_30_and_round_trip_nan_payloads() {
+    let fixture = r#"{"version":30,"functions":[{
+        "name":"read","parameters":[],"result":"f32","locals":[],
+        "body":[{"span":{"start":0,"end":1},"op":"return",
+            "value":{"span":{"start":0,"end":1},"op":"const",
+                     "value":{"kind":"f32","value":4286653253}}}]
+    }]}"#;
+    let mut program: Program = serde_json::from_str(fixture).unwrap();
+    assert_eq!(
+        run(&serde_json::to_string(&program).unwrap(), Limits::default()),
+        Ok(Value::F32(0xff812345))
+    );
+    program.version = 29;
+    assert!(matches!(
+        evaluate(&program, 0, &[], Limits::default()),
+        Err(Failure::InvalidCore(_))
+    ));
+}

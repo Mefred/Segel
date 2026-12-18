@@ -80,6 +80,7 @@ impl<'s> Constraints<'_, '_, 's> {
             ExprKind::Unit
             | ExprKind::Bool(_)
             | ExprKind::Int(..)
+            | ExprKind::Float(..)
             | ExprKind::Hole(_)
             | ExprKind::Ascribe(..)
             | ExprKind::Cast(..)

@@ -22,6 +22,7 @@ Each body and expression is a JSON object with an `op` discriminator. Fields in 
 | Body `if` | `condition`, `yes`, `no`. The condition is bool and only the selected branch runs. |
 | Body `let` | `binding` with `name` and `ty`, `value`, `next`. Evaluate and bind the value before the continuation. |
 | `hole`, `value` | `id` and `ty` for a hole, `name` for a value lookup. |
+| `float` | The `value` string contains one decimal float token, including any suffix. Use unary negation for a negative sign. |
 | `unit`, `bool`, `int` | Unit has no field. Bool and integer magnitudes have a `value` field. Integers use the core's contextual rules and an unsigned u64 magnitude. |
 | `typed`, `cast` | `ty` and expression `value`. Ascription checks the expression under the given type. Cast is the core's checked integer conversion. |
 | `unary`, `binary` | Core `operator` serialized in snake_case, with `value` for unary or `left`, `right` for binary. |
@@ -50,7 +51,7 @@ Compilation lowers a closed graph through the ordinary checked frontend module a
 | `validate` | Return current function and hole counts and whether the closed snapshot has an entry. |
 | `snapshot` | Return the canonical snapshot. To compile, write the result object to a file and run `segel build-graph snapshot.json -o program`. |
 
-Probe values use the core Value encoding. For example, an unsigned 32-bit value of 7 is `{"kind":"int","value":["u32",7]}`. Signed integers store their two's-complement bit pattern masked to their width. Boundary sampling starts at zero, then changes one parameter at a time to an extreme or neighboring value, in parameter order. Probe evaluations have a 10,000-step model fuel limit per case and a bounded call stack. A generated boundary can fail a legitimate precondition. The response reports the trap as an observation. Completing samples reports only the supplied assertions that passed and the count of tested cases. Budget exhaustion is inconclusive.
+Probe values use the core Value encoding. For example, an unsigned 32-bit value of 7 is `{"kind":"int","value":["u32",7]}`. Signed integers store their two's-complement bit pattern masked to their width. Floating values use raw unsigned bits, for example `{"kind":"f32","value":2147483648}` for negative zero. Float boundaries cover both zeros, both infinities and a NaN. Boundary sampling starts at zero, then changes one parameter at a time to an extreme or neighboring value, in parameter order. Probe evaluations have a 10,000-step model fuel limit per case and a bounded call stack. A generated boundary can fail a legitimate precondition. The response reports the trap as an observation. Completing samples reports only the supplied assertions that passed and the count of tested cases. Budget exhaustion is inconclusive.
 
 The first batch checks and lowers the closed workspace. A body-only edit
 between closed revisions refreshes just the changed checked bodies and IR

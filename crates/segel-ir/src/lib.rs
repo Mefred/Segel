@@ -150,6 +150,14 @@ pub enum Instruction {
         target: Type,
         input: Value,
     },
+    /// Numeric float conversions carry their own trap site. A bit cast never converts.
+    FloatCast {
+        dest: Value,
+        target: Type,
+        input: Value,
+        bitcast: bool,
+        span: Span,
+    },
     Select {
         dest: Value,
         condition: Value,
@@ -321,6 +329,7 @@ impl Instruction {
             | CheckedBinary { dest, .. }
             | Overflow { dest, .. }
             | Convert { dest, .. }
+            | FloatCast { dest, .. }
             | Select { dest, .. }
             | PackStruct { dest, .. }
             | ExtractField { dest, .. }
@@ -668,12 +677,12 @@ fn field_path<'a>(
 
 pub fn field_bits(field: &StructField) -> (u32, u64) {
     let shift = field.offset * 8;
-    let width = field.ty.width().unwrap_or(8);
+    let width = field.ty.numeric_width().unwrap_or(8);
     (shift, u64::MAX >> (64 - width))
 }
 
 pub fn is_scalar(ty: Type) -> bool {
-    ty.width().is_some() || matches!(ty, Type::Unit | Type::Bool)
+    ty.numeric_width().is_some() || matches!(ty, Type::Unit | Type::Bool)
 }
 
 pub fn comparison(operator: Binary) -> bool {

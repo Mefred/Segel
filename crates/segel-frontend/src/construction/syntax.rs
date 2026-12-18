@@ -121,6 +121,10 @@ pub enum Expr {
     Int {
         value: u64,
     },
+    /// Preserve decimal text for contextual rounding in the checker.
+    Float {
+        value: String,
+    },
     Typed {
         ty: Type,
         value: Box<Expr>,
@@ -359,7 +363,8 @@ impl Expr {
             | Self::Value { .. }
             | Self::Unit
             | Self::Bool { .. }
-            | Self::Int { .. } => {}
+            | Self::Int { .. }
+            | Self::Float { .. } => {}
         }
     }
 
@@ -385,7 +390,8 @@ impl Expr {
             | Self::Value { .. }
             | Self::Unit
             | Self::Bool { .. }
-            | Self::Int { .. } => None,
+            | Self::Int { .. }
+            | Self::Float { .. } => None,
         }
     }
 }

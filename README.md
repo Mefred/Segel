@@ -89,7 +89,7 @@ Save the example as `frame.sg` and run `target/release/segel eval frame.sg` to p
 The decoder uses a checked byte slice, a little-endian load, and exhaustive
 matching on a contextually constructed `Result`.
 
-- **Values and control flow.** Fixed-width integers, checked arithmetic and
+- **Values and control flow.** Fixed-width integers, [floating point](examples/float-geometry.sg), checked integer arithmetic and
   casts, explicit wrapping and bit conversions, local type inference, range and
   slice iteration, typed module constants, expression-bodied functions,
   [chained receiver calls](examples/owned-methods.sg), and

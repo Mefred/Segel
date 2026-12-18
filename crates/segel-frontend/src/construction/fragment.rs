@@ -20,6 +20,13 @@ fn convert(syntax: parse::Expr<'_>) -> Result<Expr> {
     Ok(match syntax.kind {
         Ast::Unit => Expr::Unit,
         Ast::Bool(value) => Expr::Bool { value },
+        Ast::Float(text, suffix) => Expr::Float {
+            value: match suffix {
+                Some(segel_core::Type::F32) => format!("{text}f32"),
+                Some(segel_core::Type::F64) => format!("{text}f64"),
+                _ => text.to_owned(),
+            },
+        },
         Ast::Int(value, suffix) => {
             let value = Expr::Int { value };
             if let Some(ty) = suffix {

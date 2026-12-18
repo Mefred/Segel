@@ -803,6 +803,7 @@ impl<'a, 'm> Lower<'a, 'm> {
                 let bits = match value {
                     Value::Unit => 0,
                     Value::Bool(x) => i64::from(*x),
+                    Value::F32(_) | Value::F64(_) => unreachable!("floats use shared IR"),
                     Value::Int(_, x) => *x as i64,
                     Value::Enum { .. } | Value::Struct { .. } | Value::Boxed(..) => {
                         unreachable!("checked constant")
@@ -1093,6 +1094,7 @@ impl<'a, 'm> Lower<'a, 'm> {
             ExprKind::Unary { operator, input } => {
                 let (value, ty) = self.expr(input);
                 let result = match operator {
+                    Unary::Sqrt => unreachable!("floats use shared IR"),
                     Unary::Not => self.ir.ins().icmp_imm_s(IntCC::Equal, value, 0),
                     Unary::BitNot => self.ir.ins().bnot(value),
                     Unary::PopCount => self.ir.ins().popcnt(value),
@@ -1770,7 +1772,7 @@ pub(crate) fn ir_type(ty: Type) -> ir::Type {
     if matches!(ty, Type::Struct(_) | Type::Boxed(_)) {
         return types::I64;
     }
-    match ty.width().unwrap_or(8) {
+    match ty.numeric_width().unwrap_or(8) {
         8 => types::I8,
         16 => types::I16,
         32 => types::I32,

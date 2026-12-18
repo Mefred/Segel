@@ -6,6 +6,7 @@ use crate::{Diagnostic, Result};
 pub(crate) enum Kind<'s> {
     Word(&'s str),
     Number(&'s str),
+    Float(&'s str, Option<segel_core::Type>),
     TypedNumber(&'s str, segel_core::Type),
     Byte(u8),
     ByteString(&'s str),
@@ -128,6 +129,24 @@ pub(crate) fn scan_prefix(source: &str, count: usize) -> Result<Vec<Token<'_>>> 
                     }
                     cursor += 1;
                 }
+                let mut floating = false;
+                if radix_prefix.is_none() {
+                    if bytes.get(cursor) == Some(&b'.')
+                        && bytes.get(cursor + 1).is_some_and(u8::is_ascii_digit)
+                    {
+                        floating = true;
+                        cursor += 1;
+                        decimal_digits(bytes, &mut cursor)?;
+                    }
+                    if matches!(bytes.get(cursor), Some(b'e' | b'E')) {
+                        floating = true;
+                        cursor += 1;
+                        if matches!(bytes.get(cursor), Some(b'+' | b'-')) {
+                            cursor += 1;
+                        }
+                        decimal_digits(bytes, &mut cursor)?;
+                    }
+                }
                 let end = cursor;
                 while bytes
                     .get(cursor)
@@ -135,9 +154,19 @@ pub(crate) fn scan_prefix(source: &str, count: usize) -> Result<Vec<Token<'_>>> 
                 {
                     cursor += 1;
                 }
-                if cursor == end {
+                let suffix = numeric_type(&source[end..cursor]);
+                if radix_prefix.is_none() && (floating || suffix.is_some_and(|t| t.is_float())) {
+                    if cursor != end && !suffix.is_some_and(|t| t.is_float()) {
+                        return Err(Diagnostic::new(
+                            "S0001",
+                            span(end, cursor),
+                            "invalid float suffix",
+                        ));
+                    }
+                    Kind::Float(&source[start..end], suffix)
+                } else if cursor == end {
                     Kind::Number(&source[start..end])
-                } else if let Some(ty) = integer_type(&source[end..cursor]) {
+                } else if let Some(ty) = suffix.filter(|t| !t.is_float()) {
                     Kind::TypedNumber(&source[start..end], ty)
                 } else {
                     return Err(Diagnostic::new(
@@ -229,9 +258,36 @@ fn span(start: usize, end: usize) -> Span {
     }
 }
 
-pub(crate) fn integer_type(name: &str) -> Option<segel_core::Type> {
+fn decimal_digits(bytes: &[u8], at: &mut usize) -> Result<()> {
+    if !bytes.get(*at).is_some_and(u8::is_ascii_digit) {
+        return Err(Diagnostic::new(
+            "S0001",
+            span(*at - 1, *at),
+            "expected decimal digits",
+        ));
+    }
+    while let Some(byte) = bytes.get(*at) {
+        if *byte == b'_' {
+            if !bytes.get(*at + 1).is_some_and(u8::is_ascii_digit) {
+                return Err(Diagnostic::new(
+                    "S0001",
+                    span(*at, *at + 1),
+                    "expected a digit after the separator",
+                ));
+            }
+        } else if !byte.is_ascii_digit() {
+            break;
+        }
+        *at += 1;
+    }
+    Ok(())
+}
+
+pub(crate) fn numeric_type(name: &str) -> Option<segel_core::Type> {
     use segel_core::Type::*;
     Some(match name {
+        "f32" => F32,
+        "f64" => F64,
         "i8" => I8,
         "i16" => I16,
         "i32" => I32,

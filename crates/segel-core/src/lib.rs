@@ -13,7 +13,7 @@ pub use application::{
     Timing, Window, physical_key,
 };
 
-pub const FORMAT_VERSION: u32 = 29;
+pub const FORMAT_VERSION: u32 = 30;
 
 fn byte_element() -> Type {
     Type::U8
@@ -51,6 +51,8 @@ pub enum Type {
     I16,
     I32,
     I64,
+    F32,
+    F64,
     Isize,
     U8,
     U16,
@@ -64,13 +66,32 @@ pub enum Type {
 }
 
 impl Type {
+    pub const fn is_float(self) -> bool {
+        matches!(self, Self::F32 | Self::F64)
+    }
+
+    pub const fn numeric_width(self) -> Option<u32> {
+        match self {
+            Self::F32 => Some(32),
+            Self::F64 => Some(64),
+            _ => self.width(),
+        }
+    }
+
+    /// Integer width. Float storage has a width but cannot be used as an index.
     pub const fn width(self) -> Option<u32> {
         match self {
             Self::I8 | Self::U8 => Some(8),
             Self::I16 | Self::U16 => Some(16),
             Self::I32 | Self::U32 => Some(32),
             Self::I64 | Self::Isize | Self::U64 | Self::Usize => Some(64),
-            Self::Unit | Self::Bool | Self::Enum(_) | Self::Struct(_) | Self::Boxed(_) => None,
+            Self::F32
+            | Self::F64
+            | Self::Unit
+            | Self::Bool
+            | Self::Enum(_)
+            | Self::Struct(_)
+            | Self::Boxed(_) => None,
         }
     }
 
@@ -118,7 +139,9 @@ macro_rules! box_elements {
     };
 }
 
-box_elements!(Bool, I8, I16, I32, I64, Isize, U8, U16, U32, U64, Usize);
+box_elements!(
+    Bool, F32, F64, I8, I16, I32, I64, Isize, U8, U16, U32, U64, Usize
+);
 
 pub const BOX_SLICE_HEADER: u64 = 8;
 
@@ -161,6 +184,9 @@ pub enum Value {
     Bool(bool),
     /// The type and integer bit pattern, with unused upper bits zero.
     Int(Type, u64),
+    /// Raw IEEE bits so serialization preserves NaNs and signed zeros.
+    F32(u32),
+    F64(u64),
     Boxed(BoxElement, u64),
     Enum {
         ty: u32,
@@ -181,6 +207,8 @@ impl Value {
         match self {
             Self::Unit => Type::Unit,
             Self::Bool(_) => Type::Bool,
+            Self::F32(_) => Type::F32,
+            Self::F64(_) => Type::F64,
             Self::Int(ty, _) => *ty,
             Self::Boxed(element, _) => Type::Boxed(*element),
             Self::Enum { ty, .. } => Type::Enum(*ty),
@@ -194,6 +222,7 @@ impl Value {
 pub enum Unary {
     Neg,
     Abs,
+    Sqrt,
     Not,
     BitNot,
     PopCount,
@@ -738,7 +767,10 @@ fn packed_fields<'a>(
     }
     let mut end = 0u32;
     for (field, offset) in fields {
-        let bits = field.ty.width().or((field.ty == Type::Bool).then_some(8))?;
+        let bits = field
+            .ty
+            .numeric_width()
+            .or((field.ty == Type::Bool).then_some(8))?;
         if offset != end {
             return None;
         }
@@ -827,7 +859,7 @@ impl Layout {
         } else if matches!(ty, Type::Enum(_)) {
             16
         } else {
-            ty.width().unwrap_or(8) / 8
+            ty.numeric_width().unwrap_or(8) / 8
         };
         Self { size, align: size }
     }
