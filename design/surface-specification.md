@@ -278,6 +278,13 @@ record and transfer its single owning field. Every other field must be
 copyable. Read any needed metadata first. The entire record moves, and
 any live loan or external seal prevents the operation.
 
+To keep owning siblings live use `let old = core::replace_field(x.item, next);`.
+The first argument names a direct field of a writable record local. It
+requires the same module permission as assignment and no active loans of
+the local. Evaluate `next` first, then replace the field and return its
+previous value. An `Option<T>` field accepts `.None` to take the active
+payload without leaving a hole. See [field exchange](decisions/027-field-exchange.md).
+
 ### Sealed records
 
 Declare `pub struct sealed Token<T> { value: T }` to expose readable

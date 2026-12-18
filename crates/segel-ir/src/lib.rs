@@ -179,6 +179,13 @@ pub enum Instruction {
         field: usize,
         value: Value,
     },
+    /// Atomically transfer the initialized field to dest and value into its place.
+    ExchangeField {
+        dest: Value,
+        slot: usize,
+        field: usize,
+        value: Value,
+    },
     /// Read one field from a local or an already-checked struct address.
     ReadField {
         dest: Value,
@@ -334,6 +341,7 @@ impl Instruction {
             | PackStruct { dest, .. }
             | ExtractField { dest, .. }
             | ReplaceField { dest, .. }
+            | ExchangeField { dest, .. }
             | ReadField { dest, .. }
             | PackVariant { dest, .. }
             | EnumTag { dest, .. }
@@ -611,6 +619,7 @@ impl Module {
                 | Instruction::MoveLocal { dest, .. }
                 | Instruction::PackStruct { dest, .. }
                 | Instruction::ReplaceField { dest, .. }
+                | Instruction::ExchangeField { dest, .. }
                 | Instruction::ReadField { dest, .. }
                 | Instruction::PackVariant { dest, .. }
                 | Instruction::VariantPayload { dest, .. }

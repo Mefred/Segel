@@ -183,7 +183,7 @@ fn build_objects(
             return Err(format!("unknown function override `{name}`").into());
         }
     }
-    if checked.symbols().iter().any(|s| s.uses_float)
+    if checked.symbols().iter().any(|s| s.requires_shared_ir)
         || !checked.capabilities().is_empty()
         || !checked.wide_enums().is_empty()
         || program.functions.iter().any(|function| {

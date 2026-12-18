@@ -341,7 +341,7 @@ pub(crate) fn check(
             public: function.public,
             io: function.io,
             callees: Vec::new(),
-            uses_float: false,
+            requires_shared_ir: false,
         };
         let signature = |name: &str| {
             signatures[module].get(name).or_else(|| {
@@ -359,7 +359,7 @@ pub(crate) fn check(
                 .and_then(|constants| constants.get(name))
                 .copied()
         };
-        let (mut checked, callees, uses_float) = Body::lower(
+        let (mut checked, callees, requires_shared_ir) = Body::lower(
             function,
             &signature,
             &enums,
@@ -377,7 +377,7 @@ pub(crate) fn check(
             checked.name = name;
         }
         symbol.callees = callees;
-        symbol.uses_float = uses_float;
+        symbol.requires_shared_ir = requires_shared_ir;
         symbols.push(symbol);
         functions.push(checked);
     }
@@ -597,7 +597,7 @@ struct Body<'f, 's> {
     loop_kind: Option<Loop>,
     result: Type,
     callees: Vec<usize>,
-    uses_float: bool,
+    requires_shared_ir: bool,
     partial: bool,
     io: bool,
 }
@@ -633,7 +633,7 @@ impl<'f, 's> Body<'f, 's> {
             loop_kind: None,
             result,
             callees: Vec::new(),
-            uses_float: false,
+            requires_shared_ir: false,
             partial,
             io,
         }
@@ -656,7 +656,7 @@ impl<'f, 's> Body<'f, 's> {
             partial,
             function.io,
         );
-        this.uses_float = function.result.is_float()
+        this.requires_shared_ir = function.result.is_float()
             || function.parameters.iter().any(|(_, _, p)| match p {
                 Parameter::Scalar(ty) => ty.is_float(),
                 Parameter::View(view) => view.element.is_float(),
@@ -784,7 +784,7 @@ impl<'f, 's> Body<'f, 's> {
                 body,
             },
             this.callees,
-            this.uses_float,
+            this.requires_shared_ir,
         ))
     }
 
@@ -999,7 +999,11 @@ impl<'f, 's> Body<'f, 's> {
             ty = field_ty;
         }
         if self.needs_drop(ty) {
-            return Err(error("S0115", span, "replace the entire owning struct"));
+            return Err(error(
+                "S0115",
+                span,
+                "use core::replace_field to recover the old owner",
+            ));
         }
         let value = self.assignment_value(value, op, ty, span)?;
         Ok(StmtKind::SetField {
@@ -2543,6 +2547,48 @@ impl<'f, 's> Body<'f, 's> {
                 };
                 self.array_length(name, span)?
             }
+            Ast::Call("replace_field", true, args) => {
+                let [
+                    parse::Expr {
+                        kind: Ast::Field(base, name),
+                        ..
+                    },
+                    replacement,
+                ] = args.as_slice()
+                else {
+                    return Err(error(
+                        "S0115",
+                        span,
+                        "replace_field expects local.field and a replacement",
+                    ));
+                };
+                let Ast::Name(local) = base.kind else {
+                    return Err(error(
+                        "S0115",
+                        span,
+                        "replace_field requires a named record",
+                    ));
+                };
+                let binding = self.lookup(local, span)?;
+                let LocalType::Scalar(ty @ Type::Struct(_)) = binding.ty else {
+                    return Err(error("S0115", span, "replace_field requires a record"));
+                };
+                writable(binding, local, span)?;
+                self.require_field_access(ty, span)?;
+                self.check_box_access(binding, &[], true, span)?;
+                let (field, result) = self.field(ty, name, span)?;
+                self.reserve_struct(result, span)?;
+                let (value, _) = self.expr(replacement, Some(result))?;
+                self.requires_shared_ir = true;
+                (
+                    ExprKind::ExchangeField {
+                        slot: binding.slot,
+                        field,
+                        value: Box::new(value),
+                    },
+                    result,
+                )
+            }
             Ast::Call("take_field", true, args) => {
                 let [
                     parse::Expr {
@@ -2773,7 +2819,7 @@ impl<'f, 's> Body<'f, 's> {
                 }
                 diagnostic
             })?;
-        self.uses_float |= ty.is_float();
+        self.requires_shared_ir |= ty.is_float();
         Ok((value, ty))
     }
 

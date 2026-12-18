@@ -770,6 +770,29 @@ impl<'a> Lower<'a> {
                 self.emit(Inst::PackStruct { dest, fields });
                 dest
             }
+            ExprKind::ExchangeField { slot, field, value } => {
+                let value = self.expr(value)?;
+                let ty = self.locals[*slot];
+                if self.packed(ty) && !self.is_affine(ty) {
+                    let base = self.read_local(*slot);
+                    let previous = self.extract_field(base, *field);
+                    let updated = self.replace_field(base, *field, value);
+                    self.emit(Inst::WriteLocal {
+                        slot: *slot,
+                        value: updated,
+                    });
+                    previous
+                } else {
+                    let dest = self.scalar(self.ty(value));
+                    self.emit(Inst::ExchangeField {
+                        dest,
+                        slot: *slot,
+                        field: *field,
+                        value,
+                    });
+                    dest
+                }
+            }
             ExprKind::TakeField { slot, field } => {
                 let base = self.read_local(*slot);
                 self.extract_field(base, *field)

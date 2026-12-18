@@ -65,6 +65,12 @@ pub(crate) fn verify(module: &Module, function: &IrFunction) -> Result<(), Verif
                         return Err(error(index, "use of a moved affine local"));
                     }
                 }
+                Inst::ExchangeField { slot, value, .. } => {
+                    if state.locals.contains(&slot) {
+                        return Err(error(index, "exchange on a moved affine local"));
+                    }
+                    consume(&mut state, value)?;
+                }
                 Inst::WriteField { base, value, .. } => {
                     if let StructBase::Local(slot) = base
                         && state.locals.contains(&slot)

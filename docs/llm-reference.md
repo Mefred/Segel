@@ -320,6 +320,23 @@ Invalid positions and allocation failures preserve the contents, length
 and capacity and set `failed`. A successful update resets it.
 [Collection exercise](../stdlib/examples/collection.sg) · [Event vector](../stdlib/examples/vector.sg)
 
+### Keeping two owned versions
+
+Import `history`, `record`, `toggle` and `forget` from the
+[history module](../stdlib/history.sg). Both `first` and `next` move.
+
+```segel
+var log = history::<String>(first);
+log.record::<String>(next);
+log.toggle::<String>();
+with &log.current as text { assert(text.len == log.current.len()); }
+log.forget::<String>();
+```
+
+Toggle again before forgetting to redo. Forgetting releases the saved
+owner. The [full example](../stdlib/examples/history.sg) also stores
+vectors and recovers from allocation failure.
+
 ## 10. Current limitations
 
 - External packages and grouped imports
@@ -559,6 +576,11 @@ A struct can combine owners with ordinary metadata, e.g.
 call results directly. Move the whole struct. Read or update
 copyable fields such as `buffer.used`. Scope exit, replacement and
 `core::drop_box(buffer)` release nested owners in reverse field order.
+
+Use `let old = core::replace_field(buffer.bytes, next);` to keep the other
+fields and recover the previous owner. The local must be writable and free
+of loans. The replacement evaluates first. Update associated metadata
+before reuse. A sealed record reserves this operation for its own module.
 
 Use `with &mut buffer.bytes as data { data[0] = 42; }` or
 `let data = &buffer.bytes;` for a boxed field. Separate fields can be

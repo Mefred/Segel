@@ -1381,6 +1381,45 @@ fn execute(
                 )
             }
         }
+        Instruction::ExchangeField {
+            dest,
+            slot,
+            field,
+            value,
+        } => {
+            if let Some(record) = module.packed_struct(code.locals[slot]) {
+                let (shift, mask) = segel_ir::field_bits(&record.fields[field]);
+                let old = (frame.locals[slot] >> shift) & mask;
+                frame.locals[slot] =
+                    (frame.locals[slot] & !(mask << shift)) | (frame.get(value) << shift);
+                frame.set(dest, old);
+                return Ok(());
+            }
+            let (ty, offset) = field_place(frame, code, module, StructBase::Local(slot), &[field]);
+            let size = module.storage_size(ty) as usize;
+            if module.is_inline_enum(ty) {
+                let bytes = heap.bytes_mut(memory, offset, size);
+                let old = read_inline_variant(frame, dest, bytes);
+                bytes.copy_from_slice(&inline_variant_bytes(frame.get(value), frame.extra(value)));
+                (dest, old)
+            } else {
+                let old = if module.indirect_layout(ty).is_some() {
+                    snapshot_place(frame, layout, dest, offset, size, memory, heap)
+                } else {
+                    read_word(heap.bytes_mut(memory, offset, size), ByteOrder::Little)
+                };
+                write_place(
+                    module,
+                    ty,
+                    frame.get(value),
+                    offset,
+                    ByteOrder::Little,
+                    memory,
+                    heap,
+                );
+                (dest, old)
+            }
+        }
         Instruction::ReadField {
             dest,
             base,

@@ -274,6 +274,11 @@ fn write_function(out: &mut String, ir: &IrModule, index: usize, function: &IrFu
                 Inst::ReplaceField {
                     base, field, value, ..
                 } => writeln!(out, "replace %{}.{}, %{}", base.0, field, value.0),
+                Inst::ExchangeField {
+                    slot, field, value, ..
+                } => {
+                    writeln!(out, "exchange_field local{slot}.{field}, %{}", value.0)
+                }
                 Inst::ReadField { base, ref path, .. } => {
                     writeln!(out, "read_field {}", field_place(base, path))
                 }

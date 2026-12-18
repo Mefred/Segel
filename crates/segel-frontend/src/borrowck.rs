@@ -415,6 +415,10 @@ impl<'a> Loans<'a> {
             ExprKind::Unary { input, .. }
             | ExprKind::Cast { input, .. }
             | ExprKind::Propagate { input, .. } => self.expression(input)?,
+            ExprKind::ExchangeField { slot, value, .. } => {
+                self.expression(value)?;
+                self.local(*slot, expr.span, false)?;
+            }
             ExprKind::TakeField { slot, .. } => self.local(*slot, expr.span, true)?,
             ExprKind::Field { base, .. } => self.projection(base)?,
             ExprKind::Struct { fields, .. } => {

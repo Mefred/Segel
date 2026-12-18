@@ -1042,6 +1042,36 @@ impl Emitter<'_, '_> {
                     (dest, self.replace_packed(bits, value, shift, mask, ty))
                 }
             }
+            Instruction::ExchangeField {
+                dest,
+                slot,
+                field,
+                value,
+            } => {
+                if let Local::Register(variable) = self.locals[slot] {
+                    let field = &self
+                        .ir
+                        .struct_type(self.function.locals[slot])
+                        .unwrap()
+                        .fields[field];
+                    let (shift, mask) = segel_ir::field_bits(field);
+                    let ty = field.ty;
+                    let bits = self.builder.use_var(variable);
+                    let old = self.extract_packed(bits, shift, ty);
+                    let replacement = self.replace_packed(bits, value, shift, mask, ty);
+                    self.builder.def_var(variable, replacement);
+                    self.set(dest, old);
+                    return;
+                }
+                let (ty, address) = self.field_place(StructBase::Local(slot), &[field]);
+                let old = if self.ir.indirect_layout(ty).is_some() {
+                    self.snapshot(ty, address)
+                } else {
+                    self.load_bits(ty, address, ByteOrder::Little)
+                };
+                self.store_at(ty, self.get(value), address, ByteOrder::Little);
+                (dest, old)
+            }
             Instruction::ReadField {
                 dest,
                 base,

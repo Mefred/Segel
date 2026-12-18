@@ -160,6 +160,15 @@ pub(crate) fn verify_boxes(module: &Module, function: &IrFunction) -> Result<(),
                         consume(&mut state, field)?;
                     }
                 }
+                Inst::ExchangeField { slot, value, .. } => {
+                    if boxed_slot(slot) && !state.slots.must.contains(&(slot as u32)) {
+                        return Err(error(index, "exchange requires an initialized owner"));
+                    }
+                    if conflicts(slot, &[], true) {
+                        return Err(error(index, "cannot exchange a field with a live loan"));
+                    }
+                    consume(&mut state, value)?;
+                }
                 Inst::ReadField {
                     base: StructBase::Local(slot),
                     ..

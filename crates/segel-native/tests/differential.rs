@@ -4799,3 +4799,68 @@ fn text_slicing_checks_both_endpoints_including_empty_interior_ranges() {
         compare_lowered(&source, &checked, expected, shared_profiles());
     }
 }
+
+#[test]
+fn field_exchange_preserves_siblings_and_releases_interrupted_transfers() {
+    let source = r#"
+        struct Pair { first:Box<i32>, second:Box<i32> }
+        fn cell(n:i32)->Box<i32> { with core::box<i32>(n) as b { return b; } }
+        fn maybe(ok:bool)->Result<Box<i32>,i32> {
+            if ok { return .Ok(cell(21)); }
+            return .Err(1);
+        }
+        fn sum(a:Box<i32>, b:Box<i32>)->i32 {
+            let x=&a; let y=&b;
+            return x[0]+y[0];
+        }
+        fn attempt(mode:i32)->Result<i32,i32> {
+            var pair=Pair { first:cell(19), second:cell(23) };
+            let answer=sum(core::replace_field(pair.first,maybe(mode!=0)?),
+                           core::replace_field(pair.second,maybe(mode==2)?));
+            let a=&pair.first; let b=&pair.second;
+            assert(a[0]+b[0]==42);
+            return .Ok(answer);
+        }
+        pub fn main()->i32 {
+            for mode in 0..3 {
+                assert((attempt(mode)==.Err(1))==(mode!=2));
+            }
+            return match attempt(2) { .Ok(answer)=>answer, .Err(_)=>-1 };
+        }
+    "#;
+    let module = segel_frontend::check(source)
+        .unwrap()
+        .with_heap_budget(Some(16));
+    let expected = evaluate(
+        module.program(),
+        module.entry().unwrap(),
+        &[],
+        Limits::default(),
+    );
+    assert_eq!(expected, Ok(Value::Int(segel_core::Type::I32, 42)));
+    let mut modes = shared_profiles();
+    if cfg!(feature = "llvm") {
+        modes.push(BuildOptions {
+            function_backend: [("attempt".to_owned(), segel_native::Backend::Llvm)].into(),
+            use_ir_lowering: true,
+            ..BuildOptions::default()
+        });
+    }
+    compare_lowered(source, &module, expected, modes);
+}
+
+#[test]
+fn field_exchange_evaluates_replacement_before_reading_the_previous_value() {
+    for modifier in ["", "noncopy"] {
+        let source = format!(
+            "struct {modifier} Pair {{ x:i32,y:i32 }}
+            pub fn main()->i32 {{
+                var p=Pair{{x:19,y:2}};
+                let old=core::replace_field(p.x,core::replace_field(p.x,21));
+                assert(p.x==19 && old==21);
+                return p.x+p.y+old;
+            }}"
+        );
+        compare_shared(&source, shared_profiles());
+    }
+}

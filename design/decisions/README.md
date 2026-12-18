@@ -33,3 +33,4 @@ conditions for design decisions. For implemented behavior, see the
 | [024](024-consuming-field.md) | Consuming a single-owner record |
 | [025](025-prefix-views.md) | Checked logical slice views on sealed records |
 | [026](026-borrowed-text.md) | Nominal shared loans and checked UTF-8 boundaries |
+| [027](027-field-exchange.md) | Field exchange and bounded storage of owners |

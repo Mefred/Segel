@@ -1,5 +1,23 @@
 # Segel implementation log
 
+## December 18, 2026 · Bounded owning storage
+
+[Core 33](design/decisions/027-field-exchange.md) exchanges one initialized
+field and preserves owning siblings. The [history exercise](stdlib/history.sgproject)
+stores owned strings, vectors and integers, checks failed allocation and
+recovers storage after forgetting a version. Dynamic vectors retain their
+copy bound. The differential test exercises early propagation during
+two field transfers at an exact 16-byte limit. Initial test fixtures
+shadowed a parameter and used Option propagation and a nonexhaustive
+error arm. Corrected them to isolate the loan diagnostic and Result
+cleanup. The malformed IR cases reject a bad field, a repeated transfer
+and exchange during a live loan.
+
+The workspace passed 295 default and 321 all-feature tests. Clippy, the
+12 benchmark tooling tests and grammar checks passed. Tree-sitter parsed
+82 valid sources. The frontend Symbol flag for native routing is now
+`requires_shared_ir`, covering floating point and field exchange.
+
 ## December 18, 2026 · Borrowed UTF-8
 
 [Core 32](design/decisions/026-borrowed-text.md) distinguishes a loan of

@@ -129,6 +129,10 @@ Import methods from `string`. `text.len` counts bytes and `s.scalars`
 counts Unicode scalars. A `sealed` record
 permits shared external reads and restricts field writes to its module.
 
+Use `core::replace_field(record.item, next)` to exchange a field of a
+writable record and keep its siblings. [History](stdlib/history.sg)
+uses an optional slot for undo and redo with owned values.
+
 Use `f32` or `f64` for [floating point](examples/float-geometry.sg). Decimal literals default to `f64`, and precision changes require a cast.
 
 Early research prototype, not production-ready. External packages,

@@ -1288,6 +1288,20 @@ impl Emitter<'_> {
                 );
                 emit!(self, "  %v{} = or i64 %retained{}, {bits}", dest.0, dest.0);
             }
+            Inst::ExchangeField {
+                dest,
+                slot,
+                field,
+                value,
+            } => {
+                let (ty, address) = self.field_place(StructBase::Local(slot), &[field]);
+                if self.ir.indirect_layout(ty).is_some() {
+                    self.copy_aggregate(ty, &format!("%v{}", dest.0), &address);
+                } else {
+                    self.load_bits(dest, ty, &address, ByteOrder::Little);
+                }
+                self.store_at(ty, value, &address, ByteOrder::Little);
+            }
             Inst::ReadField {
                 dest,
                 base,

@@ -30,7 +30,9 @@ Runtime-sized owning slices extend these rules to initialized heap buffers.
 They can grow fallibly through an explicit allocate, copy and move.
 [Nested owning variants](decisions/021-nested-enum-ownership.md) transfer
 through `Option`, `Result`, pattern matching and propagation. Struct fields
-support recursive destruction and disjoint loans. A future storage gate
+support recursive destruction and disjoint loans.
+[Field exchange](decisions/027-field-exchange.md) supports bounded storage
+of owners in tagged slots. A future storage gate
 is a verified initialized prefix for collections of affine elements,
 including partial construction and cleanup on allocation failure.
 Scoped allocation supports integers,

@@ -65,7 +65,7 @@ pub struct Symbol {
     #[serde(skip_serializing)]
     uses_type_template: bool,
     #[serde(skip_serializing)]
-    pub uses_float: bool,
+    pub requires_shared_ir: bool,
     pub name: String,
     pub name_span: Span,
     #[serde(skip_serializing)]

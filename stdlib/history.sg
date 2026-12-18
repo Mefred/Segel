@@ -1,0 +1,30 @@
+// Two versions, with the active one always initialized.
+// The alternate owns its value exactly while its tag is Some.
+pub struct sealed History<T> { current: T, alternate: Option<T> }
+
+pub fn history<T>(first: T) -> History<T> =
+    History::<T> { current: first, alternate: .None };
+
+// Preserve the last version and release any older alternate.
+pub fn record<T>(mut self: History<T>, next: T) -> History<T> {
+    let previous = core::replace_field(self.current, next);
+    let expired = core::replace_field(self.alternate, .Some(previous));
+    return self;
+}
+
+// Undo or redo. With no alternate the current value is unchanged.
+pub fn toggle<T>(mut self: History<T>) -> History<T> {
+    match core::replace_field(self.alternate, .None) {
+        .None => {}
+        .Some(saved) => {
+            let previous = core::replace_field(self.current, saved);
+            let empty = core::replace_field(self.alternate, .Some(previous));
+        }
+    }
+    return self;
+}
+
+pub fn forget<T>(mut self: History<T>) -> History<T> {
+    let expired = core::replace_field(self.alternate, .None);
+    return self;
+}

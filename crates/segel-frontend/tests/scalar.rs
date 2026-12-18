@@ -2475,3 +2475,44 @@ fn nominal_text_views_require_the_right_owner_and_preserve_read_permissions() {
     check(&format!("{declarations} fn ok(value:Text)->usize {{ let text=&value; let tail:&Text=&text[0..]; return read(tail); }}")).unwrap();
     assert!(check("struct sealed Data view(mut xs[..n]) {xs:Box<[i32]>, n:usize} struct sealed Bad view(utf8 data) { data: Data }").is_err());
 }
+
+#[test]
+fn field_exchange_requires_an_exclusive_initialized_place() {
+    use segel_frontend::{ProjectSource, check_project};
+    for (body, code) in [
+        (
+            "let moved = x; return core::replace_field(x.data, y);",
+            "S0115",
+        ),
+        (
+            "return core::replace_field(x.data, core::take_field(x.data));",
+            "S0115",
+        ),
+        (
+            "let loan = &x.data; return core::replace_field(x.data, y);",
+            "S0112",
+        ),
+        (
+            "let old = core::replace_field(x.data, y); return y;",
+            "S0115",
+        ),
+        ("return core::replace_field(x.data, 1i32);", "S0102"),
+    ] {
+        let source = format!(
+            "struct R {{ data:Box<i32> }} fn f(a:R,y:Box<i32>)->Box<i32> {{ var x = a; {body} }}"
+        );
+        assert_eq!(check(&source).err().unwrap().code, code, "{source}");
+    }
+    assert!(check("struct R { x:i32 } fn f(r:R)->i32 = core::replace_field(r.x,1);").is_err());
+    let sources = [
+        ProjectSource {
+            module: "app",
+            source: "use lib::Secret; fn f(s:Secret)->i32 { var x=s; return core::replace_field(x.n,1); } fn main()->i32 = 0;",
+        },
+        ProjectSource {
+            module: "lib",
+            source: "pub struct sealed Secret { n:i32 }",
+        },
+    ];
+    assert_eq!(check_project(&sources, "app").err().unwrap().code, "S0137");
+}

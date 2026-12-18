@@ -879,6 +879,16 @@ impl<'a> Verifier<'a> {
                 self.operand_type(value, Scalar(field.ty))?;
                 self.expect_type(dest, ty)
             }
+            Inst::ExchangeField {
+                dest,
+                slot,
+                field,
+                value,
+            } => {
+                let ty = self.field_type(StructBase::Local(slot), &[field], true)?;
+                self.operand_type(value, ty)?;
+                self.expect_type(dest, ty)
+            }
             Inst::ReadField {
                 dest,
                 base,
@@ -1193,6 +1203,7 @@ impl<'a> Verifier<'a> {
                     Inst::ReadLocal { slot, .. } | Inst::MoveLocal { slot, .. } => {
                         [Some(slot), None]
                     }
+                    Inst::ExchangeField { slot, .. } => [Some(slot), None],
                     Inst::ReadField {
                         base: StructBase::Local(slot),
                         ..
@@ -1394,6 +1405,62 @@ mod tests {
         assert_eq!(
             moved_return.verify().unwrap_err().message,
             "return of a moved affine value"
+        );
+    }
+
+    #[test]
+    fn exchange_rejects_bad_fields_duplicate_transfers_and_live_loans() {
+        let original = lowered(
+            "struct R { data:Box<i32> } fn f(a:R, b:Box<i32>)->Box<i32> { var r=a; return core::replace_field(r.data,b); }",
+        );
+        let mut module = original.clone();
+        let body = &mut module.functions[0].blocks[0].instructions;
+        let at = body
+            .iter()
+            .position(|inst| matches!(inst, Inst::ExchangeField { .. }))
+            .unwrap();
+        let Inst::ExchangeField {
+            slot,
+            value,
+            ref mut field,
+            ..
+        } = body[at]
+        else {
+            unreachable!()
+        };
+        *field = usize::MAX;
+        assert_eq!(module.verify().unwrap_err().message, "invalid field path");
+        let mut module = original.clone();
+        module.functions[0].blocks[0]
+            .instructions
+            .insert(at, Inst::DropBox { value });
+        assert_eq!(
+            module.verify().unwrap_err().message,
+            "Box value is not owned on every incoming path"
+        );
+        let mut module = original;
+        let f = &mut module.functions[0];
+        let dest = Value(f.values.len() as u32);
+        f.values.push(ValueType::View(ViewType {
+            nominal: None,
+            mutable: false,
+            element: Type::I32,
+        }));
+        f.blocks[0].instructions.insert(
+            at,
+            Inst::BorrowBox {
+                dest,
+                slot,
+                path: vec![0],
+                mutable: false,
+            },
+        );
+        f.blocks[0]
+            .instructions
+            .insert(at + 2, Inst::EndBoxBorrow { view: dest });
+        assert_eq!(
+            module.verify().unwrap_err().message,
+            "cannot exchange a field with a live loan"
         );
     }
 

@@ -23,6 +23,7 @@ EXAMPLES = {
     "stdlib/vector.sgproject": "vector::extend$e0",
     "stdlib/string.sgproject": "string::append_valid",
     "stdlib/borrowed-text.sgproject": "app::edit",
+    "stdlib/history.sgproject": "history::toggle$s0",
 }
 
 

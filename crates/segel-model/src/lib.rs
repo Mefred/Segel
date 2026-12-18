@@ -1491,6 +1491,25 @@ impl Evaluator<'_, '_> {
             )
             .into()),
             ExprKind::Struct { ty, fields } => self.make_struct(*ty, fields, frame),
+            ExprKind::ExchangeField { slot, field, value } => {
+                if self.program.version < 33 {
+                    return Err(Failure::InvalidCore("replace_field requires core 33").into());
+                }
+                let replacement = self.expr(value, frame)?;
+                frame.check_box_loan(*slot, &[], true)?;
+                let Some(Value::Struct { fields, .. }) =
+                    frame.locals.get_mut(*slot).and_then(Option::as_mut)
+                else {
+                    return Err(Failure::InvalidCore("expected a live record").into());
+                };
+                let Some(old) = fields
+                    .get_mut(*field)
+                    .filter(|v| v.ty() == replacement.ty())
+                else {
+                    return Err(Failure::InvalidCore("invalid field replacement").into());
+                };
+                Ok(std::mem::replace(old, replacement))
+            }
             ExprKind::TakeField { slot, field } => {
                 if self.program.version < 31 {
                     return Err(Failure::InvalidCore("take_field requires core 31").into());

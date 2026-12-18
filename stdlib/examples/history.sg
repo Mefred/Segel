@@ -1,0 +1,77 @@
+use vector::Vector;
+use vector::try_vector;
+use vector::push;
+use history::History;
+use history::history;
+use history::record;
+use history::toggle;
+use history::forget;
+use string::String;
+use string::StringError;
+use string::from_utf8;
+use string::parse_i64;
+
+fn number(log: History<String>) -> i32 {
+    let text = &log.current;
+    return match text.parse_i64() { .Ok(n) => n as i32, .Err(_) => -1 };
+}
+
+// A two-byte string costs ten bytes including its allocation header.
+fn run() -> Result<i32, StringError> {
+    var log = history::<String>(from_utf8(b"40")?);
+    log.toggle::<String>();
+    log.record::<String>(from_utf8(b"41")?);
+    match from_utf8(b"too long") {
+        .Err(e) => { assert(e == .Allocation); }
+        .Ok(_) => { return .Ok(-2); }
+    }
+    with &log.current as text { assert(text.parse_i64() == .Ok(41)); }
+    for i in 0usize..8 {
+        log.record::<String>(from_utf8(b"42")?);
+        log.toggle::<String>();
+        with &log.current as text { assert(text.parse_i64() == .Ok(41)); }
+    }
+    log.toggle::<String>();
+    log.forget::<String>();
+    log.toggle::<String>();
+    let proof = from_utf8(b"123456789012");
+    match proof {
+        .Err(e) => { return .Err(e); }
+        .Ok(s) => { assert(s.len() == 12); }
+    }
+    return .Ok(number(log));
+}
+
+// Exactly two allocated vectors fit. A failed third allocation leaves
+// the history intact. Forgetting the alternate frees one slot's storage.
+fn nested() -> bool {
+    match try_vector::<i32>(1) {
+        .None => { return false; }
+        .Some(first) => {
+            var log = history::<Vector<i32>>(first.push::<i32>(40));
+            match try_vector::<i32>(1) {
+                .None => { return false; }
+                .Some(next) => { log.record::<Vector<i32>>(next.push::<i32>(42)); }
+            }
+            match try_vector::<i32>(1) {
+                .Some(_) => { return false; }
+                .None => {}
+            }
+            log.toggle::<Vector<i32>>();
+            with &log.current as values { assert(values[0] == 40); }
+            log.toggle::<Vector<i32>>();
+            log.forget::<Vector<i32>>();
+            with &log.current as values { assert(values[0] == 42); }
+            return match try_vector::<i32>(1) { .Some(_) => true, .None => false };
+        }
+    }
+}
+
+pub fn main() -> i32 {
+    assert(nested());
+    var numbers = history::<i32>(40);
+    numbers.record::<i32>(42);
+    numbers.toggle::<i32>();
+    assert(numbers.current == 40);
+    return match run() { .Ok(answer) => answer, .Err(_) => -3 };
+}

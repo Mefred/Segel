@@ -49,7 +49,7 @@ To install the CLI on your Cargo binary path, run
 Use `segel check --json file.sg` for structured source diagnostics.
 
 To verify a checkout, run `scripts/check-foundations target/release/segel`
-with Python 3.10 or newer. It checks seven programs in the evaluator, both
+with Python 3.10 or newer. It checks eleven programs in the evaluator, both
 IR modes and native builds, then compares the text normalizer with Python.
 For LLVM and mixed builds, put `clang` on `PATH` and run
 
@@ -208,6 +208,8 @@ can move owners and specialize for copyable elements. Run
 [fallible storage growth](stdlib/storage.sg) for records and integers.
 The expected result is 42. [Generic records and enums](examples/generic-types.sg)
 also work together in the [event vector](stdlib/vector.sgproject).
+The [undo history](stdlib/examples/history.sg) stores two versions of an
+owned string or vector. Dynamic vectors still require copyable elements.
 Concurrency and user FFI remain outside the implemented subset.
 Current measurements establish workload-specific trade-offs and leave
 general end-to-end development savings unproven.

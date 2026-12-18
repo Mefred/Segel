@@ -98,6 +98,15 @@ uninitialized. Cleanup now follows the result, including pending operands
 discarded on propagation. The defining module controls this operation on
 sealed records. [ADR 024](decisions/024-consuming-field.md)
 
+**Field exchange (core 33).** `ExchangeField(slot, field, value)`
+requires a writable, initialized and unborrowed record local and the
+declaring module's permission for sealed records. Evaluate `value`
+exactly once. On normal completion the record must still be live.
+Transfer its current direct field to the result and install the operand
+of identical type in one operation. All siblings remain initialized.
+On propagation skip the exchange. The result follows the ordinary
+ownership and pending operand rules. [ADR 027](decisions/027-field-exchange.md)
+
 **Updating methods.** Only the first parameter can be `mut self`. It must have a non-unit value type equal to the result type. It binds a mutable local in the function. The standalone receiver form is a checked assignment as specified in the [surface rules](surface-specification.md#updating-methods). A postcondition requires a copyable receiver and sees its entry value.
 
 **Implemented generic profile.** Declare one to sixteen distinct type parameters after a function, struct or enum name. The entry cannot be generic. Type parameter names cannot hide visible types. The contextual bound `copy` permits duplication and satisfies the copyability requirement for slice and box elements. Concrete storage and ownership restrictions still apply. Omitted bounds permit moves only. Type parameters introduce no value constructor. Write exactly one explicit argument per parameter with `f::<A,B>(x,y)` or `x.f::<A,B>(y)`. Arguments are value types, excluding views and capabilities. Write `Pair<A,B>` in type position and `Pair::<A,B> { first: a, second: b }` for a struct literal. Construct generic enum variants with a contextual leading dot. The implemented profile requires explicit call arguments and does not infer nominal type arguments from payloads.
@@ -249,7 +258,7 @@ struct containing a box, owning enum or another owning struct is affine.
 Field expressions evaluate in written order under the same pending
 ownership rules as arguments. Pack the struct only after all succeed. Move or replace the
 whole struct. Copyable fields may be read from a bound struct and assigned
-through a mutable binding. Reading an owning field by value is prohibited.
+through a mutable binding. Plain projection cannot move an owning field. Use the explicit field transfer operations above.
 Scope exit, replacement and explicit `core::drop_box` destroy owning fields
 recursively in reverse declaration order. Moved storage owns nothing.
 An owning struct cannot be stored in a box or array.

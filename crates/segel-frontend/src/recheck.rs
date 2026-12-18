@@ -68,7 +68,7 @@ struct Update {
     index: usize,
     function: Function,
     callees: Vec<usize>,
-    uses_float: bool,
+    requires_shared_ir: bool,
     name_span: Span,
     body_span: Span,
     declaration_start: u32,
@@ -194,7 +194,7 @@ impl Module {
             let lookup_type = |name: &str| scoped_types.and_then(|scope| scope.get(name)).copied();
             let name_span = function.span;
             let body_span = function.body_span;
-            let (mut checked, callees, uses_float) = check::recheck(
+            let (mut checked, callees, requires_shared_ir) = check::recheck(
                 function,
                 &signature,
                 &self.program,
@@ -211,7 +211,7 @@ impl Module {
                 index,
                 function: checked,
                 callees,
-                uses_float,
+                requires_shared_ir,
                 name_span,
                 body_span,
                 declaration_start,
@@ -229,7 +229,7 @@ impl Module {
             symbol.declaration_start = update.declaration_start;
             symbol.body_span = update.body_span;
             symbol.callees = update.callees;
-            symbol.uses_float = update.uses_float;
+            symbol.requires_shared_ir = update.requires_shared_ir;
             self.program.functions[update.index] = update.function;
             relocated |= update.growth != 0;
             start = update.index + 1;
