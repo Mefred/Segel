@@ -117,7 +117,15 @@ impl Module {
             let Some(symbol) = self.symbols.get(index) else {
                 return Ok(None);
             };
-            if index < first
+            // Editing a template affects all its instances. Removing a
+            // generic call may also remove an instance. New generic calls
+            // require the registry and fall back during reparse below.
+            if symbol.is_specialization()
+                || symbol
+                    .callees
+                    .iter()
+                    .any(|&id| self.symbols[id].is_specialization())
+                || index < first
                 || source.len() > MAX_SOURCE_BYTES
                 || symbol.declaration_start.checked_add_signed(offset_change)
                     != Some(declaration_start)

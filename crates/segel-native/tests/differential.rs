@@ -4275,3 +4275,54 @@ fn receiver_chains_cleanup_on_later_argument_or_field_propagation() {
     }
     compare_lowered(&source, &module, expected, modes);
 }
+
+#[test]
+fn generic_ownership_and_fallible_storage_share_concrete_abis() {
+    use segel_frontend::{ProjectSource, check_project};
+    let sources = [
+        ProjectSource {
+            module: "app",
+            source: include_str!("../../../stdlib/examples/generic-storage.sg"),
+        },
+        ProjectSource {
+            module: "storage",
+            source: include_str!("../../../stdlib/storage.sg"),
+        },
+    ];
+    let storage = check_project(&sources, "app")
+        .unwrap()
+        .with_heap_budget(Some(48));
+    assert_eq!(
+        storage
+            .symbols()
+            .iter()
+            .filter(|s| s.is_specialization())
+            .count(),
+        2
+    );
+    assert_eq!(storage.program().structs.len(), 1);
+    let functions = segel_frontend::check(include_str!("../../../examples/generic-functions.sg"))
+        .unwrap()
+        .with_heap_budget(Some(8));
+    for (module, island) in [
+        (storage, "storage::reserve$u16"),
+        (functions, "choose$boxi32"),
+    ] {
+        let expected = evaluate(
+            module.program(),
+            module.entry().unwrap(),
+            &[],
+            Limits::default(),
+        );
+        assert_eq!(expected, Ok(Value::Int(segel_core::Type::I32, 42)));
+        let mut modes = shared_profiles();
+        if cfg!(feature = "llvm") {
+            modes.push(BuildOptions {
+                function_backend: [(island.to_owned(), segel_native::Backend::Llvm)].into(),
+                use_ir_lowering: true,
+                ..BuildOptions::default()
+            });
+        }
+        compare_lowered(island, &module, expected, modes);
+    }
+}

@@ -108,10 +108,14 @@ enough information to generate valid Segel programs with minimal context.
 
 ## Status
 
+Generic functions support explicit calls like `identity::<i32>(42)`.
+Use `fn identity<T>(x:T)->T=x;` for moves and `T: copy` for duplication.
+See `stdlib/storage.sg` for generic fallible growth of boxed slices.
+
 Early research prototype, not production-ready. External packages,
 general host capabilities beyond manifest-granted standard streams,
-concurrency, floats, Unicode strings, stored/returned references, and general
-generics are not implemented. No end-to-end LLM advantage has been
+concurrency, floats, Unicode strings, stored/returned references, and user-defined
+generic types remain outside the implemented subset. No end-to-end LLM advantage has been
 measured. The local-model generation pilot ran all six language lanes and
 produced no validated candidate; the model experiments therefore establish cost
 through failure, not cost per successful executable.

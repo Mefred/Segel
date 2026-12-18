@@ -136,13 +136,33 @@ pub(crate) fn check(
 ) -> Result<Module> {
     let parse::File {
         functions: syntax,
+        concrete,
+        requirements,
         mut enums,
         mut structs,
         namespaces,
         root,
         constants,
     } = file;
-    let wide_enums = structs::finish_layouts(&mut structs, &mut enums)?;
+    let mut wide_enums = structs::finish_layouts(&mut structs, &mut enums)?;
+    for (ty, span) in requirements {
+        let copy = match ty {
+            Type::Struct(id) => structs[id as usize].copyable,
+            Type::Enum(id) => enums[id as usize].copyable,
+            Type::Boxed(_) => false,
+            _ => true,
+        };
+        if !copy {
+            return Err(error(
+                "S0135",
+                span,
+                format!(
+                    "{} does not satisfy the copy bound",
+                    source_type(ty, &structs, &enums)
+                ),
+            ));
+        }
+    }
     let mut signatures = if namespaces.is_empty() {
         vec![HashMap::with_capacity(syntax.len())]
     } else {
@@ -239,7 +259,9 @@ pub(crate) fn check(
     for function in syntax {
         let module = function.module;
         let namespace = namespaces.get(module);
-        let name = namespace.map(|ns| format!("{}::{}", ns.name, function.name));
+        let name = namespace
+            .filter(|ns| !ns.name.is_empty())
+            .map(|ns| format!("{}::{}", ns.name, function.name));
         let mut symbol = Symbol {
             name: name.clone().unwrap_or_else(|| function.name.to_owned()),
             name_span: function.span,
@@ -253,7 +275,8 @@ pub(crate) fn check(
         };
         let signature = |name: &str| {
             signatures[module].get(name).or_else(|| {
-                let origin = namespace?.call_imports.get(name)?;
+                let base = name.split_once('$').map_or(name, |(base, _)| base);
+                let origin = namespace?.call_imports.get(base)?;
                 signatures[*origin].get(name)
             })
         };
@@ -286,6 +309,13 @@ pub(crate) fn check(
         symbols.push(symbol);
         functions.push(checked);
     }
+    if let Some(count) = concrete {
+        functions.truncate(count.functions);
+        symbols.truncate(count.functions);
+        structs.truncate(count.structs);
+        enums.truncate(count.enums);
+        wide_enums.retain(|&id, _| (id as usize) < count.enums);
+    }
     let imports = namespaces
         .iter()
         .filter(|namespace| !namespace.call_imports.is_empty())
@@ -293,7 +323,9 @@ pub(crate) fn check(
             let calls = namespace
                 .call_imports
                 .iter()
-                .map(|(&name, &origin)| (name.to_owned(), signatures[origin][name].id))
+                .filter_map(|(&name, &origin)| {
+                    Some((name.to_owned(), signatures[origin].get(name)?.id))
+                })
                 .collect();
             (namespace.name.to_owned(), calls)
         })

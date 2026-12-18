@@ -326,10 +326,19 @@ impl Document {
     fn function_index(&self, module: &Module, name: &str) -> Option<usize> {
         let symbols = module.symbols();
         let index = self.name_index(module);
-        let found = index
-            .binary_search_by(|&slot| symbols[slot].name.as_str().cmp(name))
-            .ok()?;
-        Some(index[found])
+        match index.binary_search_by(|&slot| symbols[slot].name.as_str().cmp(name)) {
+            Ok(found) => Some(index[found]),
+            // All instances share one source declaration. Direct IR tests
+            // still require the concrete symbol for an unambiguous ABI.
+            Err(start) => {
+                let slot = *index.get(start)?;
+                symbols[slot]
+                    .name
+                    .strip_prefix(name)?
+                    .starts_with('$')
+                    .then_some(slot)
+            }
+        }
     }
 }
 
@@ -615,6 +624,9 @@ impl Session {
                 return self.error("context_too_large");
             }
             let mut function = json!({"name": name, "header": header, "body_span": span});
+            if symbol.name != name {
+                function["instance"] = json!(symbol.name);
+            }
             if let Some(module) = module {
                 function["module"] = json!(module);
             }
@@ -960,9 +972,13 @@ impl Session {
         let checked = sources.check();
         let count = match &checked {
             Ok(module) => {
-                if named.iter().any(|&(index, span)| {
-                    module
-                        .symbols()
+                // Adding or removing specializations can shift function IDs.
+                // Each edit must still cover exactly one body at its new span.
+                if named.iter().any(|&(_, span)| {
+                    let symbols = module.symbols();
+                    let index =
+                        symbols.partition_point(|symbol| symbol.body_span.start < span.start);
+                    symbols
                         .get(index)
                         .is_none_or(|symbol| symbol.body_span != span)
                 }) {

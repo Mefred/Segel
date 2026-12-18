@@ -1,0 +1,18 @@
+// Copy the initialized prefix into a replacement only when growth is needed.
+// Allocation failure returns the original owner unchanged.
+pub fn reserve<T: copy>(data: Box<[T]>, used: usize, needed: usize)
+    -> Result<Box<[T]>, Box<[T]>> {
+    var capacity = 0usize;
+    with &data as source { capacity = source.len; }
+    assert(used <= capacity);
+    if needed <= capacity { return .Ok(data); }
+    with core::box<[T]>(needed) as replacement {
+        with &data as source {
+            let destination = &mut replacement;
+            for i in 0usize..used { destination[i] = source[i]; }
+        }
+        return .Ok(replacement);
+    } else {
+        return .Err(data);
+    }
+}

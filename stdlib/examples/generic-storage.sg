@@ -1,0 +1,37 @@
+use storage::reserve;
+
+struct Point { x: i32, y: i32 }
+
+fn points() -> i32 {
+    with core::box<[Point]>(1) as original {
+        with &mut original as items { items[0] = Point { x: 40, y: 2 }; }
+        match original.reserve::<Point>(1, 3) {
+            .Ok(grown) => {
+                let items = &grown;
+                assert(items.len == 3 && items[2].x == 0);
+                return items[0].x + items[0].y;
+            }
+            .Err(_) => { return -1; }
+        }
+    }
+}
+
+pub fn main() -> i32 {
+    let answer = points();
+    with core::box<[u16]>(2) as original {
+        with &mut original as items { items[0] = answer as u16; }
+        match reserve::<u16>(original, 1, 15) {
+            .Ok(_) => { return -1; }
+            .Err(saved) => {
+                match reserve::<u16>(saved, 1, 4) {
+                    .Ok(grown) => {
+                        let items = &grown;
+                        assert(items.len == 4 && items[3] == 0);
+                        return items[0] as i32;
+                    }
+                    .Err(_) => { return -2; }
+                }
+            }
+        }
+    }
+}

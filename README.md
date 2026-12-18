@@ -182,8 +182,11 @@ and error propagation. Heap storage supports fallible scoped buffers and
 [transferable boxes](examples/box.sg) of copyable values or
 [runtime-sized slices](examples/owned-buffer.sg). The
 [UTF-8 normalizer](stdlib/normalize-text.sgproject) uses a growable
-owned buffer with an explicit heap budget. General generics,
-generic collections, floating point,
+owned buffer with an explicit heap budget. [Generic functions](examples/generic-functions.sg)
+can move owners and specialize for copyable elements. Run
+`segel eval stdlib/generic-storage.sgproject` to exercise
+[fallible storage growth](stdlib/storage.sg) for records and integers.
+The expected result is 42. User-defined generic types, floating point,
 concurrency, and user FFI remain outside the implemented subset.
 Current measurements establish workload-specific trade-offs and leave
 general end-to-end development savings unproven.

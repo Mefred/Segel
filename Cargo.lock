@@ -427,6 +427,7 @@ dependencies = [
 name = "segel-frontend"
 version = "0.1.0"
 dependencies = [
+ "bumpalo",
  "segel-core",
  "segel-model",
  "serde",

@@ -74,6 +74,12 @@ pub struct Symbol {
     pub callees: Vec<usize>,
 }
 
+impl Symbol {
+    pub fn is_specialization(&self) -> bool {
+        self.name.contains('$')
+    }
+}
+
 pub struct Module {
     program: Program,
     entry: Option<usize>,
@@ -237,6 +243,7 @@ pub fn check_project_with_capabilities(
             &inputs,
             root,
             !streams.is_empty() || !capabilities.is_empty(),
+            &bumpalo::Bump::new(),
         )?,
         streams,
         capabilities,
@@ -263,6 +270,15 @@ pub fn check(source: &str) -> Result<Module> {
         ));
     }
     let tokens = lex::scan(source)?;
+    if !matches!(tokens[0].kind, lex::Kind::Word("use"))
+        && tokens
+            .windows(3)
+            .any(|t| t[0].kind == lex::Kind::Word("fn") && t[2].kind == lex::Kind::Symbol("<"))
+    {
+        let arena = bumpalo::Bump::new();
+        let file = parse::parse_project(&[("", tokens)], 0, false, &arena)?;
+        return check::check(file, &[], &Capabilities::default());
+    }
     let syntax = parse::parse(&tokens)?;
     check::check(syntax, &[], &Capabilities::default())
 }

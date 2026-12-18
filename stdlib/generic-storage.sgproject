@@ -1,0 +1,9 @@
+{
+  "format": 1,
+  "root": "app",
+  "heap_budget": 48,
+  "modules": [
+    {"name": "app", "path": "examples/generic-storage.sg"},
+    {"name": "storage", "path": "storage.sg"}
+  ]
+}

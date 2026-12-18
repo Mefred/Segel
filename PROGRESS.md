@@ -1,5 +1,15 @@
 # Segel implementation log
 
+## Explicit function specialization
+
+Every generic body is checked with opaque type parameters. Only concrete
+instances reach the checked program and shared IR. Ordinary independent
+bodies remain incrementally editable. Changes affecting specialized
+calls trigger a full atomic check. The [storage example](stdlib/generic-storage.sgproject)
+uses two element types and forces an allocation failure and retry.
+[ADR 018](design/decisions/018-generic-functions.md) records semantics,
+limits and matched manual expansion measurements.
+
 ## Receiver calls and pending ownership
 
 Declare a method with a typed first function parameter. Receiver syntax

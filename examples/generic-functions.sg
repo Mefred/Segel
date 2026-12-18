@@ -1,0 +1,19 @@
+fn identity<T>(value: T) -> T = value;
+fn choose<T>(left: T, right: T, first: bool) -> T {
+    if first { return left; }
+    return right;
+}
+fn keep<A, B>(value: A, ignored: B) -> A = identity::<A>(value);
+fn wrap<T>(value: T) -> Option<T> = .Some(value);
+fn cell(value: i32) -> Box<i32> {
+    with core::box<i32>(value) as owner { return owner; }
+}
+pub fn main() -> i32 {
+    let chosen = choose::<Box<i32>>(cell(40), cell(0), true);
+    let owner = chosen.keep::<Box<i32>, bool>(false);
+    let left = &owner;
+    match wrap::<i32>(2) {
+        .Some(right) => { return left[0] + right; }
+        .None => { return -1; }
+    }
+}

@@ -1,6 +1,6 @@
 //! Discover project interfaces before parsing bodies.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use segel_core::{EnumType, EnumVariant, IoError, Span, Type};
 
@@ -20,6 +20,7 @@ pub(crate) struct Namespace<'s> {
 #[derive(Default)]
 struct Header<'s> {
     functions: HashMap<&'s str, bool>,
+    generics: HashSet<&'s str>,
     types: HashMap<&'s str, (Type, bool)>,
     imports: Vec<Import<'s>>,
     first_declaration: usize,
@@ -42,6 +43,7 @@ pub(crate) fn parse_project<'s>(
     units: &[(&'s str, Vec<Token<'s>>)],
     root: usize,
     hosted: bool,
+    arena: &'s bumpalo::Bump,
 ) -> Result<File<'s>> {
     let mut ids = TypeIds::default();
     let headers = units
@@ -68,28 +70,67 @@ pub(crate) fn parse_project<'s>(
             .map(|namespace| &namespace.constant_ids)
             .collect::<Vec<_>>(),
     )?;
+    let mut registry = super::generic::Registry::new(arena, ids.structs);
+    for (module, header) in headers.iter().enumerate() {
+        registry
+            .declared
+            .extend(header.generics.iter().map(|&name| (module, name)));
+    }
     let mut functions = Vec::new();
     let mut enums = Vec::new();
     let io_error = hosted.then_some(ids.enums as u32);
     let mut structs = Vec::new();
     let mut applications = HashMap::new();
-    for (index, (_, tokens)) in units.iter().enumerate() {
+    let mut concrete = None;
+    let mut modules = 0..units.len();
+    loop {
+        let request = if modules.is_empty() {
+            registry.next()?
+        } else {
+            None
+        };
+        let (index, start) = if let Some((request, template)) = &request {
+            if request.rigid && concrete.is_none() {
+                // Session edits and span relocation require source order.
+                functions.sort_by_key(|f: &super::Function| f.declaration_start);
+                concrete = Some(super::Concrete {
+                    functions: functions.len(),
+                    structs: structs.len(),
+                    enums: ids.enums + usize::from(hosted) + applications.len(),
+                });
+            }
+            (request.module, template.start)
+        } else if let Some(index) = modules.next() {
+            (index, headers[index].first_declaration)
+        } else {
+            break;
+        };
+        let tokens = &units[index].1;
         let header = &headers[index];
         let namespace = &namespaces[index];
         let scope = checked_constants
             .get(index)
             .filter(|scope| !scope.is_empty());
         let lookup = |name: &str| scope.and_then(|scope| scope.get(name)).copied();
-        let constant_ends = constants::ends(&header.constants);
+        let constant_ends = request
+            .is_none()
+            .then(|| constants::ends(&header.constants));
         let mut parser = Parser {
             tokens,
-            cursor: header.first_declaration,
+            cursor: start,
+            generic: super::generic::Scope {
+                registry: Some(&mut registry),
+                module: index,
+                imports: Some(&namespace.call_imports),
+                instance: request.as_ref().map(|(r, _)| r),
+                bindings: vec![],
+            },
             pending: None,
             nesting: 0,
             suppress_struct_literal: false,
             types: TypeNames::Parsed(&namespace.types),
             constants: scope.map(|_| &lookup as &super::ConstantLookup<'_>),
-            constant_ends: (!constant_ends.is_empty()).then_some(&constant_ends),
+            constant_ends: constant_ends.as_ref().filter(|ends| !ends.is_empty()),
             definitions: Vec::new(),
             struct_definitions: Vec::new(),
             existing_enums: ids.enums + usize::from(hosted),
@@ -97,11 +138,15 @@ pub(crate) fn parse_project<'s>(
             applications,
             known_applications: None,
         };
-        let mut parsed = parser.declarations()?;
-        for function in &mut parsed {
-            function.module = index;
+        if let Some((_, template)) = &request {
+            let function = parser.function()?.expect("a specialization has a header");
+            if parser.cursor != template.end {
+                return Err(error(function.span, "generic declaration changed shape"));
+            }
+            functions.push(function);
+        } else {
+            functions.extend(parser.declarations()?);
         }
-        functions.extend(parsed);
         enums.extend(parser.definitions);
         structs.extend(parser.struct_definitions);
         applications = parser.applications;
@@ -119,8 +164,11 @@ pub(crate) fn parse_project<'s>(
                 .collect(),
         });
     }
+    structs.extend(registry.opaque);
     let enums = expand_enums(enums, applications)?;
     Ok(File {
+        concrete,
+        requirements: registry.requirements,
         functions,
         enums,
         structs,
@@ -183,6 +231,13 @@ fn discover<'s>(tokens: &[Token<'s>], ids: &mut TypeIds) -> Result<Header<'s>> {
                 constants::discover(tokens, index, &mut header.constants)?
             }
             Kind::Word(word @ ("enum" | "struct")) if depth == 0 => {
+                let next = if word == "struct" && next.kind == Kind::Word("noncopy") {
+                    *tokens
+                        .get(index + 2)
+                        .ok_or_else(|| error(next.span, "missing struct name"))?
+                } else {
+                    next
+                };
                 if let Kind::Word(name) = next.kind {
                     if matches!(name, "Option" | "Result" | "Box")
                         || header.types.contains_key(name)
@@ -206,6 +261,13 @@ fn discover<'s>(tokens: &[Token<'s>], ids: &mut TypeIds) -> Result<Header<'s>> {
                 }
             }
             Kind::Word("fn") if depth == 0 => {
+                if let Kind::Word(name) = next.kind
+                    && tokens
+                        .get(index + 2)
+                        .is_some_and(|t| t.kind == Kind::Symbol("<"))
+                {
+                    header.generics.insert(name);
+                }
                 if let Kind::Word(name) = next.kind
                     && header.functions.insert(name, public).is_some()
                 {

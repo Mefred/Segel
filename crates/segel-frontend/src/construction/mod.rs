@@ -489,6 +489,8 @@ impl Workspace {
             .collect::<Result<_>>()?;
         check::check(
             crate::parse::File {
+                concrete: None,
+                requirements: vec![],
                 functions,
                 enums: Vec::new(),
                 structs: self.types.clone(),

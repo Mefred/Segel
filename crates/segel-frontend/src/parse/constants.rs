@@ -78,6 +78,7 @@ pub(super) fn discover<'s>(
         ));
     }
     let mut parser = Parser {
+        generic: Default::default(),
         tokens,
         cursor: at + 1,
         pending: None,

@@ -1572,3 +1572,50 @@ fn type_context_resolves_imports_and_respects_scope_and_budget() {
     .unwrap();
     assert_eq!(reply["code"], "context_too_large", "{reply}");
 }
+
+#[test]
+fn generic_declaration_edits_refresh_every_instance_atomically() {
+    use serde_json::{Value, json};
+    use std::{io::Write, process::Stdio};
+    let mut child = Command::new(env!("CARGO_BIN_EXE_segel"))
+        .arg("session")
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .spawn()
+        .unwrap();
+    let mut input = child.stdin.take().unwrap();
+    let test = |version, function, ty, value: Value| {
+        json!({"protocol":1,"op":"test_ir","version":version,
+          "optimized":true,"function":function,"cases":[{"args":[],"expect":{"status":"return","value":{"type":ty,"value":value}}}]})
+    };
+    let edit = |version, function, body| json!({"protocol":1,"op":"replace_body","version":version,"function":function,"body":body});
+    for request in [
+        json!({"protocol":1,"op":"open","source":"fn pick<T>(x:T,y:T)->T=x; fn main()->i32=pick::<i32>(42,43); fn other()->bool=pick::<bool>(false,true); fn extra()->i32=0;"}),
+        json!({"protocol":1,"op":"context","version":1,"names":["pick"],"bodies":true}),
+        test(1, "main", "i32", json!(42)),
+        edit(1, "pick", "= 1;"),
+        test(1, "main", "i32", json!(42)),
+        edit(1, "pick", "= y;"),
+        test(2, "main", "i32", json!(43)),
+        test(2, "other", "bool", json!(true)),
+        edit(2, "extra", "= 21;"),
+        edit(3, "main", "= extra() * 2;"),
+        test(4, "main", "i32", json!(42)),
+    ] {
+        writeln!(input, "{request}").unwrap();
+    }
+    drop(input);
+    let output = child.wait_with_output().unwrap();
+    assert!(output.status.success());
+    let replies: Vec<Value> = std::str::from_utf8(&output.stdout)
+        .unwrap()
+        .lines()
+        .map(|line| serde_json::from_str(line).unwrap())
+        .collect();
+    assert_eq!(replies[1]["functions"][0]["body"], "=x;");
+    assert_eq!(replies[3]["status"], "rejected");
+    assert_eq!(replies[8]["rechecked_functions"], 1);
+    for index in [2, 4, 6, 7, 10] {
+        assert_eq!(replies[index]["passed"], true, "{replies:?}");
+    }
+}

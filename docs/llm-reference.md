@@ -222,11 +222,35 @@ expected integer type also supplies the width of a left shift. For example,
 shift without a wider context uses its operand width. Right shifts and
 arithmetic keep their existing operand rules.
 
+### Generic functions
+
+```segel
+fn identity<T>(x: T) -> T = x;
+fn first<T: copy>(items: &[T]) -> T = items[0];
+fn main() -> i32 {
+    let items: [i32; 2] = [42, 0];
+    return first::<i32>(&items).identity::<i32>();
+}
+```
+
+Always supply the type arguments at the call. An unconstrained parameter
+can move once. Add `T: copy` to read from slices or use a value twice.
+Check the length before calling `first` on untrusted input. Import
+`use storage::reserve;` from [storage](../stdlib/storage.sg) to grow a
+boxed slice while retaining the original owner on failure. Pass the
+initialized count and requested capacity in elements.
+
+Session `context` and `replace_body` accept the declaration name of an
+instantiated function. Context identifies the instance used for callee
+information. A body edit updates every specialization atomically. Use
+`symbols` to select the concrete name for `test_ir` or backend selection.
+Uninstantiated declarations require source edits.
+
 ## 10. Current limitations
 
 - External packages and grouped imports
 - Floats, Unicode text strings
-- Stored references, returned references, general lifetimes, generics
+- Stored references, returned references, general lifetimes, user-defined generic types
 - Concurrency, owned file capabilities, FFI, user destructors
 - Temporary array-literal borrows and dynamic arrays
 

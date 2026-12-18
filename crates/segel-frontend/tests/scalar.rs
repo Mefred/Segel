@@ -1901,3 +1901,93 @@ fn receiver_calls_use_regular_lookup_and_transfer_rules() {
         assert_eq!(check(&source).err().unwrap().code, code, "{body}");
     }
 }
+
+#[test]
+fn generic_bodies_are_checked_even_without_a_concrete_caller() {
+    for (source, code) in [
+        ("fn bad<T>(a:T)->T = a + a;", "S0102"),
+        ("fn forge<T>()->T=T{};", "S0125"),
+        (
+            "fn id<T>(a:T)->T=a; fn main()->i32 { let x=T{};return 1; }",
+            "S0125",
+        ),
+        ("fn id<T>(a:T)->T=a; fn main()->i32=id(1);", "S0135"),
+        (
+            "fn bad<T>(a:T)->T { let used=a; return a; } fn main()->i32=bad::<i32>(1);",
+            "S0115",
+        ),
+        ("fn bad<T,T>(x:T)->T=x;", "S0135"),
+        ("fn main<T>()->i32=1;", "S0135"),
+        (
+            "fn f<T>(x:T)->T=x; fn g()->bool=f::<bool, i32>(true);",
+            "S0135",
+        ),
+        ("fn f<T>(x:T)->T=x; fn g()->i32=f::<bool>(true);", "S0102"),
+        (
+            "fn f<T:copy>(x:T)->T=x; fn g<U>(x:U)->U=f::<U>(x);",
+            "S0135",
+        ),
+        (
+            "fn f<T:copy>(x:T)->T=x; fn g(x:Box<i32>)->Box<i32>=f::<Box<i32>>(x);",
+            "S0135",
+        ),
+        (
+            "struct noncopy Ticket { x:i32 } fn f<T:copy>(x:T)->T=x; fn g(x:Ticket)->Ticket=f::<Ticket>(x);",
+            "S0135",
+        ),
+        (
+            "fn grow<T>(x:T)->i32 = grow::<Option<T>>(.Some(x));",
+            "S0135",
+        ),
+    ] {
+        let err = check(source)
+            .err()
+            .unwrap_or_else(|| panic!("accepted {source}"));
+        assert_eq!(err.code, code, "{source}: {err:?}");
+    }
+}
+
+#[test]
+fn generic_recursion_deduplicates_and_discards_validation_layouts() {
+    let source = "
+        fn unused<T>(x:T)->Option<T> = .Some(x);
+        fn a<T>(x:T, n:i32)->T { if n == 0 {return x;} return b::<T>(x,n-1); }
+        fn b<U>(x:U,n:i32)->U = a::<U>(x,n);
+        fn main()->i32 = a::<i32>(40,3) + b::<i32>(2,4);";
+    let module = check(source).unwrap();
+    assert_eq!(module.symbols().len(), 3);
+    assert!(module.program().structs.is_empty());
+    assert!(module.program().enums.is_empty());
+    assert_eq!(execute(source), Ok(Value::Int(Type::I32, 42)));
+}
+
+#[test]
+fn imported_generics_resolve_in_their_defining_module() {
+    use segel_frontend::{ProjectSource, check_project};
+    for public in ["", "pub "] {
+        let app = ProjectSource {
+            module: "app",
+            source: "use lib::id; fn main()->i32=id::<i32>(42);",
+        };
+        let source = format!("{public}fn id<T>(x:T)->T=local::<T>(x); fn local<T>(x:T)->T=x;");
+        let lib = ProjectSource {
+            module: "lib",
+            source: &source,
+        };
+        let result = check_project(&[app, lib], "app");
+        if public.is_empty() {
+            assert!(result.is_err());
+        } else {
+            let module = result.unwrap();
+            assert_eq!(
+                evaluate(
+                    module.program(),
+                    module.entry().unwrap(),
+                    &[],
+                    Limits::default()
+                ),
+                Ok(Value::Int(Type::I32, 42))
+            );
+        }
+    }
+}

@@ -1,4 +1,5 @@
 mod constants;
+mod generic;
 mod project;
 
 use std::collections::HashMap;
@@ -267,7 +268,15 @@ pub(crate) struct Function<'s> {
     pub body: Vec<Stmt<'s>>,
 }
 
+pub(crate) struct Concrete {
+    pub functions: usize,
+    pub structs: usize,
+    pub enums: usize,
+}
+
 pub(crate) struct File<'s> {
+    pub concrete: Option<Concrete>,
+    pub requirements: Vec<(Type, Span)>,
     pub functions: Vec<Function<'s>>,
     pub enums: Vec<EnumType>,
     pub structs: Vec<StructType>,
@@ -343,6 +352,7 @@ pub(crate) fn parse<'s>(tokens: &[Token<'s>]) -> Result<File<'s>> {
     let lookup = |name: &str| resolved.first().and_then(|scope| scope.get(name)).copied();
     let constant_ends = constants::ends(&declarations);
     let mut parser = Parser {
+        generic: generic::Scope::default(),
         tokens,
         cursor: 0,
         pending: None,
@@ -361,6 +371,8 @@ pub(crate) fn parse<'s>(tokens: &[Token<'s>]) -> Result<File<'s>> {
     let functions = parser.declarations()?;
     let enums = expand_enums(parser.definitions, parser.applications)?;
     Ok(File {
+        concrete: None,
+        requirements: Vec::new(),
         functions,
         enums,
         structs: parser.struct_definitions,
@@ -452,6 +464,7 @@ impl BodyTypes {
         constants: Option<&ConstantLookup<'_>>,
     ) -> Result<Option<Function<'s>>> {
         let mut parser = Parser {
+            generic: generic::Scope::default(),
             tokens,
             cursor: 0,
             pending: None,
@@ -467,7 +480,9 @@ impl BodyTypes {
             applications: HashMap::new(),
             known_applications: Some(&self.applications),
         };
-        let function = parser.function()?;
+        let Some(function) = parser.function()? else {
+            return Ok(None);
+        };
         // An unseen prelude type would change the module's layout table.
         Ok(
             (parser.current().kind == Kind::Eof && parser.applications.is_empty())
@@ -477,6 +492,7 @@ impl BodyTypes {
 }
 
 struct Parser<'t, 's> {
+    generic: generic::Scope<'t, 's>,
     tokens: &'t [Token<'s>],
     cursor: usize,
     pending: Option<Token<'s>>,
@@ -495,6 +511,7 @@ struct Parser<'t, 's> {
 
 pub(crate) fn scalar_fragment<'s>(tokens: &[Token<'s>]) -> Result<Expr<'s>> {
     let mut parser = Parser {
+        generic: generic::Scope::default(),
         tokens,
         cursor: 0,
         pending: None,
@@ -532,7 +549,7 @@ impl<'s> Parser<'_, 's> {
             {
                 self.struct_declaration()?;
             } else {
-                functions.push(self.function()?);
+                functions.extend(self.function()?);
             }
         }
         Ok(functions)
@@ -602,6 +619,9 @@ impl<'s> Parser<'_, 's> {
         }
         if name == "Box" {
             return self.box_element().map(Type::Boxed);
+        }
+        if let Some(&(_, ty)) = self.generic.bindings.iter().find(|(n, _)| *n == name) {
+            return Ok(ty);
         }
         if let Some(ty) = self.types.get(name) {
             return Ok(ty);
@@ -834,7 +854,8 @@ impl<'s> Parser<'_, 's> {
         Ok(ViewType { element, mutable })
     }
 
-    fn function(&mut self) -> Result<Function<'s>> {
+    fn function(&mut self) -> Result<Option<Function<'s>>> {
+        let start = self.cursor;
         let declaration_start = self.current().span.start;
         let public = self.take("pub");
         if self.at("const") {
@@ -848,7 +869,15 @@ impl<'s> Parser<'_, 's> {
             );
         }
         self.advance();
-        let (name, span) = self.ident()?;
+        let (original, span) = self.ident()?;
+        let name = if self.take("<") {
+            let Some(name) = self.generic_header(original, span, start)? else {
+                return Ok(None);
+            };
+            name
+        } else {
+            original
+        };
         self.expect("(")?;
         let mut parameters = Vec::new();
         while !self.at(")") {
@@ -882,8 +911,8 @@ impl<'s> Parser<'_, 's> {
         } else {
             self.body_block(true)?
         };
-        Ok(Function {
-            module: 0,
+        Ok(Some(Function {
+            module: self.generic.module,
             name,
             span,
             declaration_start,
@@ -898,7 +927,7 @@ impl<'s> Parser<'_, 's> {
             pre,
             post,
             body,
-        })
+        }))
     }
 
     fn contract(&mut self, keyword: &str) -> Result<Option<(Span, Expr<'s>)>> {
@@ -1456,6 +1485,14 @@ impl<'s> Parser<'_, 's> {
             Kind::Word(name) if !reserved(name) => {
                 self.advance();
                 let (name, intrinsic) = if self.take("::") {
+                    if self.at("<") {
+                        let function = self.specialize(name, token.span)?;
+                        let args = self.arguments(None)?;
+                        return self.postfix(Expr::new(
+                            token.span,
+                            ExprKind::Call(function, false, args),
+                        )?);
+                    }
                     let (member, _) = self.ident()?;
                     if name == "host" {
                         return self.host_call(token.span, member);
@@ -1525,6 +1562,9 @@ impl<'s> Parser<'_, 's> {
                         value,
                     }
                 } else if self.at("(") {
+                    if !intrinsic {
+                        self.check_plain_call(name, token.span)?;
+                    }
                     ExprKind::Call(name, intrinsic, self.arguments(None)?)
                 } else if !intrinsic && !self.suppress_struct_literal && self.take("{") {
                     let mut fields = Vec::new();
@@ -1725,10 +1765,14 @@ impl<'s> Parser<'_, 's> {
                 atom = Expr::new(span, ExprKind::Index(name, Box::new(index)))?;
             } else if self.take(".") {
                 let (name, span) = self.ident()?;
-                let kind = if name == "len" && self.take("(") {
+                let kind = if self.take("::") {
+                    let function = self.specialize(name, span)?;
+                    ExprKind::Call(function, false, self.arguments(Some(atom))?)
+                } else if name == "len" && self.take("(") {
                     self.expect(")")?;
                     ExprKind::Call("len", true, vec![atom])
                 } else if self.at("(") {
+                    self.check_plain_call(name, span)?;
                     ExprKind::Call(name, false, self.arguments(Some(atom))?)
                 } else {
                     ExprKind::Field(Box::new(atom), name)

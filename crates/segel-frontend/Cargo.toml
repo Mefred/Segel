@@ -5,6 +5,7 @@ edition.workspace = true
 rust-version.workspace = true
 
 [dependencies]
+bumpalo = "3.20"
 segel-core.workspace = true
 segel-model.workspace = true
 serde.workspace = true

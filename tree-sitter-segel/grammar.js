@@ -53,6 +53,7 @@ module.exports = grammar({
       optional('pub'),
       'fn',
       field('name', $.identifier),
+      optional($.type_parameters),
       field('parameters', $.parameters),
       '->',
       field('result', $.type),
@@ -64,6 +65,10 @@ module.exports = grammar({
         seq('=', field('body', $.expression), ';'),
       ),
     ),
+
+    type_parameters: $ => seq('<', $.type_parameter, repeat(seq(',', $.type_parameter)), '>'),
+    type_parameter: $ => seq(field('name', $.identifier), optional(seq(':', 'copy'))),
+    type_arguments: $ => seq('<', $.type, repeat(seq(',', $.type)), '>'),
 
     parameters: $ => seq(
       '(',
@@ -514,6 +519,7 @@ module.exports = grammar({
     method_call: $ => prec.left(14, seq(
       field('receiver', $.expression), '.',
       field('function', $.field_name),
+      optional(seq('::', $.type_arguments)),
       field('arguments', $.arguments),
     )),
 
@@ -602,6 +608,7 @@ module.exports = grammar({
 
     call_expression: $ => seq(
       field('function', $.identifier),
+      optional(seq('::', $.type_arguments)),
       field('arguments', $.arguments),
     ),
 
