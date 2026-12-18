@@ -4,12 +4,13 @@ use vector::extend;
 use stream::read_up_to;
 use stream::write_all;
 use string::finish_utf8;
+use string::String;
 
 const CHUNK: usize = 128;
 const LIMIT: usize = 4096;
 const WRITE_CHUNK: usize = 256;
 
-fn normalize(bytes: &[u8], output: &mut host::Writer) -> i32 effects(io) {
+fn normalize(bytes: &String, output: &mut host::Writer) -> i32 effects(io) {
     let end = bytes.len;
     let bom = end >= 3 && bytes[0] == 0xef && bytes[1] == 0xbb && bytes[2] == 0xbf;
     let start: usize = if bom { 3 } else { 0 };
@@ -48,7 +49,7 @@ pub fn main(input: &mut host::Reader, output: &mut host::Writer) -> i32 effects(
         match finish_utf8(buffer) {
             .Err(_) => { return 1; }
             .Ok(text) => {
-                let bytes = &text.buffer;
+                let bytes = &text;
                 return normalize(bytes, output);
             }
         }

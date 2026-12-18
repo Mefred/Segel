@@ -655,6 +655,11 @@ impl Interpreter {
                     registers.push(encoded);
                 }
                 (Parameter::View(view), Input::Slice(values)) => {
+                    if view.nominal.is_some() {
+                        return Invocation::failed(ExecResult::InvalidInvocation(
+                            "a nominal view requires a checked owner, use a Segel wrapper".into(),
+                        ));
+                    }
                     let stride = self.module.storage_size(view.element) as usize;
                     if values.len() > (limits.memory_bytes - initial_bytes - memory.len()) / stride
                     {

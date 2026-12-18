@@ -27,6 +27,7 @@
 "noncopy" @keyword
 "sealed" @keyword
 "view" @keyword
+"utf8" @keyword
 "copy" @keyword
 (type_parameter name: (identifier) @type)
 "use" @keyword

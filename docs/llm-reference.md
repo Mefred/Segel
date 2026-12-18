@@ -323,7 +323,7 @@ and capacity and set `failed`. A successful update resets it.
 ## 10. Current limitations
 
 - External packages and grouped imports
-- Unicode string literals, a distinct borrowed text type
+- Unicode string literals, grapheme segmentation
 - Stored references, returned references, general lifetimes, generic argument inference
 - Concurrency, owned file capabilities, FFI, user destructors
 - Temporary array-literal borrows and vectors of affine elements
@@ -358,7 +358,7 @@ Match both outcomes when a partial final record is an error.
 module checks and writes the complete encoded prefix. It uses the same
 partial-transfer behavior as `write_all`.
 
-### Owned UTF-8 strings
+### Owned and borrowed UTF-8 strings
 
 Include `string`, `utf8` and `vector` as in the [manifest](../stdlib/string.sgproject).
 Import each operation from `string`. `from_utf8(bytes)` validates and
@@ -372,16 +372,30 @@ s.append_utf8(b"OK");
 if s.error != .None { return -1; }
 s.push_scalar(0x1f642);
 if s.error != .None { return -1; }
-with &s.buffer as text {
-    assert(text.len == s.buffer.used);
+with &s as text {
+    assert(text.len == s.len());
 }
 ```
 
-`s.scalars` counts Unicode scalar values. `s.buffer.used` counts bytes.
-The view contains exactly the validated prefix. The loan has type `&[u8]`, so validate
-arbitrary subranges separately. Invalid text or allocation failure sets
-`s.error` to `.Some(.Invalid)` or `.Some(.Allocation)` and preserves
-the contents. Successful updates reset it to `.None`. A sealed record
+`text` has type `&String`. Pass it to a function taking `&String` or
+`&[u8]`. `text.len` counts bytes. `s.scalars` is cached and
+`text.scalar_count()` scans the loan. Both count Unicode scalars, so
+a base letter and a combining mark count separately. Iterate bytes with
+`for (byte in text)` or advance by `utf8::decode`'s next offset.
+
+Check `text.valid_range(i, j)` before binding `let part: &String = &text[i..j];`.
+Invalid boundaries trap. Omitting the annotation gives a raw byte slice.
+`text.find(needle)` returns an optional byte offset and `text.compare(other)`
+orders UTF-8 lexicographically. Both arguments are named text loans.
+`part.parse_i64()` accepts ASCII decimal with an optional leading sign,
+returning `Result<i64, NumberError>` with `.Empty`, `.Invalid` or `.Overflow`.
+
+End the loan before editing. Use `s.append_text(other)`, `s.append_i64(n)`,
+`s.insert_utf8(i, bytes)`, `s.delete(i, j)` or `s.replace_utf8(i, j, bytes)`.
+Errors set `s.error` to `.Some(.Range)`, `.Some(.Boundary)`, `.Some(.Invalid)`
+or `.Some(.Allocation)` and preserve the contents. Successful updates reset
+it to `.None`. See the [editing example](../stdlib/examples/borrowed-text.sg).
+A sealed record
 can be read outside its module, but only its module can construct it,
 write fields or take an exclusive field loan. See the
 [string example](../stdlib/examples/string.sg).

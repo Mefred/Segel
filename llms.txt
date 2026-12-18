@@ -122,8 +122,11 @@ for in-place edits. Check `v.failed` after growing or replacing.
 the active owner, and ignoring a variant releases nested allocations.
 
 `stdlib/string.sg` provides owned UTF-8. Use `from_utf8(bytes)` for a
-validated copy or `finish_utf8(buffer)` to adopt a byte vector. Only
-the prefix through `s.buffer.used` is validated. A `sealed` record
+validated copy or `finish_utf8(buffer)` to adopt a byte vector. Bind
+`let text = &s;` for a shared `&String`. After checking
+`text.valid_range(i, j)`, use `let part: &String = &text[i..j];`.
+Import methods from `string`. `text.len` counts bytes and `s.scalars`
+counts Unicode scalars. A `sealed` record
 permits shared external reads and restricts field writes to its module.
 
 Use `f32` or `f64` for [floating point](examples/float-geometry.sg). Decimal literals default to `f64`, and precision changes require a cast.

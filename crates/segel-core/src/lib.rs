@@ -13,7 +13,7 @@ pub use application::{
     Timing, Window, physical_key,
 };
 
-pub const FORMAT_VERSION: u32 = 31;
+pub const FORMAT_VERSION: u32 = 32;
 
 fn byte_element() -> Type {
     Type::U8
@@ -581,8 +581,21 @@ pub enum ArrayBase {
     View { slot: usize },
 }
 
+impl ViewType {
+    /// Nominal read authority is checked at the source boundary. Runtime
+    /// windows have only element layout and mutability.
+    pub fn storage(self) -> Self {
+        Self {
+            nominal: None,
+            ..self
+        }
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ViewType {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub nominal: Option<u32>,
     pub element: Type,
     pub mutable: bool,
 }

@@ -135,12 +135,12 @@ impl Module {
     }
 
     /// Return the storage and length field names and the granted write permission.
-    pub fn prefix_view(&self, id: u32) -> Option<(&str, &str, bool)> {
+    pub fn prefix_view(&self, id: u32) -> Option<(&str, Option<&str>, bool)> {
         let prefix = self.sealed.get(&id)?.prefix?;
         let fields = &self.program.structs[id as usize].fields;
         Some((
             &fields[prefix.data].name,
-            &fields[prefix.length].name,
+            prefix.length.map(|i| fields[i].name.as_str()),
             prefix.mutable,
         ))
     }

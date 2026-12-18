@@ -198,7 +198,11 @@ Heap storage supports fallible scoped buffers and
 [runtime-sized slices](examples/owned-buffer.sg). The
 [UTF-8 normalizer](stdlib/normalize-text.sgproject) grows a byte vector
 under an explicit heap budget and validates it into an
-[owned UTF-8 string](stdlib/examples/string.sg) without copying the bytes. [Generic functions](examples/generic-functions.sg)
+[owned UTF-8 string](stdlib/examples/string.sg) without copying the bytes.
+The [borrowed text example](stdlib/examples/borrowed-text.sg) slices a
+shared `&String` at scalar boundaries, edits it after the loan ends and
+round-trips signed integers. Run `segel eval stdlib/borrowed-text.sgproject`
+for an expected result of 42. [Generic functions](examples/generic-functions.sg)
 can move owners and specialize for copyable elements. Run
 `segel eval stdlib/generic-storage.sgproject` to exercise
 [fallible storage growth](stdlib/storage.sg) for records and integers.

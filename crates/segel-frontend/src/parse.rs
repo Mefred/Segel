@@ -8,8 +8,9 @@ pub(crate) use constants::Constant;
 pub(crate) use project::{Namespace, parse_project};
 #[derive(Clone, Copy)]
 pub(crate) struct PrefixView {
+    pub span: Span,
     pub data: usize,
-    pub length: usize,
+    pub length: Option<usize>,
     pub mutable: bool,
 }
 
@@ -805,11 +806,20 @@ impl<'s> Parser<'_, 's> {
         let prefix = if sealed && self.take("view") {
             self.expect("(")?;
             let mutable = self.take("mut");
+            let nominal = !mutable
+                && self.at("utf8")
+                && matches!(self.tokens[self.cursor + 1].kind, Kind::Word(_))
+                && self.take("utf8");
             let (data, _) = self.ident()?;
-            self.expect("[")?;
-            self.expect("..")?;
-            let (length, _) = self.ident()?;
-            self.expect("]")?;
+            let length = if !nominal {
+                self.expect("[")?;
+                self.expect("..")?;
+                let (length, _) = self.ident()?;
+                self.expect("]")?;
+                Some(length)
+            } else {
+                None
+            };
             self.expect(")")?;
             Some((data, length, mutable))
         } else {
@@ -841,6 +851,25 @@ impl<'s> Parser<'_, 's> {
             };
             let prefix = prefix
                 .map(|(data, length, mutable)| {
+                    let Some(length) = length else {
+                        let data = fields
+                            .iter()
+                            .position(|f| f.name == data && matches!(f.ty, Type::Struct(_)))
+                            .filter(|_| !mutable)
+                            .ok_or_else(|| {
+                                Diagnostic::new(
+                                    "S0137",
+                                    span,
+                                    "a forwarded view requires a shared record field",
+                                )
+                            })?;
+                        return Ok(PrefixView {
+                            span,
+                            data,
+                            length: None,
+                            mutable: false,
+                        });
+                    };
                     let data = fields
                         .iter()
                         .position(|f| {
@@ -856,8 +885,9 @@ impl<'s> Parser<'_, 's> {
                             Diagnostic::new("S0137", span, "view length must be a usize field")
                         })?;
                     Ok(PrefixView {
+                        span,
                         data,
-                        length,
+                        length: Some(length),
                         mutable,
                     })
                 })
@@ -961,11 +991,22 @@ impl<'s> Parser<'_, 's> {
 
     fn slice_type(&mut self, mutable: bool) -> Result<ViewType> {
         if !self.take("[") {
-            return Err(self.unsupported("expected a slice reference type"));
+            if !mutable && let Type::Struct(id) = self.ty()? {
+                return Ok(ViewType {
+                    element: Type::U8,
+                    mutable: false,
+                    nominal: Some(id),
+                });
+            }
+            return Err(self.unsupported("expected a slice or shared nominal view"));
         }
         let element = self.ty()?;
         self.expect("]")?;
-        Ok(ViewType { element, mutable })
+        Ok(ViewType {
+            element,
+            mutable,
+            nominal: None,
+        })
     }
 
     fn function(&mut self) -> Result<Option<Function<'s>>> {

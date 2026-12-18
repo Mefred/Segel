@@ -45,7 +45,11 @@ fn type_context(
             write!(declaration, "struct {modifier}{} ", record.name).ok()?;
             if let Some((data, length, mutable)) = module.prefix_view(id) {
                 let permission = if mutable { "mut " } else { "" };
-                write!(declaration, "view({permission}{data}[..{length}]) ").ok()?;
+                if let Some(length) = length {
+                    write!(declaration, "view({permission}{data}[..{length}]) ").ok()?;
+                } else {
+                    write!(declaration, "view(utf8 {data}) ").ok()?;
+                }
             }
             declaration.push_str("{ ");
             for (i, field) in record.fields.iter().enumerate() {

@@ -2446,3 +2446,32 @@ fn sealed_prefix_views_never_grant_the_backing_box_or_outer_write_access() {
         assert_eq!(check(&source).err().unwrap().code, "S0137");
     }
 }
+
+#[test]
+fn nominal_text_views_require_the_right_owner_and_preserve_read_permissions() {
+    let declarations = "
+        struct sealed Data view(mut bytes[..used]) { bytes: Box<[u8]>, used: usize }
+        struct sealed Text view(utf8 data) { data: Data }
+        struct sealed Other view(utf8 data) { data: Data }
+        fn read(text:&Text)->usize = text.len;
+    ";
+    for body in [
+        "let t: &Text = &bytes[..];",
+        "let t: &Text = &other[..];",
+        "let t: &Text = &plain;",
+        "let n = read(bytes);",
+        "let n = read(b\"raw\");",
+        "let n = read(other);",
+        "let n = read(&text[0..1]);",
+        "let x = &mut value;",
+        "let x = &value; let y=value;",
+        "text[0] = 0;",
+    ] {
+        let source = format!(
+            "{declarations} fn test(input:Text, bytes:&[u8], text:&Text, other:&Other, plain:Data)->() {{var value=input; {body} }}"
+        );
+        assert!(check(&source).is_err(), "{body}");
+    }
+    check(&format!("{declarations} fn ok(value:Text)->usize {{ let text=&value; let tail:&Text=&text[0..]; return read(tail); }}")).unwrap();
+    assert!(check("struct sealed Data view(mut xs[..n]) {xs:Box<[i32]>, n:usize} struct sealed Bad view(utf8 data) { data: Data }").is_err());
+}

@@ -1541,7 +1541,7 @@ fn type_context_resolves_imports_and_respects_scope_and_budget() {
     );
     assert_eq!(
         reply["types"][2]["declaration"],
-        "struct sealed String { buffer: Vector<u8>, scalars: usize, error: Option<StringError> }"
+        "struct sealed String view(utf8 buffer) { buffer: Vector<u8>, scalars: usize, error: Option<StringError> }"
     );
     assert_eq!(replies[1]["code"], "unknown_function");
 

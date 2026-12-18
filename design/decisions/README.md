@@ -32,3 +32,4 @@ conditions for design decisions. For implemented behavior, see the
 | [023](023-floating-point.md) | Deterministic floating point and checked conversions |
 | [024](024-consuming-field.md) | Consuming a single-owner record |
 | [025](025-prefix-views.md) | Checked logical slice views on sealed records |
+| [026](026-borrowed-text.md) | Nominal shared loans and checked UTF-8 boundaries |

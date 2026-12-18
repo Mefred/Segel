@@ -1,0 +1,90 @@
+use string::String;
+use string::StringError;
+use string::NumberError;
+use string::from_utf8;
+use string::compare;
+use string::find;
+use string::scalar_count;
+use string::valid_range;
+use string::append_text;
+use string::insert_utf8;
+use string::delete;
+use string::replace_utf8;
+use string::append_i64;
+use string::parse_i64;
+use utf8::decode;
+
+fn check_number(value: i64) -> bool {
+    match from_utf8(b"") {
+        .Err(_) => { return false; }
+        .Ok(empty) => {
+            var number = empty;
+            number.append_i64(value);
+            let text = &number;
+            return number.error == .None && text.parse_i64() == .Ok(value);
+        }
+    }
+}
+
+fn edit(input: String, other: &String) -> i32 {
+    var s = input;
+    with &s as text {
+        assert(text.len == 7 && text.scalar_count() == 3);
+        assert(text.find(other) == .Some(1));
+        assert(text.valid_range(1, 5) && !text.valid_range(2, 5));
+        let emoji: &String = &text[1..5];
+        assert(emoji.compare(other) == 0);
+        let end: &String = &text[7..];
+        assert(end.scalar_count() == 0 && end.compare(emoji) < 0);
+        var offset = 0usize;
+        var total = 0u32;
+        while offset < text.len {
+            match decode(text, offset) {
+                .Err(_) => { return -2; }
+                .Ok(item) => { total += item.value; offset = item.next; }
+            }
+        }
+        assert(total == 65 + 0x1f642 + 0xe9);
+    }
+    s.delete(1, 3);
+    assert(s.error == .Some(.Boundary));
+    s.delete(5, 4);
+    assert(s.error == .Some(.Range));
+    s.replace_utf8(1, 5, b"\xed\xa0\x80");
+    assert(s.error == .Some(.Invalid) && s.scalars == 3 && s.len() == 7);
+    s.insert_utf8(0, b"too large to fit");
+    assert(s.error == .Some(.Allocation) && s.scalars == 3 && s.buffer.capacity == 7);
+    with &s as original { assert(original.len == 7 && original.find(other) == .Some(1)); }
+    s.insert_utf8(1, b"42");
+    assert(s.error == .None && s.scalars == 5);
+    s.replace_utf8(3, 7, b"x");
+    s.delete(3, 6);
+    s.append_text(other);
+    assert(s.scalars == 4 && s.len() == 7);
+    let text = &s;
+    assert(text.find(other) == .Some(3));
+    let answer: &String = &text[1..3];
+    return match answer.parse_i64() { .Ok(n) => n as i32, .Err(_) => -3 };
+}
+
+pub fn main() -> i32 {
+    assert(check_number(-9223372036854775808));
+    assert(check_number(9223372036854775807));
+    assert(check_number(0) && check_number(-42));
+    match from_utf8(b"9223372036854775808") {
+        .Ok(s) => { let text = &s; assert(text.parse_i64() == .Err(.Overflow)); }
+        .Err(_) => { return -1; }
+    }
+    match from_utf8(b"A\xf0\x9f\x99\x82\xc3\xa9") {
+        .Err(_) => { return -1; }
+        .Ok(initial) => {
+            match from_utf8(b"\xf0\x9f\x99\x82") {
+                .Err(_) => { return -1; }
+                .Ok(needle) => {
+                    let other: &String = &needle;
+                    return edit(initial, other);
+                }
+            }
+        }
+    }
+}

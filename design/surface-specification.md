@@ -299,6 +299,15 @@ arguments, subslices, indexing and iteration use the bound name. A
 projection through an outer sealed field still requires permission
 from that field's module for an exclusive loan.
 
+### Borrowed UTF-8
+
+`struct sealed String view(utf8 buffer)` forwards the shared byte prefix
+of its `buffer` field. Bind `let text = &s;` or `with &s as text { ... }`
+to pass a named `&String` argument. Bind `let part: &String = &text[i..j];`
+for a checked, scalar-aligned loan. Without the annotation the subrange
+is a byte slice. Both forms use byte offsets. The lexical owner and
+parent loan must outlive the new binding. Exclusive text loans are invalid.
+
 ### Receiver calls
 
 Declare a method as an ordinary function with a typed first parameter.

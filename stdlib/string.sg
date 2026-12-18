@@ -4,9 +4,10 @@ use vector::Vector;
 use vector::try_vector;
 use vector::extend;
 use vector::reserve;
+use vector::splice;
 
-pub enum StringError { Invalid, Allocation }
-pub struct sealed String {
+pub enum StringError { Invalid, Allocation, Range, Boundary }
+pub struct sealed String view(utf8 buffer) {
     buffer: Vector<u8>,
     scalars: usize,
     error: Option<StringError>,
@@ -66,4 +67,114 @@ pub fn push_scalar(mut self: String, scalar: u32) -> String {
         .Ok(n) => { return self.append_valid(&encoded[..n], 1); }
         .Err(_) => { self.error = .Some(.Invalid); return self; }
     }
+}
+
+// Validated text is a shared byte window. Offsets and lengths count bytes.
+pub fn boundary(text: &String, at: usize) -> bool =
+    at == text.len || (at < text.len && (text[at] & 0xc0) != 0x80);
+
+pub fn valid_range(text: &String, start: usize, end: usize) -> bool =
+    start <= end && boundary(text, start) && boundary(text, end);
+
+// Each non-continuation byte starts one scalar. No second UTF-8 validation.
+pub fn scalar_count(text: &String) -> usize {
+    var n = 0usize;
+    for (byte in text) {
+        if (byte & 0xc0) != 0x80 { n += 1; }
+    }
+    return n;
+}
+
+pub fn compare(left: &String, right: &String) -> i32 {
+    let limit = core::min(left.len, right.len);
+    for i in 0usize..limit {
+        if left[i] < right[i] { return -1; }
+        if left[i] > right[i] { return 1; }
+    }
+    if left.len == right.len { return 0; }
+    return if left.len < right.len { -1 } else { 1 };
+}
+
+pub fn find(text: &String, needle: &String) -> Option<usize> {
+    if needle.len == 0 { return .Some(0); }
+    if needle.len > text.len { return .None; }
+    for start in 0usize..text.len - needle.len + 1 {
+        if text[start] != needle[0] { continue; }
+        var i = 1usize;
+        while i < needle.len && text[start + i] == needle[i] { i += 1; }
+        if i == needle.len { return .Some(start); }
+    }
+    return .None;
+}
+
+pub fn append_text(mut self: String, tail: &String) -> String =
+    self.append_valid(tail, scalar_count(tail));
+
+// Check the range and replacement before transferring the buffer.
+pub fn replace_utf8(mut self: String, start: usize, end: usize, replacement: &[u8]) -> String {
+    if start > end || end > self.buffer.used { self.error = .Some(.Range); return self; }
+    var removed = 0usize;
+    var aligned = false;
+    with &self as text {
+        if valid_range(text, start, end) {
+            let old: &String = &text[start..end];
+            removed = scalar_count(old);
+            aligned = true;
+        }
+    }
+    if !aligned { self.error = .Some(.Boundary); return self; }
+    var added = 0usize;
+    match count(replacement) {
+        .Err(_) => { self.error = .Some(.Invalid); return self; }
+        .Ok(n) => { added = n; }
+    }
+    let before = self.scalars;
+    let buffer = core::take_field(self.buffer).splice::<u8>(start, end, replacement);
+    if buffer.failed {
+        return String { buffer: buffer, scalars: before, error: .Some(.Allocation) };
+    }
+    return String { buffer: buffer, scalars: before - removed + added, error: .None };
+}
+
+pub fn insert_utf8(mut self: String, at: usize, bytes: &[u8]) -> String =
+    self.replace_utf8(at, at, bytes);
+
+pub fn delete(mut self: String, start: usize, end: usize) -> String =
+    self.replace_utf8(start, end, b"");
+
+pub enum NumberError { Empty, Invalid, Overflow }
+
+// Decimal ASCII with one optional leading sign and no whitespace.
+pub fn parse_i64(text: &String) -> Result<i64, NumberError> {
+    if text.len == 0 { return .Err(.Empty); }
+    let negative = text[0] == 45;
+    let start: usize = if negative || text[0] == 43 { 1 } else { 0 };
+    if start == text.len { return .Err(.Invalid); }
+    let limit: u64 = if negative { 0x8000000000000000 } else { 0x7fffffffffffffff };
+    var magnitude = 0u64;
+    for i in start..text.len {
+        let byte = text[i];
+        if byte < 48 || byte > 57 { return .Err(.Invalid); }
+        let digit = (byte - 48) as u64;
+        if magnitude > (limit - digit) / 10 { return .Err(.Overflow); }
+        magnitude = magnitude * 10 + digit;
+    }
+    if magnitude == 0x8000000000000000 { return .Ok(-9223372036854775808); }
+    let value = magnitude as i64;
+    return .Ok(if negative { -value } else { value });
+}
+
+pub fn append_i64(mut self: String, value: i64) -> String {
+    var digits: [u8; 20] = [0; 20];
+    var pos = digits.len;
+    var n = core::bit_cast::<u64>(value);
+    if value < 0 { n = core::wrapping_sub(0u64, n); }
+    loop {
+        pos -= 1;
+        digits[pos] = 48 + ((n % 10) as u8);
+        n /= 10;
+        if n == 0 { break; }
+    }
+    if value < 0 { pos -= 1; digits[pos] = 45; }
+    return self.append_valid(&digits[pos..], digits.len - pos);
 }

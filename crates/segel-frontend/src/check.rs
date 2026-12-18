@@ -170,6 +170,25 @@ pub(crate) fn check(
         })
         .collect();
     let mut wide_enums = structs::finish_layouts(&mut structs, &mut enums)?;
+    for (id, structure) in structs.iter().enumerate() {
+        if let Some(prefix) = sealed.get(&(id as u32)).and_then(|seal| seal.prefix)
+            && prefix.length.is_none()
+        {
+            let Type::Struct(inner) = structure.fields[prefix.data].ty else {
+                unreachable!()
+            };
+            let valid = sealed.get(&inner).and_then(|seal| seal.prefix)
+                .is_some_and(|p| p.length.is_some() &&
+                    matches!(structs[inner as usize].fields[p.data].ty, Type::Boxed(e) if e.ty() == Type::U8));
+            if !valid {
+                return Err(error(
+                    "S0137",
+                    prefix.span,
+                    "a nominal view must forward a byte prefix",
+                ));
+            }
+        }
+    }
     // Type arguments are interned before the outer application. Use
     // their source spellings only for presentation, never for identity.
     for (ty, name, args) in type_names {
@@ -648,6 +667,13 @@ impl<'f, 's> Body<'f, 's> {
             let binding = match ty {
                 Parameter::Scalar(ty) => LocalType::Scalar(ty),
                 Parameter::View(ty) => {
+                    if let Some(id) = ty.nominal
+                        && !this
+                            .prefix_view(Type::Struct(id))
+                            .is_some_and(|p| p.length.is_none())
+                    {
+                        return Err(error("S0137", span, "this record has no nominal byte view"));
+                    }
                     if this.is_affine(ty.element) {
                         return Err(error("S0115", span, "slice elements must be copyable"));
                     }
@@ -1198,7 +1224,12 @@ impl<'f, 's> Body<'f, 's> {
                             "slice binding nesting exceeds 128 levels",
                         ));
                     }
-                    let (parent, view_type) = self.scoped_borrow(value, *ty)?;
+                    let (mut parent, view_type) = self.scoped_borrow(value, *ty)?;
+                    if view_type.nominal.is_some()
+                        && let ScopedBorrow::Slice(borrow) = &mut parent
+                    {
+                        self.check_text_range(borrow, &mut body);
+                    }
                     let view = self.bind(name, LocalType::View(view_type), false, span)?;
                     self.start_scoped_loan(&parent, view_type);
                     bindings.push((
@@ -1448,6 +1479,7 @@ impl<'f, 's> Body<'f, 's> {
                     let (owner, element) = self.box_value(owner)?;
                     self.scopes.push(HashMap::new());
                     let ty = ViewType {
+                        nominal: None,
                         element: element.ty(),
                         mutable: true,
                     };
@@ -1527,6 +1559,7 @@ impl<'f, 's> Body<'f, 's> {
                         ));
                     }
                     let ty = ViewType {
+                        nominal: None,
                         element: *element,
                         mutable: true,
                     };
@@ -2340,6 +2373,7 @@ impl<'f, 's> Body<'f, 's> {
                 let buffer = self.borrow_argument(
                     buffer,
                     ViewType {
+                        nominal: None,
                         element: Type::U8,
                         mutable: matches!(stream, Stream::Stdin),
                     },
@@ -2420,6 +2454,7 @@ impl<'f, 's> Body<'f, 's> {
                         self.borrow_argument(
                             input.as_ref().expect("parsed host buffer"),
                             ViewType {
+                                nominal: None,
                                 element: Type::U8,
                                 mutable: false,
                             },
@@ -2666,6 +2701,9 @@ impl<'f, 's> Body<'f, 's> {
                         .take(8)
                         .map(|parameter| match *parameter {
                             Parameter::Scalar(ty) => self.type_name(ty),
+                            Parameter::View(view) if view.nominal.is_some() => {
+                                format!("&{}", self.type_name(Type::Struct(view.nominal.unwrap())))
+                            }
                             Parameter::View(view) => format!(
                                 "&{}[{}]",
                                 if view.mutable { "mut " } else { "" },
@@ -2930,10 +2968,25 @@ impl<'f, 's> Body<'f, 's> {
             && let LocalType::Scalar(ty) = binding.ty
             && let Some(prefix) = self.prefix_view(ty)
         {
+            let mut base = local(binding.slot, span);
+            let length = if let Some(length) = prefix.length {
+                length
+            } else {
+                let Type::Struct(id) = ty else { unreachable!() };
+                let nested = self.structs[id as usize].fields[prefix.data].ty;
+                base = Expr {
+                    span,
+                    kind: ExprKind::Field {
+                        base: Box::new(base),
+                        field: prefix.data,
+                    },
+                };
+                self.prefix_view(nested).unwrap().length.unwrap()
+            };
             return Ok((
                 ExprKind::Field {
-                    base: Box::new(local(binding.slot, span)),
-                    field: prefix.length,
+                    base: Box::new(base),
+                    field: length,
                 },
                 Type::Usize,
             ));
@@ -2977,6 +3030,24 @@ impl<'f, 's> Body<'f, 's> {
 
     fn borrow_argument(&mut self, arg: &parse::Expr<'s>, view: ViewType) -> Result<Borrow> {
         let span = arg.span;
+        if let Some(id) = view.nominal {
+            let trusted = match arg.kind {
+                parse::ExprKind::Name(name) => self.local_binding(name).is_some_and(
+                    |binding| matches!(binding.ty, LocalType::View(v) if v.nominal == Some(id)),
+                ),
+                _ => false,
+            };
+            if !trusted {
+                return Err(error(
+                    "S0137",
+                    span,
+                    format!(
+                        "expected a named &{} loan from its sealed owner",
+                        self.type_name(Type::Struct(id))
+                    ),
+                ));
+            }
+        }
         if let parse::ExprKind::ByteString(bytes) = &arg.kind {
             if view.mutable {
                 return Err(error(
@@ -3098,7 +3169,7 @@ impl<'f, 's> Body<'f, 's> {
                     self.require_field_access(ty, span)?;
                 } else if self
                     .prefix_view(ty)
-                    .is_some_and(|prefix| prefix.data == index)
+                    .is_some_and(|prefix| prefix.length.is_some() && prefix.data == index)
                 {
                     self.require_field_access(ty, span).map_err(|_| {
                         error(
@@ -3111,6 +3182,18 @@ impl<'f, 's> Body<'f, 's> {
                 path.push(index);
                 ty = field;
             }
+            let mut nominal = None;
+            if let Some(forward) = self.prefix_view(ty)
+                && forward.length.is_none()
+            {
+                if mutable {
+                    return Err(error("S0137", parent.span, "a nominal loan is shared"));
+                }
+                let Type::Struct(id) = ty else { unreachable!() };
+                nominal = Some(id);
+                path.push(forward.data);
+                ty = self.structs[id as usize].fields[forward.data].ty;
+            }
             let prefix = if let Some(prefix) = self.prefix_view(ty) {
                 let span = parent.span;
                 if mutable && !prefix.mutable {
@@ -3122,7 +3205,11 @@ impl<'f, 's> Body<'f, 's> {
                 }
                 let Type::Struct(id) = ty else { unreachable!() };
                 let mut end = local(binding.slot, span);
-                for field in path.iter().copied().chain([prefix.length]) {
+                for field in path
+                    .iter()
+                    .copied()
+                    .chain([prefix.length.expect("direct prefix")])
+                {
                     end = Expr {
                         span,
                         kind: ExprKind::Field {
@@ -3155,6 +3242,7 @@ impl<'f, 's> Body<'f, 's> {
             };
             self.check_box_access(binding, &path, mutable, parent.span)?;
             let view = ViewType {
+                nominal,
                 element: element.ty(),
                 mutable,
             };
@@ -3191,14 +3279,76 @@ impl<'f, 's> Body<'f, 's> {
                 ));
             }
             None => ViewType {
+                nominal: None,
                 element: self.array(name, parent.span)?.element,
                 mutable,
             },
         };
+        if let Some(id) = view.nominal {
+            let valid = self.local_binding(name).is_some_and(
+                |binding| matches!(binding.ty, LocalType::View(ty) if ty.nominal == Some(id)),
+            );
+            if !valid {
+                return Err(error(
+                    "S0137",
+                    parent.span,
+                    "a text range requires a loan of the same sealed type",
+                ));
+            }
+        }
         Ok((
-            ScopedBorrow::Slice(Box::new(self.borrow_argument(parent, view)?)),
+            ScopedBorrow::Slice(Box::new(self.borrow_argument(parent, view.storage())?)),
             view,
         ))
+    }
+
+    // Save both endpoints in source order. The ordinary range check handles
+    // out-of-bounds indices. Never inspect a byte at or past the end.
+    fn check_text_range(&mut self, borrow: &mut Borrow, body: &mut Vec<Stmt>) {
+        let Some(range) = &mut borrow.range else {
+            return;
+        };
+        let ArrayBase::View { slot: view } = borrow.base else {
+            unreachable!()
+        };
+        let span = borrow.span;
+        let mut checks = Vec::new();
+        for endpoint in [&mut range.start, &mut range.end] {
+            let slot = self.slot(Type::Usize);
+            let value = std::mem::replace(endpoint, local(slot, span));
+            body.push(stmt(StmtKind::Set { slot, value }, span));
+            let byte = |bits| Expr {
+                span,
+                kind: ExprKind::Const {
+                    value: Value::Int(Type::U8, bits),
+                },
+            };
+            let length = Expr {
+                span,
+                kind: ExprKind::ViewLength { view },
+            };
+            let current = Expr {
+                span,
+                kind: ExprKind::Element {
+                    array: borrow.base,
+                    index: Box::new(local(slot, span)),
+                },
+            };
+            let boundary = binary(
+                Binary::Ne,
+                binary(Binary::BitAnd, current, byte(0xc0), span),
+                byte(0x80),
+                span,
+            );
+            let condition = binary(
+                Binary::Or,
+                binary(Binary::Ge, local(slot, span), length, span),
+                boundary,
+                span,
+            );
+            checks.push(stmt(StmtKind::Assert { condition }, span));
+        }
+        body.extend(checks);
     }
 
     fn start_scoped_loan(&mut self, parent: &ScopedBorrow, view: ViewType) {
@@ -3244,6 +3394,7 @@ impl<'f, 's> Body<'f, 's> {
             }
         };
         let ty = ViewType {
+            nominal: None,
             element: self.array(name, parent.span)?.element,
             mutable: true,
         };

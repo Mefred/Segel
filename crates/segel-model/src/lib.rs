@@ -384,6 +384,7 @@ impl Evaluator<'_, '_> {
                 memory: Rc::new(RefCell::new(elements)),
                 range: 0..count,
                 ty: ViewType {
+                    nominal: None,
                     element,
                     mutable: true,
                 },
@@ -437,7 +438,7 @@ impl Evaluator<'_, '_> {
                     frame.locals[scalar_slot] = Some(value.clone());
                     scalar_slot += 1;
                 }
-                (RuntimeArg::View(view), Parameter::View(ty)) if view.ty == ty => {
+                (RuntimeArg::View(view), Parameter::View(ty)) if view.ty == ty.storage() => {
                     if frame.views.iter().any(|other| {
                         Rc::ptr_eq(&view.memory, &other.memory)
                             && (ty.mutable || other.ty.mutable)
@@ -619,6 +620,7 @@ impl Evaluator<'_, '_> {
                 memory,
                 range: 0..length,
                 ty: ViewType {
+                    nominal: None,
                     element: element.ty(),
                     mutable: true,
                 },
@@ -665,6 +667,7 @@ impl Evaluator<'_, '_> {
                 memory: Rc::clone(memory),
                 range: 0..length,
                 ty: ViewType {
+                    nominal: None,
                     element: element.ty(),
                     mutable,
                 },
@@ -1245,6 +1248,7 @@ impl Evaluator<'_, '_> {
             memory: Rc::clone(window.memory),
             range,
             ty: ViewType {
+                nominal: None,
                 element: window.ty.element,
                 mutable: borrow.mutable,
             },
@@ -1737,6 +1741,7 @@ fn array_memory<'frame>(
                 memory,
                 range: 0..frame.array_types[slot].length as usize,
                 ty: ViewType {
+                    nominal: None,
                     element: frame.array_types[slot].element,
                     mutable: true,
                 },

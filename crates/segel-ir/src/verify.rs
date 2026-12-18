@@ -235,6 +235,19 @@ impl<'a> Verifier<'a> {
         self.dominance = self.dominators()?;
         let mut capabilities = [false; 2];
         for (index, &parameter) in function.parameters.iter().enumerate() {
+            if let Parameter::View(view) = parameter
+                && let Some(id) = view.nominal
+            {
+                self.require(
+                    !view.mutable
+                        && view.element == Type::U8
+                        && self
+                            .module
+                            .struct_type(Type::Struct(id))
+                            .is_some_and(|s| s.needs_drop),
+                    "invalid nominal byte loan",
+                )?;
+            }
             let ty = parameter_type(parameter);
             self.require(
                 match ty {
@@ -455,6 +468,7 @@ impl<'a> Verifier<'a> {
     fn memory(&self, base: MemoryBase) -> Result<ViewType> {
         match base {
             MemoryBase::Array(slot) => Ok(ViewType {
+                nominal: None,
                 element: self.array(slot)?.element,
                 mutable: true,
             }),
@@ -632,6 +646,7 @@ impl<'a> Verifier<'a> {
                 self.expect_type(
                     dest,
                     ValueType::View(ViewType {
+                        nominal: None,
                         element: element.ty(),
                         mutable: true,
                     }),
@@ -654,6 +669,7 @@ impl<'a> Verifier<'a> {
                 self.expect_type(
                     dest,
                     ValueType::View(ViewType {
+                        nominal: None,
                         element: element.ty(),
                         mutable,
                     }),
@@ -973,6 +989,7 @@ impl<'a> Verifier<'a> {
                 self.operand_type(
                     buffer,
                     ValueType::View(ViewType {
+                        nominal: None,
                         element: Type::U8,
                         mutable: stream == Stream::Stdin,
                     }),
@@ -1018,6 +1035,7 @@ impl<'a> Verifier<'a> {
                     self.operand_type(
                         buffer,
                         ValueType::View(ViewType {
+                            nominal: None,
                             element: Type::U8,
                             mutable: false,
                         }),
@@ -2055,6 +2073,7 @@ mod tests {
             segel_core::HeapElement::U64,
         )));
         f.values.push(ValueType::View(ViewType {
+            nominal: None,
             element: Type::U64,
             mutable: false,
         }));

@@ -1895,7 +1895,7 @@
     "fields": {
       "length": {
         "multiple": false,
-        "required": true,
+        "required": false,
         "types": [
           {
             "type": "identifier",
@@ -2091,7 +2091,7 @@
     "fields": {
       "element": {
         "multiple": false,
-        "required": true,
+        "required": false,
         "types": [
           {
             "type": "type",
@@ -2099,6 +2099,20 @@
           }
         ]
       }
+    },
+    "children": {
+      "multiple": false,
+      "required": false,
+      "types": [
+        {
+          "type": "generic_type",
+          "named": true
+        },
+        {
+          "type": "named_type",
+          "named": true
+        }
+      ]
     }
   },
   {
@@ -3010,6 +3024,10 @@
   },
   {
     "type": "usize",
+    "named": false
+  },
+  {
+    "type": "utf8",
     "named": false
   },
   {

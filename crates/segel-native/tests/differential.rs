@@ -4742,3 +4742,60 @@ fn prefix_views_check_the_length_and_exclude_spare_capacity() {
         compare_lowered(&source, &checked, expected, shared_profiles());
     }
 }
+
+#[test]
+fn text_slicing_checks_both_endpoints_including_empty_interior_ranges() {
+    use segel_frontend::{ProjectSource, check_project};
+    for range in ["1..2", "0..1", "1..1", "0..3"] {
+        let source = format!(
+            r#"
+            use string::String;
+            use string::from_utf8;
+            fn main()->i32 {{
+                match from_utf8(b"\xc3\xa9") {{
+                    .Err(_) => {{ return -1; }}
+                    .Ok(s) => {{
+                        let text = &s;
+                        let part: &String = &text[{range}];
+                        return part.len as i32;
+                    }}
+                }}
+            }}"#
+        );
+        let checked = check_project(
+            &[
+                ProjectSource {
+                    module: "app",
+                    source: &source,
+                },
+                ProjectSource {
+                    module: "string",
+                    source: include_str!("../../../stdlib/string.sg"),
+                },
+                ProjectSource {
+                    module: "utf8",
+                    source: include_str!("../../../stdlib/utf8.sg"),
+                },
+                ProjectSource {
+                    module: "vector",
+                    source: include_str!("../../../stdlib/vector.sg"),
+                },
+            ],
+            "app",
+        )
+        .unwrap();
+        let expected = evaluate(
+            checked.program(),
+            checked.entry().unwrap(),
+            &[],
+            Limits::default(),
+        );
+        let trap = if range == "0..3" {
+            segel_core::Trap::IndexOutOfBounds
+        } else {
+            segel_core::Trap::AssertionFalse
+        };
+        assert!(matches!(expected,Err(Failure::Trap{kind,..}) if kind==trap));
+        compare_lowered(&source, &checked, expected, shared_profiles());
+    }
+}

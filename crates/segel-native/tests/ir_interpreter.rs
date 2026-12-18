@@ -158,3 +158,25 @@ fn interpreter_asserts() {
         "#,
     );
 }
+
+#[test]
+fn nominal_text_requires_a_checked_owner() {
+    use segel_native::interpreter::{ExecResult, Input};
+    let module = segel_frontend::check(
+        "struct sealed Data view(mut bytes[..used]) { bytes: Box<[u8]>, used: usize }
+         struct sealed Text view(utf8 data) { data: Data }
+         fn read(text: &Text) -> usize = text.len;",
+    )
+    .unwrap();
+    let mut ir = lower_module(&module).unwrap();
+    let interp = Interpreter::new(ir.clone(), 10_000, 10);
+    assert!(matches!(
+        interp.invoke(0, vec![Input::Slice(vec![])]).result,
+        ExecResult::InvalidInvocation(reason) if reason.contains("checked owner")
+    ));
+    let segel_core::Parameter::View(view) = &mut ir.functions[0].parameters[0] else {
+        panic!("expected a nominal parameter");
+    };
+    view.mutable = true;
+    assert!(ir.verify().is_err());
+}

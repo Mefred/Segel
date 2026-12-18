@@ -154,7 +154,7 @@ impl<'a> Lower<'a> {
                     scalar_slot += 1;
                 }
                 Parameter::View(ty) if lower.is_element(ty.element) => {
-                    let view = lower.value(ValueType::View(ty));
+                    let view = lower.value(ValueType::View(ty.storage()));
                     lower.views.push(Some(view));
                 }
                 Parameter::Stream(stream) => {
@@ -545,6 +545,7 @@ impl<'a> Lower<'a> {
     fn view_type(&self, base: MemoryBase) -> ViewType {
         match base {
             MemoryBase::Array(slot) => ViewType {
+                nominal: None,
                 element: self.function.arrays[slot].element,
                 mutable: true,
             },
@@ -557,6 +558,7 @@ impl<'a> Lower<'a> {
 
     fn address(&mut self, base: MemoryBase, index: Value, access: Type, span: Span) -> Value {
         let view = ViewType {
+            nominal: None,
             element: access,
             mutable: self.view_type(base).mutable,
         };
@@ -1058,6 +1060,7 @@ impl<'a> Lower<'a> {
             return Err(self.unsupported("boxed allocation needs an owning slot"));
         };
         let view = self.value(ValueType::View(ViewType {
+            nominal: None,
             element: element.ty(),
             mutable: true,
         }));
@@ -1141,6 +1144,7 @@ impl<'a> Lower<'a> {
                     return Err(self.unsupported("open_box without a Box"));
                 };
                 let window = self.value(ValueType::View(ViewType {
+                    nominal: None,
                     element: element.ty(),
                     mutable: true,
                 }));
@@ -1171,6 +1175,7 @@ impl<'a> Lower<'a> {
                     return Err(self.unsupported("Box loan needs an owned local"));
                 };
                 let window = self.value(ValueType::View(ViewType {
+                    nominal: None,
                     element: element.ty(),
                     mutable: *mutable,
                 }));
@@ -1395,6 +1400,7 @@ impl<'a> Lower<'a> {
             } => {
                 let size = self.expr(size)?;
                 let owner = self.value(ValueType::View(ViewType {
+                    nominal: None,
                     element: *element,
                     mutable: true,
                 }));

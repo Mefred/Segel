@@ -1,5 +1,19 @@
 # Segel implementation log
 
+## December 18, 2026 · Borrowed UTF-8
+
+[Core 32](design/decisions/026-borrowed-text.md) distinguishes a loan of
+a sealed string from arbitrary bytes. The [49-byte exercise](stdlib/borrowed-text.sgproject)
+covers zero-copy slicing, iteration, comparison, search, edits, failed
+growth and signed decimal limits. Exhaustive StringError matches now
+need Range and Boundary arms. The normalizer consumes a nominal loan.
+
+All 291 default and 317 all-feature tests passed, including direct probe
+rejection, malformed IR and subrange traps. Release foundations passed
+with LLVM, as did Clippy and the UTF-8, normalizer and CHIP-8 oracles.
+Tree-sitter now checks 80 valid sources including the library, eight
+invalid sources, nine queries and six Zed copies. Zed pins f8514d6.
+
 ## December 18, 2026 · Collection access
 
 [Sealed vectors](design/decisions/025-prefix-views.md) now support checked
