@@ -1506,7 +1506,12 @@ fn type_context_resolves_imports_and_respects_scope_and_budget() {
         .unwrap();
     let mut input = child.stdin.take().unwrap();
     for names in [
-        json!(["app::Vector<u8>", "vector::extend", "utf8::Error"]),
+        json!([
+            "app::Vector<u8>",
+            "vector::extend",
+            "utf8::Error",
+            "string::String"
+        ]),
         json!(["app::Error"]),
     ] {
         writeln!(
@@ -1533,6 +1538,10 @@ fn type_context_resolves_imports_and_respects_scope_and_budget() {
     assert_eq!(
         reply["types"][1]["declaration"],
         "enum Error { End, OffsetOutOfRange, Invalid, Incomplete }"
+    );
+    assert_eq!(
+        reply["types"][2]["declaration"],
+        "struct sealed String { buffer: Vector<u8>, scalars: usize, error: Option<StringError> }"
     );
     assert_eq!(replies[1]["code"], "unknown_function");
 

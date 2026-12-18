@@ -105,7 +105,7 @@ module.exports = grammar({
     // ------------------------------------------------------------------ enums
 
     struct_declaration: $ => seq(
-      optional('pub'), 'struct', optional('noncopy'),
+      optional('pub'), 'struct', optional(choice('noncopy', 'sealed')),
       field('name', $.identifier),
       optional($.type_parameters),
       '{',

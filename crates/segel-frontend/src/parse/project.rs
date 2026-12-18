@@ -13,6 +13,7 @@ use crate::{
 
 pub(crate) struct Namespace<'s> {
     pub name: &'s str,
+    pub sealed: Vec<u32>,
     type_templates: HashMap<&'s str, Declaration<'s>>,
     pub call_imports: HashMap<&'s str, usize>,
     pub types: HashMap<&'s str, Type>,
@@ -186,6 +187,9 @@ pub(crate) fn parse_project<'s>(
         });
     }
     let enums = expand_enums(enums, applications, user_enums)?;
+    for (id, module) in registry.sealed {
+        namespaces[module].sealed.push(id);
+    }
     for ((module, symbol), ty) in registry.references {
         namespaces[module].types.insert(symbol, ty);
     }
@@ -255,7 +259,13 @@ fn discover<'s>(tokens: &[Token<'s>], ids: &mut TypeIds) -> Result<Header<'s>> {
                 constants::discover(tokens, index, &mut header.constants)?
             }
             Kind::Word(word @ ("enum" | "struct")) if depth == 0 => {
-                let next = if word == "struct" && next.kind == Kind::Word("noncopy") {
+                let modifier = word == "struct"
+                    && (next.kind == Kind::Word("noncopy")
+                        || (next.kind == Kind::Word("sealed")
+                            && tokens
+                                .get(index + 2)
+                                .is_some_and(|t| matches!(t.kind, Kind::Word(_)))));
+                let next = if modifier {
                     *tokens
                         .get(index + 2)
                         .ok_or_else(|| error(next.span, "missing struct name"))?
@@ -273,11 +283,7 @@ fn discover<'s>(tokens: &[Token<'s>], ids: &mut TypeIds) -> Result<Header<'s>> {
                             format!("duplicate or reserved type `{name}`"),
                         ));
                     }
-                    let offset = if tokens[index + 1].kind == Kind::Word("noncopy") {
-                        3
-                    } else {
-                        2
-                    };
+                    let offset = if modifier { 3 } else { 2 };
                     if tokens
                         .get(index + offset)
                         .is_some_and(|t| t.kind == Kind::Symbol("<"))
@@ -334,6 +340,7 @@ fn namespace<'s>(
 ) -> Result<Namespace<'s>> {
     let header = &headers[module_index];
     let mut scope = Namespace {
+        sealed: vec![],
         name,
         call_imports: HashMap::new(),
         type_templates: header

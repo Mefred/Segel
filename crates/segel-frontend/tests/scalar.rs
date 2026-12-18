@@ -2224,3 +2224,97 @@ fn model_still_releases_direct_owners_in_core_28() {
         Ok(Value::Int(Type::I32, 42))
     );
 }
+
+#[test]
+fn sealed_structs_only_allow_shared_external_access_even_after_edits() {
+    use segel_frontend::{BodyCandidate, ProjectSource, check_project};
+    let lib = r#"
+        pub struct sealed Text { data:Box<[u8]>, used:usize }
+        pub fn make() -> Text {
+            with core::box<[u8]>(1) as data {
+                var t=Text{data:data,used:1};
+                with &mut t.data as bytes {bytes[0]=42;}
+                t.used=1;
+                return t;
+            }
+        }
+    "#;
+    let project = |app: &str| {
+        check_project(
+            &[
+                ProjectSource {
+                    module: "app",
+                    source: app,
+                },
+                ProjectSource {
+                    module: "lib",
+                    source: lib,
+                },
+            ],
+            "app",
+        )
+    };
+    let header = "use lib::Text; use lib::make; struct Outer{inner:Text} ";
+    for body in [
+        "var t=make(); t.used=9;",
+        "var t=make(); let bytes=&mut t.data;",
+        "var x=Outer{inner:make()}; x.inner.used=2;",
+        "var x=Outer{inner:make()}; with &mut x.inner.data as bytes {bytes[0]=0;}",
+        "with core::box<[u8]>(1) as data {let t=Text{data:data,used:2};}",
+    ] {
+        let source = format!("{header}fn f()->() {{ {body} }}");
+        let failure = project(&source).err().unwrap();
+        assert_eq!(failure.code, "S0137", "{body}: {failure:?}");
+    }
+    let mut module = project(&format!(
+        "{header}fn main()->i32 {{let t=make();let bytes=&t.data;return bytes[0] as i32;}}"
+    ))
+    .unwrap();
+    let index = module.entry().unwrap();
+    let declaration_start = module.symbols()[index].declaration_start;
+    let failure = module
+        .recheck_bodies(&[BodyCandidate {
+            index,
+            declaration_start,
+            source: "fn main()->i32 {var t=make();t.used=99;return 0;}",
+        }])
+        .err()
+        .unwrap();
+    assert_eq!(failure.code, "S0137");
+    assert_eq!(
+        evaluate(module.program(), index, &[], Limits::default()),
+        Ok(Value::Int(Type::I32, 42))
+    );
+}
+
+#[test]
+fn sealed_generic_values_cannot_be_forged_or_implicitly_copied() {
+    use segel_frontend::{ProjectSource, check_project};
+    let lib =
+        "pub struct sealed Token<T> { value:T } pub fn new<T>(x:T)->Token<T>=Token::<T>{value:x};";
+    for body in [
+        "let x=Token::<i32>{value:42};",
+        "var x=new::<i32>(42);x.value=7;",
+        "with core::box<[Token<i32>]>(1) as data {}",
+        "let x=new::<i32>(42);let y=x;let z=x;",
+    ] {
+        let app = format!("use lib::Token; use lib::new; fn f()->() {{ {body} }}");
+        assert!(
+            check_project(
+                &[
+                    ProjectSource {
+                        module: "lib",
+                        source: lib
+                    },
+                    ProjectSource {
+                        module: "app",
+                        source: &app
+                    }
+                ],
+                "app"
+            )
+            .is_err(),
+            "{body}"
+        );
+    }
+}

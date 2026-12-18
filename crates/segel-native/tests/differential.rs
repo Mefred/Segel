@@ -4497,3 +4497,90 @@ fn nested_owning_variants_destroy_only_the_active_payload() {
         compare_lowered(source, &module, expected, modes);
     }
 }
+
+#[test]
+fn owned_strings_validate_before_mutation_and_recover_from_failure() {
+    use segel_frontend::{ProjectSource, check_project};
+    let extra = r#"
+        use vector::try_vector;
+        use vector::extend;
+        use string::from_utf8;
+        use string::finish_utf8;
+        fn main()->i32 {
+            match from_utf8(b"\xed\xa0\x80") {
+                .Err(e)=>{assert(e==.Invalid);}
+                .Ok(_)=>{return -1;}
+            }
+            match from_utf8(b"012345678901234567890123456789") {
+                .Err(e)=>{assert(e==.Allocation);}
+                .Ok(_)=>{return -2;}
+            }
+            match try_vector::<u8>(8) {
+                .None=>{return -3;}
+                .Some(data)=>{
+                    var buffer=data;
+                    buffer.extend::<u8>(b"\xf0\x9f");
+                    match finish_utf8(buffer) {
+                        .Ok(_)=>{return -4;}
+                        .Err(saved)=>{
+                            var next=saved;
+                            next.extend::<u8>(b"\x99\x82");
+                            match finish_utf8(next) {
+                                .Err(_)=>{return -5;}
+                                .Ok(text)=>{
+                                    assert(text.scalars==1 && text.buffer.used==4);
+                                    return 42;
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    "#;
+    for (app, island) in [
+        (
+            include_str!("../../../stdlib/examples/string.sg"),
+            "string::append_valid",
+        ),
+        (extra, "string::finish_utf8"),
+    ] {
+        let sources = [
+            ProjectSource {
+                module: "app",
+                source: app,
+            },
+            ProjectSource {
+                module: "string",
+                source: include_str!("../../../stdlib/string.sg"),
+            },
+            ProjectSource {
+                module: "utf8",
+                source: include_str!("../../../stdlib/utf8.sg"),
+            },
+            ProjectSource {
+                module: "vector",
+                source: include_str!("../../../stdlib/vector.sg"),
+            },
+        ];
+        let checked = check_project(&sources, "app")
+            .unwrap()
+            .with_heap_budget(Some(31));
+        let expected = evaluate(
+            checked.program(),
+            checked.entry().unwrap(),
+            &[],
+            Limits::default(),
+        );
+        assert_eq!(expected, Ok(Value::Int(segel_core::Type::I32, 42)));
+        let mut modes = shared_profiles();
+        if cfg!(feature = "llvm") {
+            modes.push(BuildOptions {
+                function_backend: [(island.to_owned(), segel_native::Backend::Llvm)].into(),
+                use_ir_lowering: true,
+                ..BuildOptions::default()
+            });
+        }
+        compare_lowered(app, &checked, expected, modes);
+    }
+}

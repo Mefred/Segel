@@ -7,7 +7,7 @@
     {"name": "app", "path": "examples/normalize-text.sg"},
     {"name": "vector", "path": "vector.sg"},
     {"name": "stream", "path": "stream.sg"},
-    {"name": "text", "path": "text.sg"},
+    {"name": "string", "path": "string.sg"},
     {"name": "utf8", "path": "utf8.sg"}
   ]
 }

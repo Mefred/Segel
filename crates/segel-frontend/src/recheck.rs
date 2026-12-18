@@ -86,6 +86,7 @@ impl Module {
             &signature,
             &self.program,
             Globals {
+                access: Some(("", &self.sealed)),
                 types: None,
                 constants: None,
                 grants: &self.capabilities,
@@ -197,6 +198,7 @@ impl Module {
                 &signature,
                 &self.program,
                 Globals {
+                    access: Some((namespace, &self.sealed)),
                     types: (!namespace.is_empty()).then_some(&lookup_type as &dyn Fn(&str) -> _),
                     constants,
                     grants: &self.capabilities,

@@ -1,0 +1,92 @@
+use utf8::count;
+use utf8::encode;
+use vector::Vector;
+use vector::try_vector;
+use vector::extend;
+
+pub enum StringError { Invalid, Allocation }
+pub struct sealed String {
+    buffer: Vector<u8>,
+    scalars: usize,
+    error: Option<StringError>,
+}
+
+// Adopt a byte vector without copying. Invalid input returns the owner.
+pub fn finish_utf8(buffer: Vector<u8>) -> Result<String, Vector<u8>> {
+    var valid = false;
+    var scalars = 0usize;
+    with &buffer.data as bytes {
+        if buffer.used <= bytes.len {
+            match count(&bytes[..buffer.used]) {
+                .Ok(n) => { scalars = n; valid = true; }
+                .Err(_) => {}
+            }
+        }
+    }
+    if !valid { return .Err(buffer); }
+    var validated = buffer;
+    validated.failed = false;
+    return .Ok(String { buffer: validated, scalars: scalars, error: .None });
+}
+
+// Validate before allocating. A successful copy has no spare capacity.
+pub fn from_utf8(bytes: &[u8]) -> Result<String, StringError> {
+    var scalars = 0usize;
+    match count(bytes) {
+        .Ok(n) => { scalars = n; }
+        .Err(_) => { return .Err(.Invalid); }
+    }
+    match try_vector::<u8>(bytes.len) {
+        .Some(empty) => {
+            let filled = empty.extend::<u8>(bytes);
+            return .Ok(String { buffer: filled, scalars: scalars, error: .None });
+        }
+        .None => { return .Err(.Allocation); }
+    }
+}
+
+// Only this module can call the prevalidated append operation.
+fn append_valid(mut self: String, tail: &[u8], scalars: usize) -> String {
+    let start = self.buffer.used;
+    let needed = start + tail.len;
+    var capacity = 0usize;
+    with &self.buffer.data as bytes { capacity = bytes.len; }
+    if needed > capacity {
+        let doubled = capacity * 2;
+        let size = if doubled < needed { needed } else { doubled };
+        match try_vector::<u8>(size) {
+            .None => {
+                self.error = .Some(.Allocation);
+                return self;
+            }
+            .Some(empty) => {
+                var next = empty;
+                with &self.buffer.data as bytes { next.extend::<u8>(&bytes[..start]); }
+                next.extend::<u8>(tail);
+                return String { buffer: next, scalars: self.scalars + scalars, error: .None };
+            }
+        }
+    }
+    with &mut self.buffer.data as bytes {
+        for i in 0usize..tail.len { bytes[start + i] = tail[i]; }
+    }
+    self.buffer.used = needed;
+    self.scalars += scalars;
+    self.error = .None;
+    return self;
+}
+
+pub fn append_utf8(mut self: String, tail: &[u8]) -> String {
+    match count(tail) {
+        .Ok(n) => { return self.append_valid(tail, n); }
+        .Err(_) => { self.error = .Some(.Invalid); return self; }
+    }
+}
+
+pub fn push_scalar(mut self: String, scalar: u32) -> String {
+    var encoded: [u8; 4] = [0; 4];
+    match encode(&mut encoded, 0, scalar) {
+        .Ok(n) => { return self.append_valid(&encoded[..n], 1); }
+        .Err(_) => { self.error = .Some(.Invalid); return self; }
+    }
+}

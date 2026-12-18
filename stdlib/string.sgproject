@@ -1,0 +1,11 @@
+{
+  "format": 1,
+  "root": "app",
+  "heap_budget": 31,
+  "modules": [
+    {"name": "app", "path": "examples/string.sg"},
+    {"name": "string", "path": "string.sg"},
+    {"name": "utf8", "path": "utf8.sg"},
+    {"name": "vector", "path": "vector.sg"}
+  ]
+}

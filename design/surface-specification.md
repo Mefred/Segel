@@ -273,6 +273,14 @@ Use `with &mut table.row.data as bytes { ... }` or `let bytes = &table.row.data;
 to borrow a boxed field. Bind the view before slicing it or passing it as
 an argument. See [disjoint field loans](../examples/box-fields.sg).
 
+### Sealed records
+
+Declare `pub struct sealed Token<T> { value: T }` to expose readable
+fields and restrict creation and internal writes to the defining module.
+The value is affine. Other modules can use constructors and operations
+exported by the defining module. This includes updating methods that
+return a whole replacement. See [owned UTF-8](../stdlib/string.sg).
+
 ### Receiver calls
 
 Declare a method as an ordinary function with a typed first parameter.

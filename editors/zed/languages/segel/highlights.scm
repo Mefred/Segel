@@ -25,6 +25,7 @@
 "enum" @keyword
 "struct" @keyword
 "noncopy" @keyword
+"sealed" @keyword
 "copy" @keyword
 (type_parameter name: (identifier) @type)
 "use" @keyword

@@ -106,6 +106,8 @@ def main():
     split_scalar = BOM + b"a" * 124 + "😀 café".encode()
     inputs = [
         b"", b"alpha\n", BOM, BOM + "café".encode(), b"a\0b",
+        BOM + BOM, BOM + b"\n", BOM + b"\xff", b"a" * 127 + "€".encode(),
+        "ࠀ𐀀\U0010ffff".encode(), b"\xc0\x80", b"\xf4\x90\x80\x80",
         split_scalar, b"a" * 128, b"b" * 129, b"c" * LIMIT,
         b"c" * (LIMIT - 1) + b"\n", b"x" * (LIMIT + 1),
         b"\x80", BOM + b"\xe2\x82", b"a" * 255 + b"\xed\xa0\x80",

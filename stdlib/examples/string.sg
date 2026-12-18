@@ -1,0 +1,33 @@
+use string::String;
+use string::StringError;
+use string::from_utf8;
+use string::append_utf8;
+use string::push_scalar;
+use utf8::count;
+
+pub fn main() -> i32 {
+    match from_utf8(b"A") {
+        .Err(_) => { return -1; }
+        .Ok(initial) => {
+            var s: String = initial;
+            s.push_scalar(0x1f642);
+            s.append_utf8(b"\xc3\xa9");
+            assert(s.error == .None && s.scalars == 3 && s.buffer.used == 7);
+            s.push_scalar(0xd800);
+            assert(s.error == .Some(.Invalid));
+            s.append_utf8(b"\xf0\x9f");
+            assert(s.error == .Some(.Invalid));
+            s.append_utf8(b"four");
+            assert(s.error == .Some(.Allocation));
+            s.append_utf8(b"\0");
+            assert(s.error == .None && s.scalars == 4);
+            let data = &s.buffer.data;
+            with &data[..s.buffer.used] as text {
+                assert(text.len == 8 && text[0] == 65 && text[7] == 0);
+                assert(text[1] == 0xf0 && text[2] == 0x9f && text[3] == 0x99 && text[4] == 0x82);
+                assert(text[5] == 0xc3 && text[6] == 0xa9);
+                return match count(text) { .Ok(n) => 38 + (n as i32), .Err(_) => -1 };
+            }
+        }
+    }
+}

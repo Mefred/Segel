@@ -3,28 +3,17 @@ use vector::vector;
 use vector::extend;
 use stream::read_up_to;
 use stream::write_all;
-use text::replace;
-use utf8::complete_prefix;
+use string::finish_utf8;
 
 const CHUNK: usize = 128;
 const LIMIT: usize = 4096;
 const WRITE_CHUNK: usize = 256;
 
-fn normalize(bytes: &mut [u8], used: usize, output: &mut host::Writer)
-    -> i32 effects(io) {
-    var end = used;
-    if used >= 3 && bytes[0] == 0xef && bytes[1] == 0xbb && bytes[2] == 0xbf {
-        match replace(bytes, used, 0, 3, b"") {
-            .Ok(length) => { end = length; }
-            .Err(_) => { return 1; }
-        }
-    } else {
-        match complete_prefix(&bytes[..used]) {
-            .Ok(prefix) => { if prefix.byte_len != used { return 1; } }
-            .Err(_) => { return 1; }
-        }
-    }
-    var sent = 0usize;
+fn normalize(bytes: &[u8], output: &mut host::Writer) -> i32 effects(io) {
+    let end = bytes.len;
+    let bom = end >= 3 && bytes[0] == 0xef && bytes[1] == 0xbb && bytes[2] == 0xbf;
+    let start: usize = if bom { 3 } else { 0 };
+    var sent = start;
     while sent < end {
         let stop = if end - sent > WRITE_CHUNK { sent + WRITE_CHUNK } else { end };
         match write_all(output, &bytes[sent..stop]) {
@@ -32,7 +21,7 @@ fn normalize(bytes: &mut [u8], used: usize, output: &mut host::Writer)
             .Err(_) => { return 3; }
         }
     }
-    if end > 0 && bytes[end - 1] != 10 {
+    if end > start && bytes[end - 1] != 10 {
         match write_all(output, b"\n") {
             .Ok(_) => {}
             .Err(_) => { return 3; }
@@ -56,8 +45,12 @@ pub fn main(input: &mut host::Reader, output: &mut host::Writer) -> i32 effects(
             buffer.extend::<u8>(&chunk[..count]);
             if buffer.failed { return 4; }
         }
-        with &mut buffer.data as bytes {
-            return normalize(bytes, buffer.used, output);
+        match finish_utf8(buffer) {
+            .Err(_) => { return 1; }
+            .Ok(text) => {
+                let bytes = &text.buffer.data;
+                return normalize(&bytes[..text.buffer.used], output);
+            }
         }
     } else {
         return 4;

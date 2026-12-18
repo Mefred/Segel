@@ -183,8 +183,9 @@ and [nested error propagation](examples/nested-ownership.sg).
 Heap storage supports fallible scoped buffers and
 [transferable boxes](examples/box.sg) of copyable values or
 [runtime-sized slices](examples/owned-buffer.sg). The
-[UTF-8 normalizer](stdlib/normalize-text.sgproject) uses a growable
-owned buffer with an explicit heap budget. [Generic functions](examples/generic-functions.sg)
+[UTF-8 normalizer](stdlib/normalize-text.sgproject) grows a byte vector
+under an explicit heap budget and validates it into an
+[owned UTF-8 string](stdlib/examples/string.sg) without copying the bytes. [Generic functions](examples/generic-functions.sg)
 can move owners and specialize for copyable elements. Run
 `segel eval stdlib/generic-storage.sgproject` to exercise
 [fallible storage growth](stdlib/storage.sg) for records and integers.

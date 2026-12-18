@@ -290,7 +290,7 @@ which overwrites that flag. Allocate the initial storage with an
 ## 10. Current limitations
 
 - External packages and grouped imports
-- Floats, Unicode text strings
+- Floats, Unicode string literals, a distinct borrowed text type
 - Stored references, returned references, general lifetimes, generic argument inference
 - Concurrency, owned file capabilities, FFI, user destructors
 - Temporary array-literal borrows and vectors of affine elements
@@ -324,6 +324,36 @@ Match both outcomes when a partial final record is an error.
 `write_records(output, &encoded, width, batch.records)` from the stream
 module checks and writes the complete encoded prefix. It uses the same
 partial-transfer behavior as `write_all`.
+
+### Owned UTF-8 strings
+
+Include `string`, `utf8` and `vector` as in the [manifest](../stdlib/string.sgproject).
+Import each operation from `string`. `from_utf8(bytes)` validates and
+copies a borrowed slice, returning `Result<String, StringError>`. To
+adopt an existing vector without copying, match `finish_utf8(buffer)`.
+The result is `Result<String, Vector<u8>>`. The error retains your bytes.
+
+```segel
+var s = initial;
+s.append_utf8(b"OK");
+if s.error != .None { return -1; }
+s.push_scalar(0x1f642);
+if s.error != .None { return -1; }
+let data = &s.buffer.data;
+with &data[..s.buffer.used] as text {
+    assert(text.len == s.buffer.used);
+}
+```
+
+`s.scalars` counts Unicode scalar values. `s.buffer.used` counts bytes.
+The full storage view may include spare capacity. Borrow only the used
+prefix for validated text. The loan has type `&[u8]`, so validate
+arbitrary subranges separately. Invalid text or allocation failure sets
+`s.error` to `.Some(.Invalid)` or `.Some(.Allocation)` and preserves
+the contents. Successful updates reset it to `.None`. A sealed record
+can be read outside its module, but only its module can construct it,
+write fields or take an exclusive field loan. See the
+[string example](../stdlib/examples/string.sg).
 
 ### UTF-8 on borrowed bytes
 

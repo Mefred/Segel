@@ -2919,6 +2919,10 @@
     "named": false
   },
   {
+    "type": "sealed",
+    "named": false
+  },
+  {
     "type": "self",
     "named": false
   },

@@ -1,5 +1,16 @@
 # Segel implementation log
 
+## Sealed records and owned text
+
+[Sealed records](design/decisions/022-sealed-strings.md) reserve construction,
+field writes and exclusive field loans for the declaring module. The
+[string example](stdlib/string.sgproject) validates UTF-8, appends bytes
+and scalars, and recovers from allocation failure. The normalizer moves
+its vector into validated storage and skips a leading BOM with a shared
+slice. Its expanded Python oracle passes 20 reference cases, 40 per IR
+mode and 22 per native route. The borrowed prefix has ordinary byte-slice
+type. See the [paired results](benchmarks/application/README.md#owned-string-comparison).
+
 ## Core 29 · Nested owning variants
 
 The [packet example](examples/nested-ownership.sg) carries two allocations

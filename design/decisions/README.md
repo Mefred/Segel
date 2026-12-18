@@ -28,3 +28,4 @@ conditions for design decisions. For implemented behavior, see the
 | [019](019-generic-types.md) | Nominal specializations and fallible vectors |
 | [020](020-updating-methods.md) | Value-preserving updates through explicit mutable receivers |
 | [021](021-nested-enum-ownership.md) | Verified destruction of nested active payloads |
+| [022](022-sealed-strings.md) | Module-controlled records and owned UTF-8 |

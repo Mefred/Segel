@@ -30,6 +30,7 @@ type SignatureLookup<'a> = dyn Fn(&str) -> Option<&'a Signature> + 'a;
 type TypeLookup<'a> = dyn Fn(&str) -> Option<Type> + 'a;
 
 pub(crate) struct Globals<'a> {
+    pub(crate) access: Option<(&'a str, &'a HashMap<u32, String>)>,
     pub(crate) types: Option<&'a TypeLookup<'a>>,
     pub(crate) constants: Option<&'a ConstantLookup<'a>>,
     pub(crate) grants: &'a Capabilities,
@@ -46,6 +47,7 @@ pub(crate) fn evaluate_constant(
         &[],
         &[],
         Globals {
+            access: None,
             types: None,
             constants: Some(constants),
             grants: &Capabilities::NONE,
@@ -120,6 +122,7 @@ pub(crate) fn validate_partial<'a>(
         &[],
         structs,
         Globals {
+            access: None,
             types: None,
             constants: None,
             grants: &Capabilities::NONE,
@@ -146,6 +149,10 @@ pub(crate) fn check(
         root,
         constants,
     } = file;
+    let mut sealed: HashMap<_, _> = namespaces
+        .iter()
+        .flat_map(|ns| ns.sealed.iter().map(move |&id| (id, ns.name.to_owned())))
+        .collect();
     let mut wide_enums = structs::finish_layouts(&mut structs, &mut enums)?;
     // Type arguments are interned before the outer application. Use
     // their source spellings only for presentation, never for identity.
@@ -322,6 +329,7 @@ pub(crate) fn check(
             &enums,
             &structs,
             Globals {
+                access: namespace.map(|ns| (ns.name, &sealed)),
                 types: namespace.map(|_| &lookup_type as &TypeLookup<'_>),
                 constants: scoped_constants.map(|_| &lookup_constant as &ConstantLookup<'_>),
                 grants,
@@ -340,6 +348,7 @@ pub(crate) fn check(
         functions.truncate(count.functions);
         symbols.truncate(count.functions);
         structs.truncate(count.structs);
+        sealed.retain(|&id, _| (id as usize) < count.structs);
         enums.truncate(count.enums);
         wide_enums.retain(|&id, _| (id as usize) < count.enums);
     }
@@ -428,6 +437,7 @@ pub(crate) fn check(
             .collect()
     };
     Ok(Module {
+        sealed,
         program: Program {
             version: FORMAT_VERSION,
             enums,
@@ -514,6 +524,7 @@ impl ScopedBorrow {
 }
 
 struct Body<'f, 's> {
+    access: Option<(&'f str, &'f HashMap<u32, String>)>,
     signature: &'f SignatureLookup<'f>,
     enums: &'f [EnumType],
     structs: &'f [StructType],
@@ -551,6 +562,7 @@ impl<'f, 's> Body<'f, 's> {
             signature,
             enums,
             structs,
+            access: globals.access,
             types: globals.types,
             constants: globals.constants,
             grants: globals.grants,
@@ -786,6 +798,24 @@ impl<'f, 's> Body<'f, 's> {
             .ok_or_else(|| error("S0125", span, format!("unknown field `{name}`")))
     }
 
+    fn require_field_access(&self, ty: Type, span: Span) -> Result<()> {
+        if let Type::Struct(id) = ty
+            && let Some((module, sealed)) = self.access
+            && let Some(origin) = sealed.get(&id)
+            && origin != module
+        {
+            return Err(error(
+                "S0137",
+                span,
+                format!(
+                    "only module `{origin}` may construct or mutate fields of sealed `{}`",
+                    self.type_name(ty)
+                ),
+            ));
+        }
+        Ok(())
+    }
+
     fn struct_value(
         &mut self,
         name: &str,
@@ -794,6 +824,7 @@ impl<'f, 's> Body<'f, 's> {
         span: Span,
     ) -> Result<(Expr, Type)> {
         let ty = self.struct_type(name, span)?;
+        self.require_field_access(ty, span)?;
         self.expect_type(ty, expected, span)?;
         let Type::Struct(id) = ty else { unreachable!() };
         let size = self.structs[id as usize].fields.len();
@@ -893,6 +924,7 @@ impl<'f, 's> Body<'f, 's> {
         };
         let mut fields = Vec::with_capacity(names.len());
         for (name, site) in names.into_iter().rev() {
+            self.require_field_access(ty, site)?;
             let (field, field_ty) = self.field(ty, name, site)?;
             fields.push(field);
             ty = field_ty;
@@ -2882,6 +2914,9 @@ impl<'f, 's> Body<'f, 's> {
         {
             let mut path = Vec::with_capacity(fields.len());
             for &(name, span) in fields {
+                if mutable {
+                    self.require_field_access(ty, span)?;
+                }
                 let (index, field) = self.field(ty, name, span)?;
                 path.push(index);
                 ty = field;

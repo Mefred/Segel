@@ -85,6 +85,7 @@ impl Symbol {
 }
 
 pub struct Module {
+    sealed: std::collections::HashMap<u32, String>,
     program: Program,
     entry: Option<usize>,
     symbols: Vec<Symbol>,
@@ -124,6 +125,11 @@ impl Module {
     pub fn with_heap_budget(mut self, budget: Option<u64>) -> Self {
         self.program.heap_budget = budget;
         self
+    }
+
+    /// Check whether a record restricts construction and mutation to its defining module.
+    pub fn is_sealed(&self, id: u32) -> bool {
+        self.sealed.contains_key(&id)
     }
 
     /// Resolve in the requested module's checked scope, including imports.
@@ -276,10 +282,11 @@ pub fn check(source: &str) -> Result<Module> {
     let tokens = lex::scan(source)?;
     if !matches!(tokens[0].kind, lex::Kind::Word("use"))
         && tokens.windows(3).any(|t| {
-            matches!(
-                t[0].kind,
-                lex::Kind::Word("fn" | "struct" | "noncopy" | "enum")
-            ) && t[2].kind == lex::Kind::Symbol("<")
+            (t[0].kind == lex::Kind::Word("struct") && t[1].kind == lex::Kind::Word("sealed"))
+                || matches!(
+                    t[0].kind,
+                    lex::Kind::Word("fn" | "struct" | "noncopy" | "enum")
+                ) && t[2].kind == lex::Kind::Symbol("<")
         })
     {
         let arena = bumpalo::Bump::new();

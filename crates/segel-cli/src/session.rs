@@ -35,7 +35,9 @@ fn type_context(
     let copyable = match ty {
         Type::Struct(id) => {
             let record = &program.structs[id as usize];
-            let modifier = if record.copyable || record.needs_drop {
+            let modifier = if module.is_sealed(id) {
+                "sealed "
+            } else if record.copyable || record.needs_drop {
                 ""
             } else {
                 "noncopy "

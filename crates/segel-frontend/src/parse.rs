@@ -782,7 +782,10 @@ impl<'s> Parser<'_, 's> {
         let start = self.cursor;
         self.take("pub");
         self.expect("struct")?;
-        let copyable = !self.take("noncopy");
+        let sealed = self.at("sealed")
+            && matches!(self.tokens[self.cursor + 1].kind, Kind::Word(_))
+            && self.take("sealed");
+        let copyable = !sealed && !self.take("noncopy");
         let (name, span) = self.ident()?;
         if self.take("<")
             && self
@@ -806,6 +809,22 @@ impl<'s> Parser<'_, 's> {
             }
         }
         self.expect("}")?;
+        if sealed {
+            let ty = self
+                .generic
+                .instance
+                .and_then(|r| r.instance.ty)
+                .or_else(|| self.types.get(name));
+            let Some(Type::Struct(id)) = ty else {
+                return Err(self.error("unknown sealed struct"));
+            };
+            self.generic
+                .registry
+                .as_mut()
+                .ok_or_else(|| Diagnostic::new("S0137", span, "missing sealed declaration scope"))?
+                .sealed
+                .insert(id, self.generic.module);
+        }
         self.struct_definitions.push(StructType {
             name: name.to_owned(),
             fields,

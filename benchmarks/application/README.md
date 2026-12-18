@@ -23,6 +23,32 @@ python3 benchmarks/application/measure_owned_buffer.py target/release/segel
 The separate [paired headless controls](box-slice-headless.json) produced
 byte-identical scalar and hosted stream executables.
 
+## Owned string comparison
+
+The [normalizer](../../stdlib/examples/normalize-text.sg) now adopts
+validated vector storage and skips the leading BOM with a borrowed
+window. The previous version (`e4f312e`) removed the BOM in place using
+a general text replacement function. This comparison measures both the
+change in representation and the change in the application algorithm.
+
+| Profile | Build ms | Startup and 4 KiB µs | Executable bytes | Peak KiB |
+| --- | ---: | ---: | ---: | ---: |
+| Previous Cranelift | 17.58 | 178.54 | 17,816 | 32 |
+| Owned string Cranelift | 16.60 | 157.33 | 13,720 | 28 |
+| Owned string LLVM | 60.50 | 152.49 | 13,440 | 20 |
+| Rust -O | 76.68 | 407.28 | 340,112 | 2,356 |
+
+[Raw results](string-normalize.json) use the 15-round buffer protocol
+below. The new Cranelift executable is 4,096 bytes smaller. File size
+includes linker alignment. Rust uses a different validator, allocator
+and buffered I/O. Short process timings include startup and cannot
+isolate throughput. The input contains a BOM, which exercises the new
+output window. No general speed claim follows from this workload.
+
+```sh
+python3 benchmarks/application/measure_normalize.py /tmp/segel-e4f312e target/release/segel --baseline e4f312e
+```
+
 ## Generic vector comparison
 
 The [normalizer](../../stdlib/examples/normalize-text.sg) now uses the
