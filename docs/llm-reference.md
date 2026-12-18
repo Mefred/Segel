@@ -231,7 +231,9 @@ to widen. `core::sqrt(x)` and `core::abs(x)` keep the input precision.
 Division by zero can produce infinity or NaN. A cast to integer truncates
 toward zero and traps on NaN, infinity or an out-of-range result.
 `core::bit_cast::<u32>(x)` exposes the exact bits of an `f32`.
-[Geometry example](../examples/float-geometry.sg).
+Signed zeros compare equal. A NaN compares unequal even to itself.
+Arrays and copyable enum payloads follow the same rules.
+[Geometry](../examples/float-geometry.sg) · [Equality](../examples/float-equality.sg)
 
 ### Generic functions
 

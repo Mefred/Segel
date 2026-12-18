@@ -401,9 +401,119 @@ impl<'a> Lower<'a> {
         dest
     }
 
+    fn needs_float_equality(&self, ty: Type) -> bool {
+        segel_core::float_equality_cost(ty, &self.program.structs, &self.program.enums) != 0
+    }
+
+    // Branch to mismatch on the first unequal leaf. A payload is only
+    // projected after both tags have matched the corresponding variant.
+    fn compare_fields(&mut self, left: Value, right: Value, mismatch: Block, span: Span) {
+        match self.ty(left) {
+            Type::Struct(id) => {
+                for i in 0..self.program.structs[id as usize].fields.len() {
+                    let a = self.extract_field(left, i);
+                    let b = self.extract_field(right, i);
+                    self.compare_fields(a, b, mismatch, span);
+                }
+            }
+            Type::Enum(id) => {
+                let tag = self.enum_tag(left);
+                let other = self.enum_tag(right);
+                self.compare_fields(tag, other, mismatch, span);
+                let join = self.block();
+                for (i, variant) in self.program.enums[id as usize].variants.iter().enumerate() {
+                    if variant.payload.is_none() {
+                        continue;
+                    }
+                    let index = i as u32;
+                    let condition = self.is_variant(tag, index);
+                    let yes = self.block();
+                    let no = self.block();
+                    self.end(Term::Branch { condition, yes, no });
+                    self.current = Some(yes);
+                    let a = self.variant_payload(left, index, span);
+                    let b = self.variant_payload(right, index, span);
+                    self.compare_fields(a, b, mismatch, span);
+                    self.jump(join);
+                    self.current = Some(no);
+                }
+                self.jump(join);
+                self.current = Some(join);
+            }
+            Type::Unit => {}
+            _ => {
+                let condition = self.raw_binary(Binary::Eq, left, right);
+                let yes = self.block();
+                self.end(Term::Branch {
+                    condition,
+                    yes,
+                    no: mismatch,
+                });
+                self.current = Some(yes);
+            }
+        }
+    }
+
+    fn finish_equality(&mut self, mismatch: Block, equal: bool) -> Value {
+        let slot = self.locals.len();
+        self.locals.push(Type::Bool);
+        let join = self.block();
+        let value = self.constant(Type::Bool, u64::from(equal));
+        self.emit(Inst::WriteLocal { slot, value });
+        self.jump(join);
+        self.current = Some(mismatch);
+        let value = self.constant(Type::Bool, u64::from(!equal));
+        self.emit(Inst::WriteLocal { slot, value });
+        self.jump(join);
+        self.current = Some(join);
+        self.read_local(slot)
+    }
+
+    fn float_array_equal(&mut self, left: usize, right: usize, span: Span) -> Value {
+        let array = self.function.arrays[left];
+        let slot = self.locals.len();
+        self.locals.push(Type::Usize);
+        let value = self.constant(Type::Usize, 0);
+        self.emit(Inst::WriteLocal { slot, value });
+        let check = self.block();
+        let yes = self.block();
+        let done = self.block();
+        let mismatch = self.block();
+        self.jump(check);
+        self.current = Some(check);
+        let i = self.read_local(slot);
+        let length = self.constant(Type::Usize, u64::from(array.length));
+        let condition = self.raw_binary(Binary::Lt, i, length);
+        self.end(Term::Branch {
+            condition,
+            yes,
+            no: done,
+        });
+        self.current = Some(yes);
+        let [a, b] = [left, right].map(|slot| {
+            let address = self.address(MemoryBase::Array(slot), i, array.element, span);
+            self.load(address, array.element, ByteOrder::Little)
+        });
+        self.compare_fields(a, b, mismatch, span);
+        let one = self.constant(Type::Usize, 1);
+        let value = self.raw_binary(Binary::WrappingAdd, i, one);
+        self.emit(Inst::WriteLocal { slot, value });
+        self.jump(check);
+        self.current = Some(done);
+        self.finish_equality(mismatch, true)
+    }
+
     fn binary(&mut self, operator: Binary, left: Value, mut right: Value, span: Span) -> Value {
         use Binary::*;
         let ty = self.ty(left);
+        if matches!(operator, Eq | Ne)
+            && matches!(ty, Type::Enum(_))
+            && self.needs_float_equality(ty)
+        {
+            let mismatch = self.block();
+            self.compare_fields(left, right, mismatch, span);
+            return self.finish_equality(mismatch, operator == Eq);
+        }
         if ty.is_float() {
             return self.raw_binary(operator, left, right);
         }
@@ -704,6 +814,11 @@ impl<'a> Lower<'a> {
                 let index = self.expr(index)?;
                 let address = self.address(base, index, *word, span);
                 self.load(address, *word, *order)
+            }
+            ExprKind::ArrayEqual { left, right }
+                if self.needs_float_equality(self.function.arrays[*left].element) =>
+            {
+                self.float_array_equal(*left, *right, span)
             }
             ExprKind::ArrayEqual { left, right } => {
                 let dest = self.scalar(Type::Bool);

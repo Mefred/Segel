@@ -1,5 +1,16 @@
 # Segel implementation log
 
+## December 18, 2026 · Aggregate numeric equality
+
+[Core 34](design/decisions/028-aggregate-equality.md) compares floating
+leaves by IEEE rules even inside generic payloads and fixed arrays.
+The evaluator keeps the earlier bit comparison for older core versions.
+The first unoptimized LLVM trial failed on a duplicate local named
+`variant_eq78`. Wide projections now have their own name prefix.
+After the fix, 297 default and 323 all-feature tests passed along with
+Clippy and grammar checks. The [comparison exercise](examples/float-equality.sg)
+is in the foundation matrix. Direct record equality remains future work.
+
 ## December 18, 2026 · Bounded owning storage
 
 [Core 33](design/decisions/027-field-exchange.md) exchanges one initialized

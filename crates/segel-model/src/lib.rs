@@ -1221,7 +1221,12 @@ impl Evaluator<'_, '_> {
             .zip(&right_values[right.range])
         {
             self.tick()?;
-            if a != b {
+            let equal = if self.program.version >= 34 {
+                logical_equal(a, b)
+            } else {
+                a == b
+            };
+            if !equal {
                 return Ok(Value::Bool(false));
             }
         }
@@ -1614,6 +1619,15 @@ impl Evaluator<'_, '_> {
                 {
                     return Err(Failure::InvalidCore("equality requires copyable enums").into());
                 }
+                if self.program.version >= 34
+                    && matches!(operator, Binary::Eq | Binary::Ne)
+                    && matches!(a, Value::Enum { .. })
+                    && a.ty() == b.ty()
+                {
+                    return Ok(Value::Bool(
+                        logical_equal(&a, &b) == (*operator == Binary::Eq),
+                    ));
+                }
                 Ok(integer::binary(*operator, &a, &b, span)?)
             }
             ExprKind::Cast {
@@ -1742,6 +1756,42 @@ impl MemoryWindow<'_> {
             });
         }
         Ok(self.range.start + range.start..self.range.start + range.end)
+    }
+}
+
+// Keep Value's derived equality bit-exact for snapshots and diagnostics.
+fn logical_equal(a: &Value, b: &Value) -> bool {
+    match (a, b) {
+        (Value::F32(x), Value::F32(y)) => f32::from_bits(*x) == f32::from_bits(*y),
+        (Value::F64(x), Value::F64(y)) => f64::from_bits(*x) == f64::from_bits(*y),
+        (
+            Value::Enum { ty, tag, payload },
+            Value::Enum {
+                ty: other,
+                tag: variant,
+                payload: value,
+            },
+        ) => {
+            ty == other
+                && tag == variant
+                && match (payload, value) {
+                    (Some(left), Some(right)) => logical_equal(left, right),
+                    (None, None) => true,
+                    _ => false,
+                }
+        }
+        (
+            Value::Struct { ty, fields },
+            Value::Struct {
+                ty: other,
+                fields: values,
+            },
+        ) => {
+            ty == other
+                && fields.len() == values.len()
+                && fields.iter().zip(values).all(|(x, y)| logical_equal(x, y))
+        }
+        _ => a == b,
     }
 }
 

@@ -598,6 +598,7 @@ struct Body<'f, 's> {
     result: Type,
     callees: Vec<usize>,
     requires_shared_ir: bool,
+    equality_nodes: usize,
     partial: bool,
     io: bool,
 }
@@ -634,6 +635,7 @@ impl<'f, 's> Body<'f, 's> {
             result,
             callees: Vec::new(),
             requires_shared_ir: false,
+            equality_nodes: 0,
             partial,
             io,
         }
@@ -3447,6 +3449,22 @@ impl<'f, 's> Body<'f, 's> {
         Ok((self.borrow_argument(parent, ty)?, ty))
     }
 
+    fn aggregate_equality(&mut self, ty: Type, span: Span) -> Result<()> {
+        let cost = segel_core::float_equality_cost(ty, self.structs, self.enums);
+        if cost != 0 {
+            self.requires_shared_ir = true;
+            self.equality_nodes = self.equality_nodes.saturating_add(cost);
+            if self.equality_nodes > 1024 {
+                return Err(error(
+                    "S0003",
+                    span,
+                    "floating aggregate comparisons exceed 1024 expanded nodes in one function",
+                ));
+            }
+        }
+        Ok(())
+    }
+
     fn operation(
         &mut self,
         op: Binary,
@@ -3471,6 +3489,7 @@ impl<'f, 's> Body<'f, 's> {
                     "array equality requires arrays of the same type and length",
                 ));
             }
+            self.aggregate_equality(left_type.element, span)?;
             self.array(a, left.span)?;
             self.array(b, right.span)?;
             self.expect_type(Type::Bool, expected, span)?;
@@ -3531,6 +3550,9 @@ impl<'f, 's> Body<'f, 's> {
         };
         if matches!(op, Binary::Eq | Binary::Ne) && self.is_affine(operand) {
             return Err(error("S0115", span, "equality requires copyable values"));
+        }
+        if matches!(op, Binary::Eq | Binary::Ne) && matches!(operand, Type::Enum(_)) {
+            self.aggregate_equality(operand, span)?;
         }
         let ty = inferred_operator_type(op, operand, span)?;
         let (right, _) = if bitwise {

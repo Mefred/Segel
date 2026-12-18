@@ -14,6 +14,7 @@ ROOT = Path(__file__).resolve().parents[1]
 # Select an actual call boundary for the mixed build, including specialized names.
 EXAMPLES = {
     "examples/float-geometry.sg": "scaled",
+    "examples/float-equality.sg": "equal",
     "examples/generic-functions.sg": "choose$boxi32",
     "examples/generic-types.sg": "lookup$i32",
     "examples/owned-methods.sg": "advance",

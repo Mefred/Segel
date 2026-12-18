@@ -529,10 +529,13 @@ impl Emitter<'_> {
         let ty = self.ty(dest);
         let n = dest.0;
         self.enum_tag(&format!("%actual{n}"), input, "");
-        emit!(self, "  %variant_eq{n} = icmp eq i64 %actual{n}, {tag}");
+        emit!(
+            self,
+            "  %wide_variant_eq{n} = icmp eq i64 %actual{n}, {tag}"
+        );
         let at = self.field_address(&format!("%v{}", input.0), ENUM_PAYLOAD_OFFSET);
         let address = if let Some(span) = move_site {
-            self.guard(&format!("%variant_eq{n}"), Trap::AssertionFalse, span);
+            self.guard(&format!("%wide_variant_eq{n}"), Trap::AssertionFalse, span);
             at
         } else {
             let layout = self.ir.storage_layout(ty);
@@ -544,7 +547,7 @@ impl Emitter<'_> {
             let selected = format!("%selected{n}");
             emit!(
                 self,
-                "  {selected} = select i1 %variant_eq{n}, ptr {at}, ptr {zero}"
+                "  {selected} = select i1 %wide_variant_eq{n}, ptr {at}, ptr {zero}"
             );
             selected
         };

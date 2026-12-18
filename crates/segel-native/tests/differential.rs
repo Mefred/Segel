@@ -4615,7 +4615,7 @@ fn float_bits_rounding_and_checked_casts_agree_across_calls() {
             assert(bits(core::bit_cast::<f32>(1u32) * 2.0) == 2);
             assert(bits(1e300f64 as f32) == 0x7f800000);
             let left = [x], right = [0.0f32];
-            assert(left != right);
+            assert(left == right && bits(left[0]) != bits(right[0]));
             return 42;
         }
         fn main() -> i32 = test(-0.0, 1.0);
@@ -4863,4 +4863,20 @@ fn field_exchange_evaluates_replacement_before_reading_the_previous_value() {
         );
         compare_shared(&source, shared_profiles());
     }
+}
+
+#[test]
+fn floating_equality_descends_into_active_generic_payloads_and_arrays() {
+    let source = include_str!("../../../examples/float-equality.sg");
+    let module = segel_frontend::check(source).unwrap();
+    let expected = evaluate(
+        module.program(),
+        module.entry().unwrap(),
+        &[],
+        Limits::default(),
+    );
+    assert_eq!(expected, Ok(Value::Int(segel_core::Type::I32, 42)));
+    compare_lowered(source, &module, expected, shared_profiles());
+    #[cfg(feature = "llvm")]
+    compare_hybrid(source, &["equal"]);
 }

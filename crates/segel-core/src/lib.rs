@@ -7,13 +7,13 @@ use std::collections::BTreeMap;
 
 mod aggregate_layout;
 mod application;
-pub use aggregate_layout::{ENUM_PAYLOAD_OFFSET, aggregate_layouts};
+pub use aggregate_layout::{ENUM_PAYLOAD_OFFSET, aggregate_layouts, float_equality_cost};
 pub use application::{
     ApplicationOp, Audio, Capabilities, Framebuffer, Input as ApplicationInput, MAX_SLEEP_MS,
     Timing, Window, physical_key,
 };
 
-pub const FORMAT_VERSION: u32 = 33;
+pub const FORMAT_VERSION: u32 = 34;
 
 fn byte_element() -> Type {
     Type::U8

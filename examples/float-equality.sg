@@ -1,0 +1,32 @@
+struct Reading<T> { id: u8, value: T }
+enum Sample<T> { Missing, Data(Reading<T>), Code(i32) }
+
+fn sample(value: f64) -> Sample<f64> =
+    .Data(Reading::<f64> { id: 1, value: value });
+
+fn equal(a: Sample<f64>, b: Sample<f64>) -> bool = a == b;
+
+fn main() -> i32 {
+    let minus = sample(-0.0);
+    let plus = sample(0.0);
+    let nan = sample(core::bit_cast::<f64>(0x7ff8000000000001u64));
+    assert(equal(minus, plus) && !(minus != plus));
+    assert(!equal(nan, nan) && nan != nan);
+    assert(plus != .Missing && plus != .Code(0));
+    let code: Sample<f64> = .Code(42);
+    assert(equal(code, code) && code != .Code(41));
+    let x: Option<Sample<f64>> = .Some(minus);
+    assert(x == .Some(plus) && x != .None);
+    var values: [Sample<f64>; 3] = [.Missing, minus, code];
+    let other: [Sample<f64>; 3] = [.Missing, plus, code];
+    assert(values == other);
+    values[2] = nan;
+    assert(values != other && values != values);
+    let a = [-0.0f32, 1.0f32], b = [0.0f32, 1.0f32];
+    assert(a == b);
+    assert(core::bit_cast::<u32>(a[0]) != core::bit_cast::<u32>(b[0]));
+    let one: Option<f32> = .Some(-0.0);
+    let invalid: Option<f32> = .Some(0.0 / 0.0);
+    assert(one == .Some(0.0) && invalid != invalid);
+    return 42;
+}

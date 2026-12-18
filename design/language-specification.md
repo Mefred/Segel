@@ -365,8 +365,14 @@ and changes of precision produce NaNs with bits `0x7fc00000` or
 `0x7ff8000000000000`. Unary negation toggles the sign bit and `core::abs`
 clears it. Storage, calls, same-type casts and equal-width numeric bit
 casts preserve all bits. Scalar comparisons treat both zeros as equal.
-Only `!=` is true for unordered operands. Fixed array and copyable enum
-equality compare contained floating values by bits.
+Only `!=` is true for unordered operands. Since core 34, fixed array and
+copyable enum equality applies these rules recursively. Compare equal
+tags and only their active payloads. Record payloads compare fields in
+declaration order. A mismatched tag or unequal leaf ends the comparison.
+Specialization preserves these rules. Use equal-width integer bit casts
+for explicit representation comparisons. Direct record equality remains
+unavailable. [ADR 028](decisions/028-aggregate-equality.md) defines the
+1,024-node limit on numeric comparison expansion per function.
 
 Numeric conversions to float use the destination precision and may round
 to infinity. A conversion to integer truncates toward zero and traps with

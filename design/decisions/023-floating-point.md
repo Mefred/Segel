@@ -23,10 +23,9 @@ NaN per width. The native adapters emit an unordered comparison and select
 after potentially NaN-producing operations. This costs extra instructions
 when the backend cannot eliminate them. Leaving the payload to hardware
 would let constant folding change observable results. Sign operations use
-bit masks and preserve payloads. Existing array and enum equality compares
-stored value representations, so its treatment of float fields differs
-from scalar IEEE comparisons. Revisit aggregate equality before introducing
-general record equality.
+bit masks and preserve payloads. Core 30 compared stored representations inside
+arrays and enums. [ADR 028](028-aggregate-equality.md) supersedes that
+rule in core 34.
 
 The [differential tests](../../crates/segel-native/tests/differential.rs)
 exercise rounding, subnormals, signed zeros, exceptional arithmetic,

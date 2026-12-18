@@ -28,6 +28,51 @@ pub struct StructLayout {
     pub needs_drop: bool,
 }
 
+/// Number of nodes in the expanded comparison, or zero when ordinary
+/// representation equality suffices. Call only after layout validation.
+/// Memoize nominal types so shared payloads cannot multiply checking work.
+pub fn float_equality_cost(ty: Type, structs: &[StructType], enums: &[EnumType]) -> usize {
+    fn visit(
+        ty: Type,
+        structs: &[StructType],
+        enums: &[EnumType],
+        seen: &mut std::collections::HashMap<Type, (bool, usize)>,
+    ) -> (bool, usize) {
+        if !matches!(ty, Type::Struct(_) | Type::Enum(_)) {
+            return (ty.is_float(), 1);
+        }
+        if let Some(&cost) = seen.get(&ty) {
+            return cost;
+        }
+        let mut floats = false;
+        let mut size = 1usize;
+        let mut add = |child| {
+            let (contains, count) = visit(child, structs, enums, seen);
+            floats |= contains;
+            size = size.saturating_add(count);
+        };
+        match ty {
+            Type::Struct(id) => {
+                for field in &structs[id as usize].fields {
+                    add(field.ty);
+                }
+            }
+            Type::Enum(id) => {
+                for variant in &enums[id as usize].variants {
+                    if let Some(payload) = variant.payload {
+                        add(payload);
+                    }
+                }
+            }
+            _ => unreachable!(),
+        }
+        seen.insert(ty, (floats, size));
+        (floats, size)
+    }
+    let (contains, nodes) = visit(ty, structs, enums, &mut Default::default());
+    if contains { nodes } else { 0 }
+}
+
 pub fn aggregate_layouts<'a>(
     struct_count: usize,
     enum_count: usize,

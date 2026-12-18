@@ -2516,3 +2516,20 @@ fn field_exchange_requires_an_exclusive_initialized_place() {
     ];
     assert_eq!(check_project(&sources, "app").err().unwrap().code, "S0137");
 }
+
+#[test]
+fn floating_equality_bounds_repeated_payload_expansion() {
+    // Two references to each preceding type double the emitted comparisons,
+    // even though the layout grows by only one discriminant per level.
+    let mut types = String::from("enum E0 { Value(f32) }\n");
+    for i in 1..=10 {
+        let prev = i - 1;
+        types.push_str(&format!("enum E{i} {{ Left(E{prev}), Right(E{prev}) }}\n"));
+    }
+    let source = format!("{types}fn same(a:E10,b:E10)->bool = a == b;");
+    let error = check(&source).err().unwrap();
+    assert_eq!(error.code, "S0003");
+    assert!(error.message.contains("expanded nodes"));
+    // Compact comparisons of integers do not require the expansion.
+    check(&source.replace("f32", "u32")).unwrap();
+}

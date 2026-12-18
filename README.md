@@ -49,7 +49,7 @@ To install the CLI on your Cargo binary path, run
 Use `segel check --json file.sg` for structured source diagnostics.
 
 To verify a checkout, run `scripts/check-foundations target/release/segel`
-with Python 3.10 or newer. It checks eleven programs in the evaluator, both
+with Python 3.10 or newer. It checks twelve programs in the evaluator, both
 IR modes and native builds, then compares the text normalizer with Python.
 For LLVM and mixed builds, put `clang` on `PATH` and run
 
