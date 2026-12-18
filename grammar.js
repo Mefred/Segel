@@ -114,8 +114,10 @@ module.exports = grammar({
       '}',
     ),
 
-    prefix_view: $ => seq('view', '(', optional('mut'),
-      field('storage', $.identifier), '[', '..', field('length', $.identifier), ']', ')'),
+    prefix_view: $ => seq('view', '(', choice(
+      seq(optional('mut'), field('storage', $.identifier), '[', '..', field('length', $.identifier), ']'),
+      seq('utf8', field('storage', $.identifier)),
+    ), ')'),
 
     struct_field: $ => seq(field('name', $.identifier), ':', field('type', $.type)),
 
@@ -190,7 +192,10 @@ module.exports = grammar({
 
     local_type: $ => choice($.type, $.slice_type),
 
-    slice_type: $ => seq('&', optional('mut'), '[', field('element', $.type), ']'),
+    slice_type: $ => seq('&', choice(
+      seq(optional('mut'), '[', field('element', $.type), ']'),
+      $.named_type, $.generic_type,
+    )),
 
     inferred_length: _ => '_',
 

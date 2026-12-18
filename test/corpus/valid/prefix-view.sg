@@ -6,3 +6,8 @@ fn first(x: Buffer<f32>) -> f32 {
     let elements = &x;
     return elements[0];
 }
+struct sealed Text view(utf8 bytes) { bytes: Buffer<u8> }
+fn tail(text: &Text) -> usize {
+    let part: &Text = &text[1..];
+    return part.len;
+}
