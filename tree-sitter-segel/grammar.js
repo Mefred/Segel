@@ -487,6 +487,7 @@ module.exports = grammar({
       optional('mut'),
       optional('*'),
       field('name', $.identifier),
+      repeat(seq('.', field('field', $.identifier))),
       optional(seq('[', optional(field('start', $.expression)), '..',
         optional(field('end', $.expression)), ']')),
     )),

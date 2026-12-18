@@ -632,9 +632,15 @@ impl<'a> Verifier<'a> {
                 dest,
                 slot,
                 mutable,
+                ref path,
             } => {
-                let Some(Type::Boxed(element)) = self.function.locals.get(slot) else {
-                    return Err(self.error("loan requires a Box local"));
+                let Some((element, _)) = self
+                    .function
+                    .locals
+                    .get(slot)
+                    .and_then(|&ty| self.module.box_field(ty, path))
+                else {
+                    return Err(self.error("loan requires a Box local or field"));
                 };
                 self.expect_type(
                     dest,
@@ -1957,6 +1963,7 @@ mod tests {
             [
                 Instruction::InitBoxSlot { slot: 0 },
                 Instruction::BorrowBox {
+                    path: vec![],
                     dest: Value(1),
                     slot: 0,
                     mutable: false,
@@ -1968,6 +1975,31 @@ mod tests {
             module.verify().unwrap_err().message,
             "Box loan requires an initialized owner"
         );
+    }
+
+    #[test]
+    fn rejects_forged_field_loans() {
+        let module = lowered(
+            "struct S { a: Box<u8>, b: Box<u8> }
+            fn f(input: S) -> () { var s = input; let a = &mut s.a; let b = &mut s.b; }",
+        );
+        for (index, expected) in [
+            (0, "conflicting Box loans"),
+            (2, "loan requires a Box local or field"),
+        ] {
+            let mut module = module.clone();
+            let loans = &mut module.functions[0].blocks[0].instructions;
+            let Inst::BorrowBox { path, .. } = loans
+                .iter_mut()
+                .rev()
+                .find(|i| matches!(i, Inst::BorrowBox { .. }))
+                .unwrap()
+            else {
+                unreachable!()
+            };
+            path[0] = index;
+            assert_eq!(module.verify().unwrap_err().message, expected);
+        }
     }
 
     #[test]

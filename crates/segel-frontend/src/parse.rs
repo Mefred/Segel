@@ -110,6 +110,7 @@ pub(crate) enum ExprKind<'s> {
     Struct(&'s str, Vec<(&'s str, Span, Expr<'s>)>),
     Deref(&'s str),
     Borrow {
+        fields: Vec<(&'s str, Span)>,
         name: &'s str,
         mutable: bool,
         reborrow: bool,
@@ -1322,6 +1323,10 @@ impl<'s> Parser<'_, 's> {
             let mutable = self.take("mut");
             let reborrow = self.take("*");
             let (name, _) = self.ident()?;
+            let mut fields = Vec::new();
+            while self.take(".") {
+                fields.push(self.ident()?);
+            }
             let range = if self.take("[") {
                 let start = if self.at("..") {
                     Expr::new(self.current().span, ExprKind::Int(0, Some(Type::Usize)))?
@@ -1344,6 +1349,7 @@ impl<'s> Parser<'_, 's> {
             return Expr::new(
                 token.span,
                 ExprKind::Borrow {
+                    fields,
                     name,
                     mutable,
                     reborrow,

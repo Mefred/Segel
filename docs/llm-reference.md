@@ -418,6 +418,11 @@ constructing the struct. Move the whole struct by name. Read or update
 copyable fields such as `buffer.used`. Scope exit, replacement and
 `core::drop_box(buffer)` release nested owners in reverse field order.
 
+Use `with &mut buffer.bytes as data { data[0] = 42; }` or
+`let data = &buffer.bytes;` for a boxed field. Separate fields can be
+borrowed together. Bind the slice before passing it to a function.
+The root cannot move until all its views expire.
+
 ## Shared IR testing
 
 In a persistent session, body edits reuse checked signatures and existing

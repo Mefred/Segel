@@ -4182,3 +4182,60 @@ fn nested_owners_move_replace_and_release_under_exact_budget() {
     }
     compare_lowered(source, &module, expected, modes);
 }
+
+#[test]
+fn independent_nested_box_loans_share_a_struct_root() {
+    let source = include_str!("../../../examples/box-fields.sg");
+    let module = segel_frontend::check(source)
+        .unwrap()
+        .with_heap_budget(Some(14));
+    let expected = evaluate(
+        module.program(),
+        module.entry().unwrap(),
+        &[],
+        Limits::default(),
+    );
+    assert_eq!(expected, Ok(Value::Int(segel_core::Type::I32, 42)));
+    let mut modes = shared_profiles();
+    if cfg!(feature = "llvm") {
+        modes.push(BuildOptions {
+            function_backend: [("sum".to_owned(), segel_native::Backend::Llvm)].into(),
+            use_ir_lowering: true,
+            ..BuildOptions::default()
+        });
+    }
+    compare_lowered(source, &module, expected, modes);
+}
+
+#[test]
+fn failed_growth_preserves_bytes_and_allows_retry_in_place() {
+    let source = concat!(
+        include_str!("../../../stdlib/owned_bytes.sg"),
+        r#"
+        pub fn main() -> i32 {
+            with core::box<[u8]>(2) as data {
+                var b = Buffer { data: data, used: 0, failed: false };
+                b = append(b, b"a");
+                b = append(b, b"bc");
+                assert(b.failed && b.used == 1);
+                with &b.data as bytes { assert(bytes.len == 2 && bytes[0] == 97 && bytes[1] == 0); }
+                b = append(b, b"*");
+                assert(!b.failed && b.used == 2);
+                let bytes = &b.data;
+                return bytes[1] as i32;
+            }
+        }
+    "#
+    );
+    let module = segel_frontend::check(source)
+        .unwrap()
+        .with_heap_budget(Some(21));
+    let expected = evaluate(
+        module.program(),
+        module.entry().unwrap(),
+        &[],
+        Limits::default(),
+    );
+    assert_eq!(expected, Ok(Value::Int(segel_core::Type::I32, 42)));
+    compare_lowered(source, &module, expected, shared_profiles());
+}

@@ -13,7 +13,7 @@ pub use application::{
     Timing, Window, physical_key,
 };
 
-pub const FORMAT_VERSION: u32 = 27;
+pub const FORMAT_VERSION: u32 = 28;
 
 fn byte_element() -> Type {
     Type::U8
@@ -410,6 +410,8 @@ pub enum StmtKind {
         body: Vec<Stmt>,
     },
     BorrowBox {
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        path: Vec<usize>,
         slot: usize,
         view: usize,
         mutable: bool,

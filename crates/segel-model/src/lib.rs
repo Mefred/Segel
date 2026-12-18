@@ -171,7 +171,7 @@ struct Frame<'p> {
     arrays: Vec<Option<Memory>>,
     views: Vec<View>,
     split_views: HashMap<usize, View>,
-    box_loans: Vec<(usize, bool)>,
+    box_loans: Vec<(usize, Vec<usize>, bool)>,
     allocated: HashMap<usize, u64>,
     array_types: &'p [ArrayType],
     streams: [bool; 2],
@@ -180,12 +180,10 @@ struct Frame<'p> {
 }
 
 impl Frame<'_> {
-    fn check_box_loan(&self, slot: usize, exclusive: bool) -> Result<(), Failure> {
-        if self
-            .box_loans
-            .iter()
-            .any(|&(owner, mutable)| owner == slot && (exclusive || mutable))
-        {
+    fn check_box_loan(&self, slot: usize, path: &[usize], exclusive: bool) -> Result<(), Failure> {
+        if self.box_loans.iter().any(|(owner, loan, mutable)| {
+            *owner == slot && (exclusive || *mutable) && (path.is_empty() || loan == path)
+        }) {
             return Err(Failure::InvalidCore("conflicting Box access"));
         }
         Ok(())
@@ -324,7 +322,7 @@ impl Evaluator<'_, '_> {
     }
 
     fn drop_box_slot(&mut self, frame: &mut Frame<'_>, slot: usize) -> Result<(), Failure> {
-        frame.check_box_loan(slot, true)?;
+        frame.check_box_loan(slot, &[], true)?;
         if frame
             .types
             .get(slot)
@@ -634,13 +632,21 @@ impl Evaluator<'_, '_> {
         slot: usize,
         view: usize,
         mutable: bool,
+        path: &[usize],
         body: &[Stmt],
     ) -> Evaluation<Flow> {
-        frame.check_box_loan(slot, mutable)?;
+        frame.check_box_loan(slot, path, mutable)?;
         if frame.views.get(view).is_some() || frame.split_views.contains_key(&view) {
             return Err(Failure::InvalidCore("Box loan reuses a live view slot").into());
         }
-        let Some(Some(Value::Boxed(element, id))) = frame.locals.get(slot) else {
+        let mut owner = frame.locals.get(slot).and_then(Option::as_ref);
+        for &index in path {
+            let Some(Value::Struct { fields, .. }) = owner else {
+                return Err(Failure::InvalidCore("invalid Box field path").into());
+            };
+            owner = fields.get(index);
+        }
+        let Some(Value::Boxed(element, id)) = owner else {
             return Err(Failure::InvalidCore("Box loan needs an initialized owner").into());
         };
         let Some((actual, memory)) = self.boxes.get(id) else {
@@ -661,7 +667,7 @@ impl Evaluator<'_, '_> {
                 },
             },
         );
-        frame.box_loans.push((slot, mutable));
+        frame.box_loans.push((slot, path.to_vec(), mutable));
         let flow = self.block(body, frame);
         frame.box_loans.pop();
         frame.split_views.remove(&view);
@@ -708,12 +714,13 @@ impl Evaluator<'_, '_> {
                     }
                 }
                 StmtKind::BorrowBox {
+                    path,
                     slot,
                     view,
                     mutable,
                     body,
                 } => {
-                    let flow = self.borrow_box(frame, *slot, *view, *mutable, body);
+                    let flow = self.borrow_box(frame, *slot, *view, *mutable, path, body);
                     match flow? {
                         Flow::Next => {}
                         exit => return Ok(exit),
@@ -1378,7 +1385,9 @@ impl Evaluator<'_, '_> {
         slot: usize,
         projecting: bool,
     ) -> Evaluation<Value> {
-        frame.check_box_loan(slot, true)?;
+        if !projecting {
+            frame.check_box_loan(slot, &[], true)?;
+        }
         let local = frame
             .locals
             .get_mut(slot)

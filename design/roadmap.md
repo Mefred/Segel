@@ -30,13 +30,14 @@ Runtime-sized owning slices extend these rules to initialized heap buffers.
 They can grow fallibly through an explicit allocate, copy and move.
 Inline enums can own direct box payloads and transfer them through
 `Option`, `Result`, pattern matching, and propagation.
-The next storage gate adds verified destruction of owners stored in
-struct fields and nested variant payloads. Scoped allocation supports integers,
+Struct fields now support recursive destruction and disjoint loans.
+The next storage gate is a nested owning variant with explicit active
+payload verification and cleanup on propagation and ignored arms. Scoped allocation supports integers,
 booleans, copyable structs, and copyable enums with an optional failure handler.
 Projects can cap total live heap bytes across calls using `heap_budget`.
 Shared and exclusive slice views can be renewed through nested lexical
 scopes. The checker restores the parent loan after the scope exits.
-General generics, growable collections, owned and borrowed UTF-8 text, and
+General generics, growable collections beyond byte buffers, owned and borrowed UTF-8 text, and
 floating point follow as independently tested slices. Returned views require
 an explicit checked lifetime relationship to their source. The graphics engine
 and IDE remain separate projects beyond this language stabilization cycle.

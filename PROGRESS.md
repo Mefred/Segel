@@ -1,5 +1,15 @@
 # Segel implementation log
 
+## Disjoint box field loans and fallible byte append
+
+Core 28 supports shared and exclusive loans through named field paths.
+The [normalizer](stdlib/examples/normalize-text.sg) uses an owning
+`Buffer` and a fallible append. A failed append preserves the original
+prefix and capacity, so a smaller retry can succeed. Differential tests
+include overlapping loan rejection, forged IR paths and a one-byte budget
+shortfall. The session test checks successful body refresh and rejection
+without mutation. See the [comparison with Rust](benchmarks/application/README.md#buffer-comparison).
+
 ## Nested owning structs
 
 Core 27 supports whole moves, replacement and reverse-order destruction

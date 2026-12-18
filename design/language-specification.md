@@ -224,6 +224,15 @@ Scope exit, replacement and explicit `core::drop_box` destroy owning fields
 recursively in reverse declaration order. Moved storage owns nothing.
 An owning struct cannot be stored in a box, array or enum payload.
 
+Core format 28 extends a lexical box loan with a sequence of struct field
+indices. An empty path borrows the local itself. The final type must be a
+box. The checker resolves field names and the IR verifier independently
+derives offsets, element type and permissions. Two loans conflict when
+they use the same root and field path and either is exclusive. Distinct
+box fields own distinct live allocations. A loan forbids moving, replacing
+or dropping its root. Copyable sibling metadata remains accessible.
+The view cannot outlive its lexical scope.
+
 Core format 12 adds a `copyable` flag to `StructType`. A `noncopy` struct
 local is consumed when used by value. Reading a copyable field leaves the
 local available. Whole-local assignment can reinitialize a moved local.

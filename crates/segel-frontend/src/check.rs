@@ -410,14 +410,23 @@ enum Loop {
 
 enum ScopedBorrow {
     Slice(Box<Borrow>),
-    Owned { slot: usize, mutable: bool },
+    Owned {
+        slot: usize,
+        path: Vec<usize>,
+        mutable: bool,
+    },
 }
 
 impl ScopedBorrow {
     fn scope(self, view: usize, body: Vec<Stmt>) -> StmtKind {
         match self {
             Self::Slice(parent) => StmtKind::BorrowScope { parent, view, body },
-            Self::Owned { slot, mutable } => StmtKind::BorrowBox {
+            Self::Owned {
+                slot,
+                path,
+                mutable,
+            } => StmtKind::BorrowBox {
+                path,
                 slot,
                 view,
                 mutable,
@@ -441,7 +450,7 @@ struct Body<'f, 's> {
     literal_initializers: Vec<Stmt>,
     view_count: usize,
     scope_loans: Vec<(ArrayBase, bool)>,
-    box_loans: Vec<(usize, bool)>,
+    box_loans: Vec<(usize, Vec<usize>, bool)>,
     owned_views: Vec<usize>,
     array_bytes: u32,
     loop_kind: Option<Loop>,
@@ -1056,7 +1065,7 @@ impl<'f, 's> Body<'f, 's> {
                 Source::Assign { place, op, value } => match &place.kind {
                     parse::ExprKind::Name(name) => {
                         let binding = self.lookup(name, place.span)?;
-                        self.check_box_access(binding, true, place.span)?;
+                        self.check_box_access(binding, &[], true, place.span)?;
                         writable(binding, name, place.span)?;
                         let LocalType::Scalar(ty) = binding.ty else {
                             return Err(error(
@@ -1867,7 +1876,9 @@ impl<'f, 's> Body<'f, 's> {
             }
             Ast::Name(name) => {
                 if let Some(binding) = self.local_binding(name) {
-                    self.check_box_access(binding, true, span)?;
+                    if !projecting {
+                        self.check_box_access(binding, &[], true, span)?;
+                    }
                     let LocalType::Scalar(ty) = binding.ty else {
                         return Err(error(
                             "S0004",
@@ -2682,7 +2693,15 @@ impl<'f, 's> Body<'f, 's> {
                 mutable,
                 reborrow,
                 range,
-            } => (*name, *mutable, *reborrow, range.as_deref()),
+                fields,
+            } if fields.is_empty() => (*name, *mutable, *reborrow, range.as_deref()),
+            parse::ExprKind::Borrow { .. } => {
+                return Err(error(
+                    "S0111",
+                    span,
+                    "bind a boxed field with let or with before passing the slice",
+                ));
+            }
             parse::ExprKind::Name(name) => (*name, view.mutable, true, None),
             _ => {
                 return Err(error(
@@ -2735,15 +2754,26 @@ impl<'f, 's> Body<'f, 's> {
             name,
             mutable,
             ref range,
+            ref fields,
             reborrow,
         } = parent.kind
         else {
             unreachable!("scoped borrow syntax requires a borrow");
         };
         if let Some(binding) = self.local_binding(name)
-            && let LocalType::Scalar(Type::Boxed(element)) = binding.ty
+            && let LocalType::Scalar(mut ty) = binding.ty
+            && (!fields.is_empty() || matches!(ty, Type::Boxed(_)))
         {
-            self.check_box_access(binding, mutable, parent.span)?;
+            let mut path = Vec::with_capacity(fields.len());
+            for &(name, span) in fields {
+                let (index, field) = self.field(ty, name, span)?;
+                path.push(index);
+                ty = field;
+            }
+            let Type::Boxed(element) = ty else {
+                return Err(error("S0111", parent.span, "the field must own a Box"));
+            };
+            self.check_box_access(binding, &path, mutable, parent.span)?;
             let view = ViewType {
                 element: element.ty(),
                 mutable,
@@ -2763,6 +2793,7 @@ impl<'f, 's> Body<'f, 's> {
             }
             return Ok((
                 ScopedBorrow::Owned {
+                    path,
                     slot: binding.slot,
                     mutable,
                 },
@@ -2792,17 +2823,24 @@ impl<'f, 's> Body<'f, 's> {
     fn start_scoped_loan(&mut self, parent: &ScopedBorrow, view: ViewType) {
         match parent {
             ScopedBorrow::Slice(parent) => self.scope_loans.push((parent.base, view.mutable)),
-            ScopedBorrow::Owned { slot, mutable } => self.box_loans.push((*slot, *mutable)),
+            ScopedBorrow::Owned {
+                slot,
+                path,
+                mutable,
+            } => self.box_loans.push((*slot, path.clone(), *mutable)),
         }
     }
 
-    fn check_box_access(&self, binding: Binding, exclusive: bool, span: Span) -> Result<()> {
-        if matches!(binding.ty, LocalType::Scalar(Type::Boxed(_)))
-            && self
-                .box_loans
-                .iter()
-                .any(|&(slot, mutable)| slot == binding.slot && (exclusive || mutable))
-        {
+    fn check_box_access(
+        &self,
+        binding: Binding,
+        path: &[usize],
+        exclusive: bool,
+        span: Span,
+    ) -> Result<()> {
+        if self.box_loans.iter().any(|(slot, loan, mutable)| {
+            *slot == binding.slot && (exclusive || *mutable) && (path.is_empty() || loan == path)
+        }) {
             return Err(error(
                 "S0112",
                 span,

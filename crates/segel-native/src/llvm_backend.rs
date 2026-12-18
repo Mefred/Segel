@@ -1005,12 +1005,21 @@ impl Emitter<'_> {
             Inst::BorrowBox {
                 dest: Value(dest),
                 slot,
+                ref path,
                 ..
             } => {
-                emit!(self, "  %loan{dest} = load i64, ptr %local{slot}, align 8");
-                let Type::Boxed(element) = self.function.locals[slot] else {
-                    unreachable!("verified Box")
-                };
+                let (element, offset) = self
+                    .ir
+                    .box_field(self.function.locals[slot], path)
+                    .expect("verified Box");
+                emit!(
+                    self,
+                    "  %loan_address{dest} = getelementptr i8, ptr %local{slot}, i64 {offset}"
+                );
+                emit!(
+                    self,
+                    "  %loan{dest} = load i64, ptr %loan_address{dest}, align 8"
+                );
                 self.box_view(dest, &format!("%loan{dest}"), element);
             }
             Inst::EndBoxBorrow { .. } => {}

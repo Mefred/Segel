@@ -1,0 +1,23 @@
+struct Row { data: Box<[u8]>, total: Box<u32> }
+struct Table { row: Row, used: usize }
+
+fn sum(input: Table) -> i32 {
+    var table = input;
+    let data = &mut table.row.data;
+    let total = &mut table.row.total;
+    data[0] = 20;
+    data[1] = 22;
+    table.used = 2;
+    for i in 0usize..table.used { total[0] += data[i] as u32; }
+    return total[0] as i32;
+}
+
+pub fn main() -> i32 {
+    with core::box<[u8]>(2) as data {
+        with core::box<u32>(0) as total {
+            let row = Row { data: data, total: total };
+            let table = Table { row: row, used: 0 };
+            return sum(table);
+        }
+    }
+}

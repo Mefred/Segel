@@ -1845,3 +1845,24 @@ fn noncopy_move_slots_follow_scalar_locals_and_synthetic_loop_bounds() {
     let invalid = source.replace("assert(second.value", "assert(first.value");
     assert_eq!(segel_frontend::check(&invalid).err().unwrap().code, "S0115");
 }
+
+#[test]
+fn boxed_fields_reject_overlapping_loans_and_root_transfers() {
+    for (body, code) in [
+        ("let a = &mut x.data; let b = &x.data;", "S0112"),
+        ("let a = &x.data; let b = &mut x.data;", "S0112"),
+        ("let a = &x.data; core::drop_box(x);", "S0112"),
+        ("let a = &mut x.data; x = other;", "S0112"),
+        ("let a = &x.data; let moved = x;", "S0112"),
+        ("let a = &x.count;", "S0111"),
+        ("let a = &x.missing;", "S0125"),
+        ("let a = &x.data[..];", "S0111"),
+        ("let a = &mut other.data;", "S0104"),
+    ] {
+        let source = format!(
+            "struct S {{ count: usize, data: Box<[u8]> }}
+            fn f(input: S, other: S) -> () {{ var x = input; {body} }}"
+        );
+        assert_eq!(check(&source).err().unwrap().code, code, "{body}");
+    }
+}

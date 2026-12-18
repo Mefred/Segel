@@ -91,7 +91,7 @@ fn project_session_keeps_box_loans_revision_checked() {
     .unwrap();
     fs::write(
         directory.path().join("app.sg"),
-        "use storage::make; pub fn main() -> i32 { with core::open_box(make()) as cell { return cell[0] as i32; } }",
+        "use storage::make; struct Holder { data: Box<i64> } pub fn main() -> i32 { with core::open_box(make()) as cell { return cell[0] as i32; } }",
     )
     .unwrap();
     let test = |version, value| {
@@ -128,7 +128,17 @@ fn project_session_keeps_box_loans_revision_checked() {
             "let item = make(); let read = &item; core::drop_box(item); return read[0] as i32;",
         ),
         test(2, 42),
-        json!({"protocol":1,"version":2,"op":"build_native"}),
+        replace(
+            2,
+            "let item = make(); var h = Holder { data: item }; let cell = &mut h.data; cell[0] += 2; return cell[0] as i32;",
+        ),
+        test(3, 42),
+        replace(
+            3,
+            "let item = make(); let h = Holder { data: item }; let cell = &h.data; core::drop_box(h); return cell[0] as i32;",
+        ),
+        test(3, 42),
+        json!({"protocol":1,"version":3,"op":"build_native"}),
     ] {
         writeln!(input, "{request}").unwrap();
     }
@@ -140,12 +150,15 @@ fn project_session_keeps_box_loans_revision_checked() {
         .lines()
         .map(|line| serde_json::from_str(line).unwrap())
         .collect();
-    for index in [0, 2, 4] {
+    for index in [0, 2, 4, 6, 8] {
         assert_eq!(replies[index]["passed"], true, "{replies:?}");
     }
     assert_eq!(replies[1]["rechecked_functions"], 1, "{replies:?}");
     assert_eq!(replies[3]["candidate_diagnostic"]["code"], "S0112");
     assert_eq!(replies[3]["version"], 2);
+    assert_eq!(replies[5]["rechecked_functions"], 1, "{replies:?}");
+    assert_eq!(replies[7]["candidate_diagnostic"]["code"], "S0112");
+    assert_eq!(replies[7]["version"], 3);
     assert_eq!(
         Command::new(executable)
             .status()

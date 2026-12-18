@@ -778,14 +778,25 @@ impl Emitter<'_, '_> {
                 self.lengths[dest.0 as usize] = Some(length);
                 (dest, data)
             }
-            Instruction::BorrowBox { dest, slot, .. } => {
-                let Local::Register(variable) = self.locals[slot] else {
-                    unreachable!("verified Box slot")
+            Instruction::BorrowBox {
+                dest,
+                slot,
+                ref path,
+                ..
+            } => {
+                let (element, offset) = self
+                    .ir
+                    .box_field(self.function.locals[slot], path)
+                    .expect("verified Box");
+                let pointer = match self.locals[slot] {
+                    Local::Register(variable) => self.builder.use_var(variable),
+                    Local::Memory(storage) => self.builder.ins().stack_load(
+                        types::I64,
+                        types::I64,
+                        storage,
+                        offset as i32,
+                    ),
                 };
-                let Type::Boxed(element) = self.function.locals[slot] else {
-                    unreachable!("verified Box")
-                };
-                let pointer = self.builder.use_var(variable);
                 let (data, length) = self.box_view(pointer, element);
                 self.lengths[dest.0 as usize] = Some(length);
                 (dest, data)

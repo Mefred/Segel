@@ -105,6 +105,8 @@ pub enum Instruction {
         owner: Value,
     },
     BorrowBox {
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        path: Vec<usize>,
         dest: Value,
         slot: usize,
         mutable: bool,
@@ -613,9 +615,28 @@ impl Module {
         }
     }
 
+    pub fn box_field(&self, ty: Type, path: &[usize]) -> Option<(segel_core::BoxElement, u32)> {
+        box_field(ty, path, |ty| self.struct_type(ty))
+    }
+
     pub fn field_path(&self, ty: Type, path: &[usize]) -> Option<(Type, u32)> {
         field_path(ty, path, |ty| self.struct_type(ty))
     }
+}
+
+fn box_field<'a>(
+    ty: Type,
+    path: &[usize],
+    structure: impl Fn(Type) -> Option<&'a StructType>,
+) -> Option<(segel_core::BoxElement, u32)> {
+    let (Type::Boxed(element), offset) = (if path.is_empty() {
+        (ty, 0)
+    } else {
+        field_path(ty, path, structure)?
+    }) else {
+        return None;
+    };
+    Some((element, offset))
 }
 
 fn field_path<'a>(

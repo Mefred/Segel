@@ -1141,12 +1141,15 @@ impl<'a> Lower<'a> {
                 }
             }
             StmtKind::BorrowBox {
+                path,
                 slot,
                 view,
                 mutable,
                 body,
             } => {
-                let Type::Boxed(element) = self.locals[*slot] else {
+                let Some((element, _)) =
+                    crate::box_field(self.locals[*slot], path, |ty| self.struct_type(ty))
+                else {
                     return Err(self.unsupported("Box loan needs an owned local"));
                 };
                 let window = self.value(ValueType::View(ViewType {
@@ -1154,6 +1157,7 @@ impl<'a> Lower<'a> {
                     mutable: *mutable,
                 }));
                 self.emit(Inst::BorrowBox {
+                    path: path.clone(),
                     dest: window,
                     slot: *slot,
                     mutable: *mutable,

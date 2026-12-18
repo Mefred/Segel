@@ -262,6 +262,12 @@ an active box into its arm binding or drops it if ignored. Propagating a
 function can return `Result<Box<[u8]>, Box<[u8]>>`, with the replacement
 on success and the original on failure.
 
+A struct may contain boxes, inline owning enums and nested owning structs.
+Initialize owning fields from named locals. Move or replace the whole value.
+Use `with &mut table.row.data as bytes { ... }` or `let bytes = &table.row.data;`
+to borrow a boxed field. Bind the view before slicing it or passing it as
+an argument. See [disjoint field loans](../examples/box-fields.sg).
+
 ### Fixed byte strings
 
 A declaration such as `var header = b"SG\0\x01";` initializes a local fixed array of four `u8` elements. Byte strings accept printable ASCII, with the escapes `\0`, `\n`, `\r`, `\t`, `\\`, `\"`, and `\xHH`. The hex escape consumes exactly two digits, and every escape emits one byte. There is no implicit terminator. A byte string supplies its element type even when empty. An explicit array annotation must use `u8` and agree with the decoded length if it specifies one. The declaration's `let` or `var` selects mutability. Ordinary fixed storage and borrowing rules apply.

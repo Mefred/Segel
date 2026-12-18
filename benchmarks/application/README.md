@@ -23,7 +23,45 @@ python3 benchmarks/application/measure_owned_buffer.py target/release/segel
 The separate [paired headless controls](box-slice-headless.json) produced
 byte-identical scalar and hosted stream executables.
 
+## Buffer comparison
+
+The [current normalizer](../../stdlib/examples/normalize-text.sg) moves
+a buffer with its metadata through `append`. Version `3ac88a9` tracks
+length and capacity in the caller and passes the owner to `reserve`.
+Both use the same 6,160-byte budget. The [Rust implementation](normalize.rs)
+uses checked arithmetic, fallible reservation, the same logical budget
+and growth steps, strict UTF-8 validation and equivalent output.
+
+| Profile | Build ms | Startup and 4 KiB µs | Executable bytes | Peak KiB |
+| --- | ---: | ---: | ---: | ---: |
+| Previous Cranelift | 18.30 | 178.74 | 17,776 | 32 |
+| Buffer Cranelift | 18.59 | 169.86 | 17,784 | 32 |
+| Buffer LLVM | 64.05 | 158.07 | 13,480 | 20 |
+| Rust -O | 79.34 | 412.87 | 340,112 | 2,348 |
+
+[Raw trials](buffer-normalize.json) include 15 randomized rounds after
+a warmup on one logical CPU with warm filesystem caches and fresh
+processes. Each program passed eight Python oracle cases before timing.
+Five separate traced runs supplied median exit VmHWM. The wait4 RSS
+samples include the Python launcher floor and cannot resolve small
+programs. Rust links its standard library and uses buffered I/O and a
+different validator. Its allocator overhead and I/O buffers fall outside
+the logical budget. These medians describe this application on one host.
+Startup dominates short runs, so small timing differences cannot establish
+a throughput gain. Cranelift remains the development default given the
+extra 45 ms LLVM build cost for about 12 µs less per process here.
+
+Build both Segel revisions with `cargo build --release --locked -p segel --features llvm`.
+Save the previous executable as `/tmp/segel-3ac88a9`. The memory probe
+requires permission to trace child processes.
+
+```sh
+python3 benchmarks/application/measure_normalize.py /tmp/segel-3ac88a9 target/release/segel
+```
+
 ## Growable text application
+
+These original measurements use the earlier reserve-based source at `8196338`.
 
 The [normalizer](../../stdlib/normalize-text.sgproject) reads up to 4 KiB,
 validates UTF-8, removes an initial BOM and adds a final newline when

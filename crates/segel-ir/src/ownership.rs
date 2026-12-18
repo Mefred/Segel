@@ -50,12 +50,13 @@ pub(crate) fn verify_boxes(module: &Module, function: &IrFunction) -> Result<(),
     let mut loan_sources = vec![None; function.values.len()];
     for instruction in function.blocks.iter().flat_map(|block| &block.instructions) {
         if let Inst::BorrowBox {
+            ref path,
             dest,
             slot,
             mutable,
         } = *instruction
         {
-            loan_sources[dest.0 as usize] = Some((slot, mutable));
+            loan_sources[dest.0 as usize] = Some((slot, path, mutable));
         }
     }
     let mut entry = Boxes::default();
@@ -79,10 +80,13 @@ pub(crate) fn verify_boxes(module: &Module, function: &IrFunction) -> Result<(),
             message: message.into(),
         };
         for (index, inst) in body.instructions.iter().enumerate() {
-            let conflicts = |slot, exclusive| {
+            let conflicts = |slot, path: &[usize], exclusive| {
                 state.loans.may.iter().any(|&view| {
-                    loan_sources[view as usize]
-                        .is_some_and(|(source, mutable)| source == slot && (exclusive || mutable))
+                    loan_sources[view as usize].is_some_and(|(source, loan, mutable)| {
+                        source == slot
+                            && (exclusive || mutable)
+                            && (path.is_empty() || loan == path)
+                    })
                 })
             };
             let consume = |state: &mut Boxes, value: Value| {
@@ -96,7 +100,7 @@ pub(crate) fn verify_boxes(module: &Module, function: &IrFunction) -> Result<(),
             };
             match *inst {
                 Inst::MoveLocal { slot, .. } if boxed_slot(slot) => {
-                    if conflicts(slot, true) {
+                    if conflicts(slot, &[], true) {
                         return Err(error(index, "cannot move a Box with a live loan"));
                     }
                     if !state.slots.retire(slot as u32) {
@@ -113,12 +117,13 @@ pub(crate) fn verify_boxes(module: &Module, function: &IrFunction) -> Result<(),
                     }
                 }
                 Inst::DropBoxSlot { slot } => {
-                    if conflicts(slot, true) {
+                    if conflicts(slot, &[], true) {
                         return Err(error(index, "cannot drop a Box with a live loan"));
                     }
                     state.slots.retire(slot as u32);
                 }
                 Inst::BorrowBox {
+                    ref path,
                     dest,
                     slot,
                     mutable,
@@ -126,7 +131,7 @@ pub(crate) fn verify_boxes(module: &Module, function: &IrFunction) -> Result<(),
                     if !state.slots.must.contains(&(slot as u32)) {
                         return Err(error(index, "Box loan requires an initialized owner"));
                     }
-                    if conflicts(slot, mutable) || !state.loans.make_live(dest.0) {
+                    if conflicts(slot, path, mutable) || !state.loans.make_live(dest.0) {
                         return Err(error(index, "conflicting Box loans"));
                     }
                 }

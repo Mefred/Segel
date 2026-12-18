@@ -22,3 +22,36 @@ pub fn reserve(buffer: Box<[u8]>, used: usize, needed: usize)
         return .Err(buffer);
     }
 }
+
+// The used prefix is initialized application data. failed describes only
+// the last append. A failed append leaves the owner and used prefix intact.
+pub struct Buffer { data: Box<[u8]>, used: usize, failed: bool }
+
+pub fn append(input: Buffer, tail: &[u8]) -> Buffer {
+    var buffer = input;
+    var capacity = 0usize;
+    with &buffer.data as bytes { capacity = bytes.len; }
+    let start = buffer.used;
+    assert(start <= capacity);
+    let needed = start + tail.len;
+    if needed > capacity {
+        let doubled = capacity * 2;
+        let size = if doubled < needed { needed } else { doubled };
+        with core::box<[u8]>(size) as replacement {
+            with &buffer.data as source {
+                let destination = &mut replacement;
+                for i in 0usize..start { destination[i] = source[i]; }
+            }
+            buffer = Buffer { data: replacement, used: start, failed: false };
+        } else {
+            buffer.failed = true;
+            return buffer;
+        }
+    }
+    with &mut buffer.data as bytes {
+        for i in 0usize..tail.len { bytes[start + i] = tail[i]; }
+    }
+    buffer.used = needed;
+    buffer.failed = false;
+    return buffer;
+}

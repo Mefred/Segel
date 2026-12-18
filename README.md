@@ -82,6 +82,8 @@ matching on a contextually constructed `Result`.
 - **Data and memory.** Fixed arrays, lexical shared and exclusive slice
   bindings, nested structs and enums, non-copyable values, scoped disjoint
   views, and typed heap buffers with automatic scope cleanup and project budgets.
+  [Borrow separate fields](examples/box-fields.sg) or use a
+  [growable byte buffer](stdlib/owned_bytes.sg) with fallible append.
 - **Errors and effects.** Nominal enums, `Option`, `Result`, `?` propagation,
   scalar preconditions and postconditions, and manifest-granted stdin and stdout
   through typed capabilities.

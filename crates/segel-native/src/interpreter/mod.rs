@@ -1175,11 +1175,22 @@ fn execute(
             frame.set_extra(dest, length);
             (dest, data)
         }
-        Instruction::BorrowBox { dest, slot, .. } => {
-            let Type::Boxed(element) = code.locals[slot] else {
-                unreachable!("verified Box")
+        Instruction::BorrowBox {
+            dest,
+            slot,
+            ref path,
+            ..
+        } => {
+            let (element, offset) = module
+                .box_field(code.locals[slot], path)
+                .expect("verified Box");
+            let pointer = if path.is_empty() {
+                frame.locals[slot]
+            } else {
+                let at = frame.locals[slot] as usize + offset as usize;
+                read_word(&memory[at..at + 8], ByteOrder::Little)
             };
-            let (data, length) = box_view(heap, frame.locals[slot], element);
+            let (data, length) = box_view(heap, pointer, element);
             frame.set_extra(dest, length);
             (dest, data)
         }
