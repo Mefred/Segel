@@ -599,8 +599,17 @@
           "type": "CHOICE",
           "members": [
             {
-              "type": "STRING",
-              "value": "noncopy"
+              "type": "CHOICE",
+              "members": [
+                {
+                  "type": "STRING",
+                  "value": "noncopy"
+                },
+                {
+                  "type": "STRING",
+                  "value": "sealed"
+                }
+              ]
             },
             {
               "type": "BLANK"
