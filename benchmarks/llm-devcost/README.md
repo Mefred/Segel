@@ -112,3 +112,38 @@ python3 benchmarks/llm-devcost/matched.py --segel target/release/segel \
   --threads 8 --timeout 90 --out /tmp/records.json
 python3 benchmarks/llm-devcost/replay_headers.py /tmp/records.json target/release/segel
 ```
+
+## Matched vector maintenance at d926fad
+
+The [harness](vector_tasks.py) asks Qwen2.5-Coder 3B for two short
+append loops in each language. It supplies the signature, initial
+binding, example push syntax and return, accepting a fragment or a
+complete function. Each task runs once for each of two seeds with
+alternating language order and no repairs. A Python oracle checks length
+and every element including a preserved sentinel across 18 combinations
+of seed value and count. Positive and empty-body negative controls
+ran in Linux bubblewrap before generation. Segel uses shared Cranelift
+and includes the vector library in the compilation unit. Rust uses
+optimized rustc with overflow checks and standard Vec. The prompt assumes
+enough memory. Only Segel reports allocation failure through the returned
+collection. Allocation failure is tested separately in compiler tests.
+
+[Original results](results/vector-d926fad.json) preserve the prompts,
+model digest, compiler and library hashes, CPU and tool versions, code,
+diagnostics, flags, counters and timings. The loopback server started
+fresh. Cache reuse was uncontrolled. The first Segel response includes
+model loading. The model ran on eight CPU threads at temperature 0.15,
+with a 256-token output limit and 90-second timeout. No request timed out.
+
+Rust passed 4/4 and Segel passed 0/4. Both seeds produced the same loop
+per language and task. All four Segel responses omitted reassignment of
+the consumed vector even with a correct example in the prompt. The
+compiler rejected the discarded owner with S0115 before execution.
+This is evidence of one specific API mismatch in a small scaffolded
+sample. It does not estimate general development cost.
+
+```sh
+OLLAMA_HOST=127.0.0.1:11439 OLLAMA_NO_CLOUD=1 ollama serve
+# In a second shell with qwen2.5-coder:3b already installed
+python3 benchmarks/llm-devcost/vector_tasks.py --segel target/release/segel --out /tmp/vector.json
+```
