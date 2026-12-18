@@ -1,0 +1,41 @@
+// Only data[0..used] is logical content. failed describes the latest update.
+pub struct Vector<T: copy> { data: Box<[T]>, used: usize, failed: bool }
+
+pub fn vector<T: copy>(data: Box<[T]>) -> Vector<T> =
+    Vector::<T> { data: data, used: 0, failed: false };
+
+// Geometric growth copies only the used prefix. Allocation failure keeps
+// both the old capacity and every element available to the caller.
+pub fn extend<T: copy>(input: Vector<T>, tail: &[T]) -> Vector<T> {
+    var buffer = input;
+    var capacity = 0usize;
+    with &buffer.data as items { capacity = items.len; }
+    let start = buffer.used;
+    assert(start <= capacity);
+    let needed = start + tail.len;
+    if needed > capacity {
+        let doubled = capacity * 2;
+        let size = if doubled < needed { needed } else { doubled };
+        with core::box<[T]>(size) as replacement {
+            with &buffer.data as source {
+                let destination = &mut replacement;
+                for i in 0usize..start { destination[i] = source[i]; }
+            }
+            buffer = Vector::<T> { data: replacement, used: start, failed: false };
+        } else {
+            buffer.failed = true;
+            return buffer;
+        }
+    }
+    with &mut buffer.data as items {
+        for i in 0usize..tail.len { items[start + i] = tail[i]; }
+    }
+    buffer.used = needed;
+    buffer.failed = false;
+    return buffer;
+}
+
+pub fn push<T: copy>(input: Vector<T>, value: T) -> Vector<T> {
+    let item: [T; 1] = [value];
+    return input.extend::<T>(&item);
+}

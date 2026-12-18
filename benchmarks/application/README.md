@@ -23,9 +23,37 @@ python3 benchmarks/application/measure_owned_buffer.py target/release/segel
 The separate [paired headless controls](box-slice-headless.json) produced
 byte-identical scalar and hosted stream executables.
 
+## Generic vector comparison
+
+The [normalizer](../../stdlib/examples/normalize-text.sg) now uses the
+same vector implementation as the [event example](../../stdlib/examples/vector.sg).
+Compare the previous handwritten byte buffer at `00b7903` with
+`Vector<u8>` and the existing checked Rust implementation. Each fresh
+release compiler process builds the project for one 4 KiB input.
+[Raw trials](vector-normalize.json) include the CPU, operating system,
+compiler hashes, Rust version, order and individual results.
+
+| Profile | Build ms | Startup and 4 KiB µs | Executable bytes | Peak KiB |
+| --- | ---: | ---: | ---: | ---: |
+| Byte buffer Cranelift | 17.16 | 168.62 | 17,784 | 32 |
+| Vector Cranelift | 16.66 | 157.56 | 17,816 | 28 |
+| Vector LLVM | 60.13 | 148.77 | 13,480 | 20 |
+| Rust -O | 76.33 | 407.60 | 340,112 | 2,368 |
+
+The same 15-round randomized protocol and independent Python oracle as
+the buffer comparison apply. The generic version adds 32 executable
+bytes on Cranelift. Startup and host scheduling can easily obscure small
+timing differences. Rust uses buffered standard I/O, a different validator
+and its standard runtime. These figures compare complete applications.
+They do not isolate allocator speed or establish an LLM advantage.
+
+```sh
+python3 benchmarks/application/measure_normalize.py /tmp/segel-00b7903 target/release/segel --baseline 00b7903
+```
+
 ## Buffer comparison
 
-The [current normalizer](../../stdlib/examples/normalize-text.sg) moves
+The normalizer at `9776ad7` moves
 a buffer with its metadata through `append`. Version `3ac88a9` tracks
 length and capacity in the caller and passes the owner to `reserve`.
 Both use the same 6,160-byte budget. The [Rust implementation](normalize.rs)

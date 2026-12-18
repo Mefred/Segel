@@ -1,0 +1,17 @@
+struct Pair<A, B> { first: A, second: B }
+enum Search<T> { Found(T), Missing }
+
+fn pair<A, B>(a: A, b: B) -> Pair<A, B> = Pair::<A, B> { first: a, second: b };
+
+fn lookup<T: copy>(items: &[T], index: usize) -> Search<T> {
+    if index >= items.len { return .Missing; }
+    return .Found(items[index]);
+}
+
+pub fn main() -> i32 {
+    let values: [i32; 2] = [40, 2];
+    let result = pair::<Search<i32>, Search<i32>>(
+        lookup::<i32>(&values, 0), lookup::<i32>(&values, 1));
+    let left = match result.first { .Found(n) => n, .Missing => 0 };
+    return match result.second { .Found(n) => left + n, .Missing => -1 };
+}

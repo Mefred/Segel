@@ -42,7 +42,8 @@ def main():
     with (tempfile.TemporaryDirectory() as tmp, tempfile.TemporaryFile() as stdin,
           tempfile.TemporaryFile() as stdout):
         old = Path(tmp) / MANIFEST.name
-        for name in [MANIFEST.name] + [m["path"] for m in json.loads(MANIFEST.read_text())["modules"]]:
+        baseline = subprocess.check_output(["git", "show", f"{args.baseline}:stdlib/{MANIFEST.name}"], cwd=ROOT)
+        for name in [MANIFEST.name] + [m["path"] for m in json.loads(baseline)["modules"]]:
             path = old.parent / name
             path.parent.mkdir(exist_ok=True)
             path.write_bytes(subprocess.check_output(["git", "show", f"{args.baseline}:stdlib/{name}"], cwd=ROOT))

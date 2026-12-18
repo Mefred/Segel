@@ -4,6 +4,7 @@ use std::collections::{HashMap, HashSet};
 
 use segel_core::{EnumType, EnumVariant, IoError, Span, Type};
 
+use super::generic::{Declaration, Item};
 use super::{File, Parser, TypeNames, constants, expand_enums, reserved};
 use crate::{
     Diagnostic, Result,
@@ -12,6 +13,7 @@ use crate::{
 
 pub(crate) struct Namespace<'s> {
     pub name: &'s str,
+    type_templates: HashMap<&'s str, Declaration<'s>>,
     pub call_imports: HashMap<&'s str, usize>,
     pub types: HashMap<&'s str, Type>,
     constant_ids: HashMap<&'s str, constants::Id<'s>>,
@@ -21,6 +23,7 @@ pub(crate) struct Namespace<'s> {
 struct Header<'s> {
     functions: HashMap<&'s str, bool>,
     generics: HashSet<&'s str>,
+    type_templates: HashMap<&'s str, (Item, bool)>,
     types: HashMap<&'s str, (Type, bool)>,
     imports: Vec<Import<'s>>,
     first_declaration: usize,
@@ -55,7 +58,7 @@ pub(crate) fn parse_project<'s>(
         .enumerate()
         .map(|(index, (name, _))| (*name, index))
         .collect();
-    let namespaces = units
+    let mut namespaces = units
         .iter()
         .enumerate()
         .map(|(index, (name, _))| namespace(name, index, &headers, &by_name))
@@ -70,7 +73,8 @@ pub(crate) fn parse_project<'s>(
             .map(|namespace| &namespace.constant_ids)
             .collect::<Vec<_>>(),
     )?;
-    let mut registry = super::generic::Registry::new(arena, ids.structs);
+    let mut registry =
+        super::generic::Registry::new(arena, ids.structs, ids.enums + usize::from(hosted));
     for (module, header) in headers.iter().enumerate() {
         registry
             .declared
@@ -78,6 +82,7 @@ pub(crate) fn parse_project<'s>(
     }
     let mut functions = Vec::new();
     let mut enums = Vec::new();
+    let mut user_enums = Vec::new();
     let io_error = hosted.then_some(ids.enums as u32);
     let mut structs = Vec::new();
     let mut applications = HashMap::new();
@@ -85,21 +90,23 @@ pub(crate) fn parse_project<'s>(
     let mut modules = 0..units.len();
     loop {
         let request = if modules.is_empty() {
+            if registry.concrete_done() {
+                // Session edits and span relocation require source order.
+                functions.sort_by_key(|f: &super::Function| f.declaration_start);
+                concrete = Some(super::Concrete {
+                    functions: functions.len(),
+                    structs: registry.structs,
+                    enums: registry.enums,
+                });
+                registry.start_checks()?;
+                structs.append(&mut registry.opaque);
+            }
             registry.next()?
         } else {
             None
         };
         let (index, start) = if let Some((request, template)) = &request {
-            if request.rigid && concrete.is_none() {
-                // Session edits and span relocation require source order.
-                functions.sort_by_key(|f: &super::Function| f.declaration_start);
-                concrete = Some(super::Concrete {
-                    functions: functions.len(),
-                    structs: structs.len(),
-                    enums: ids.enums + usize::from(hosted) + applications.len(),
-                });
-            }
-            (request.module, template.start)
+            (request.decl.module, template.start)
         } else if let Some(index) = modules.next() {
             (index, headers[index].first_declaration)
         } else {
@@ -121,6 +128,8 @@ pub(crate) fn parse_project<'s>(
             generic: super::generic::Scope {
                 registry: Some(&mut registry),
                 module: index,
+                uses_type_template: false,
+                type_templates: Some(&namespace.type_templates),
                 imports: Some(&namespace.call_imports),
                 instance: request.as_ref().map(|(r, _)| r),
                 bindings: vec![],
@@ -138,12 +147,23 @@ pub(crate) fn parse_project<'s>(
             applications,
             known_applications: None,
         };
-        if let Some((_, template)) = &request {
-            let function = parser.function()?.expect("a specialization has a header");
-            if parser.cursor != template.end {
-                return Err(error(function.span, "generic declaration changed shape"));
+        if let Some((instance, template)) = &request {
+            match instance.decl.kind {
+                Item::Function => {
+                    functions.push(parser.function()?.expect("a specialization has a header"))
+                }
+                Item::Struct => parser.struct_declaration()?,
+                Item::Enum => {
+                    parser.enum_declaration()?;
+                    let Some(Type::Enum(id)) = instance.instance.ty else {
+                        unreachable!()
+                    };
+                    user_enums.push((id, parser.definitions.pop().unwrap()));
+                }
             }
-            functions.push(function);
+            if parser.cursor != template.end {
+                return Err(error(instance.span, "generic declaration changed shape"));
+            }
         } else {
             functions.extend(parser.declarations()?);
         }
@@ -164,10 +184,13 @@ pub(crate) fn parse_project<'s>(
                 .collect(),
         });
     }
-    structs.extend(registry.opaque);
-    let enums = expand_enums(enums, applications)?;
+    let enums = expand_enums(enums, applications, user_enums)?;
+    for ((module, symbol), ty) in registry.references {
+        namespaces[module].types.insert(symbol, ty);
+    }
     Ok(File {
         concrete,
+        type_names: registry.type_names,
         requirements: registry.requirements,
         functions,
         enums,
@@ -241,12 +264,30 @@ fn discover<'s>(tokens: &[Token<'s>], ids: &mut TypeIds) -> Result<Header<'s>> {
                 if let Kind::Word(name) = next.kind {
                     if matches!(name, "Option" | "Result" | "Box")
                         || header.types.contains_key(name)
+                        || header.type_templates.contains_key(name)
                     {
                         return Err(Diagnostic::new(
                             "S0101",
                             next.span,
                             format!("duplicate or reserved type `{name}`"),
                         ));
+                    }
+                    let offset = if tokens[index + 1].kind == Kind::Word("noncopy") {
+                        3
+                    } else {
+                        2
+                    };
+                    if tokens
+                        .get(index + offset)
+                        .is_some_and(|t| t.kind == Kind::Symbol("<"))
+                    {
+                        let kind = if word == "enum" {
+                            Item::Enum
+                        } else {
+                            Item::Struct
+                        };
+                        header.type_templates.insert(name, (kind, public));
+                        continue;
                     }
                     let ty = if word == "enum" {
                         let ty = Type::Enum(ids.enums as u32);
@@ -294,6 +335,20 @@ fn namespace<'s>(
     let mut scope = Namespace {
         name,
         call_imports: HashMap::new(),
+        type_templates: header
+            .type_templates
+            .iter()
+            .map(|(&name, &(kind, _))| {
+                (
+                    name,
+                    Declaration {
+                        module: module_index,
+                        name,
+                        kind,
+                    },
+                )
+            })
+            .collect(),
         types: header
             .types
             .iter()
@@ -317,7 +372,8 @@ fn namespace<'s>(
             .get(item)
             .filter(|(_, public)| *public)
             .map(|(ty, _)| *ty);
-        if !function && !constant && ty.is_none() {
+        let template = other.type_templates.get(item).filter(|(_, public)| *public);
+        if !function && !constant && ty.is_none() && template.is_none() {
             return Err(error(
                 span,
                 format!("`{module}::{item}` is missing or private"),
@@ -332,13 +388,26 @@ fn namespace<'s>(
                 format!("function import `{item}` conflicts with another declaration"),
             ));
         }
-        if let Some(ty) = ty
-            && scope.types.insert(item, ty).is_some()
+        if (ty.is_some() || template.is_some())
+            && (scope.types.contains_key(item) || scope.type_templates.contains_key(item))
         {
             return Err(error(
                 span,
                 format!("type import `{item}` conflicts with another declaration"),
             ));
+        }
+        if let Some(ty) = ty {
+            scope.types.insert(item, ty);
+        }
+        if let Some(&(kind, _)) = template {
+            scope.type_templates.insert(
+                item,
+                Declaration {
+                    module: index,
+                    name: item,
+                    kind,
+                },
+            );
         }
         if constant && scope.constant_ids.insert(item, (index, item)).is_some() {
             return Err(error(

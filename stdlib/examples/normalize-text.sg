@@ -1,5 +1,6 @@
-use owned_bytes::Buffer;
-use owned_bytes::append;
+use vector::Vector;
+use vector::vector;
+use vector::extend;
 use stream::read_up_to;
 use stream::write_all;
 use text::replace;
@@ -43,7 +44,7 @@ fn normalize(bytes: &mut [u8], used: usize, output: &mut host::Writer)
 pub fn main(input: &mut host::Reader, output: &mut host::Writer) -> i32 effects(io) {
     var chunk: [u8; CHUNK] = [0; CHUNK];
     with core::box<[u8]>(CHUNK) as data {
-        var buffer = Buffer { data: data, used: 0, failed: false };
+        var buffer: Vector<u8> = vector::<u8>(data);
         loop {
             var count = 0usize;
             match read_up_to(input, &mut chunk) {
@@ -52,7 +53,7 @@ pub fn main(input: &mut host::Reader, output: &mut host::Writer) -> i32 effects(
             }
             if count == 0 { break; }
             if count > LIMIT - buffer.used { return 2; }
-            buffer = buffer.append(&chunk[..count]);
+            buffer = buffer.extend::<u8>(&chunk[..count]);
             if buffer.failed { return 4; }
         }
         with &mut buffer.data as bytes {

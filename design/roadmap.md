@@ -38,9 +38,10 @@ Projects can cap total live heap bytes across calls using `heap_budget`.
 Shared and exclusive slice views can be renewed through nested lexical
 scopes. The checker restores the parent loan after the scope exits.
 [Generic functions](decisions/018-generic-functions.md) can transfer
-owners and grow boxed slices of copyable values. User-defined generic
-structs and enums, a collection that tracks its initialized length, owned and borrowed UTF-8 text, and
-floating point follow as independently tested slices. Returned views require
+owners and grow boxed slices of copyable values. [Nominal specializations](decisions/019-generic-types.md)
+support vector growth with an explicit used length, including tagged
+records. Upcoming gates include owned and borrowed UTF-8 text, floating
+point and manifest-granted filesystem access with a deterministic host. Returned views require
 an explicit checked lifetime relationship to their source. The graphics engine
 and IDE remain separate projects beyond this language stabilization cycle.
 The [standalone engine boundary](graphics-engine-integration.md) defines the

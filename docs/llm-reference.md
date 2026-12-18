@@ -246,13 +246,44 @@ information. A body edit updates every specialization atomically. Use
 `symbols` to select the concrete name for `test_ir` or backend selection.
 Uninstantiated declarations require source edits.
 
+### Generic records, enums and vectors
+
+```segel
+struct Cell<T> { item: T }
+enum Search<T> { Found(T), Missing }
+
+fn main() -> i32 {
+    let found: Search<Cell<i32>> = .Found(Cell::<i32> { item: 42 });
+    return match found { .Found(c) => c.item, .Missing => 0 };
+}
+```
+
+Include [vector.sg](../stdlib/vector.sg) as module `vector`. Import
+`Vector`, `vector`, `push` and `extend` individually as needed. Within
+`with core::box<[i32]>(4) as data`, use the following pattern.
+
+```segel
+var values = vector::<i32>(data);
+values = values.push::<i32>(42);
+if values.failed { return -1; }
+let items = &values.data;
+return items[0];
+```
+
+`values.used` counts logical elements. The view length gives capacity.
+Pass a slice to `values.extend::<i32>(&tail)` for bulk append. A failed
+growth retains all elements. Check `failed` before the next update,
+which overwrites that flag. Allocate the initial storage with an
+`else` handler for recoverable failure. See the
+[typed event example](../stdlib/examples/vector.sg).
+
 ## 10. Current limitations
 
 - External packages and grouped imports
 - Floats, Unicode text strings
-- Stored references, returned references, general lifetimes, user-defined generic types
+- Stored references, returned references, general lifetimes, generic argument inference
 - Concurrency, owned file capabilities, FFI, user destructors
-- Temporary array-literal borrows and dynamic arrays
+- Temporary array-literal borrows and vectors of affine elements
 
 ### Hosted stream projects
 

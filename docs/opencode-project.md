@@ -70,7 +70,7 @@ budget before editing.
 
 - `context` accepts qualified functions, constants and nominal types in
   the module's scope, including imports. Request
-  `["owned_bytes::append", "app::Buffer"]` with `bodies: false` in
+  `["vector::extend", "app::Vector<u8>"]` with `bodies: false` in
   `stdlib/normalize-text.sgproject` to see the signature and the buffer
   declaration. The optional `types` array includes the requested name,
   a reconstructed declaration, `copyable` and `needs_drop`. Member types

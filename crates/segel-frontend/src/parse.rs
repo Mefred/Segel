@@ -254,6 +254,7 @@ fn single_tail(body: Vec<Stmt<'_>>) -> Option<Expr<'_>> {
 }
 
 pub(crate) struct Function<'s> {
+    pub uses_type_template: bool,
     pub module: usize,
     pub name: &'s str,
     pub span: Span,
@@ -276,6 +277,7 @@ pub(crate) struct Concrete {
 
 pub(crate) struct File<'s> {
     pub concrete: Option<Concrete>,
+    pub type_names: Vec<(Type, &'s str, Vec<Type>)>,
     pub requirements: Vec<(Type, Span)>,
     pub functions: Vec<Function<'s>>,
     pub enums: Vec<EnumType>,
@@ -369,9 +371,10 @@ pub(crate) fn parse<'s>(tokens: &[Token<'s>]) -> Result<File<'s>> {
         known_applications: None,
     };
     let functions = parser.declarations()?;
-    let enums = expand_enums(parser.definitions, parser.applications)?;
+    let enums = expand_enums(parser.definitions, parser.applications, vec![])?;
     Ok(File {
         concrete: None,
+        type_names: Vec::new(),
         requirements: Vec::new(),
         functions,
         enums,
@@ -384,13 +387,20 @@ pub(crate) fn parse<'s>(tokens: &[Token<'s>]) -> Result<File<'s>> {
 
 type Applications = HashMap<(&'static str, Type, Option<Type>), u32>;
 
-fn expand_enums(mut enums: Vec<EnumType>, applications: Applications) -> Result<Vec<EnumType>> {
-    let count = enums.len() + applications.len();
+fn expand_enums(
+    mut enums: Vec<EnumType>,
+    applications: Applications,
+    user: Vec<(u32, EnumType)>,
+) -> Result<Vec<EnumType>> {
+    let count = enums.len() + applications.len() + user.len();
     enums.resize_with(count, || EnumType {
         name: String::new(),
         variants: Vec::new(),
         copyable: true,
     });
+    for (id, layout) in user {
+        enums[id as usize] = layout;
+    }
     for ((name, first, second), index) in applications {
         let pairs = if name == "Option" {
             [("Some", Some(first)), ("None", None)]
@@ -623,6 +633,14 @@ impl<'s> Parser<'_, 's> {
         if let Some(&(_, ty)) = self.generic.bindings.iter().find(|(n, _)| *n == name) {
             return Ok(ty);
         }
+        if self
+            .generic
+            .type_templates
+            .is_some_and(|types| types.contains_key(name))
+        {
+            let args = self.type_arguments(span)?;
+            return Ok(self.specialize_type(name, span, args)?.ty.unwrap());
+        }
         if let Some(ty) = self.types.get(name) {
             return Ok(ty);
         }
@@ -682,8 +700,15 @@ impl<'s> Parser<'_, 's> {
         if let Some(&id) = self.known_applications.and_then(|known| known.get(&key)) {
             return Type::Enum(id);
         }
-        let next = (self.existing_enums + self.applications.len()) as u32;
-        Type::Enum(*self.applications.entry(key).or_insert(next))
+        let next = self.existing_enums + self.applications.len();
+        Type::Enum(*self.applications.entry(key).or_insert_with(|| {
+            if let Some(registry) = self.generic.registry.as_mut() {
+                registry.enums += 1;
+                (registry.enums - 1) as u32
+            } else {
+                next as u32
+            }
+        }))
     }
 
     fn host_error(&self, span: Span) -> Result<u32> {
@@ -697,9 +722,17 @@ impl<'s> Parser<'_, 's> {
     }
 
     fn enum_declaration(&mut self) -> Result<()> {
+        let start = self.cursor;
         self.take("pub");
         self.expect("enum")?;
-        let (name, _) = self.ident()?;
+        let (name, span) = self.ident()?;
+        if self.take("<")
+            && self
+                .generic_header(name, span, start, generic::Item::Enum)?
+                .is_none()
+        {
+            return Ok(());
+        }
         self.expect("{")?;
         let mut variants = Vec::<EnumVariant>::new();
         loop {
@@ -736,10 +769,18 @@ impl<'s> Parser<'_, 's> {
     }
 
     fn struct_declaration(&mut self) -> Result<()> {
+        let start = self.cursor;
         self.take("pub");
         self.expect("struct")?;
         let copyable = !self.take("noncopy");
-        let (name, _) = self.ident()?;
+        let (name, span) = self.ident()?;
+        if self.take("<")
+            && self
+                .generic_header(name, span, start, generic::Item::Struct)?
+                .is_none()
+        {
+            return Ok(());
+        }
         self.expect("{")?;
         let mut fields = Vec::new();
         while !self.at("}") {
@@ -855,6 +896,7 @@ impl<'s> Parser<'_, 's> {
     }
 
     fn function(&mut self) -> Result<Option<Function<'s>>> {
+        self.generic.uses_type_template = false;
         let start = self.cursor;
         let declaration_start = self.current().span.start;
         let public = self.take("pub");
@@ -871,7 +913,8 @@ impl<'s> Parser<'_, 's> {
         self.advance();
         let (original, span) = self.ident()?;
         let name = if self.take("<") {
-            let Some(name) = self.generic_header(original, span, start)? else {
+            let Some(name) = self.generic_header(original, span, start, generic::Item::Function)?
+            else {
                 return Ok(None);
             };
             name
@@ -912,6 +955,7 @@ impl<'s> Parser<'_, 's> {
             self.body_block(true)?
         };
         Ok(Some(Function {
+            uses_type_template: self.generic.uses_type_template,
             module: self.generic.module,
             name,
             span,
@@ -1486,7 +1530,13 @@ impl<'s> Parser<'_, 's> {
                 self.advance();
                 let (name, intrinsic) = if self.take("::") {
                     if self.at("<") {
-                        let function = self.specialize(name, token.span)?;
+                        let types = self.type_arguments(token.span)?;
+                        if self.at("{") {
+                            let instance = self.specialize_type(name, token.span, types)?;
+                            let kind = self.struct_literal(instance.symbol)?;
+                            return self.postfix(Expr::new(token.span, kind)?);
+                        }
+                        let function = self.specialize(name, token.span, types)?;
                         let args = self.arguments(None)?;
                         return self.postfix(Expr::new(
                             token.span,
@@ -1566,18 +1616,8 @@ impl<'s> Parser<'_, 's> {
                         self.check_plain_call(name, token.span)?;
                     }
                     ExprKind::Call(name, intrinsic, self.arguments(None)?)
-                } else if !intrinsic && !self.suppress_struct_literal && self.take("{") {
-                    let mut fields = Vec::new();
-                    while !self.at("}") {
-                        let (field, span) = self.ident()?;
-                        self.expect(":")?;
-                        fields.push((field, span, self.expr(0)?));
-                        if !self.take(",") {
-                            break;
-                        }
-                    }
-                    self.expect("}")?;
-                    ExprKind::Struct(name, fields)
+                } else if !intrinsic && !self.suppress_struct_literal && self.at("{") {
+                    self.struct_literal(name)?
                 } else if intrinsic {
                     return Err(self.error("expected a call to the intrinsic"));
                 } else {
@@ -1588,6 +1628,21 @@ impl<'s> Parser<'_, 's> {
         };
         let atom = Expr::new(token.span, kind)?;
         self.postfix(atom)
+    }
+
+    fn struct_literal(&mut self, name: &'s str) -> Result<ExprKind<'s>> {
+        self.expect("{")?;
+        let mut fields = Vec::new();
+        while !self.at("}") {
+            let (field, span) = self.ident()?;
+            self.expect(":")?;
+            fields.push((field, span, self.expr(0)?));
+            if !self.take(",") {
+                break;
+            }
+        }
+        self.expect("}")?;
+        Ok(ExprKind::Struct(name, fields))
     }
 
     fn host_call(&mut self, span: Span, member: &str) -> Result<Expr<'s>> {
@@ -1766,7 +1821,8 @@ impl<'s> Parser<'_, 's> {
             } else if self.take(".") {
                 let (name, span) = self.ident()?;
                 let kind = if self.take("::") {
-                    let function = self.specialize(name, span)?;
+                    let types = self.type_arguments(span)?;
+                    let function = self.specialize(name, span, types)?;
                     ExprKind::Call(function, false, self.arguments(Some(atom))?)
                 } else if name == "len" && self.take("(") {
                     self.expect(")")?;

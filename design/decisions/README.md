@@ -25,3 +25,4 @@ conditions for design decisions. For implemented behavior, see the
 | [016](016-typed-storage-and-owner-transfers.md) | Typed allocation, wide copyable storage, and the transferable ownership gate |
 | [017](017-receiver-calls.md) | Lexical receiver calls and cleanup of pending operands |
 | [018](018-generic-functions.md) | Explicit generic functions, rigid checking and concrete specialization |
+| [019](019-generic-types.md) | Nominal specializations and fallible vectors |

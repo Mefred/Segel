@@ -1,5 +1,15 @@
 # Segel implementation log
 
+## Generic records, enums and vectors
+
+[Nominal applications](design/decisions/019-generic-types.md) share the
+bounded function specialization queue. The [event collection](stdlib/vector.sgproject)
+grows a vector of tagged records and checks the failed growth path.
+The [normalizer](stdlib/normalize-text.sgproject) now uses that same
+implementation for bytes. Its Python oracle checks split scalars,
+malformed input, I/O faults and live allocation failure across the
+model, both IR modes and native execution.
+
 ## Explicit function specialization
 
 Every generic body is checked with opaque type parameters. Only concrete

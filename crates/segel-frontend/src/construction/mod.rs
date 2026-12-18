@@ -490,6 +490,7 @@ impl Workspace {
         check::check(
             crate::parse::File {
                 concrete: None,
+                type_names: vec![],
                 requirements: vec![],
                 functions,
                 enums: Vec::new(),

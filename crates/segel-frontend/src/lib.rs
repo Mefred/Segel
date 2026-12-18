@@ -60,6 +60,8 @@ pub(crate) type Result<T> = std::result::Result<T, Diagnostic>;
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 pub struct Symbol {
+    #[serde(skip_serializing)]
+    uses_type_template: bool,
     pub name: String,
     pub name_span: Span,
     #[serde(skip_serializing)]
@@ -271,9 +273,12 @@ pub fn check(source: &str) -> Result<Module> {
     }
     let tokens = lex::scan(source)?;
     if !matches!(tokens[0].kind, lex::Kind::Word("use"))
-        && tokens
-            .windows(3)
-            .any(|t| t[0].kind == lex::Kind::Word("fn") && t[2].kind == lex::Kind::Symbol("<"))
+        && tokens.windows(3).any(|t| {
+            matches!(
+                t[0].kind,
+                lex::Kind::Word("fn" | "struct" | "noncopy" | "enum")
+            ) && t[2].kind == lex::Kind::Symbol("<")
+        })
     {
         let arena = bumpalo::Bump::new();
         let file = parse::parse_project(&[("", tokens)], 0, false, &arena)?;

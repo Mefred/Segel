@@ -1991,3 +1991,129 @@ fn imported_generics_resolve_in_their_defining_module() {
         }
     }
 }
+
+#[test]
+fn generic_nominals_reject_invalid_templates_and_instances() {
+    for (source, code) in [
+        ("struct Bad<T> { field: Unknown }", "S0004"),
+        ("struct Bad<T> { field: Bad<T> }", "S0125"),
+        ("enum Cycle<T> { Data(Cycle<T>) }", "S0004"),
+        ("struct Bad<T> { field: Box<T> }", "S0115"),
+        (
+            "struct Item<T:copy> { value:T } fn take(x:Item<Box<i32>>)->i32=1;",
+            "S0135",
+        ),
+        (
+            "struct Pair<A,B> { x:A,y:B } fn get(p:Pair<i32>)->i32=p.x;",
+            "S0135",
+        ),
+        (
+            "struct Cell<T> { x:T } fn get()->Cell<bool>=Cell::<i32>{x:1};",
+            "S0102",
+        ),
+        (
+            "struct Cell<T> { x:T } fn get()->Cell<i32>=Cell::<i32>{};",
+            "S0125",
+        ),
+        (
+            "enum Maybe<T> { Some(T), None } fn bad(x:Maybe<bool>)->Maybe<i32>=x;",
+            "S0102",
+        ),
+        (
+            "struct Cell<T> { x:T } fn bad(x:Cell<Box<i32>>)->Cell<Box<i32>> { let y=x;return x; }",
+            "S0115",
+        ),
+        (
+            "enum E<T> { A(T), B } fn bad(x:E<i32>)->i32 = match x { .A(y)=>y };",
+            "S0122",
+        ),
+    ] {
+        let err = check(source)
+            .err()
+            .unwrap_or_else(|| panic!("accepted {source}"));
+        assert_eq!(err.code, code, "{source}: {err:?}");
+    }
+}
+
+#[test]
+fn generic_nominals_share_prelude_ids_and_keep_module_identity() {
+    use segel_frontend::{ProjectSource, check_project};
+    let source = "
+        struct Cell<T> { item:T }
+        enum Outer<T> { Value(T), Missing }
+        fn read(x:Cell<i32>)->i32 = x.item;
+        fn call<T>(x:Cell<i32>, extra:T)->i32=read(x);
+        fn main()->i32 {
+            let outer:Outer<Option<Cell<i32>>> = .Value(.Some(Cell::<i32>{item:42}));
+            let inner = match outer { .Value(opt)=>opt, .Missing=>.None };
+            return match inner { .Some(x)=>call::<bool>(x,true), .None=>0 };
+        }";
+    let module = check(source).unwrap();
+    assert_eq!(module.program().structs.len(), 1);
+    assert_eq!(module.program().enums.len(), 2);
+    assert!(module.named_type("Outer<Option<Cell<i32>>>").is_some());
+    assert_eq!(execute(source), Ok(Value::Int(Type::I32, 42)));
+
+    let a = "pub struct Cell<T> { x:T } pub fn make()->Cell<i32>=Cell::<i32>{x:42};";
+    let b = "pub struct Cell<T> { x:T } pub fn read(x:Cell<i32>)->i32=x.x;";
+    for app in [
+        "use a::make; use b::read; fn main()->i32=read(make());",
+        "use a::Cell; use b::Cell; fn main()->i32=0;",
+        "use a::make; fn main()->i32=Cell::<i32>{x:42}.x;",
+    ] {
+        let units = [
+            ProjectSource {
+                module: "a",
+                source: a,
+            },
+            ProjectSource {
+                module: "b",
+                source: b,
+            },
+            ProjectSource {
+                module: "app",
+                source: app,
+            },
+        ];
+        assert!(check_project(&units, "app").is_err(), "{app}");
+    }
+}
+
+#[test]
+fn generic_type_context_omits_ambiguous_private_arguments() {
+    use segel_frontend::{ProjectSource, check_project};
+    let caller = "use lib::wrap; struct X { value:i32 } fn f()->i32 {let p=wrap::<X>(X{value:42});return p.item.value;}";
+    let sources = [
+        ProjectSource {
+            module: "a",
+            source: caller,
+        },
+        ProjectSource {
+            module: "b",
+            source: caller,
+        },
+        ProjectSource {
+            module: "lib",
+            source: "pub struct Cell<T>{item:T} pub fn wrap<T>(x:T)->Cell<T>=Cell::<T>{item:x};",
+        },
+    ];
+    let module = check_project(&sources, "a").unwrap();
+    assert!(module.named_type("lib::Cell<X>").is_none());
+    assert_eq!(module.program().structs.len(), 4);
+}
+
+#[test]
+fn removing_the_last_generic_literal_requires_a_layout_refresh() {
+    use segel_frontend::BodyCandidate;
+    let mut module =
+        check("struct Cell<T>{x:T} fn f()->i32 {let a=Cell::<i32>{x:1};return a.x;}").unwrap();
+    let declaration_start = module.symbols()[0].declaration_start;
+    let changes = module
+        .recheck_bodies(&[BodyCandidate {
+            index: 0,
+            declaration_start,
+            source: "fn f()->i32 {return 1;}",
+        }])
+        .unwrap();
+    assert!(changes.is_none());
+}

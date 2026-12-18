@@ -120,7 +120,8 @@ impl Module {
             // Editing a template affects all its instances. Removing a
             // generic call may also remove an instance. New generic calls
             // require the registry and fall back during reparse below.
-            if symbol.is_specialization()
+            if symbol.uses_type_template
+                || symbol.is_specialization()
                 || symbol
                     .callees
                     .iter()

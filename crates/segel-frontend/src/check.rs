@@ -137,6 +137,7 @@ pub(crate) fn check(
     let parse::File {
         functions: syntax,
         concrete,
+        type_names,
         requirements,
         mut enums,
         mut structs,
@@ -145,6 +146,28 @@ pub(crate) fn check(
         constants,
     } = file;
     let mut wide_enums = structs::finish_layouts(&mut structs, &mut enums)?;
+    // Type arguments are interned before the outer application. Use
+    // their source spellings only for presentation, never for identity.
+    for (ty, name, args) in type_names {
+        let args = args
+            .into_iter()
+            .map(|ty| source_type(ty, &structs, &enums))
+            .collect::<Vec<_>>()
+            .join(", ");
+        let label = format!("{name}<{args}>");
+        if label.len() > 4096 {
+            return Err(error(
+                "S0135",
+                Span::default(),
+                "specialized type name exceeds 4096 bytes",
+            ));
+        }
+        match ty {
+            Type::Struct(id) => structs[id as usize].name = label,
+            Type::Enum(id) => enums[id as usize].name = label,
+            _ => unreachable!(),
+        }
+    }
     for (ty, span) in requirements {
         let copy = match ty {
             Type::Struct(id) => structs[id as usize].copyable,
@@ -263,6 +286,7 @@ pub(crate) fn check(
             .filter(|ns| !ns.name.is_empty())
             .map(|ns| format!("{}::{}", ns.name, function.name));
         let mut symbol = Symbol {
+            uses_type_template: function.uses_type_template,
             name: name.clone().unwrap_or_else(|| function.name.to_owned()),
             name_span: function.span,
             declaration_start: function.declaration_start,
@@ -371,14 +395,32 @@ pub(crate) fn check(
             .into_iter()
             .filter(|scope| !scope.types.is_empty())
             .map(|scope| {
-                (
-                    scope.name.to_owned(),
-                    scope
-                        .types
-                        .into_iter()
-                        .map(|(name, ty)| (name.to_owned(), ty))
-                        .collect(),
-                )
+                let mut visible = HashMap::new();
+                let mut ambiguous = HashSet::new();
+                for (name, ty) in scope.types {
+                    if !name.contains('$') {
+                        visible.insert(name.to_owned(), ty);
+                        continue;
+                    }
+                    // Validation-only instances are no longer in the program.
+                    let label = match ty {
+                        Type::Struct(id) => structs.get(id as usize).map(|t| &t.name),
+                        Type::Enum(id) => enums.get(id as usize).map(|t| &t.name),
+                        _ => None,
+                    };
+                    if let Some(label) = label
+                        && let Some(previous) = visible.insert(label.clone(), ty)
+                        && previous != ty
+                    {
+                        // Two callers can have unrelated private types with
+                        // the same name. Never choose one by hash order.
+                        ambiguous.insert(label);
+                    }
+                }
+                for label in ambiguous {
+                    visible.remove(label);
+                }
+                (scope.name.to_owned(), visible)
             })
             .collect()
     };
@@ -640,15 +682,14 @@ impl<'f, 's> Body<'f, 's> {
         if let Some(expected) = expected
             && expected != got
         {
-            return Err(error(
-                "S0102",
-                span,
-                format!(
-                    "expected {}, found {}",
-                    self.type_name(expected),
-                    self.type_name(got)
-                ),
-            ));
+            let expected_name = self.type_name(expected);
+            let found_name = self.type_name(got);
+            let message = if expected_name == found_name {
+                format!("distinct nominal types share the spelling `{expected_name}`")
+            } else {
+                format!("expected {expected_name}, found {found_name}")
+            };
+            return Err(error("S0102", span, message));
         }
         Ok(())
     }

@@ -4326,3 +4326,74 @@ fn generic_ownership_and_fallible_storage_share_concrete_abis() {
         compare_lowered(island, &module, expected, modes);
     }
 }
+
+#[test]
+fn generic_vectors_grow_and_keep_the_original_prefix_on_failure() {
+    use segel_frontend::{ProjectSource, check_project};
+    let modules = [
+        ProjectSource {
+            module: "app",
+            source: include_str!("../../../stdlib/examples/vector.sg"),
+        },
+        ProjectSource {
+            module: "vector",
+            source: include_str!("../../../stdlib/vector.sg"),
+        },
+    ];
+    let checked = check_project(&modules, "app")
+        .unwrap()
+        .with_heap_budget(Some(64));
+    let expected = evaluate(
+        checked.program(),
+        checked.entry().unwrap(),
+        &[],
+        Limits::default(),
+    );
+    assert_eq!(expected, Ok(Value::Int(segel_core::Type::I32, 42)));
+    let mut modes = shared_profiles();
+    if cfg!(feature = "llvm") {
+        modes.push(BuildOptions {
+            function_backend: [("vector::extend$e0".to_owned(), segel_native::Backend::Llvm)]
+                .into(),
+            use_ir_lowering: true,
+            ..BuildOptions::default()
+        });
+    }
+    compare_lowered("grow vector of tagged records", &checked, expected, modes);
+    compare_shared(
+        include_str!("../../../examples/generic-types.sg"),
+        shared_profiles(),
+    );
+}
+
+#[test]
+fn generic_nominal_owner_moves_and_ignored_variants_release_storage() {
+    let source = r#"
+        struct Packet<T> { value:T }
+        enum Event<T> { Sent(T), End }
+        fn consume<T>(x:Packet<T>)->() {}
+        fn main()->i32 {
+            for i in 0..10 {
+                with core::box<i32>(i) as value {
+                    consume::<Box<i32>>(Packet::<Box<i32>>{value:value});
+                } else {return -1;}
+                with core::box<i32>(i) as value {
+                    let event:Event<Box<i32>> = .Sent(value);
+                    match event { .Sent(_) => {} .End => {return -2;} }
+                } else {return -3;}
+            }
+            return 42;
+        }
+    "#;
+    let checked = segel_frontend::check(source)
+        .unwrap()
+        .with_heap_budget(Some(4));
+    let expected = evaluate(
+        checked.program(),
+        checked.entry().unwrap(),
+        &[],
+        Limits::default(),
+    );
+    assert_eq!(expected, Ok(Value::Int(segel_core::Type::I32, 42)));
+    compare_lowered(source, &checked, expected, shared_profiles());
+}

@@ -84,7 +84,7 @@ matching on a contextually constructed `Result`.
   bindings, nested structs and enums, non-copyable values, scoped disjoint
   views, and typed heap buffers with automatic scope cleanup and project budgets.
   [Borrow separate fields](examples/box-fields.sg) or use a
-  [growable byte buffer](stdlib/owned_bytes.sg) with fallible append.
+  [generic vector](stdlib/vector.sg) with fallible single and bulk append.
 - **Errors and effects.** Nominal enums, `Option`, `Result`, `?` propagation,
   scalar preconditions and postconditions, and manifest-granted stdin and stdout
   through typed capabilities.
@@ -186,7 +186,9 @@ owned buffer with an explicit heap budget. [Generic functions](examples/generic-
 can move owners and specialize for copyable elements. Run
 `segel eval stdlib/generic-storage.sgproject` to exercise
 [fallible storage growth](stdlib/storage.sg) for records and integers.
-The expected result is 42. User-defined generic types, floating point,
+The expected result is 42. [Generic records and enums](examples/generic-types.sg)
+also work together in the [event vector](stdlib/vector.sgproject).
+Floating point,
 concurrency, and user FFI remain outside the implemented subset.
 Current measurements establish workload-specific trade-offs and leave
 general end-to-end development savings unproven.

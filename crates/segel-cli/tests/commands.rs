@@ -1506,7 +1506,7 @@ fn type_context_resolves_imports_and_respects_scope_and_budget() {
         .unwrap();
     let mut input = child.stdin.take().unwrap();
     for names in [
-        json!(["app::Buffer", "owned_bytes::append", "utf8::Error"]),
+        json!(["app::Vector<u8>", "vector::extend", "utf8::Error"]),
         json!(["app::Error"]),
     ] {
         writeln!(
@@ -1525,10 +1525,10 @@ fn type_context_resolves_imports_and_respects_scope_and_budget() {
         .map(|l| serde_json::from_str(l).unwrap())
         .collect();
     let reply = &replies[0];
-    assert_eq!(reply["functions"][0]["name"], "owned_bytes::append");
+    assert_eq!(reply["functions"][0]["name"], "vector::extend");
     assert_eq!(
         reply["types"][0],
-        json!({"name":"app::Buffer","copyable":false,"needs_drop":true,"declaration":"struct Buffer { data: Box<[u8]>, used: usize, failed: bool }"})
+        json!({"name":"app::Vector<u8>","copyable":false,"needs_drop":true,"declaration":"struct Vector<u8> { data: Box<[u8]>, used: usize, failed: bool }"})
     );
     assert_eq!(
         reply["types"][1]["declaration"],

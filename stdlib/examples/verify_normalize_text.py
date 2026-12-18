@@ -125,7 +125,7 @@ def main():
     check_ir(args.compiler, MANIFEST, ir_cases)
     profiles = [["--shared-ir"], ["--shared-ir", "--no-opt"]]
     if args.llvm:
-        profiles.extend([["--backend=llvm"], ["--backend-fn=owned_bytes::append:llvm"]])
+        profiles.extend([["--backend=llvm"], ["--backend-fn=vector::extend$u8:llvm"]])
     with tempfile.TemporaryDirectory() as temporary:
         directory = Path(temporary)
         exe = directory / "normalize-text"

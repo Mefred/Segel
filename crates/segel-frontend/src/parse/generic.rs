@@ -1,4 +1,4 @@
-//! Explicit function specialization. The parser binds only type positions.
+//! Explicit function and nominal type specialization. The parser binds only type positions.
 //! A separate rigid instance validates every declaration, even if unused.
 
 use super::Parser;
@@ -8,6 +8,26 @@ use bumpalo::Bump;
 use segel_core::{Span, StructType, Type};
 use std::collections::{HashMap, HashSet, VecDeque};
 
+#[derive(Clone, Copy, PartialEq, Eq, Hash)]
+pub(super) enum Item {
+    Function,
+    Struct,
+    Enum,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Hash)]
+pub(super) struct Declaration<'s> {
+    pub module: usize,
+    pub name: &'s str,
+    pub kind: Item,
+}
+
+#[derive(Clone, Copy)]
+pub(super) struct Instance<'s> {
+    pub symbol: &'s str,
+    pub ty: Option<Type>,
+}
+
 #[derive(Clone)]
 pub(super) struct Template {
     pub start: usize,
@@ -16,9 +36,8 @@ pub(super) struct Template {
 }
 
 pub(super) struct Request<'s> {
-    pub module: usize,
-    pub name: &'s str,
-    pub symbol: &'s str,
+    pub decl: Declaration<'s>,
+    pub instance: Instance<'s>,
     pub args: Vec<Type>,
     pub span: Span,
     pub rigid: bool,
@@ -26,14 +45,18 @@ pub(super) struct Request<'s> {
 
 pub(super) struct Registry<'s> {
     arena: &'s Bump,
-    first: usize,
+    pub structs: usize,
+    pub enums: usize,
     pub opaque: Vec<StructType>,
+    declarations: Vec<(Declaration<'s>, Span, Vec<Type>)>,
+    pub type_names: Vec<(Type, &'s str, Vec<Type>)>,
+    pub references: HashMap<(usize, &'s str), Type>,
     pub declared: HashSet<(usize, &'s str)>,
-    templates: HashMap<(usize, &'s str), Template>,
+    templates: HashMap<Declaration<'s>, Template>,
     pending: VecDeque<Request<'s>>,
     checks: VecDeque<Request<'s>>,
     symbol_bytes: usize,
-    seen: HashMap<(usize, String), &'s str>,
+    seen: HashMap<(usize, Item, String), Instance<'s>>,
     pub requirements: Vec<(Type, Span)>,
     remaining: usize,
 }
@@ -43,10 +66,14 @@ fn error(span: Span, message: impl Into<String>) -> Diagnostic {
 }
 
 impl<'s> Registry<'s> {
-    pub fn new(arena: &'s Bump, first: usize) -> Self {
+    pub fn new(arena: &'s Bump, structs: usize, enums: usize) -> Self {
         Self {
             arena,
-            first,
+            structs,
+            enums,
+            declarations: vec![],
+            type_names: vec![],
+            references: HashMap::new(),
             opaque: vec![],
             declared: HashSet::new(),
             templates: HashMap::new(),
@@ -60,7 +87,7 @@ impl<'s> Registry<'s> {
     }
 
     fn parameter(&mut self, name: &str, copyable: bool) -> Type {
-        let index = self.first + self.opaque.len();
+        let index = self.opaque.len();
         self.opaque.push(StructType {
             name: name.to_owned(),
             fields: vec![],
@@ -72,39 +99,80 @@ impl<'s> Registry<'s> {
         Type::Struct(index as u32)
     }
 
+    // Parameter IDs in the saved headers are offsets until we know
+    // exactly how many executable structures have been requested.
+    pub fn start_checks(&mut self) -> Result<()> {
+        let base = self.structs as u32;
+        self.structs += self.opaque.len();
+        for (decl, span, mut args) in std::mem::take(&mut self.declarations) {
+            for arg in &mut args {
+                let Type::Struct(index) = arg else {
+                    unreachable!()
+                };
+                *index += base;
+            }
+            self.request(decl, args, span, true)?;
+        }
+        Ok(())
+    }
+
+    pub fn concrete_done(&self) -> bool {
+        self.pending.is_empty() && !self.declarations.is_empty()
+    }
+
     fn request(
         &mut self,
-        module: usize,
-        name: &'s str,
+        decl: Declaration<'s>,
         args: Vec<Type>,
         span: Span,
         rigid: bool,
-    ) -> Result<&'s str> {
-        let key = (module, symbol(name, &args, rigid));
+    ) -> Result<Instance<'s>> {
+        let Declaration { module, name, kind } = decl;
+        // A rigid body can mention a concrete type already used in a
+        // non-generic signature. Both occurrences must have the same ID.
+        let key = (
+            module,
+            kind,
+            symbol(name, &args, rigid && kind == Item::Function),
+        );
         if let Some(&existing) = self.seen.get(&key) {
             return Ok(existing);
         }
         self.symbol_bytes = self
             .symbol_bytes
-            .checked_sub(key.1.len())
+            .checked_sub(key.2.len())
             .filter(|_| self.seen.len() < 1024)
             .ok_or_else(|| error(span, format!("specialization limit reached in `{name}`")))?;
-        let symbol: &'s str = self.arena.alloc_str(&key.1);
-        self.seen.insert(key, symbol);
+        let symbol: &'s str = self.arena.alloc_str(&key.2);
+        let ty = match kind {
+            Item::Function => None,
+            Item::Struct => {
+                self.structs += 1;
+                Some(Type::Struct((self.structs - 1) as u32))
+            }
+            Item::Enum => {
+                self.enums += 1;
+                Some(Type::Enum((self.enums - 1) as u32))
+            }
+        };
+        if let Some(ty) = ty {
+            self.type_names.push((ty, name, args.clone()));
+        }
+        let instance = Instance { symbol, ty };
+        self.seen.insert(key, instance);
         let queue = if rigid {
             &mut self.checks
         } else {
             &mut self.pending
         };
         queue.push_back(Request {
-            module,
-            name,
+            decl,
+            instance,
             args,
             span,
-            symbol,
             rigid,
         });
-        Ok(symbol)
+        Ok(instance)
     }
 
     // Complete the concrete closure first. All later functions and layouts
@@ -113,21 +181,18 @@ impl<'s> Registry<'s> {
         let Some(request) = self.pending.pop_front().or_else(|| self.checks.pop_front()) else {
             return Ok(None);
         };
-        let template = self
-            .templates
-            .get(&(request.module, request.name))
-            .ok_or_else(|| {
-                error(
-                    request.span,
-                    format!("unknown generic function `{}`", request.name),
-                )
-            })?;
+        let template = self.templates.get(&request.decl).ok_or_else(|| {
+            error(
+                request.span,
+                format!("unknown generic function `{}`", request.decl.name),
+            )
+        })?;
         if template.copy.len() != request.args.len() {
             return Err(error(
                 request.span,
                 format!(
                     "`{}` expects {} type arguments, found {}",
-                    request.name,
+                    request.decl.name,
                     template.copy.len(),
                     request.args.len()
                 ),
@@ -139,7 +204,7 @@ impl<'s> Registry<'s> {
             .ok_or_else(|| {
                 error(
                     request.span,
-                    format!("specialization limit reached in `{}`", request.name),
+                    format!("specialization limit reached in `{}`", request.decl.name),
                 )
             })?;
         for (&copy, &ty) in template.copy.iter().zip(&request.args) {
@@ -177,6 +242,8 @@ fn symbol(name: &str, args: &[Type], rigid: bool) -> String {
 #[derive(Default)]
 pub(super) struct Scope<'t, 's> {
     pub registry: Option<&'t mut Registry<'s>>,
+    pub uses_type_template: bool,
+    pub type_templates: Option<&'t HashMap<&'s str, Declaration<'s>>>,
     pub imports: Option<&'t HashMap<&'s str, usize>>,
     pub module: usize,
     pub instance: Option<&'t Request<'s>>,
@@ -189,8 +256,9 @@ impl<'s> Parser<'_, 's> {
         name: &'s str,
         span: Span,
         start: usize,
+        kind: Item,
     ) -> Result<Option<&'s str>> {
-        if name == "main" {
+        if kind == Item::Function && name == "main" {
             return Err(error(span, "main cannot have type parameters"));
         }
         let mut copy = Vec::new();
@@ -199,6 +267,10 @@ impl<'s> Parser<'_, 's> {
             if matches!(param, "Option" | "Result" | "Box" | "host")
                 || self.generic.bindings.iter().any(|(n, _)| *n == param)
                 || self.types.get(param).is_some()
+                || self
+                    .generic
+                    .type_templates
+                    .is_some_and(|types| types.contains_key(param))
             {
                 return Err(error(site, "duplicate or conflicting type parameter"));
             }
@@ -226,7 +298,7 @@ impl<'s> Parser<'_, 's> {
         }
         self.expect(">")?;
         if let Some(instance) = self.generic.instance {
-            return Ok(Some(instance.symbol));
+            return Ok(Some(instance.instance.symbol));
         }
         let args: Vec<_> = self.generic.bindings.iter().map(|&(_, ty)| ty).collect();
         self.generic.bindings.clear();
@@ -239,15 +311,20 @@ impl<'s> Parser<'_, 's> {
             self.advance();
         }
         let registry = self.generic.registry.as_mut().unwrap();
+        let decl = Declaration {
+            module: self.generic.module,
+            name,
+            kind,
+        };
         registry.templates.insert(
-            (self.generic.module, name),
+            decl,
             Template {
                 start,
                 end: self.cursor,
                 copy,
             },
         );
-        registry.request(self.generic.module, name, args, span, true)?;
+        registry.declarations.push((decl, span, args));
         Ok(None)
     }
 
@@ -272,7 +349,7 @@ impl<'s> Parser<'_, 's> {
         Ok(())
     }
 
-    pub(super) fn specialize(&mut self, name: &'s str, span: Span) -> Result<&'s str> {
+    pub(super) fn type_arguments(&mut self, span: Span) -> Result<Vec<Type>> {
         self.expect("<")?;
         let mut args = Vec::new();
         loop {
@@ -285,19 +362,52 @@ impl<'s> Parser<'_, 's> {
             }
         }
         self.close_type_arguments()?;
+        Ok(args)
+    }
+
+    pub(super) fn specialize_type(
+        &mut self,
+        name: &'s str,
+        span: Span,
+        args: Vec<Type>,
+    ) -> Result<Instance<'s>> {
+        self.generic.uses_type_template = true;
+        let decl = self
+            .generic
+            .type_templates
+            .and_then(|types| types.get(name))
+            .copied()
+            .ok_or_else(|| error(span, format!("unknown generic type `{name}`")))?;
+        let rigid = self.generic.instance.is_some_and(|r| r.rigid);
+        let registry = self.generic.registry.as_mut().unwrap();
+        let instance = registry.request(decl, args, span, rigid)?;
+        registry
+            .references
+            .insert((self.generic.module, instance.symbol), instance.ty.unwrap());
+        Ok(instance)
+    }
+
+    pub(super) fn specialize(
+        &mut self,
+        name: &'s str,
+        span: Span,
+        args: Vec<Type>,
+    ) -> Result<&'s str> {
         if !self.at("(") {
             return Err(error(span, "expected a call after type arguments"));
         }
-        let rigid = self
-            .generic
-            .instance
-            .map_or(!self.generic.bindings.is_empty(), |r| r.rigid);
+        let rigid = self.generic.instance.is_some_and(|r| r.rigid);
         let module = self.call_origin(name);
         let registry = self
             .generic
             .registry
             .as_mut()
             .ok_or_else(|| error(span, format!("unknown generic function `{name}`")))?;
-        registry.request(module, name, args, span, rigid)
+        let decl = Declaration {
+            module,
+            name,
+            kind: Item::Function,
+        };
+        Ok(registry.request(decl, args, span, rigid)?.symbol)
     }
 }
