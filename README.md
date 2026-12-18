@@ -48,6 +48,19 @@ To install the CLI on your Cargo binary path, run
 `cargo install --path crates/segel-cli --locked`.
 Use `segel check --json file.sg` for structured source diagnostics.
 
+To verify a checkout, run `scripts/check-foundations target/release/segel`
+with Python 3.10 or newer. It checks seven programs in the evaluator, both
+IR modes and native builds, then compares the text normalizer with Python.
+For LLVM and mixed builds, put `clang` on `PATH` and run
+
+```sh
+cargo build --release --locked -p segel --features llvm
+scripts/check-foundations target/release/segel --llvm
+```
+
+The [implementation log](PROGRESS.md) lists current limitations and the
+remaining stabilization work.
+
 ## The language
 
 A `.sg` file can stand alone. A `.sgproject` manifest defines local modules,

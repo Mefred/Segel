@@ -53,7 +53,7 @@ jobs:
           cargo run --locked -p segel --features llvm -- build --backend=llvm examples/alloc-demo.sg -o /tmp/segel-alloc-llvm
           /tmp/segel-alloc-shared
           /tmp/segel-alloc-llvm
-          python3 stdlib/examples/verify_normalize_text.py target/debug/segel --llvm
+          scripts/check-foundations target/debug/segel --llvm
 
       - name: Formatting check
         run: cargo fmt --all --check

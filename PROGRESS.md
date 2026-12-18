@@ -1,5 +1,39 @@
 # Segel implementation log
 
+## December 17, 2026 · Stabilization checkpoint
+
+The feature baseline is `fb53b77` with checked core format 29. For a
+fresh checkout follow the [quick start](README.md#quick-start).
+[The foundation checks](scripts/check-foundations) exercise the public
+CLI, including mixed calls across specialized function boundaries.
+Both release and debug compilers passed with LLVM enabled. The default
+workspace passed 277 tests and the all-feature workspace passed 303.
+All 23 standalone examples checked and evaluated. The CHIP-8 oracle
+passed 54 native cases per optimization mode and its interpreter checks.
+The framebuffer executable built. Interactive display testing remains open.
+
+For December 25, keep the vector, string, normalizer and CHIP-8 demos
+reproducible. Reserve the final stabilization pass for clean installation,
+negative cases, allocation limits, interpreter and native agreement,
+and an interactive display and audio check on an SDL3 host. The remaining
+[roadmap](design/roadmap.md#practical-systems-increments) gates are open.
+
+* Start the next numeric change with a versioned `f32` and `f64` value
+  representation and fixtures for signed zero, NaNs, rounding and checked
+  integer conversions. Require agreement through direct probes, verified
+  IR, both native adapters and mixed calls before using it in graphics.
+* Define filesystem grants and path handling alongside a deterministic
+  fixture host. Cover denial, partial transfers and close on early exit.
+  Coordinate handle lifetimes and callback ownership with the
+  [engine boundary](design/graphics-engine-integration.md).
+* A validated string prefix still borrows as `&[u8]`. A distinct borrowed
+  text type needs scalar-boundary checks. Vectors require copyable elements.
+  Owning elements need verified cleanup of partially initialized storage.
+* Generic changes can still force a full project check. Compare specialized
+  invalidation with clean rebuilds and extend typed construction to generic
+  applications. Keep new held-out model trials separate from the
+  [vector replay](benchmarks/llm-devcost/README.md#replaying-the-vector-submissions).
+
 ## Sealed records and owned text
 
 [Sealed records](design/decisions/022-sealed-strings.md) reserve construction,
@@ -746,7 +780,7 @@ calls across backend and optimization groups. Both adapters keep functions
 local to their object unless another group calls them or the function is
 the program entry. LLVM can discard a private helper after inlining it.
 
-## Verified snapshot
+## Historical snapshot at 02d16d5f
 
 This research prototype accepts one `.sg` module or a closed local project. It supports fixed-width integers, booleans, unit, checked arithmetic, bit operations, integer conversions, explicit function signatures, contracts, and ordinary control flow. Fixed arrays, byte strings, slice parameters and ranged argument borrows support caller-owned buffers and endian word access. Copyable nested structs support by-value calls, field mutation, arrays and slice parameters. Nominal enums support scalar and payloadless-enum payloads, exhaustive matches, the prelude `Option` and `Result`, and `?` propagation. The reference evaluator and the Cranelift x86-64 backend use the same checked core.
 

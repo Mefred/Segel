@@ -1,0 +1,73 @@
+#!/usr/bin/env python3
+"""Check the core examples against their expected results on each execution route."""
+
+import argparse
+import json
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
+
+
+ROOT = Path(__file__).resolve().parents[1]
+# Each example checks its intermediate values and returns 42 on success.
+# Select an actual call boundary for the mixed build, including specialized names.
+EXAMPLES = {
+    "examples/generic-functions.sg": "choose$boxi32",
+    "examples/generic-types.sg": "lookup$i32",
+    "examples/owned-methods.sg": "advance",
+    "examples/nested-ownership.sg": "packet",
+    "stdlib/generic-storage.sgproject": "storage::reserve$u16",
+    "stdlib/vector.sgproject": "vector::extend$e0",
+    "stdlib/string.sgproject": "string::append_valid",
+}
+
+
+def check(compiler, executable, name, selection, llvm):
+    source = ROOT / name
+    result = subprocess.run([compiler, "eval", source], check=True, capture_output=True, timeout=15)
+    if (result.stdout.strip(), result.stderr) != (b"42", b""):
+        raise AssertionError(result)
+
+    for optimized in (False, True):
+        batch = {
+            "function": "app::main" if source.suffix == ".sgproject" else "main",
+            "optimized": optimized,
+            "cases": [{"args": [], "expect": {
+                "status": "return", "value": {"type": "i32", "value": 42},
+            }}],
+        }
+        result = subprocess.run([compiler, "test-ir", source], input=json.dumps(batch),
+                                text=True, stdout=subprocess.PIPE, timeout=15)
+        if result.returncode or not json.loads(result.stdout)["passed"]:
+            raise AssertionError((name, optimized, result))
+
+    routes = [["--shared-ir"], ["--shared-ir", "--no-opt"]]
+    if llvm:
+        routes.extend([["--backend=llvm"], [f"--backend-fn={selection}:llvm"]])
+    for flags in routes:
+        executable.unlink(missing_ok=True)
+        subprocess.run([compiler, "build", *flags, source, "-o", executable],
+                       check=True, timeout=30)
+        result = subprocess.run([executable], capture_output=True, timeout=5)
+        if (result.returncode, result.stdout, result.stderr) != (42, b"", b""):
+            raise AssertionError((name, flags, result))
+    print(f"Passed {name} through the evaluator, both IR modes and {len(routes)} native routes",
+          flush=True)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("compiler", type=lambda path: Path(path).resolve(strict=True))
+    parser.add_argument("--llvm", action="store_true")
+    args = parser.parse_args()
+    with tempfile.TemporaryDirectory() as directory:
+        for name, selection in EXAMPLES.items():
+            check(args.compiler, Path(directory) / "program", name, selection, args.llvm)
+    oracle = ROOT / "stdlib/examples/verify_normalize_text.py"
+    subprocess.run([sys.executable, oracle, args.compiler, *(["--llvm"] if args.llvm else [])],
+                   check=True)
+
+
+if __name__ == "__main__":
+    main()
