@@ -110,3 +110,16 @@ JSON
 The shared IR interpreter requires a simulator provider for application
 operations. The independent reference evaluator covers computation and
 standard streams. Its application operations fail explicitly.
+
+## Native display and audio smoke test
+
+Run `scripts/check-sdl target/release/segel` from a local graphical Linux
+session with SDL3 development files, pkg-config, a C compiler and an
+audio device. Two windows open briefly. The script loads a test-only
+[probe](../scripts/sdl-probe.c) into each newly built demo. It forwards
+presentation calls, checks for changing 64×32 textures, sends X press and
+release events through SDL, and requests a clean exit after 32 polls.
+CHIP-8 must submit two PCM blocks containing nonzero samples. The probe
+mutes its own audio stream. This verifies submission to the driver.
+Physical key input, display appearance and audible playback still need a
+manual check. No test hooks are linked into distributed applications.

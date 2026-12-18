@@ -43,8 +43,12 @@ scopes. The checker restores the parent loan after the scope exits.
 [Generic functions](decisions/018-generic-functions.md) can transfer
 owners and grow boxed slices of copyable values. [Nominal specializations](decisions/019-generic-types.md)
 support vector growth with an explicit used length, including tagged
-records. [Owned UTF-8](decisions/022-sealed-strings.md) supports validated
-adoption and scoped reads. [Floating point](decisions/023-floating-point.md) covers both scalar precisions and checked integer conversions. [Borrowed UTF-8](decisions/026-borrowed-text.md) supports scalar-aligned
+records. [Collection operations](decisions/025-prefix-views.md) expose
+only the logical prefix to clients. [Owned UTF-8](decisions/022-sealed-strings.md) supports validated
+adoption and scoped reads. [Floating point](decisions/023-floating-point.md) covers both scalar precisions and checked integer conversions.
+[Aggregate equality](decisions/028-aggregate-equality.md) preserves IEEE
+comparison rules. The [binary32 workload](../benchmarks/application/README.md#binary32-coordinate-transforms)
+checks coordinate arrays and measures strict arithmetic across backends. [Borrowed UTF-8](decisions/026-borrowed-text.md) supports scalar-aligned
 subranges. Upcoming gates include initialized storage for affine elements and manifest-granted
 filesystem access with a deterministic host. Returned views require
 an explicit checked lifetime relationship to their source. The graphics engine

@@ -1,5 +1,69 @@
 # Segel implementation log
 
+## December 18, 2026 · December 25 continuation checkpoint
+
+The compiler is an experimental x86-64 Linux build at core format 34.
+Use the [quick start](README.md#quick-start) and
+[language reference](docs/llm-reference.md). The published Tree-sitter
+grammar at `839d618` matches the Zed pin. Its 86 valid sources include
+the library, and eight malformed sources, nine queries and six Zed copies
+pass. A storage field named `utf8` exposed an editor-only parse failure
+and now has a regression case.
+
+### Verified here
+
+- 299 tests with default features and 326 with all features. This includes
+  negative checking, malformed IR, ownership, allocation failures,
+  incremental rechecks and backend differential execution. Formatting,
+  strict Clippy and 12 Python benchmark tooling tests passed.
+- A locked Cargo install from an exported tree with an empty target and
+  cached dependencies succeeded offline. The old lock selected three
+  yanked Serde 1.0.229 packages. Upgrading just those to 1.0.230 removed
+  the warnings. Reinstalled after the packed assignment fix using that
+  target cache. All 25 standalone examples checked and evaluated.
+- [Foundations](scripts/check-foundations) cover 13 examples in the
+  evaluator, both IR modes, shared Cranelift with and without optimization,
+  LLVM and mixed builds. Normalizer and coordinate cases use independent
+  oracles. The separate UTF-8 validator passed 25 cases per IR mode and
+  12 per native route. CHIP-8 passed 54 cases per native route plus
+  reference and simulated application checks.
+- [Native SDL check](scripts/check-sdl) on SDL 3.4.22, Wayland and
+  PipeWire presented 31 framebuffer frames with 30 changes and two
+  CHIP-8 frames with one change after synthetic input. The muted driver
+  accepted 3,200 PCM bytes. An initial probe timed out because it counted
+  redraws while the ROM waited for input. The checked-in probe injects
+  events by poll count. Manual visual inspection, physical keyboard
+  input and audible playback remain open.
+
+### Next implementation gates
+
+1. Start from [field exchange](design/decisions/027-field-exchange.md)
+   and [history](stdlib/history.sgproject). A bounded optional slot
+   can own a vector or string. Dynamic vectors still require copyable
+   elements. Model a live prefix and capacity in allocation state before
+   extending heap element types. Require verifier rejection of double
+   moves, loads beyond the prefix and growth during a loan. Test exact
+   budgets, partial construction, propagation, loops and mixed calls.
+2. Filesystem grants and owned file handles are absent. Specify the
+   manifest and capability representation alongside the interpreter
+   fixture host. Test relative paths, denial, symlinks, short transfers,
+   exhaustion and close errors before enabling native access. Require
+   race-safe confinement under the granted directory. Reuse the lifecycle
+   requirements of the [engine adapter](design/graphics-engine-integration.md).
+3. Track concrete generic applications and layout dependencies during
+   recheck. Compare edits with clean diagnostics, objects and execution
+   while retaining ordinary body-edit speed. Generic construction and
+   semantic editing remain incomplete.
+4. Build the filesystem-backed document application and matched controls.
+   The normalizer and transform workloads cover only parts of that goal.
+   Run fresh held-out authoring trials after that integration. This pass
+   made no new model calls for research and claims no LLM cost advantage.
+5. Keep the current Cranelift route while investigating the remaining
+   [transform throughput gap](benchmarks/application/README.md#removing-redundant-nan-checks).
+   The math module focuses on binary32. General trigonometry, exponential
+   functions, wider library coverage and Unicode grapheme handling remain
+   open. Repeat the full verification above before an experimental tag.
+
 ## December 18, 2026 · Assignment order after field exchange
 
 A packed pair initialized to (10, 12) produced 34 natively and 42 in the

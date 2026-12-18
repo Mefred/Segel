@@ -59,6 +59,10 @@ cargo build --release --locked -p segel --features llvm
 scripts/check-foundations target/release/segel --llvm
 ```
 
+With a local SDL3 display and audio device, run
+`scripts/check-sdl target/release/segel` for a
+[muted interactive smoke test](docs/application-capabilities.md#native-display-and-audio-smoke-test).
+
 The [implementation log](PROGRESS.md) lists current limitations and the
 remaining stabilization work.
 
