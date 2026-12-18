@@ -1,5 +1,21 @@
 # Segel implementation log
 
+## December 18, 2026 · Binary32 application baseline
+
+The [math library](stdlib/math.sg) supplies constants, classification,
+rounding, clamping, interpolation and generic 2D storage with binary32
+arithmetic. The [transform benchmark](benchmarks/application/README.md#binary32-coordinate-transforms)
+verified full results and measured a substantial throughput gap versus
+Rust. This is a reason to investigate generated code before changing
+floating semantics. The [oracle](stdlib/examples/verify_transform.py)
+passed ten reference and IR cases and eleven per native route.
+
+A fresh offline Cargo install from the 7eadf48 implementation with LLVM
+passed the foundations, all 25 standalone examples and the CHIP-8 and
+UTF-8 oracles. One debug foundation invocation selected a default-only
+binary after the test matrix. Rebuilding with the LLVM feature passed.
+The new foundation script also runs the math and transform cases.
+
 ## December 18, 2026 · Aggregate numeric equality
 
 [Core 34](design/decisions/028-aggregate-equality.md) compares floating

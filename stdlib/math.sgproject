@@ -1,0 +1,8 @@
+{
+  "format": 1,
+  "root": "app",
+  "modules": [
+    {"name": "app", "path": "examples/math.sg"},
+    {"name": "math", "path": "math.sg"}
+  ]
+}

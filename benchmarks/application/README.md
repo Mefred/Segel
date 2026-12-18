@@ -371,3 +371,57 @@ comparison measures the whole program and supplies no model cost data.
 ```sh
 python3 benchmarks/application/measure_normalize.py --baseline 56a1f4f /tmp/sg-56a1f4f target/release/segel
 ```
+
+## Binary32 coordinate transforms
+
+The [Segel project](../../stdlib/transform.sgproject) and [Rust control](transform.rs)
+read two little-endian u16 counts. They construct a 256-column grid of
+32,768 points in a generic vector and run 64 affine transforms per point.
+Each frame counts contacts within a radius of five around a moving center.
+The result is one little-endian u32 hit count and 65,536 binary32 coordinates.
+[Python](../../stdlib/examples/verify_transform.py) follows each trajectory
+separately, rounding to binary32 after each operation. Every measured run
+matched all 262,148 bytes, including 319,134 hits. No fast math or FMA
+contraction was requested. The domain is finite and excludes NaNs.
+
+Run from the repository root on x86-64 Linux with Clang available.
+
+```sh
+cargo build -p segel --locked --features llvm --release
+python3 stdlib/examples/verify_transform.py target/release/segel --llvm
+python3 benchmarks/application/measure_transform.py target/release/segel
+```
+
+[Baseline data](transform-baseline.json) use compiler 7eadf48 installed
+with LLVM support. The driver pins CPU 0 on a Core Ultra 5 125H, Linux
+7.3.9, Rust 1.100.1. It validates all lanes, warms caches, and runs 11
+seeded randomized rounds with fresh processes and output executables.
+Wall times include linking for builds and startup, allocation and file
+I/O for execution. Throughput divides 2,097,152 point updates by that
+full time. The mixed lane selects LLVM for `app::step` alone.
+
+| Lane | Build ms | Run ms | M updates/s | ELF bytes | Compiler / program VmHWM KiB |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Shared Cranelift | 19.06 | 18.88 | 111 | 13,800 | 9,516 / 144 |
+| LLVM | 56.27 | 10.24 | 205 | 13,440 | 6,228 / 144 |
+| Mixed | 34.00 | 18.86 | 111 | 17,968 | 9,568 / 144 |
+| Rust | 87.31 | 3.24 | 648 | 341,096 | 146,448 / 2,392 |
+
+Times and memory are medians. Five separate traced runs read each process's
+exit VmHWM. Compiler peaks exclude subprocesses such as Clang and the linker.
+Kernel accounting reported less than the 256 KiB point array for these
+short-lived Segel programs. Treat those values as undercounts. Raw wait4
+peaks include the launcher floor. Segel reserves 262,152 logical heap bytes
+including its header. Rust uses fallible exact reservation, ordinary Vec
+initialization and buffered standard I/O without a matching logical quota.
+The Rust build strips symbols and keeps overflow checks. Runtime, allocator
+and linking differences limit any general conclusion.
+
+The [initial timing screen](transform-initial.json) invoked Rust via rustup.
+The first attempt at traced memory measurement stopped at the rustup
+re-exec with wait status 133 before serializing that run. The retained
+baseline invokes the toolchain compiler directly. During workload development
+a redundant borrow on a store and an absent stream grant failed checking.
+The final program uses the input stream for bounded dimensions. The oracle
+also covers short headers, invalid dimensions, partial transfers, empty
+vectors and allocation failure one byte below the required budget.

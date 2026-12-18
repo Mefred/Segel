@@ -1,0 +1,38 @@
+use math::PI;
+use math::TAU;
+use math::Vec2;
+use math::Affine2;
+use math::transform;
+use math::distance_squared;
+use math::lerp;
+use math::clamp;
+use math::round;
+use math::trunc;
+use math::ceil;
+use math::floor;
+use math::finite;
+use math::classify;
+
+fn bits(x: f32) -> u32 = core::bit_cast::<u32>(x);
+
+pub fn main() -> i32 {
+    assert(TAU == 2.0 * PI && bits(PI) == 0x40490fdb);
+    let inf = 1.0f32 / 0.0;
+    let nan = core::bit_cast::<f32>(0xffc12345u32);
+    let tiny = core::bit_cast::<f32>(1u32);
+    assert(!finite(nan) && !finite(-inf) && finite(tiny));
+    assert(classify(nan) == .Nan && classify(inf) == .Infinite);
+    assert(classify(-0.0) == .Zero && classify(-tiny) == .Subnormal && classify(PI) == .Normal);
+    assert(bits(round(nan)) == bits(nan) && trunc(-inf) == -inf);
+    assert(bits(trunc(-tiny)) == 0x80000000 && bits(ceil(-0.1)) == 0x80000000);
+    assert(round(-1.5) == -2.0 && round(0.5) == 1.0 && round(0.49999997) == 0.0);
+    assert(floor(-1.1) == -2.0 && ceil(1.1) == 2.0 && trunc(8388608.0) == 8388608.0);
+    assert(clamp(3.0, 0.0, 2.0) == 2.0 && bits(clamp(nan, 0.0, 1.0)) == bits(nan));
+    let large = core::bit_cast::<f32>(0x7f7fffffu32);
+    assert(lerp(-large, large, 0.5) == 0.0 && lerp(large, 1.0, 1.0) == 1.0);
+    let m = Affine2::<f32> { xx: 0.0, xy: -1.0, tx: 6.0, yx: 1.0, yy: 0.0, ty: 2.0 };
+    let p = Vec2::<f32> { x: 2.0, y: 3.0 };
+    let q = m.transform(p);
+    assert(q.x == 3.0 && q.y == 4.0 && distance_squared(p, q) == 2.0);
+    return lerp(40.0, 44.0, 0.5) as i32;
+}

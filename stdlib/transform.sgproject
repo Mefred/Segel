@@ -1,0 +1,12 @@
+{
+  "format": 1,
+  "root": "app",
+  "heap_budget": 262152,
+  "streams": ["stdin", "stdout"],
+  "modules": [
+    {"name": "app", "path": "examples/transform.sg"},
+    {"name": "math", "path": "math.sg"},
+    {"name": "vector", "path": "vector.sg"},
+    {"name": "stream", "path": "stream.sg"}
+  ]
+}

@@ -1,0 +1,81 @@
+// Emit one little-endian collision count followed by all final x,y pairs.
+use math::Vec2;
+use math::Affine2;
+use math::transform;
+use math::distance_squared;
+use vector::try_vector;
+use vector::push;
+use stream::write_all;
+use stream::read_up_to;
+
+const COUNT: usize = 32768;
+const STEPS: usize = 64;
+
+fn step(points: &mut [Vec2<f32>], frame: usize) -> u32 {
+    let m = Affine2::<f32> {
+        xx: 0.9998, xy: -0.02, tx: 0.015625,
+        yx: 0.02, yy: 0.9998, ty: -0.03125
+    };
+    let center = Vec2::<f32> { x: (frame as f32) * 0.25 - 8.0, y: 1.0 };
+    var hits = 0u32;
+    for i in 0usize..points.len {
+        let next = m.transform(points[i]);
+        points[i] = next;
+        if distance_squared(next, center) <= 25.0 { hits += 1; }
+    }
+    return hits;
+}
+
+fn emit(output: &mut host::Writer, points: &[Vec2<f32>], hits: u32) -> i32 effects(io) {
+    var bytes = [0u8; 4096];
+    core::store_le(bytes, 0, hits);
+    match write_all(output, &bytes[..4]) {
+        .Err(_) => { return 2; }
+        .Ok(_) => {}
+    }
+    var n = 0usize;
+    for (p in points) {
+        core::store_le(bytes, n, core::bit_cast::<u32>(p.x));
+        core::store_le(bytes, n + 4, core::bit_cast::<u32>(p.y));
+        n += 8;
+        if n == bytes.len {
+            match write_all(output, &bytes) {
+                .Err(_) => { return 2; }
+                .Ok(_) => {}
+            }
+            n = 0;
+        }
+    }
+    return match write_all(output, &bytes[..n]) { .Ok(_) => 0, .Err(_) => 2 };
+}
+
+// Read the point count and step count as little-endian u16 values.
+pub fn main(input: &mut host::Reader, output: &mut host::Writer) -> i32 effects(io) {
+    var header = [0u8; 4];
+    match read_up_to(input, &mut header) {
+        .Err(_) => { return 3; }
+        .Ok(n) => { if n != header.len { return 3; } }
+    }
+    let count = core::load_le::<u16>(header, 0) as usize;
+    let steps = core::load_le::<u16>(header, 2) as usize;
+    if count > COUNT || steps > STEPS { return 4; }
+    match try_vector::<Vec2<f32>>(count) {
+        .None => { return 1; }
+        .Some(initial) => {
+            var points = initial;
+            for i in 0usize..count {
+                points.push::<Vec2<f32>>(Vec2::<f32> {
+                    x: ((i % 256) as f32) * 0.125 - 16.0,
+                    y: ((i / 256) as f32) * 0.125 - 8.0
+                });
+                if points.failed { return 1; }
+            }
+            var hits = 0u32;
+            with &mut points as items {
+                for frame in 0usize..steps { hits += step(items, frame); }
+            }
+            let items = &points;
+            return emit(output, items, hits);
+        }
+    }
+}

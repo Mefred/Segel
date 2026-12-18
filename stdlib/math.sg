@@ -1,0 +1,72 @@
+// Binary32 utilities. Storage is generic, arithmetic uses explicit f32.
+pub const PI: f32 = 3.141592653589793;
+pub const TAU: f32 = 6.283185307179586;
+pub const E: f32 = 2.718281828459045;
+
+pub enum Class { Zero, Subnormal, Normal, Infinite, Nan }
+
+pub fn classify(x: f32) -> Class {
+    let magnitude = core::bit_cast::<u32>(x) & 0x7fff_ffff;
+    if magnitude == 0 { return .Zero; }
+    if magnitude < 0x0080_0000 { return .Subnormal; }
+    if magnitude < 0x7f80_0000 { return .Normal; }
+    if magnitude == 0x7f80_0000 { return .Infinite; }
+    return .Nan;
+}
+
+pub fn finite(x: f32) -> bool =
+    (core::bit_cast::<u32>(x) & 0x7fff_ffff) < 0x7f80_0000;
+
+pub fn clamp(x: f32, low: f32, high: f32) -> f32 {
+    assert(low <= high);
+    if x < low { return low; }
+    if x > high { return high; }
+    return x;
+}
+
+// Interpolate finite endpoints. Avoid overflow in b-a across opposite signs.
+pub fn lerp(a: f32, b: f32, t: f32) -> f32 {
+    assert(t >= 0.0 && t <= 1.0);
+    if t == 0.0 { return a; }
+    if t == 1.0 { return b; }
+    if (a < 0.0) != (b < 0.0) { return a * (1.0 - t) + b * t; }
+    return a + (b - a) * t;
+}
+
+// Above 2^23 every finite binary32 value is already integral.
+pub fn trunc(x: f32) -> f32 {
+    if !(core::abs(x) < 8388608.0) { return x; }
+    if core::abs(x) < 1.0 {
+        return core::bit_cast::<f32>(core::bit_cast::<u32>(x) & 0x8000_0000);
+    }
+    return (x as i32) as f32;
+}
+
+pub fn floor(x: f32) -> f32 {
+    let n = trunc(x);
+    return if x < n { n - 1.0 } else { n };
+}
+
+pub fn ceil(x: f32) -> f32 = -floor(-x);
+
+// Nearest, resolving ties away from zero.
+pub fn round(x: f32) -> f32 {
+    let n = trunc(x);
+    if x - n >= 0.5 { return n + 1.0; }
+    if n - x >= 0.5 { return n - 1.0; }
+    return n;
+}
+
+pub struct Vec2<T: copy> { x: T, y: T }
+pub struct Affine2<T: copy> { xx: T, xy: T, tx: T, yx: T, yy: T, ty: T }
+
+pub fn transform(m: Affine2<f32>, p: Vec2<f32>) -> Vec2<f32> =
+    Vec2::<f32> { x: m.xx * p.x + m.xy * p.y + m.tx,
+                  y: m.yx * p.x + m.yy * p.y + m.ty };
+
+pub fn dot(a: Vec2<f32>, b: Vec2<f32>) -> f32 = a.x * b.x + a.y * b.y;
+
+pub fn distance_squared(a: Vec2<f32>, b: Vec2<f32>) -> f32 {
+    let delta = Vec2::<f32> { x: a.x - b.x, y: a.y - b.y };
+    return dot(delta, delta);
+}

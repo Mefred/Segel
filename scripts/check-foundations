@@ -25,6 +25,7 @@ EXAMPLES = {
     "stdlib/string.sgproject": "string::append_valid",
     "stdlib/borrowed-text.sgproject": "app::edit",
     "stdlib/history.sgproject": "history::toggle$s0",
+    "stdlib/math.sgproject": "math::transform",
 }
 
 
@@ -69,9 +70,10 @@ def main():
     with tempfile.TemporaryDirectory() as directory:
         for name, selection in EXAMPLES.items():
             check(args.compiler, Path(directory) / "program", name, selection, args.llvm)
-    oracle = ROOT / "stdlib/examples/verify_normalize_text.py"
-    subprocess.run([sys.executable, oracle, args.compiler, *(["--llvm"] if args.llvm else [])],
-                   check=True)
+    for script in ("verify_normalize_text.py", "verify_transform.py"):
+        oracle = ROOT / "stdlib/examples" / script
+        subprocess.run([sys.executable, oracle, args.compiler, *(["--llvm"] if args.llvm else [])],
+                       check=True)
 
 
 if __name__ == "__main__":

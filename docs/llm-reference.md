@@ -235,6 +235,26 @@ Signed zeros compare equal. A NaN compares unequal even to itself.
 Arrays and copyable enum payloads follow the same rules.
 [Geometry](../examples/float-geometry.sg) · [Equality](../examples/float-equality.sg)
 
+### Binary32 math
+
+Add `math.sg` to the manifest and import the functions and types used.
+`classify(x)` returns `.Zero`, `.Subnormal`, `.Normal`, `.Infinite` or `.Nan`.
+`finite(x)` includes subnormals. `trunc`, `floor`, `ceil` and `round` preserve
+infinities and NaN encodings. Round resolves halfway cases away from zero.
+`clamp(x, low, high)` requires ordered bounds. `lerp(a, b, t)` interpolates
+finite endpoints and requires a fraction from zero through one inclusive.
+
+```segel
+let m = Affine2::<f32> { xx: 1.0, xy: 0.0, tx: 3.0, yx: 0.0, yy: 1.0, ty: 4.0 };
+let p = Vec2::<f32> { x: 1.0, y: 2.0 };
+let q = m.transform(p);
+assert(distance_squared(p, q) == 25.0);
+```
+
+The two rows multiply the column `(x, y, 1)`. Arithmetic uses separate
+binary32 operations, so large squared distances may overflow.
+[Examples and numerical edge cases](../stdlib/examples/math.sg).
+
 ### Generic functions
 
 ```segel
